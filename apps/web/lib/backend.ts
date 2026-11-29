@@ -98,7 +98,10 @@ function httpBackend(base: string, key: string): Backend {
     listEvents: async (userId, { limit, cursor, eventId }) => {
       const q = new URLSearchParams({ limit: String(limit) });
       if (cursor) q.set('cursor', cursor);
-      if (eventId) q.set('eventId', eventId);
+      if (eventId) {
+        q.set('eventId', eventId);
+        q.set('includeSourceRows', 'true');
+      }
       const page = await call<EventPage>('GET', `${u(userId)}/events?${q}`);
       // Older APIs ignore the exact-ID filter; never present another event as the source.
       return eventId

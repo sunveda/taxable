@@ -203,9 +203,24 @@ export async function saveImport(tx: Tx, input: SaveImportInput): Promise<SaveIm
   return { importId, sha256, upserted, conflicts };
 }
 
+export async function getImportSource(tx: Tx, tenantId: string, userId: string, importId: string) {
+  const [source] = await tx
+    .select({ filename: imports.filename, content: rawBlobs.content })
+    .from(imports)
+    .innerJoin(
+      rawBlobs,
+      and(eq(rawBlobs.tenantId, imports.tenantId), eq(rawBlobs.sha256, imports.sha256)),
+    )
+    .where(
+      and(eq(imports.tenantId, tenantId), eq(imports.userId, userId), eq(imports.id, importId)),
+    );
+  return source;
+}
+
 // --- Events -----------------------------------------------------------------------------
 
 export interface EventRow {
+  importId: string;
   id: string;
   accountName: string;
   occurredAt: string;
@@ -229,6 +244,7 @@ export async function listEvents(
   const rows = await tx
     .select({
       id: events.id,
+      importId: events.importId,
       accountName: events.accountName,
       occurredAt: events.occurredAt,
       importerId: events.importerId,

@@ -104,6 +104,10 @@ export const ImportListSchema = z
   .openapi('ImportList');
 
 export const EventsQuery = z.object({
+  includeSourceRows: z
+    .enum(['true', 'false'])
+    .optional()
+    .openapi({ description: 'Include original CSV fields for a single eventId.' }),
   eventId: z.string().min(1).optional().openapi({ description: 'Exact stored ledger event ID.' }),
   limit: z.coerce
     .number()
@@ -128,6 +132,15 @@ export const EventPageSchema = z
         importerId: z.string(),
         filename: z.string().nullable(),
         event: z.record(z.string(), z.unknown()).openapi({ description: 'A LedgerEvent.' }),
+        sourceRows: z
+          .object({
+            header: z.array(z.string()),
+            rows: z.array(
+              z.object({ line: z.number().int().positive(), fields: z.array(z.string()) }),
+            ),
+          })
+          .nullable()
+          .optional(),
       }),
     ),
     nextCursor: z.string().nullable(),

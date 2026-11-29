@@ -42,6 +42,7 @@ export type LedgerEvent = { id: string; timestamp: string; sourceRef?: string } 
 );
 
 export interface EventRow {
+  sourceRows?: { header: string[]; rows: { line: number; fields: string[] }[] } | null;
   id: string;
   accountName: string;
   occurredAt: string;

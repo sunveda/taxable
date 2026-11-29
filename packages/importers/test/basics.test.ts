@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeText, importCsv, parseCsvRecords, UnknownFormatError } from '../src';
+import { decodeText, importCsv, parseCsvRecords, readSourceRows, UnknownFormatError } from '../src';
 import { parseAmount, parseTimestamp } from '../src/values';
 
 describe('CSV parsing', () => {
@@ -12,6 +12,21 @@ describe('CSV parsing', () => {
       ['1', '2', '3'],
     ]);
     expect(records.map((r) => r.line)).toEqual([1, 2, 5]);
+  });
+
+  it('preserves positional source fields and returns no evidence for unresolved references', () => {
+    const bytes = new TextEncoder().encode(
+      'preamble\r\n timestamp ,type,memo,memo,\r\n1,fee,"two\nlines",tail,,extra',
+    );
+    const read = (ref: string) => readSourceRows(bytes, 'svdt.canonical.v1', ref);
+    expect(read('line 3')).toEqual({
+      header: [' timestamp ', 'type', 'memo', 'memo', ''],
+      rows: [{ line: 3, fields: ['1', 'fee', 'two\nlines', 'tail', '', 'extra'] }],
+    });
+    for (const ref of ['line 1', 'line 2', 'line 4', 'lines 3,4', 'unresolved']) {
+      expect(read(ref)).toBeNull();
+    }
+    expect(readSourceRows(bytes, 'unknown-importer', 'line 3')).toBeNull();
   });
 
   it('rejects files no importer recognizes', () => {

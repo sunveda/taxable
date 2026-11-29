@@ -93,6 +93,10 @@ const ja = {
     all: 'すべての取引',
     missing: '取込元の取引が見つかりませんでした。',
     sourceLines: (lines: string) => `${lines} 行目`,
+    originalRows: '元のCSV行',
+    csvLine: '行番号',
+    csvColumn: (n: number) => `列 ${n}`,
+    sourceUnavailable: 'この取引に対応する元のCSV行を表示できません。',
     more: 'さらに表示',
     empty: '取引がありません。',
     kinds: {
@@ -339,6 +343,10 @@ const en: Dict = {
     all: 'All transactions',
     missing: 'This source transaction could not be found.',
     sourceLines: (lines: string) => `Line${lines.includes(',') ? 's' : ''} ${lines}`,
+    originalRows: 'Original CSV rows',
+    csvLine: 'Line',
+    csvColumn: (n: number) => `Column ${n}`,
+    sourceUnavailable: 'Original CSV rows are unavailable for this transaction.',
     more: 'Show more',
     empty: 'No transactions.',
     kinds: {
