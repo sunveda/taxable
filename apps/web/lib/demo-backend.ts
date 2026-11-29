@@ -1,4 +1,4 @@
-import { importCsv as parseCsv, decodeText, matchTransfers } from '@svdt/importers';
+import { importCsv as parseCsv, decodeText, matchTransfers, readSourceRows } from '@svdt/importers';
 import type { LedgerEvent as EngineEvent } from '@svdt/domain';
 import { getRulePack } from '@svdt/rule-packs';
 import { calculate, type Override } from '@svdt/tax-engine';
@@ -24,7 +24,10 @@ interface Store {
   overrides: OverrideRow[];
 }
 
-const g = globalThis as { __svdtDemo?: Map<string, Store> };
+const g = globalThis as {
+  __svdtDemo?: Map<string, Store>;
+  __svdtCsvSources?: WeakMap<EventRow, Uint8Array>;
+};
 const stores = (g.__svdtDemo ??= new Map());
 
 function store(userId: string): Store {
@@ -61,6 +64,9 @@ function seed(s: Store): void {
   });
 }
 
+// A file is shared by its accepted event rows and released when those rows are replaced.
+const csvSources = (g.__svdtCsvSources ??= new WeakMap<EventRow, Uint8Array>());
+
 let seq = 0;
 const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${(++seq).toString(36)}`;
 
@@ -77,6 +83,7 @@ export const demoBackend: Backend = {
       throw new ApiError(422, 'unknown_format', e instanceof Error ? e.message : String(e));
     }
     const importId = newId('imp');
+    const source = Uint8Array.from(content);
     let upserted = 0;
     const conflicts: string[] = [];
     for (const e of parsed.events) {
@@ -85,14 +92,16 @@ export const demoBackend: Backend = {
         conflicts.push(e.id);
         continue;
       }
-      s.events.set(e.id, {
+      const row: EventRow = {
         id: e.id,
         accountName: account,
         occurredAt: new Date(e.timestamp).toISOString(),
         importerId: parsed.importer.id,
         filename,
         event: e as LedgerEvent,
-      });
+      };
+      s.events.set(e.id, row);
+      csvSources.set(row, source);
       upserted++;
     }
     s.imports.unshift({
@@ -126,7 +135,19 @@ export const demoBackend: Backend = {
   async listEvents(userId, { limit, cursor, eventId }) {
     const s = store(userId);
     const match = eventId ? s.events.get(eventId) : undefined;
-    const rows = eventId ? (match ? [match] : []) : sortedEvents(s);
+    if (match) {
+      const file = csvSources.get(match);
+      return {
+        data: [
+          {
+            ...match,
+            sourceRows: file ? readSourceRows(file, match.importerId, match.event.sourceRef) : null,
+          },
+        ],
+        nextCursor: null,
+      };
+    }
+    const rows = eventId ? [] : sortedEvents(s);
     const start = cursor ? Number(cursor) : 0;
     const data = rows.slice(start, start + limit);
     const next = start + limit < rows.length ? String(start + limit) : null;
