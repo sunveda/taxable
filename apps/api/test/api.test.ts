@@ -1,3 +1,5 @@
+import { hash } from 'node:crypto';
+import { krakenCsvHeader, krakenCsvRow } from '../src/kraken/snapshot-format';
 import { createApiKey, createDatabase, createTenant, migrate, type Database } from '@svdt/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
@@ -285,5 +287,168 @@ describe('deletion', () => {
     expect((await call('GET', `/v1/users/${userId}`)).status).toBe(404);
     expect((await call('GET', `/v1/users/${userId}/events`)).status).toBe(404);
     expect((await call('DELETE', `/v1/users/${userId}`)).status).toBe(404);
+  });
+});
+
+describe('full Kraken snapshot reconciliation', () => {
+  const snapshot = (...rows: [string, string][]) =>
+    [
+      krakenCsvHeader,
+      ...rows.map(([id, qty]) =>
+        krakenCsvRow([
+          id,
+          id,
+          '2025-02-03T00:00:00.000Z',
+          'deposit',
+          '',
+          'currency',
+          'XXBT',
+          qty,
+          '0',
+          qty,
+        ]),
+      ),
+      '',
+    ].join('\n');
+  const reconcile = (
+    userId: string,
+    csv: string,
+    params: Record<string, string> = {},
+    key = keyA,
+  ) =>
+    call(
+      'POST',
+      `/v1/users/${userId}/imports/kraken-reconciliation?` +
+        new URLSearchParams({ account: 'spot', sha256: hash('sha256', csv), ...params }),
+      { key, body: csv, type: 'text/csv' },
+    );
+  const ids = async (userId: string) =>
+    (
+      (await (await call('GET', `/v1/users/${userId}/events`)).json()) as { data: { id: string }[] }
+    ).data
+      .map((row) => row.id)
+      .sort();
+
+  it('previews, applies and replays an exact account-scoped correction without losing source history', async () => {
+    const user = await newUser();
+    const before = snapshot(['gone', '1'], ['correct', '2'], ['keep', '3']);
+    const after = snapshot(['keep', '3'], ['correct', '4'], ['new', '1']);
+    expect((await importCsv(user, before, 'spot')).status).toBe(201);
+    await importCsv(user, before, 'unrelated');
+    await importCsv(user, CSV, 'spot'); // A different importer shares the named account.
+    const startIds = await ids(user);
+    const override = await call('POST', `/v1/users/${user}/overrides`, {
+      json: { eventId: 'kraken:spot:gone', action: { type: 'set_cost_basis', costBasis: '50' } },
+    });
+    expect(override.status).toBe(201);
+    const preview = (await (await reconcile(user, after, { limit: '1' })).json()) as {
+      reviewId: string;
+      totalChanges: number;
+      changes: { id: string }[];
+    };
+    expect(preview).toMatchObject({
+      status: 'preview',
+      counts: { added: 1, corrected: 1, retired: 1, unchanged: 1 },
+      totalChanges: 3,
+      changes: [
+        {
+          kind: 'corrected',
+          before: { received: { quantity: '2' } },
+          after: { received: { quantity: '4' } },
+        },
+      ],
+    });
+    expect(await ids(user)).toEqual(startIds);
+    const later = await (await reconcile(user, after, { offset: '1' })).json();
+    expect(later).toMatchObject({
+      reviewId: preview.reviewId,
+      changes: [
+        { kind: 'retired', id: 'kraken:spot:gone' },
+        { kind: 'added', id: 'kraken:spot:new' },
+      ],
+    });
+    const applied = await (await reconcile(user, after, { reviewId: preview.reviewId })).json();
+    expect(applied).toMatchObject({ status: 'applied', counts: { retired: 1 } });
+    expect(await ids(user)).toEqual(
+      startIds.map((id) => (id === 'kraken:spot:gone' ? 'kraken:spot:new' : id)).sort(),
+    );
+    expect((await calculate(user)).overrides).toMatchObject([{ status: 'event_not_found' }]);
+    expect(await (await reconcile(user, after, { reviewId: preview.reviewId })).json()).toEqual(
+      applied,
+    );
+    const receiptPath = (u: string) =>
+      `/v1/users/${u}/imports/${(applied as { importId: string }).importId}/kraken-reconciliation?offset=1&limit=1`;
+    const receipt = await call('GET', receiptPath(user));
+    expect(receipt.status).toBe(200);
+    const audit = await receipt.json();
+    expect(audit).toMatchObject({
+      reviewId: preview.reviewId,
+      changes: [{ id: 'kraken:spot:gone', kind: 'retired', previousImportId: expect.any(String) }],
+    });
+    expect((await call('GET', receiptPath(user), { key: keyB })).status).toBe(404);
+    expect((await call('GET', receiptPath(await newUser()))).status).toBe(404);
+    const imports = (await (await call('GET', `/v1/users/${user}/imports`)).json()) as {
+      data: unknown[];
+    };
+    expect(imports.data.length).toBe(4);
+    await importCsv(user, before, 'spot');
+    expect(await ids(user)).toContain('kraken:spot:gone');
+    expect(await (await call('GET', receiptPath(user))).json()).toEqual(audit);
+    expect((await calculate(user)).overrides).toMatchObject([{ status: 'applied' }]);
+    expect(await (await reconcile(user, after, { reviewId: preview.reviewId })).json()).toEqual(
+      applied,
+    );
+    expect(await ids(user)).toContain('kraken:spot:gone');
+  });
+
+  it('recomputes a report after a sale is removed and restores it on ordinary re-import', async () => {
+    const user = await newUser();
+    const trade = (id: string, time: string, asset: string, qty: string) =>
+      krakenCsvRow([id + asset, id, time, 'trade', '', 'currency', asset, qty, '0', '0']);
+    const buy = [
+      trade('buy', '2025-01-01T00:00:00.000Z', 'ZUSD', '-100'),
+      trade('buy', '2025-01-01T00:00:00.000Z', 'XXBT', '1'),
+    ];
+    const sell = [
+      trade('sell', '2025-04-01T00:00:00.000Z', 'XXBT', '-1'),
+      trade('sell', '2025-04-01T00:00:00.000Z', 'ZUSD', '140'),
+    ];
+    const first = [krakenCsvHeader, ...buy, ...sell, ''].join('\n'),
+      next = [krakenCsvHeader, ...buy, ''].join('\n');
+    await importCsv(user, first, 'spot');
+    expect((await calculate(user)).disposals.map((d) => d.gain)).toEqual(['40']);
+    const { reviewId } = (await (await reconcile(user, next)).json()) as { reviewId: string };
+    const receipts = await Promise.all([
+      reconcile(user, next, { reviewId }),
+      reconcile(user, next, { reviewId }),
+    ]);
+    expect(receipts.map((r) => r.status)).toEqual([200, 200]);
+    expect(await receipts[0]!.json()).toEqual(await receipts[1]!.json());
+    expect((await calculate(user)).disposals).toEqual([]);
+    await importCsv(user, first, 'spot');
+    expect((await calculate(user)).disposals.map((d) => d.gain)).toEqual(['40']);
+  });
+
+  it('rejects stale, foreign, malformed and digest-mismatched inputs; accepts an explicitly reviewed empty snapshot', async () => {
+    const user = await newUser(),
+      other = await newUser();
+    const one = snapshot(['value', '1']),
+      empty = snapshot();
+    await importCsv(user, one, 'spot');
+    const { reviewId } = (await (await reconcile(user, empty)).json()) as { reviewId: string };
+    await importCsv(user, one, 'spot');
+    expect((await reconcile(user, empty, { reviewId })).status).toBe(409);
+    expect((await reconcile(user, empty, {}, keyB)).status).toBe(404);
+    expect((await reconcile(other, empty, { reviewId })).status).toBe(409);
+    expect((await reconcile(user, one, { sha256: '0'.repeat(64) })).status).toBe(422);
+    expect((await reconcile(user, one.slice(0, -4))).status).toBe(422);
+    expect((await reconcile(user, '')).status).toBe(422);
+    expect((await reconcile(user, snapshot(['x', '1'], ['x', '2']))).status).toBe(422);
+    expect(await ids(user)).toEqual(['kraken:spot:value']);
+    const latest = (await (await reconcile(user, empty)).json()) as { reviewId: string };
+    expect((await reconcile(user, empty, { reviewId: latest.reviewId })).status).toBe(200);
+    expect(await ids(user)).toEqual([]);
+    const again = await (await reconcile(user, one)).json();
+    expect(again).toMatchObject({ counts: { added: 1 } });
   });
 });

@@ -9,6 +9,7 @@
   "scripts": {
     "build": "node scripts/build-vercel.mjs",
     "build:lambda": "node scripts/build-lambda.mjs",
+    "kraken:reconcile": "tsx src/kraken/reconcile-cli.ts",
     "kraken:sync": "tsx src/kraken/cli.ts",
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",

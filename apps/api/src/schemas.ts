@@ -68,6 +68,62 @@ const WarningSchema = z.object({
   message: z.string(),
 });
 
+const digest = z.string().regex(/^[0-9a-f]{64}$/);
+export const KrakenReviewQuery = ImportQuery.pick({ account: true }).extend({
+  sha256: digest.openapi({ description: 'SHA-256 from the full-history archive CSV filename.' }),
+  reviewId: digest.optional().openapi({
+    description: 'Omit to preview. Send the returned ID to apply the reviewed snapshot.',
+  }),
+  offset: z.coerce.number().int().min(0).max(1000000000).default(0),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+const reviewBase = z.object({
+  account: z.string(),
+  reviewId: digest,
+  sha256: digest,
+  counts: z.object({
+    added: z.number(),
+    corrected: z.number(),
+    retired: z.number(),
+    unchanged: z.number(),
+  }),
+});
+const eventValue = z.unknown().openapi({ description: 'Normalized LedgerEvent or null.' });
+export const KrakenReviewResponse = z
+  .discriminatedUnion('status', [
+    reviewBase.extend({
+      status: z.literal('preview'),
+      totalChanges: z.number(),
+      changes: z.array(
+        z.object({
+          id: z.string(),
+          kind: z.enum(['added', 'corrected', 'retired']),
+          previousImportId: z.uuid().nullable(),
+          before: eventValue,
+          after: eventValue,
+        }),
+      ),
+      warningCount: z.number(),
+      warnings: z.array(WarningSchema),
+    }),
+    reviewBase.extend({ status: z.literal('applied'), importId: z.uuid() }),
+  ])
+  .openapi('KrakenSnapshotReview');
+
+export const ReceiptParams = UserIdParams.extend({ importId: z.uuid() });
+export const ReceiptPage = KrakenReviewQuery.pick({ offset: true, limit: true });
+export const KrakenReceiptSchema = reviewBase
+  .extend({
+    importId: z.uuid(),
+    changes: z.array(
+      z.object({
+        id: z.string(),
+        kind: z.enum(['added', 'corrected', 'retired']),
+        previousImportId: z.uuid().nullable(),
+      }),
+    ),
+  })
+  .openapi('KrakenReconciliationReceipt');
 export const ImportSchema = z
   .object({
     importId: z.uuid(),

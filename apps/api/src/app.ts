@@ -4,6 +4,7 @@ import {
   authenticate,
   createUser,
   getUser,
+  getKrakenReceipt,
   listEvents,
   listImports,
   listOverrides,
@@ -38,12 +39,19 @@ import {
   ImportQuery,
   ImportListSchema,
   ImportSchema,
+  KrakenReviewQuery,
+  ReceiptParams,
+  ReceiptPage,
+  KrakenReceiptSchema,
+  KrakenReviewResponse,
   OkSchema,
   OverrideListSchema,
   OverrideSchema,
   UserIdParams,
   UserSchema,
 } from './schemas';
+
+import { reconcileKraken, ReconciliationError } from './kraken/reconciliation';
 
 type Env = { Variables: { caller: Caller } };
 
@@ -173,6 +181,80 @@ export function createApp(database: Database) {
   );
 
   // --- Imports and events -----------------------------------------------------------------
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/v1/users/{userId}/imports/{importId}/kraken-reconciliation',
+      security,
+      description:
+        'Read the immutable receipt for an applied Kraken snapshot, with paginated changes and prior source import IDs.',
+      request: { params: ReceiptParams, query: ReceiptPage },
+      responses: {
+        200: ok(KrakenReceiptSchema, 'Applied review'),
+        400: err('Invalid request'),
+        401: err('Missing or invalid API key'),
+        404: err('Receipt not found'),
+      },
+    }),
+    async (c) => {
+      const { userId, importId } = c.req.valid('param'),
+        { offset, limit } = c.req.valid('query');
+      const receipt = await tenant(c, (tx) =>
+        getKrakenReceipt(tx, c.var.caller.tenantId, userId, importId, offset, limit),
+      );
+      if (!receipt) return c.json(errorBody('not_found', 'Receipt not found.'), 404);
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(receipt, 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: 'post',
+      path: '/v1/users/{userId}/imports/kraken-reconciliation',
+      security,
+      description:
+        'Preview a complete Kraken archive snapshot against the active ledger for this account. Apply the exact preview by sending its reviewId with the same bytes.',
+      middleware: [
+        bodyLimit({
+          maxSize: MAX_IMPORT_BYTES,
+          onError: (c) => c.json(errorBody('too_large', 'File is larger than 4 MB'), 413),
+        }),
+      ] as const,
+      request: {
+        params: UserIdParams,
+        query: KrakenReviewQuery,
+        body: {
+          required: true,
+          content: { 'text/csv': { schema: { type: 'string', format: 'binary' } } },
+        },
+      },
+      responses: {
+        200: ok(KrakenReviewResponse, 'Preview or applied receipt'),
+        400: err('Invalid request'),
+        401: err('Missing or invalid API key'),
+        404: err('No such user'),
+        409: err('Stale review or conflicting event'),
+        413: err('File too large'),
+        422: err('Invalid full-history snapshot'),
+      },
+    }),
+    async (c) => {
+      try {
+        const result = await reconcileKraken(
+          database,
+          c.var.caller.tenantId,
+          c.req.valid('param').userId,
+          { ...c.req.valid('query'), content: new Uint8Array(await c.req.arrayBuffer()) },
+        );
+        return c.json(result, 200);
+      } catch (error) {
+        if (error instanceof ReconciliationError)
+          return c.json(errorBody(error.code, error.message), error.status);
+        throw error;
+      }
+    },
+  );
+
   app.openapi(
     createRoute({
       method: 'post',
