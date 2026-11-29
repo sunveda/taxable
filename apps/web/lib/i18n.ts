@@ -178,6 +178,11 @@ const ja = {
     taxable: '課税',
     quantity: '数量',
     averageCost: (m: string) => `${m}による平均取得単価`,
+    poolBeforeSale: '譲渡直前の数量・取得価額',
+    openingPool: '年初の数量・取得価額',
+    acquiredInYear: '年内の取得数量・取得価額',
+    annualUnitCost: '総平均単価',
+    allocatedBasis: '譲渡数量・配分された取得費',
     lotHistory: '取得費の履歴',
     backToReport: 'レポートに戻る',
     basisChanged:
@@ -443,6 +448,11 @@ const en: Dict = {
     taxable: 'Taxable',
     quantity: 'Quantity',
     averageCost: (m: string) => `Average cost (${m})`,
+    poolBeforeSale: 'Units and cost immediately before disposal',
+    openingPool: 'Opening units and cost',
+    acquiredInYear: 'Units and cost acquired during the year',
+    annualUnitCost: 'Annual average cost per unit',
+    allocatedBasis: 'Disposed units and allocated basis',
     lotHistory: 'Cost basis history',
     backToReport: 'Back to report',
     basisChanged:

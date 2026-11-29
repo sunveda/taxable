@@ -1,6 +1,6 @@
 import { Decimal, ZERO, parseInstant, type AssetId } from '@svdt/domain';
 import type { CostBasisMethod } from '@svdt/rule-packs';
-import type { ConsumedPart, Lot } from './types';
+import type { AverageBasis, ConsumedPart, Lot } from './types';
 
 /**
  * Basis state for one pool: a single asset, either in one account (`per_account` scope)
@@ -145,11 +145,16 @@ export class MovingAveragePool implements Pool {
     const used = Decimal.min(quantity, this.qty);
     const shortfall = quantity.minus(used);
     if (used.isZero()) return { parts: [], shortfall };
+    const averageBasis: AverageBasis = {
+      method: this.method,
+      poolQuantity: this.qty,
+      poolCost: this.cost,
+    };
     const basis = used.equals(this.qty) ? this.cost : this.cost.times(used).dividedBy(this.qty);
     this.qty = this.qty.minus(used);
     this.cost = this.cost.minus(basis);
     return {
-      parts: [{ lotId: null, quantity: used, costBasis: basis, acquiredAt: null }],
+      parts: [{ lotId: null, quantity: used, costBasis: basis, acquiredAt: null, averageBasis }],
       shortfall,
     };
   }
@@ -170,8 +175,14 @@ export class TotalAveragePool implements Pool {
   readonly method = 'TOTAL_AVERAGE';
   private qty: Decimal = ZERO;
   private cost: Decimal = ZERO;
-  private average: Decimal = ZERO;
-  private expectedAcquired: Decimal = ZERO;
+  private basis: Extract<AverageBasis, { method: 'TOTAL_AVERAGE' }> = {
+    method: 'TOTAL_AVERAGE',
+    openingQuantity: ZERO,
+    openingCost: ZERO,
+    acquiredQuantity: ZERO,
+    acquiredCost: ZERO,
+    unitCost: ZERO,
+  };
   private added: Decimal = ZERO;
 
   constructor(readonly asset: AssetId) {}
@@ -179,18 +190,24 @@ export class TotalAveragePool implements Pool {
   beginYear(acquiredQuantity: Decimal, acquiredCost: Decimal): void {
     const totalQty = this.qty.plus(acquiredQuantity);
     const totalCost = this.cost.plus(acquiredCost);
-    this.average = totalQty.isZero() ? ZERO : totalCost.dividedBy(totalQty);
-    this.expectedAcquired = acquiredQuantity;
+    this.basis = {
+      method: this.method,
+      openingQuantity: this.qty,
+      openingCost: this.cost,
+      acquiredQuantity,
+      acquiredCost,
+      unitCost: totalQty.isZero() ? ZERO : totalCost.dividedBy(totalQty),
+    };
     this.added = ZERO;
   }
 
   endYear(): void {
-    if (!this.added.equals(this.expectedAcquired)) {
+    if (!this.added.equals(this.basis.acquiredQuantity)) {
       throw new Error(
-        `TotalAveragePool(${this.asset}): acquisitions applied (${this.added.toString()}) differ from those announced (${this.expectedAcquired.toString()})`,
+        `TotalAveragePool(${this.asset}): acquisitions applied (${this.added.toString()}) differ from those announced (${this.basis.acquiredQuantity.toString()})`,
       );
     }
-    this.cost = this.qty.times(this.average);
+    this.cost = this.qty.times(this.basis.unitCost);
   }
 
   quantity(): Decimal {
@@ -199,7 +216,7 @@ export class TotalAveragePool implements Pool {
 
   /** Mid-year this is provisional; it is exact after `endYear`. */
   costBasis(): Decimal {
-    return this.qty.times(this.average);
+    return this.qty.times(this.basis.unitCost);
   }
 
   add(lot: Lot): void {
@@ -214,7 +231,13 @@ export class TotalAveragePool implements Pool {
     this.qty = this.qty.minus(used);
     return {
       parts: [
-        { lotId: null, quantity: used, costBasis: used.times(this.average), acquiredAt: null },
+        {
+          lotId: null,
+          quantity: used,
+          costBasis: used.times(this.basis.unitCost),
+          acquiredAt: null,
+          averageBasis: this.basis,
+        },
       ],
       shortfall,
     };
