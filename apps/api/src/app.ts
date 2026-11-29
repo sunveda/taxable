@@ -299,7 +299,7 @@ export function createApp(database: Database) {
     }),
     async (c) => {
       const { userId } = c.req.valid('param');
-      const { limit, cursor, eventId, includeSourceRows } = c.req.valid('query');
+      const { limit, cursor, eventId, includeSourceRows, account, kind } = c.req.valid('query');
       const withSource = includeSourceRows === 'true';
       if (withSource && (!eventId || cursor))
         return c.json(
@@ -312,7 +312,9 @@ export function createApp(database: Database) {
       const result = await tenant(c, async (tx) => {
         if (!(await getUser(tx, tenantId, userId))) return null;
         const rows = await listEvents(tx, tenantId, userId, {
-          limit,
+          limit: limit + 1,
+          ...(account && { account }),
+          ...(kind && { kind }),
           ...(eventId ? { eventId } : {}),
           ...(after ? { after } : {}),
         });
@@ -325,11 +327,11 @@ export function createApp(database: Database) {
       });
       if (!result) return c.json(noUser, 404);
       const { rows, source } = result;
-      const last = !eventId && rows.length === limit ? rows[rows.length - 1] : undefined;
+      const last = rows.length > limit ? rows[limit - 1] : undefined;
       if (withSource) c.header('Cache-Control', 'private, no-store');
       return c.json(
         {
-          data: rows.map(({ importId: _importId, ...r }) => ({
+          data: rows.slice(0, limit).map(({ importId: _importId, ...r }) => ({
             ...r,
             event: r.event as unknown as Record<string, unknown>,
             ...(withSource && {

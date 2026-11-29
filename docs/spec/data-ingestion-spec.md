@@ -44,6 +44,8 @@ matchTransfers(events, { windowHours?, maxFeeRatio? })
 - API and on-chain importers will emit the same `LedgerEvent`s.
 - **Warnings** carry a line number and a code: `unknown_type`, `unsupported_type`, `invalid_number`, `invalid_timestamp`, `unrecognized_row`, `assumption`. A row is never dropped without one, except intentional skips (fiat deposits, internal moves), which are counted in `stats.skipped`.
 
+The Transactions page can filter normalized events by the exact source account and event type. Its **Trade** filter includes buys, sales and swaps. The API accepts the same filters on `GET /v1/users/{userId}/events` as `account` and `kind`. Both filters apply before pagination. Repeat them when requesting the next cursor.
+
 ### 3.1 Format verification policy
 - `unverified` importers are built from public descriptions and synthetic fixtures. They must not be offered to users as "supported" until tested against anonymized real exports, which are then committed as fixtures.
 - `verified` importers carry real-export fixtures. Any format change found in the wild becomes a new importer version (e.g. `…csv.v3`); old versions stay so older files still import.

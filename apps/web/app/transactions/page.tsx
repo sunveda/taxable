@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { ledgerEventKinds } from '@svdt/domain';
 import type { AssetAmount, EventRow } from '../../lib/api-types';
 import { getBackend } from '../../lib/backend';
 import { asset, dateTime, qty } from '../../lib/format';
@@ -13,15 +15,23 @@ const PAGE = 100;
 export default async function Transactions({
   searchParams,
 }: {
-  searchParams: Promise<{ cursor?: string; eventId?: string | string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const session = await getSession();
   const tr = t(session.lang).tx;
   const params = await searchParams;
-  const eventId = Array.isArray(params.eventId) ? params.eventId[0] : params.eventId;
-  const cursor = params.cursor;
+  const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
+  const eventId = first(params.eventId);
+  const cursor = first(params.cursor);
+  const account = first(params.account);
+  const selectedKind = first(params.kind);
+  const kind = ledgerEventKinds.find((value) => value === selectedKind);
+  if (selectedKind && !kind) notFound();
+  const filters = { ...(account && { account }), ...(kind && { kind }) };
+  const listQuery = { ...filters, ...(cursor && { cursor }) };
   const page = await getBackend().listEvents(session.userId, {
     limit: PAGE,
+    ...filters,
     ...(eventId ? { eventId } : cursor ? { cursor } : {}),
   });
   const tz = session.jurisdiction === 'jp' ? 'Asia/Tokyo' : 'America/New_York';
@@ -30,11 +40,45 @@ export default async function Transactions({
     <>
       <div className="page-head">
         <h1>{tr.title}</h1>
-        {eventId ? <Link href="/transactions">{tr.all}</Link> : null}
+        {eventId ? (
+          <Link href={{ pathname: '/transactions', query: listQuery }}>
+            {account || kind ? tr.backToResults : tr.all}
+          </Link>
+        ) : null}
       </div>
+      {!eventId && (
+        <form
+          key={JSON.stringify(filters)}
+          action="/transactions"
+          method="get"
+          className="card row"
+        >
+          <label>
+            {tr.account}
+            <input name="account" defaultValue={account} />
+          </label>
+          <label>
+            {tr.type}
+            <select name="kind" defaultValue={kind ?? ''}>
+              <option value="">{tr.allKinds}</option>
+              {ledgerEventKinds.map((value) => (
+                <option value={value} key={value}>
+                  {value === 'trade' ? tr.trade : tr.kinds[value]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="submit" className="button">
+            {tr.filter}
+          </button>
+          {(account || kind) && <Link href="/transactions">{tr.clearFilters}</Link>}
+        </form>
+      )}
       <section className="card">
         {page.data.length === 0 ? (
-          <p className="empty">{eventId ? tr.missing : tr.empty}</p>
+          <p className="empty">
+            {eventId ? tr.missing : account || kind ? tr.noMatches : tr.empty}
+          </p>
         ) : (
           <div className="table-wrap">
             <table>
@@ -53,7 +97,21 @@ export default async function Transactions({
                     <td style={{ whiteSpace: 'nowrap' }}>
                       {dateTime(r.occurredAt, session.lang, tz)}
                     </td>
-                    <td>{r.accountName}</td>
+                    <td>
+                      {!eventId && !account ? (
+                        <Link
+                          href={{
+                            pathname: '/transactions',
+                            query: { ...filters, account: r.accountName },
+                          }}
+                          prefetch={false}
+                        >
+                          {r.accountName}
+                        </Link>
+                      ) : (
+                        r.accountName
+                      )}
+                    </td>
                     <td>
                       <span className="badge">{kindLabel(r, session.lang)}</span>
                     </td>
@@ -67,7 +125,10 @@ export default async function Transactions({
                         <code>{r.id}</code>
                       ) : (
                         <Link
-                          href={{ pathname: '/transactions', query: { eventId: r.id } }}
+                          href={{
+                            pathname: '/transactions',
+                            query: { ...listQuery, eventId: r.id },
+                          }}
                           prefetch={false}
                         >
                           <code>{r.id}</code>
@@ -83,7 +144,7 @@ export default async function Transactions({
         {!eventId && page.nextCursor ? (
           <p style={{ marginTop: 16 }}>
             <Link
-              href={`/transactions?cursor=${encodeURIComponent(page.nextCursor)}`}
+              href={{ pathname: '/transactions', query: { ...filters, cursor: page.nextCursor } }}
               className="button secondary"
             >
               {tr.more}
