@@ -1,9 +1,11 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
+import type { ImportWarning } from '../../lib/api-types';
 import { importFile, type ImportState } from '../actions';
 import { t, type Lang } from '../../lib/i18n';
 import { SubmitButton } from '../submit-button';
+import { WARNINGS_PER_PAGE, WarningRows } from './warning-rows';
 
 export function ImportForm({
   lang,
@@ -83,19 +85,44 @@ export function ImportForm({
             <p className="notice warn small">{tr.conflicts(state.result.conflicts.length)}</p>
           ) : null}
           {state.result.warnings.length ? (
-            <>
-              <h3>{tr.warnings}</h3>
-              <ul className="small">
-                {state.result.warnings.slice(0, 50).map((w, i) => (
-                  <li key={i}>
-                    <strong>{tr.line(w.line)}</strong>: {w.message}
-                  </li>
-                ))}
-              </ul>
-            </>
+            <WarningList key={state.result.importId} warnings={state.result.warnings} lang={lang} />
           ) : null}
         </div>
       ) : null}
+    </>
+  );
+}
+
+function WarningList({ warnings, lang }: { warnings: ImportWarning[]; lang: Lang }) {
+  const tr = t(lang).importPage;
+  const [page, setPage] = useState(0);
+  const start = page * WARNINGS_PER_PAGE;
+  const end = Math.min(start + WARNINGS_PER_PAGE, warnings.length);
+  return (
+    <>
+      <h3>{tr.warnings}</h3>
+      {warnings.length > WARNINGS_PER_PAGE && (
+        <div className="row">
+          <button
+            type="button"
+            className="secondary"
+            disabled={page === 0}
+            onClick={() => setPage(page - 1)}
+          >
+            {tr.previousWarnings}
+          </button>
+          <span>{tr.warningRange(start + 1, end, warnings.length)}</span>
+          <button
+            type="button"
+            className="secondary"
+            disabled={end === warnings.length}
+            onClick={() => setPage(page + 1)}
+          >
+            {tr.nextWarnings}
+          </button>
+        </div>
+      )}
+      <WarningRows warnings={warnings.slice(start, end)} lang={lang} />
     </>
   );
 }

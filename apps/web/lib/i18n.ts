@@ -69,8 +69,15 @@ const ja = {
     skipped: (n: number) => `スキップ ${n}件`,
     conflicts: (n: number) => `別の口座と重複したため未登録 ${n}件`,
     warnings: '注意が必要な行',
+    savedWarnings: (count: number) => `注意事項 ${count}件`,
+    noWarnings: 'この取り込みには注意事項がありません。',
+    previousWarnings: '前の注意事項',
+    nextWarnings: '次の注意事項',
+    warningRange: (first: number, last: number, total: number) =>
+      `全${total}件中 ${first}〜${last}件`,
     line: (n: number | null) => (n === null ? 'ファイル全体' : `${n}行目`),
     history: '取り込み履歴',
+    historyUnavailable: '取り込み履歴を読み込めませんでした。もう一度お試しください。',
     noHistory: 'まだ取り込みはありません。',
     unverifiedNote:
       'この形式は実際のエクスポートでの検証前です。結果を取引所の記録と照らし合わせてください。',
@@ -312,8 +319,15 @@ const en: Dict = {
     skipped: (n: number) => `${n} skipped`,
     conflicts: (n: number) => `${n} not saved: id already used by another account`,
     warnings: 'Rows that need attention',
+    savedWarnings: (count: number) => `${count} warning${count === 1 ? '' : 's'}`,
+    noWarnings: 'This import has no warnings.',
+    previousWarnings: 'Previous warnings',
+    nextWarnings: 'Next warnings',
+    warningRange: (first: number, last: number, total: number) =>
+      `Warnings ${first}–${last} of ${total}`,
     line: (n: number | null) => (n === null ? 'File' : `Line ${n}`),
     history: 'Past imports',
+    historyUnavailable: 'Could not load past imports. Please try again.',
     noHistory: 'No imports yet.',
     unverifiedNote:
       "This format hasn't been checked against real exports yet. Compare the result with your exchange's records.",
