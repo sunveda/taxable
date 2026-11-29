@@ -1,7 +1,8 @@
 import { hash } from 'node:crypto';
+import * as importers from '@svdt/importers';
 import { krakenCsvHeader, krakenCsvRow } from '../src/kraken/snapshot-format';
 import { createApiKey, createDatabase, createTenant, migrate, type Database } from '@svdt/db';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
 
 /** End-to-end through HTTP, against an in-memory Postgres (PGlite) with RLS on. */
@@ -399,6 +400,32 @@ describe('full Kraken snapshot reconciliation', () => {
       applied,
     );
     expect(await ids(user)).toContain('kraken:spot:gone');
+  });
+
+  it('returns an applied receipt on retry without depending on the current importer', async () => {
+    const user = await newUser(),
+      file = snapshot(['saved', '1']);
+    const { reviewId } = (await (await reconcile(user, file)).json()) as { reviewId: string };
+    const receipt = await (await reconcile(user, file, { reviewId })).json();
+    const parser = vi.spyOn(importers, 'importCsv').mockImplementation(() => {
+      throw new Error('Parser changed after the import');
+    });
+    try {
+      const replay = await reconcile(user, file, { reviewId });
+      expect(replay.status).toBe(200);
+      expect(await replay.json()).toEqual(receipt);
+      expect(parser).not.toHaveBeenCalled();
+      expect(
+        (
+          await reconcile(user, snapshot(['changed', '2']), {
+            reviewId,
+            sha256: hash('sha256', file),
+          })
+        ).status,
+      ).toBe(422);
+    } finally {
+      parser.mockRestore();
+    }
   });
 
   it('recomputes a report after a sale is removed and restores it on ordinary re-import', async () => {

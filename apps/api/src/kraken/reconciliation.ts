@@ -34,12 +34,6 @@ type Change = {
 };
 
 function parseSnapshot(content: Uint8Array, account: string, sha256: string) {
-  if (hash('sha256', content) !== sha256)
-    throw new ReconciliationError(
-      422,
-      'digest_mismatch',
-      'The file does not match the snapshot SHA-256.',
-    );
   const text = Buffer.from(content).toString('utf8');
   const records = parseCsvRecords(text);
   const ids = new Set<string>();
@@ -82,13 +76,11 @@ export async function reconcileKraken(
   },
 ) {
   const { account, sha256, content, reviewId, offset, limit } = input;
-  const parsed = parseSnapshot(content, account, sha256);
-  const next = new Map(parsed.events.map((event) => [event.id, event]));
-  if (next.size !== parsed.events.length)
+  if (hash('sha256', content) !== sha256)
     throw new ReconciliationError(
       422,
-      'duplicate_events',
-      'The snapshot produces duplicate normalized event IDs.',
+      'digest_mismatch',
+      'The file does not match the snapshot SHA-256.',
     );
   return withTenant(database, tenantId, async (tx) => {
     if (!(await lockKrakenUser(tx, tenantId, userId)))
@@ -97,6 +89,14 @@ export async function reconcileKraken(
       const receipt = await findKrakenReceipt(tx, tenantId, userId, account, reviewId, sha256);
       if (receipt) return { status: 'applied' as const, account, reviewId, sha256, ...receipt };
     }
+    const parsed = parseSnapshot(content, account, sha256);
+    const next = new Map(parsed.events.map((event) => [event.id, event]));
+    if (next.size !== parsed.events.length)
+      throw new ReconciliationError(
+        422,
+        'duplicate_events',
+        'The snapshot produces duplicate normalized event IDs.',
+      );
     const { active, revision } = await krakenAccountState(tx, tenantId, userId, account);
     const counts: ReconciliationCounts = { added: 0, corrected: 0, retired: 0, unchanged: 0 };
     const changes: Change[] = [];
