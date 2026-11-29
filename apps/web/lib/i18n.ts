@@ -153,6 +153,9 @@ const ja = {
   },
   report: {
     title: (y: number) => `${y}年分 レポート`,
+    download: '計算レポートを保存（JSON）',
+    reportId: 'レポートID',
+    legacyDownload: 'このレポートは旧形式のため、検証用のIDがありません。',
     returnFigures: '確定申告に記入する金額（円未満切り捨て）',
     disposals: '譲渡（売却・交換・手数料支払い）',
     income: '受取（ステーキング・エアドロップ等）',
@@ -398,6 +401,9 @@ const en: Dict = {
   },
   report: {
     title: (y: number) => `${y} report`,
+    download: 'Download calculation (JSON)',
+    reportId: 'Report ID',
+    legacyDownload: 'This older report has no verification ID.',
     returnFigures: 'Figures for your return',
     disposals: 'Disposals (sales, swaps, fees paid in crypto)',
     income: 'Crypto received (staking, airdrops, …)',

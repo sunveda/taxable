@@ -2,6 +2,9 @@
 
 Save the full JSON response from `POST /v1/users/{userId}/calculations` and retain its `provenance.reportId` with your records. The API reads the ledger, overrides and selected opening balances, prices and broker evidence in one repeatable-read database transaction. Running the same calculation again against the same inputs produces the same response bytes. Dates, lot and event IDs, issue details, and exact decimal strings are part of the output.
 
+On the web Report page, choose **Download calculation (JSON)** to save the displayed calculation. The download uses the response already on screen. Keep the displayed report ID separately for the offline verification command below. Demo files carry a `demo` filename prefix and use the same verifier. When connected to an older API, the download preserves the original JSON and the page indicates that its verification ID is unavailable.
+
+
 ## Check a saved file
 
 From the repository root, run the offline report command. Give it the report ID you retained separately when you want to check that the file belongs to that specific calculation.

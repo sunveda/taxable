@@ -1,3 +1,5 @@
+import type { CalculationProvenance } from '@svdt/tax-engine/report-provenance';
+
 /**
  * JSON shapes of the svdt API (`apps/api`, OpenAPI at /v1/openapi.json). Decimals are exact
  * strings. Hand-written until `packages/api-client` is generated from the OpenAPI document.
@@ -198,6 +200,8 @@ export type Summary =
     };
 
 export interface Calculation {
+  /** Older API responses predate the v1 manifest. Preserve their original payload on download. */
+  provenance?: CalculationProvenance;
   engineVersion: string;
   rulePack: { id: Jurisdiction; version: string; status: string };
   taxYear: number;

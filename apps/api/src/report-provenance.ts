@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto';
-import stableStringify from 'fast-json-stable-stringify';
+import { hash } from 'node:crypto';
+import { canonicalJson, fingerprintReport } from '@svdt/tax-engine/report-provenance';
 import type { CalculationResult } from '@svdt/tax-engine';
 import type { z } from '@hono/zod-openapi';
 import { ReportProvenance, type CalculationSchema } from './schemas';
@@ -7,30 +7,17 @@ import { ReportProvenance, type CalculationSchema } from './schemas';
 type Provenance = z.infer<typeof ReportProvenance>;
 type Report = z.infer<typeof CalculationSchema>;
 type Inputs = Record<keyof Provenance['inputs'], unknown>;
-const hashText = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
-export const digest = (data: unknown) => hashText(stableStringify(data));
+const sha256 = (text: string) => hash('sha256', text);
+export const digest = (data: unknown) => sha256(canonicalJson(data));
 
-/** Canonical JSON keeps arrays ordered and preserves every Decimal as its exact JSON string. */
 export function sealReport(
   payload: CalculationResult &
     Pick<Report, 'transferMatches' | 'reconciliation' | 'unreportedSalesWorksheet'>,
   inputs: Inputs,
 ): Report {
-  const serialized = stableStringify(payload);
-  const base = {
-    format: 'svdt-calculation-v1' as const,
-    inputs: {
-      ledger: digest(inputs.ledger),
-      overrides: digest(inputs.overrides),
-      prices: digest(inputs.prices),
-      openingPositions: digest(inputs.openingPositions),
-      settings: digest(inputs.settings),
-      brokerEvidence: digest(inputs.brokerEvidence),
-    },
-    outputHash: hashText(serialized),
-  };
+  const { serialized, provenance } = fingerprintReport(payload, inputs, sha256);
   const data = JSON.parse(serialized) as Omit<Report, 'provenance'>;
-  return { ...data, provenance: { ...base, reportId: digest(base) } };
+  return { ...data, provenance };
 }
 
 /** Check an exported v1 envelope offline. Component hashes describe the inputs used by the server. */

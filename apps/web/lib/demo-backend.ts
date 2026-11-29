@@ -1,3 +1,4 @@
+import { hash } from 'node:crypto';
 import {
   importCsv as parseCsv,
   decodeText,
@@ -7,6 +8,7 @@ import {
 } from '@svdt/importers';
 import type { LedgerEvent as EngineEvent } from '@svdt/domain';
 import { getRulePack } from '@svdt/rule-packs';
+import { fingerprintReport } from '@svdt/tax-engine/report-provenance';
 import { calculate, type Override } from '@svdt/tax-engine';
 import {
   ApiError,
@@ -168,6 +170,7 @@ export const demoBackend: Backend = {
       eventId: o.eventId,
       createdAt: o.createdAt,
       author: o.author,
+      ...(o.note ? { note: o.note } : {}),
       action: o.action,
     }));
     try {
@@ -179,8 +182,26 @@ export const demoBackend: Backend = {
         ...(req.methods?.default ? { methods: { default: req.methods.default } } : {}),
         ...(req.timeZone ? { timeZone: req.timeZone } : {}),
       });
-      const plain = JSON.parse(JSON.stringify(result)) as Omit<Calculation, 'transferMatches'>;
-      return { ...plain, transferMatches: matched.matches };
+      const { serialized, provenance } = fingerprintReport(
+        { ...result, transferMatches: matched.matches },
+        {
+          ledger,
+          overrides,
+          prices: [],
+          openingPositions: [],
+          settings: {
+            engineVersion: result.engineVersion,
+            rulePack: result.rulePack,
+            taxYear: result.taxYear,
+            timeZone: result.timeZone,
+            methods: req.methods ?? {},
+            reportingCurrency: result.reportingCurrency,
+          },
+          brokerEvidence: { selected: null, snapshots: [], review: null },
+        },
+        (text) => hash('sha256', text),
+      );
+      return { ...(JSON.parse(serialized) as Calculation), provenance };
     } catch (e) {
       if (e instanceof Error && e.name === 'UnsupportedTaxYearError') {
         throw new ApiError(422, 'unsupported_tax_year', e.message);

@@ -2,6 +2,8 @@ import { dec } from '@svdt/domain';
 import { rulePacks } from '@svdt/rule-packs';
 import type { Metadata } from 'next';
 import type { Calculation, Disposal, Lot } from '../../lib/api-types';
+import { getBackend } from '../../lib/backend';
+import { DownloadReport } from './download-report';
 import { getCalculation } from '../../lib/data';
 import { asset, date, money, qty } from '../../lib/format';
 import { t, type Lang } from '../../lib/i18n';
@@ -33,6 +35,20 @@ export default async function Report() {
         <div className="notice error">{error}</div>
       ) : (
         <>
+          <section className="card report-download">
+            <DownloadReport
+              json={JSON.stringify(calc)}
+              filename={`svdt-${getBackend().mode === 'demo' ? 'demo-' : ''}${calc.rulePack.id}-${calc.taxYear}-${calc.provenance?.reportId ?? 'legacy'}.json`}
+              label={tr.report.download}
+            />
+            {calc.provenance ? (
+              <p className="muted small">
+                {tr.report.reportId} <code>{calc.provenance.reportId}</code>
+              </p>
+            ) : (
+              <p className="muted small">{tr.report.legacyDownload}</p>
+            )}
+          </section>
           <ReturnFigures calc={calc} lang={session.lang} />
           <Disposals calc={calc} lang={session.lang} />
           <Income calc={calc} lang={session.lang} />

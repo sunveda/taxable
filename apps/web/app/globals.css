@@ -611,3 +611,7 @@ code {
   text-align: center;
   padding: 32px 16px;
 }
+
+.report-download code {
+  overflow-wrap: anywhere;
+}
