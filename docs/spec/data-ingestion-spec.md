@@ -101,7 +101,8 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 | bitbank brokerage (販売所 売買履歴) | JP | CSV | 🟡 implemented, unverified |
 | bitbank exchange, GMO Coin, SBI VC Trade, bitTrade | JP | CSV (several may offer 業界標準フォーマット) | ⏳ |
 | Exchange API sync (Coinbase, Kraken, bitFlyer) | US/JP | Read-only API keys (ADR-0014) | ⏳ |
-| BTC, EVM (Ethereum, Base, Arbitrum, Optimism, Polygon), Solana | all | Address import via indexer | ⏳ |
+| Bitcoin mainnet address | all | Confirmed Esplora history and offline snapshot | Implemented for one address per lookup |
+| Bitcoin xpub, EVM (Ethereum, Base, Arbitrum, Optimism, Polygon), Solana | all | Address import via indexer | ⏳ |
 
 ## 7a. Kraken ledger specifics
 - **Pending + credited rows.** Kraken lists a funding movement twice: pending (blank `txid`) and credited (with `txid`). A blank-`txid` deposit or withdrawal is skipped when the same `refid` has a credited row of the same type and asset. Without a credited twin it is imported, with an `assumption` warning.
@@ -127,3 +128,11 @@ An identical repeated order in one file counts once. If rows disagree for the sa
 - **Labels:** 取引種別 values vary by exchange. Importers decide what happened from structure (増加/減少 columns, signed quantities). Labels are used only to recognise income (ステーキング, 貸暗号資産, エアドロップ, 報酬 …). Anything else crypto-in-only becomes a deposit with unknown basis, for the user to review.
 - **Values:** bitFlyer's 通貨1の対円レート gives a JPY value for received coins, used for income and deposits.
 - **Industry standard format:** Coincheck's 業界標準フォーマット follows the JCBA reference format (2021). Other Japanese exchanges adopting it should be covered by the same importer once verified.
+
+### Bitcoin mainnet address history
+
+On the import page, enter a public Bitcoin mainnet address to request its confirmed history from Blockstream’s Esplora indexer. The browser sends the address directly to Blockstream. The preview can be downloaded as a Taxable snapshot or saved to a named account. A snapshot contains the original address statistics, transaction pages and both observed tip hashes. It can be uploaded again offline through the ordinary web or API CSV import. [Esplora API](https://github.com/Blockstream/esplora/blob/d75380589f2a0cbd6bdaf32547287b85bfdfa87a/API.md)
+
+Each address is tracked separately. Outputs received from outside become deposits with unknown basis. When the address supplied every input, each outgoing output becomes a withdrawal and the miner fee becomes a separate event. Change returned to the same address remains in place. Importing a second address you own lets Taxable match both sides by transaction ID and output index. If both addresses share a ledger account, the coins keep their original tax lot. An exchange record without an on-chain output identifier can still use the usual time and quantity matching. Transactions with both owned and outside inputs require individual review because the chain does not attribute each payment or fee to a particular input. Coinbase outputs also need review to determine their income treatment.
+
+Refreshes recheck the confirmed transaction count, funded and spent output counts and satoshi totals before saving. A different tip during collection, incomplete history or a snapshot that would silently drop previously saved events requires another lookup or reconciliation. The upload limit is 4 MiB. Mempool activity, extended public keys and automated chain-reorganization reconciliation remain open.

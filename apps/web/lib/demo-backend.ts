@@ -1,6 +1,7 @@
 import {
   importCsv as parseCsv,
   decodeText,
+  BitcoinSnapshotError,
   matchTransfers,
   UnclosedCsvQuoteError,
   UnknownFormatError,
@@ -79,10 +80,25 @@ export const demoBackend: Backend = {
     try {
       parsed = parseCsv(text, { accountId: account, ...(importerId ? { importerId } : {}) });
     } catch (e) {
+      if (e instanceof BitcoinSnapshotError)
+        throw new ApiError(422, 'invalid_bitcoin_snapshot', e.message);
       if (e instanceof UnclosedCsvQuoteError)
         throw new ApiError(422, 'unclosed_csv_quote', e.message, e.line);
       if (e instanceof UnknownFormatError) throw new ApiError(422, 'unknown_format', e.message);
       throw e;
+    }
+    if (parsed.bitcoinAddress) {
+      const prefix = 'bitcoin:' + parsed.bitcoinAddress + ':';
+      const ids = new Set(parsed.events.map((e) => e.id));
+      for (const [id, row] of s.events) {
+        if (id.startsWith(prefix) && (row.accountName !== account || !ids.has(id))) {
+          throw new ApiError(
+            409,
+            'bitcoin_conflict',
+            'Snapshot conflicts with saved address history.',
+          );
+        }
+      }
     }
     const importId = newId('imp');
     let upserted = 0;

@@ -4,14 +4,16 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./bitcoin": "./src/formats/bitcoin.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"
   },
   "dependencies": {
-    "@svdt/domain": "workspace:*"
+    "@svdt/domain": "workspace:*",
+    "zod": "4.6.6"
   },
   "devDependencies": {
     "@svdt/config": "workspace:*",

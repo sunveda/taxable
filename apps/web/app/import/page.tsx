@@ -4,6 +4,7 @@ import { getBackend } from '../../lib/backend';
 import { dateTime } from '../../lib/format';
 import { t } from '../../lib/i18n';
 import { getSession } from '../../lib/session';
+import { BitcoinForm } from './bitcoin-form';
 import { ImportForm } from './import-form';
 
 export const metadata: Metadata = { title: 'Import' };
@@ -39,6 +40,7 @@ export default async function ImportPage() {
           accounts={[...new Set(imports.map((i) => i.accountName))]}
         />
       </section>
+      <BitcoinForm lang={session.lang} />
       <section className="card">
         <h2>{tr.history}</h2>
         {imports.length === 0 ? (

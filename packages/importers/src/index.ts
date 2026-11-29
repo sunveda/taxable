@@ -1,4 +1,5 @@
 import { parseCsvRecords, toTable } from './csv';
+import { bitcoinSnapshotCsv } from './formats/bitcoin';
 import { bitbankBrokerageCsv } from './formats/bitbank';
 import { canonicalCsv } from './formats/canonical';
 import { coinbaseCsv } from './formats/coinbase';
@@ -8,6 +9,7 @@ import { krakenLedgersCsv } from './formats/kraken';
 import type { CsvImporter, ImportContext, ImportResult } from './types';
 
 export * from './types';
+export { BitcoinSnapshotError } from './formats/bitcoin';
 export { decodeText } from './text';
 export { matchTransfers, type MatchOptions, type TransferMatch } from './match-transfers';
 export { parseCsvRecords, toTable, UnclosedCsvQuoteError, type CsvTable } from './csv';
@@ -21,6 +23,7 @@ export const csvImporters: readonly CsvImporter[] = [
   jpIndustryStandardCsv,
   bitflyerCsv,
   bitbankBrokerageCsv,
+  bitcoinSnapshotCsv,
 ];
 
 export class UnknownFormatError extends Error {

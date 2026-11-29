@@ -75,6 +75,9 @@ const ja = {
     unverifiedNote:
       'この形式は実際のエクスポートでの検証前です。結果を取引所の記録と照らし合わせてください。',
     errors: {
+      bitcoinConflict:
+        '同じ口座名で最新の履歴を取得してください。保存済みの取引が含まれない場合は照合が必要です。',
+      invalidBitcoin: 'Bitcoinの履歴が不完全です。アドレスの履歴をもう一度取得してください。',
       noFile: 'ファイルを選んでください。',
       badAccount: '口座名は英数字・ドット・ハイフン・下線（64文字以内）で入力してください。',
       tooLarge: 'ファイルが大きすぎます（4MBまで）。',
@@ -319,6 +322,10 @@ const en: Dict = {
     unverifiedNote:
       "This format hasn't been checked against real exports yet. Compare the result with your exchange's records.",
     errors: {
+      bitcoinConflict:
+        'Use the same account and fetch the current address history. Missing previously saved events need reconciliation.',
+      invalidBitcoin:
+        'The Bitcoin snapshot is incomplete or inconsistent. Fetch the address history again.',
       noFile: 'Choose a file.',
       badAccount: 'Use letters, digits, dots, hyphens or underscores (up to 64).',
       tooLarge: 'The file is too large (4 MB maximum).',

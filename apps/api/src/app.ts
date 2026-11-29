@@ -3,6 +3,7 @@ import {
   addOverride,
   authenticate,
   createUser,
+  checkBitcoinSnapshot,
   getUser,
   listEvents,
   listImports,
@@ -18,6 +19,7 @@ import {
 } from '@svdt/db';
 import {
   csvImporters,
+  BitcoinSnapshotError,
   decodeText,
   importCsv,
   matchTransfers,
@@ -202,7 +204,8 @@ export function createApp(database: Database) {
         401: err('Missing or invalid API key'),
         404: err('No such user'),
         413: err('File too large'),
-        422: err('Unrecognized file format or unclosed quoted field'),
+        409: err('Bitcoin snapshot conflicts with saved history'),
+        422: err('Unrecognized or incomplete import'),
       },
     }),
     async (c) => {
@@ -218,6 +221,8 @@ export function createApp(database: Database) {
       try {
         parsed = importCsv(text, { accountId: account, ...(importerId ? { importerId } : {}) });
       } catch (e) {
+        if (e instanceof BitcoinSnapshotError)
+          return c.json(errorBody('invalid_bitcoin_snapshot', e.message), 422);
         if (e instanceof UnclosedCsvQuoteError) {
           return c.json(
             { error: { code: 'unclosed_csv_quote', message: e.message, line: e.line } },
@@ -232,6 +237,18 @@ export function createApp(database: Database) {
       const { tenantId } = c.var.caller;
       const saved = await tenant(c, async (tx) => {
         if (!(await getUser(tx, tenantId, userId))) return null;
+        if (
+          parsed.bitcoinAddress &&
+          !(await checkBitcoinSnapshot(
+            tx,
+            tenantId,
+            userId,
+            account,
+            parsed.bitcoinAddress,
+            parsed.events,
+          ))
+        )
+          return 'bitcoin_conflict' as const;
         return saveImport(tx, {
           tenantId,
           userId,
@@ -246,6 +263,14 @@ export function createApp(database: Database) {
         });
       });
       if (!saved) return c.json(noUser, 404);
+      if (saved === 'bitcoin_conflict')
+        return c.json(
+          errorBody(
+            'bitcoin_conflict',
+            'Use the original account and a complete current snapshot. Previously saved address events would be omitted or assigned to another account.',
+          ),
+          409,
+        );
       return c.json(
         {
           ...saved,

@@ -123,6 +123,34 @@ export interface SaveImportResult {
   conflicts: string[];
 }
 
+/** Serialize full address imports, including the first two concurrent uploads. */
+export async function checkBitcoinSnapshot(
+  tx: Tx,
+  tenantId: string,
+  userId: string,
+  account: string,
+  address: string,
+  next: readonly LedgerEvent[],
+) {
+  await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.tenantId, tenantId), eq(users.id, userId)))
+    .for('update');
+  const prior = await tx
+    .select({ id: events.id, account: events.accountName })
+    .from(events)
+    .where(
+      and(
+        eq(events.tenantId, tenantId),
+        eq(events.userId, userId),
+        sql`starts_with(${events.id}, ${'bitcoin:' + address + ':'})`,
+      ),
+    );
+  const ids = new Set(next.map((e) => e.id));
+  return prior.every((row) => row.account === account && ids.has(row.id));
+}
+
 const CHUNK = 500;
 
 /**

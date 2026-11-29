@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { captureBitcoinAddress } from '@svdt/importers/bitcoin';
 import { createApiKey, createDatabase, createTenant, migrate, type Database } from '@svdt/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
@@ -419,5 +421,54 @@ describe('deletion', () => {
     expect((await call('GET', `/v1/users/${userId}`)).status).toBe(404);
     expect((await call('GET', `/v1/users/${userId}/events`)).status).toBe(404);
     expect((await call('DELETE', `/v1/users/${userId}`)).status).toBe(404);
+  });
+});
+
+describe('Bitcoin snapshot ledger consistency', () => {
+  it('keeps one account and refuses a stale or truncated replay atomically', async () => {
+    const user = await newUser();
+    const source = readFileSync(new URL('./fixtures/bitcoin-mainnet.csv', import.meta.url), 'utf8');
+    const address = '1FhNPRh1TxVidoKkWFEpdmK5RXw9vG1KUb';
+    const earlier = await captureBitcoinAddress(address, async (path) =>
+      path === 'blocks/tip/hash'
+        ? 'a'.repeat(64)
+        : JSON.stringify({
+            address,
+            chain_stats: {
+              tx_count: 0,
+              funded_txo_count: 0,
+              funded_txo_sum: 0,
+              spent_txo_count: 0,
+              spent_txo_sum: 0,
+            },
+          }),
+    );
+    expect((await importCsv(user, earlier, 'cold')).status).toBe(201);
+    expect((await importCsv(user, source, 'cold')).status).toBe(201);
+    expect((await importCsv(user, source, 'cold')).status).toBe(201);
+    for (const [data, account] of [
+      [earlier, 'cold'],
+      [source, 'other'],
+    ] as const) {
+      const response = await importCsv(user, data, account);
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ error: { code: 'bitcoin_conflict' } });
+    }
+    expect((await importCsv(user, source.slice(0, source.lastIndexOf('\n')), 'cold')).status).toBe(
+      422,
+    );
+    const receipts = (await (await call('GET', '/v1/users/' + user + '/imports')).json()) as {
+      data: unknown[];
+    };
+    expect(receipts.data).toHaveLength(3);
+    const ledger = (await (await call('GET', '/v1/users/' + user + '/events')).json()) as {
+      data: unknown[];
+    };
+    expect(ledger.data).toHaveLength(3);
+    expect(ledger.data).toMatchObject([
+      { event: { kind: 'external_deposit', received: { asset: 'BTC', quantity: '55.86' } } },
+      { event: { kind: 'external_withdrawal', sent: { asset: 'BTC', quantity: '40.42' } } },
+      { event: { kind: 'external_withdrawal', sent: { asset: 'BTC', quantity: '15.44' } } },
+    ]);
   });
 });
