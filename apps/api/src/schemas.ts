@@ -484,6 +484,13 @@ export const CompareReportsQuery = z.object({
     .regex(/^(0|[1-9][0-9]{0,9})$/)
     .optional(),
 });
+export const PreviewQuery = CompareReportsQuery.partial().refine(
+  ({ offset, after }) => !offset || offset === '0' || !!after,
+  { message: 'Paging a preview requires the reviewed after ID' },
+);
+export const PreviewBody = CalculateBody.omit({ archiveReportId: true })
+  .strict()
+  .openapi('PreviewCalculationRequest');
 export const ReportComparison = z
   .object({
     before: sha256,

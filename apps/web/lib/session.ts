@@ -54,12 +54,13 @@ export const METHODS: Record<Jurisdiction, readonly Method[]> = {
   us: ['FIFO', 'HIFO', 'LIFO'],
 };
 
-/** Tax years offered: the last five the rule pack supports, up to this year. */
+/** Keep the current reporting year first and allow every year the rule pack can calculate. */
 export function taxYears(j: Jurisdiction, now = new Date()): number[] {
   const { from, to } = rulePacks[j].supportedYears;
-  const last = Math.min(to, now.getUTCFullYear());
+  const current = Math.max(from, Math.min(to, now.getUTCFullYear()));
   const years: number[] = [];
-  for (let y = last; y >= Math.max(from, last - 4); y--) years.push(y);
+  for (let y = current; y >= from; y--) years.push(y);
+  for (let y = current + 1; y <= to; y++) years.push(y);
   return years;
 }
 

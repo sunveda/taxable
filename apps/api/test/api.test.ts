@@ -5,6 +5,7 @@ import {
   ImportSchema,
   OpeningBalanceMeta,
   OpeningBalancePage,
+  ReportComparison,
   PriceSnapshotMeta,
 } from '../src/schemas';
 import { createHash } from 'node:crypto';
@@ -1357,6 +1358,75 @@ describe('saved calculation history', () => {
       data: [{ id: ids[1] }],
       nextCursor: null,
     });
+  });
+
+  it('previews the current calculation without archiving, pins later pages and only saves the reviewed result', async () => {
+    const user = await newUser();
+    const path = '/v1/users/' + user + '/calculations';
+    const settings = { jurisdiction: 'us', taxYear: 2025 };
+    const original = await (await call('POST', path, { json: settings })).json();
+    const before = verifyReport(original).provenance.reportId;
+    const save = (archiveReportId: string) =>
+      call('POST', path, { json: { ...settings, archiveReportId } });
+    expect((await save(before)).status).toBe(200);
+    const originalHistory = await (await call('GET', path)).json();
+    const preview = path + '/' + before + '/preview';
+    expect(await (await call('POST', preview, { json: settings })).json()).toMatchObject({
+      before,
+      after: before,
+      changes: [],
+      changedInputs: [],
+      nextOffset: null,
+    });
+    const sales = Array.from(
+      { length: 58 },
+      (_, n) => `2025-05-01T10:00:00Z,trade,BTC,0.0001,USD,4,,,preview-${n}`,
+    );
+    expect((await importCsv(user, [CSV.split('\n')[0], ...sales].join('\n'))).status).toBe(201);
+    const first = await call('POST', preview, { json: settings });
+    expect(first.headers.get('cache-control')).toBe('private, no-store');
+    expect(first.status).toBe(200);
+    const page = ReportComparison.parse(await first.json());
+    const candidate = await (await call('POST', path, { json: settings })).json();
+    const expected = compareReports(original, candidate);
+    expect(page).toEqual({
+      ...expected,
+      changes: expected.changes.slice(0, 50),
+      totalChanges: expected.changes.length,
+      nextOffset: 50,
+    });
+    const nextPage = preview + '?after=' + page.after + '&offset=50';
+    expect(await (await call('POST', nextPage, { json: settings })).json()).toMatchObject({
+      before,
+      after: page.after,
+      changes: expected.changes.slice(50, 100),
+    });
+    expect((await call('POST', preview + '?offset=50', { json: settings })).status).toBe(400);
+    expect(
+      (await call('POST', preview, { json: { ...settings, archiveReportId: page.after } })).status,
+    ).toBe(400);
+    expect((await call('POST', preview, { json: { ...settings, taxYear: 2024 } })).status).toBe(
+      422,
+    );
+    expect(
+      (await call('POST', preview, { json: { ...settings, jurisdiction: 'jp' } })).status,
+    ).toBe(422);
+    expect((await call('POST', preview, { key: keyB, json: settings })).status).toBe(404);
+    expect((await call('POST', preview, { key: null, json: settings })).status).toBe(401);
+    const other = await newUser();
+    expect((await call('POST', preview.replace(user, other), { json: settings })).status).toBe(404);
+    expect(await (await call('GET', path)).json()).toEqual(originalHistory);
+    expect((await importCsv(user)).status).toBe(201);
+    expect((await call('POST', nextPage, { json: settings })).status).toBe(409);
+    expect((await save(page.after)).status).toBe(409);
+    expect(await (await call('GET', path)).json()).toEqual(originalHistory);
+    const refreshed = ReportComparison.parse(
+      await (await call('POST', preview, { json: settings })).json(),
+    );
+    expect((await save(refreshed.after)).headers.get('Content-Location')).toBe(
+      path + '/' + refreshed.after,
+    );
+    expect(await (await call('GET', path + '/' + before)).json()).toEqual(original);
   });
 
   it('pages verified saved changes in offline comparison order and enforces ownership on both IDs', async () => {
