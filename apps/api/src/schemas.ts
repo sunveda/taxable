@@ -477,17 +477,23 @@ export const ReportProvenance = z
   })
   .openapi('CalculationProvenance');
 
-export const CompareReportsQuery = z.object({
+const reportPairQuery = z.object({
   after: sha256,
   offset: z
     .string()
     .regex(/^(0|[1-9][0-9]{0,9})$/)
     .optional(),
 });
-export const PreviewQuery = CompareReportsQuery.partial().refine(
-  ({ offset, after }) => !offset || offset === '0' || !!after,
-  { message: 'Paging a preview requires the reviewed after ID' },
-);
+export const CompareReportsQuery = reportPairQuery
+  .extend({ download: z.literal('1').optional() })
+  .refine(({ download, offset }) => !download || offset === undefined, {
+    message: 'A complete comparison download cannot specify an offset',
+  });
+export const PreviewQuery = reportPairQuery
+  .partial()
+  .refine(({ offset, after }) => !offset || offset === '0' || !!after, {
+    message: 'Paging a preview requires the reviewed after ID',
+  });
 export const PreviewBody = CalculateBody.omit({ archiveReportId: true })
   .strict()
   .openapi('PreviewCalculationRequest');

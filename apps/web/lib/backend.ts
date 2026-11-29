@@ -84,6 +84,7 @@ export interface Backend {
     offset: string,
     after?: string,
   ): Promise<SavedReportComparison>;
+  downloadSavedComparison(userId: string, before: string, after: string): Promise<Response>;
   downloadSavedCalculation(userId: string, reportId: string): Promise<Response>;
   calculate(userId: string, req: CalculateRequest): Promise<Calculation>;
 }
@@ -221,6 +222,15 @@ function httpBackend(base: string, key: string): Backend {
           '/preview?' +
           new URLSearchParams({ offset, ...(after && { after }) }),
         { json: req },
+      ),
+    downloadSavedComparison: (userId, before, after) =>
+      request(
+        'GET',
+        u(userId) +
+          '/calculations/' +
+          encodeURIComponent(before) +
+          '/compare?' +
+          new URLSearchParams({ after, download: '1' }),
       ),
     downloadSavedCalculation: (userId, reportId) =>
       request('GET', u(userId) + '/calculations/' + encodeURIComponent(reportId)),

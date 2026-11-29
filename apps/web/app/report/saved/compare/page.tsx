@@ -56,6 +56,17 @@ export default async function CompareReports({
           >
             {tr.swap}
           </Link>
+          <p>
+            <a
+              href={
+                pathname +
+                '/download?' +
+                new URLSearchParams({ before: result.before, after: result.after })
+              }
+            >
+              {tr.downloadComparison}
+            </a>
+          </p>
           <ComparisonChanges
             result={result}
             lang={session.lang}

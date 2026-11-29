@@ -189,6 +189,11 @@ const ja = {
     noChanges: '出力値はすべて一致しています。',
     noPage: 'このページに変更項目はありません。',
     comparisonError: '両方の保存済みレポートを取得して検証できませんでした。',
+    downloadComparison: 'すべての差分をダウンロード（JSON）',
+    comparisonDownloadError:
+      '差分ファイルをダウンロードできませんでした。保存済みレポートに戻り、比較する2件をもう一度開いてください。',
+    comparisonDownloadUnsupported:
+      'APIから完全な差分ファイルを取得できませんでした。ブラウザーの戻るボタンで比較画面に戻ると、ページごとに差分を確認できます。',
     swap: '比較の向きを入れ替える',
     path: 'レポート内の位置（JSON Pointer）',
     beforeValue: '変更前',
@@ -523,6 +528,11 @@ const en: Dict = {
     noChanges: 'The output values are identical.',
     noPage: 'No changes on this page.',
     comparisonError: 'Could not retrieve and verify both saved reports.',
+    downloadComparison: 'Download all changes (JSON)',
+    comparisonDownloadError:
+      'The complete comparison could not be downloaded. Go back to Saved reports and open the two reports again.',
+    comparisonDownloadUnsupported:
+      'The API did not confirm a complete comparison file. Use your browser’s Back button to continue reviewing the changes page by page.',
     swap: 'Reverse comparison',
     path: 'Report field (JSON Pointer)',
     beforeValue: 'Before',

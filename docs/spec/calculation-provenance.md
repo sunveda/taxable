@@ -104,6 +104,10 @@ In **Saved reports**, choose **Use as the before report**, then **Compare with t
 
 The partner endpoint is `GET /v1/users/{userId}/calculations/{beforeId}/compare?after={afterId}`. It verifies each stored document against its requested ID and uses the same comparison as the offline command. The result contains `before`, `after`, `changedInputs`, `changes`, `totalChanges` and `nextOffset`. Read the next 50 changes by passing `nextOffset` as `offset` until it is null. An added field carries its new value, a removed field carries its previous value, and a modified field carries both. JSON null is a value distinct from an absent field. An unavailable report returns HTTP 404. An archived document that fails verification returns HTTP 409.
 
+Choose **Download all changes (JSON)** on any comparison page to export the entire comparison in its displayed direction. The file contains the two verified report IDs, the names of the changed inputs, and every output change with its JSON Pointer path and values. Reversing the comparison also reverses the download. Identical reports produce an empty change list.
+
+Partners can request the same attachment by adding `&download=1` to the comparison endpoint and omitting `offset`. The response has the full `changes` array, its `totalChanges` count and a null `nextOffset`. The download uses the same workspace access and report verification as the paged response.
+
 ### Preview a recalculation before saving
 
 From **Saved reports**, choose **Compare with current calculation**. Select the saved report’s jurisdiction and tax year in Settings. The year selector includes every year supported by the installed rule pack and defaults to the current year when available. The preview uses the current ledger, corrections, workspace method, time zone, selected prices and opening balances. It shows the input categories and output values that changed. **Save this report** archives the reviewed result if its ID still matches. The original report keeps its ID and contents.

@@ -66,11 +66,11 @@ export function compareReports(before: unknown, after: unknown) {
   return { ...result, changes };
 }
 
-export function compareSavedReportPage(
+export function compareSavedReports(
   before: unknown,
   after: unknown,
   expected: { before: string; after: string },
-  offset: number,
+  pageOffset: number | null,
 ) {
   const changes: Change[] = [];
   let totalChanges = 0;
@@ -78,11 +78,12 @@ export function compareSavedReportPage(
     before,
     after,
     (change) => {
-      if (totalChanges >= offset && changes.length < 50) changes.push(change);
+      if (pageOffset === null || (totalChanges >= pageOffset && changes.length < 50))
+        changes.push(change);
       totalChanges++;
     },
     expected,
   );
-  const end = offset + changes.length;
+  const end = (pageOffset ?? 0) + changes.length;
   return { ...result, changes, totalChanges, nextOffset: end < totalChanges ? end : null };
 }
