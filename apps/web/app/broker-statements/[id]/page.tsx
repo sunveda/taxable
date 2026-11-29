@@ -1,7 +1,9 @@
+import { OpeningLink } from '../../opening-balances/link';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Statement, Reconciliation } from '../../../lib/broker-statements';
 import { ApiError, type Calculation } from '../../../lib/api-types';
+import { calculateForSession } from '../../../lib/calculation-inputs';
 import { getBackend } from '../../../lib/backend';
 import { t, type Lang } from '../../../lib/i18n';
 import { getSession } from '../../../lib/session';
@@ -27,7 +29,7 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
   const method = session.jurisdiction === 'us' ? session.method : 'FIFO';
   let calc: Calculation | null = null;
   try {
-    calc = await backend.calculate(session.userId, {
+    calc = await calculateForSession(backend, session, {
       jurisdiction: 'us',
       taxYear: statement.taxYear,
       methods: { default: method },
@@ -71,6 +73,9 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
             {tr.unreported}
           </Link>
         </p>
+      )}
+      {!demo && session.openingIds.USD && (
+        <OpeningLink lang={session.lang} id={session.openingIds.USD} />
       )}
       <h1>{tr.comparison}</h1>
       <p>

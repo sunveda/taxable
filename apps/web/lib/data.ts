@@ -2,6 +2,7 @@ import 'server-only';
 import { cache } from 'react';
 import type { Calculation } from './api-types';
 import { getBackend } from './backend';
+import { calculateForSession } from './calculation-inputs';
 import { getSession, type Session } from './session';
 
 /** One calculation per request, shared by the layout and the page. */
@@ -9,7 +10,7 @@ export const getCalculation = cache(
   async (): Promise<{ session: Session; calc: Calculation | null; error: string | null }> => {
     const session = await getSession();
     try {
-      const calc = await getBackend().calculate(session.userId, {
+      const calc = await calculateForSession(getBackend(), session, {
         jurisdiction: session.jurisdiction,
         taxYear: session.taxYear,
         methods: { default: session.method },

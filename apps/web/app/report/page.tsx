@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { OpeningLink } from '../opening-balances/link';
 import { brokerCopy } from '../broker-statements/copy';
 import { dec } from '@svdt/domain';
 import { rulePacks } from '@svdt/rule-packs';
@@ -34,6 +35,12 @@ export default async function Report() {
         </div>
         <YearSwitcher session={session} />
       </div>
+      {getBackend().mode === 'api' && (
+        <OpeningLink
+          lang={session.lang}
+          id={session.openingIds[session.jurisdiction === 'us' ? 'USD' : 'JPY']}
+        />
+      )}
       {error || !calc ? (
         <div className="notice error">{error}</div>
       ) : (

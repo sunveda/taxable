@@ -9,6 +9,7 @@ import {
   type OverrideAction,
   type OverrideRow,
 } from './api-types';
+import type { OpeningMeta, OpeningBalance } from './opening-balances';
 import type { Statement, StatementMeta } from './broker-statements';
 import { demoBackend } from './demo-backend';
 
@@ -23,6 +24,12 @@ import { demoBackend } from './demo-backend';
  */
 export interface Backend {
   readonly mode: 'api' | 'demo';
+  saveOpening(userId: string, content: Uint8Array): Promise<OpeningMeta>;
+  listOpenings(
+    userId: string,
+    cursor?: string,
+  ): Promise<{ data: OpeningMeta[]; nextCursor: string | null }>;
+  getOpening(userId: string, id: string): Promise<OpeningBalance>;
   importCsv(
     userId: string,
     input: { account: string; filename: string | null; importerId?: string; content: Uint8Array },
@@ -104,6 +111,15 @@ function httpBackend(base: string, key: string): Backend {
   const u = (userId: string) => `/v1/users/${encodeURIComponent(userId)}`;
   return {
     mode: 'api',
+    saveOpening: (userId, content) =>
+      call('POST', u(userId) + '/opening-balances', { bytes: content, type: 'application/json' }),
+    listOpenings: (userId, cursor) =>
+      call(
+        'GET',
+        u(userId) + '/opening-balances' + (cursor ? '?cursor=' + encodeURIComponent(cursor) : ''),
+      ),
+    getOpening: (userId, id) =>
+      call('GET', u(userId) + '/opening-balances/' + encodeURIComponent(id)),
     importStatement: (userId, account, taxYear, content) => {
       const query = new URLSearchParams({ account, taxYear: String(taxYear) });
       return call('POST', `${u(userId)}/broker-statements?${query}`, {

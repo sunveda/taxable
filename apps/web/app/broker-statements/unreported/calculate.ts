@@ -1,4 +1,5 @@
 import { ApiError, type Calculation } from '../../../lib/api-types';
+import { calculateForSession } from '../../../lib/calculation-inputs';
 import { getBackend } from '../../../lib/backend';
 import {
   statementAccount,
@@ -20,7 +21,7 @@ export async function calculateWorksheet(
   try {
     const backend = getBackend();
     if (backend.mode === 'demo') return { error: tr.demo };
-    const report = await backend.calculate(session.userId, {
+    const report = await calculateForSession(backend, session, {
       jurisdiction: 'us',
       taxYear: 2025,
       methods: { default: session.jurisdiction === 'us' ? session.method : 'FIFO' },

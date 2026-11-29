@@ -2,6 +2,7 @@ import 'server-only';
 import { rulePacks } from '@svdt/rule-packs';
 import { cookies } from 'next/headers';
 import type { Jurisdiction, Method } from './api-types';
+import type { BasisCurrency } from './opening-balances';
 import type { Lang } from './i18n';
 
 /**
@@ -11,6 +12,7 @@ import type { Lang } from './i18n';
  */
 export interface Session {
   userId: string;
+  openingIds: Record<BasisCurrency, string | null>;
   lang: Lang;
   jurisdiction: Jurisdiction;
   taxYear: number;
@@ -60,8 +62,13 @@ export function taxYears(j: Jurisdiction, now = new Date()): number[] {
   return years;
 }
 
+export function openingCookie(userId: string, currency: BasisCurrency) {
+  return 'svdt_opening_' + currency + '_' + encodeURIComponent(userId);
+}
+
 export async function getSession(): Promise<Session> {
   const c = await cookies();
+  const userId = configuredUserId();
   const lang: Lang = c.get('svdt_lang')?.value === 'en' ? 'en' : 'ja';
   // Japan is the first launch market.
   const jurisdiction: Jurisdiction = c.get('svdt_jurisdiction')?.value === 'us' ? 'us' : 'jp';
@@ -70,7 +77,11 @@ export async function getSession(): Promise<Session> {
   const method = c.get('svdt_method')?.value as Method | undefined;
   const tz = c.get('svdt_tz')?.value;
   return {
-    userId: configuredUserId(),
+    userId,
+    openingIds: {
+      USD: c.get(openingCookie(userId, 'USD'))?.value ?? null,
+      JPY: c.get(openingCookie(userId, 'JPY'))?.value ?? null,
+    },
     timeZone: tz && isTimeZone(tz) ? tz : null,
     lang,
     jurisdiction,

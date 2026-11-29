@@ -1,5 +1,5 @@
 import type { OpeningPosition } from '@svdt/domain';
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq, gt, sql } from 'drizzle-orm';
 import type { Tx } from './client';
 import { lockSnapshotOwner } from './repo';
 import { openingBalances } from './schema';
@@ -40,4 +40,23 @@ export async function getOpeningBalance(tx: Tx, tenantId: string, userId: string
       ),
     );
   return snapshot;
+}
+
+export function listOpeningBalances(tx: Tx, tenantId: string, userId: string, cursor?: string) {
+  return tx
+    .select({
+      id: openingBalances.id,
+      currency: openingBalances.currency,
+      positionCount: sql<number>`jsonb_array_length(${openingBalances.positions})`,
+    })
+    .from(openingBalances)
+    .where(
+      and(
+        eq(openingBalances.tenantId, tenantId),
+        eq(openingBalances.userId, userId),
+        cursor ? gt(openingBalances.id, cursor) : undefined,
+      ),
+    )
+    .orderBy(asc(openingBalances.id))
+    .limit(51);
 }
