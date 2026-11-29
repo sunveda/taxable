@@ -132,10 +132,12 @@ export const demoBackend: Backend = {
     return store(userId).imports;
   },
 
-  async listEvents(userId, { limit, cursor, eventId }) {
+  async listEvents(userId, { limit, cursor, eventId, account, kind }) {
     const s = store(userId);
     const match = eventId ? s.events.get(eventId) : undefined;
-    if (match) {
+    const accepts = (row: EventRow) =>
+      (!account || row.accountName === account) && (!kind || row.event.kind === kind);
+    if (match && accepts(match)) {
       const file = csvSources.get(match);
       return {
         data: [
@@ -147,7 +149,7 @@ export const demoBackend: Backend = {
         nextCursor: null,
       };
     }
-    const rows = eventId ? [] : sortedEvents(s);
+    const rows = eventId ? [] : sortedEvents(s).filter(accepts);
     const start = cursor ? Number(cursor) : 0;
     const data = rows.slice(start, start + limit);
     const next = start + limit < rows.length ? String(start + limit) : null;
