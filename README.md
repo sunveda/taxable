@@ -118,6 +118,16 @@ curl -X POST localhost:8787/v1/users/$USER/calculations -H "authorization: Beare
   -H 'content-type: application/json' -d '{"jurisdiction":"us","taxYear":2025}'
 ```
 
+### Retrieve an original import
+
+With a tenant API key, list the user's imports and use the selected record's ID to download its original CSV. The response preserves its encoding, byte-order mark and line endings. Files with identical content still have separate import records. The filename in the download header is safe for use as an attachment.
+
+```sh
+curl --fail "localhost:8787/v1/users/$TAXABLE_USER_ID/imports" -H "authorization: Bearer $KEY"
+curl --fail "localhost:8787/v1/users/$TAXABLE_USER_ID/imports/$IMPORT_ID/source" \
+  -H "authorization: Bearer $KEY" -o original.csv
+```
+
 ## Disclaimer
 
 Nothing in this repository is tax or legal advice. Every rule in `packages/rule-packs` is

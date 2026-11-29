@@ -223,6 +223,49 @@ describe('import → fix queue → override → recalculate', () => {
   });
 });
 
+describe('original import files', () => {
+  it('downloads exact Shift_JIS bytes through an owned import, including after shared content is deduplicated', async () => {
+    const owner = await newUser();
+    const sibling = await newUser();
+    const bytes = Buffer.concat([
+      Buffer.from('timestamp,type,id,note\r\n2025-01-02T10:00:00Z,ignore,row,'),
+      Buffer.from([0x93, 0xfa, 0x96, 0x7b]), // 日本 in Shift_JIS
+      Buffer.from('\r\n'),
+    ]);
+    const upload = async (userId: string, filename?: string) => {
+      const query = new URLSearchParams({ account: 'wallet' });
+      if (filename) query.set('filename', filename);
+      const res = await app.request(`/v1/users/${userId}/imports?${query}`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${keyA}`, 'content-type': 'text/csv' },
+        body: bytes,
+      });
+      expect(res.status).toBe(201);
+      return ((await res.json()) as { importId: string }).importId;
+    };
+    const id = await upload(owner, '../folder/取引 明細.csv');
+    const otherId = await upload(sibling);
+    const source = (user: string, imp: string) => `/v1/users/${user}/imports/${imp}/source`;
+    const response = await call('GET', source(owner, id));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('application/octet-stream');
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(response.headers.get('content-disposition')).toBe(
+      `attachment; filename="import-${id}.csv"; filename*=UTF-8''${encodeURIComponent('取引 明細.csv')}`,
+    );
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes);
+    expect((await call('GET', source(sibling, id))).status).toBe(404);
+    expect((await call('GET', source(owner, id), { key: keyB })).status).toBe(404);
+    expect((await call('GET', source(owner, id), { key: null })).status).toBe(401);
+    expect((await call('DELETE', `/v1/users/${owner}`)).ok).toBe(true);
+    expect((await call('GET', source(owner, id))).status).toBe(404);
+    const other = await call('GET', source(sibling, otherId));
+    expect(other.headers.get('content-disposition')).toContain(`filename="import-${otherId}.csv"`);
+    expect(Buffer.from(await other.arrayBuffer())).toEqual(bytes);
+  });
+});
+
 describe('saved import warnings', () => {
   it('returns original rows in bounded pages and scopes details to the owner', async () => {
     const userId = await newUser();
