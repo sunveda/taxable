@@ -57,7 +57,7 @@ matchTransfers(events, { windowHours?, maxFeeRatio? })
 - Withdrawals are processed in time order, and each takes the deposit closest in time (absolute gap, then smallest shortfall).
 - Timestamps are parsed once; deposits are indexed per asset and sorted, so each withdrawal only scans its own window.
 - The pair becomes one `transfer`, with the shortfall as its fee.
-- Deposits with a user-stated basis are never matched.
+- Deposits with an imported or active user-stated basis and withdrawals classified as sold or spent are excluded from matching. Revoking a correction makes its source eligible again if it otherwise qualifies. A confirmed own-wallet withdrawal can match a later import from the receiving account.
 - Unmatched rows stay external and appear in the engine's fix queue.
 
 ## 4. On-chain decoding

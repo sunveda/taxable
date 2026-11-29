@@ -1,7 +1,7 @@
-import { importCsv as parseCsv, decodeText, matchTransfers } from '@svdt/importers';
+import { importCsv as parseCsv, decodeText } from '@svdt/importers';
 import type { LedgerEvent as EngineEvent } from '@svdt/domain';
 import { getRulePack } from '@svdt/rule-packs';
-import { calculate, type Override } from '@svdt/tax-engine';
+import { calculateWithTransfers, type Override } from '@svdt/tax-engine';
 import {
   ApiError,
   type Calculation,
@@ -153,7 +153,7 @@ export const demoBackend: Backend = {
   async calculate(userId, req) {
     const s = store(userId);
     const ledger = sortedEvents(s).map((r) => r.event as unknown as EngineEvent);
-    const matched = matchTransfers(ledger);
+
     const overrides: Override[] = s.overrides.map((o) => ({
       id: o.id,
       eventId: o.eventId,
@@ -162,16 +162,15 @@ export const demoBackend: Backend = {
       action: o.action,
     }));
     try {
-      const result = calculate({
+      const result = calculateWithTransfers({
         rulePack: getRulePack(req.jurisdiction),
         taxYear: req.taxYear,
-        events: matched.events,
+        events: ledger,
         overrides,
         ...(req.methods?.default ? { methods: { default: req.methods.default } } : {}),
         ...(req.timeZone ? { timeZone: req.timeZone } : {}),
       });
-      const plain = JSON.parse(JSON.stringify(result)) as Omit<Calculation, 'transferMatches'>;
-      return { ...plain, transferMatches: matched.matches };
+      return JSON.parse(JSON.stringify(result)) as Calculation;
     } catch (e) {
       if (e instanceof Error && e.name === 'UnsupportedTaxYearError') {
         throw new ApiError(422, 'unsupported_tax_year', e.message);

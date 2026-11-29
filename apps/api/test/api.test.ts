@@ -57,6 +57,7 @@ const importCsv = (userId: string, csv = CSV, account = 'coinbase', key = keyA) 
   });
 
 interface Calc {
+  transferMatches: { withdrawalId: string; depositId: string; transferId: string }[];
   disposals: { gain: string }[];
   issues: { kind: string; eventIds: string[]; suggestedResolution?: { override: unknown } }[];
   overrides: { status: string }[];
@@ -164,6 +165,37 @@ describe('import → fix queue → override → recalculate', () => {
       data: unknown[];
     };
     expect(list.data).toHaveLength(2);
+  });
+
+  it('preserves a classified spend when a later deposit looks like the same transfer', async () => {
+    const user = await newUser();
+    await importCsv(user);
+    const path = `/v1/users/${user}/overrides`;
+    const eventId = 'canonical:coinbase:t3';
+    const spent = await call('POST', path, {
+      json: { eventId, action: { type: 'classify_withdrawal', as: 'spent', proceeds: '1000' } },
+    });
+    expect(spent.status).toBe(201);
+    const { id: spentId } = (await spent.json()) as { id: string };
+    expect((await calculate(user)).summary.shortTerm.gain).toBe('895');
+    await importCsv(
+      user,
+      'timestamp,type,received_asset,received_quantity,id\n2025-07-01T11:00:00Z,deposit,BTC,0.01,d1\n',
+      'wallet',
+    );
+    const after = await calculate(user);
+    expect(after.transferMatches).toEqual([]);
+    expect(after.summary.shortTerm.gain).toBe('895');
+    expect(after.overrides).toMatchObject([{ status: 'applied' }]);
+    expect(after.issues.map((i) => i.kind)).toContain('missing_basis');
+    await call('POST', path, {
+      json: { eventId, action: { type: 'revoke', overrideId: spentId } },
+    });
+    const restored = await calculate(user);
+    expect(restored.transferMatches).toHaveLength(1);
+    expect(restored.summary.shortTerm.gain).toBe('397.5');
+    expect(restored.overrides).toMatchObject([{ status: 'revoked' }, { status: 'applied' }]);
+    expect(restored.issues.map((i) => i.kind)).not.toContain('orphaned_override');
   });
 
   it('matches transfers between the user’s accounts before calculating', async () => {
