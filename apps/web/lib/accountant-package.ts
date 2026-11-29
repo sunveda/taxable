@@ -1,3 +1,4 @@
+import type { ValuationSource } from '@svdt/tax-engine';
 import { csvCell } from '@svdt/importers/csv-cell';
 import { strToU8, zip } from 'fflate';
 import type { Statement } from './broker-statements';
@@ -48,6 +49,36 @@ function summaryAmounts(value: object, prefix = ''): { field: string; amount: st
   });
 }
 
+/** Keep the reported leg separate from the leg or FX pair used to value it. */
+function valuationRow(
+  record: { id: string; eventId: string; accountId: string; asset: string },
+  field: 'proceeds' | 'sellingCosts' | 'incomeValue',
+  amount: string,
+  currency: string,
+  source?: ValuationSource,
+) {
+  const basis = source?.kind === 'trade_implied' ? source.from : source;
+  const quote = basis && 'quote' in basis ? basis.quote : undefined;
+  return {
+    recordId: record.id,
+    eventId: record.eventId,
+    accountId: record.accountId,
+    asset: record.asset,
+    field,
+    amount,
+    currency,
+    sourceKind: source?.kind ?? 'unrecorded',
+    impliedFromKind: source?.kind === 'trade_implied' ? basis?.kind : undefined,
+    valuedAsset: basis && 'asset' in basis ? basis.asset : undefined,
+    unitPrice: basis?.kind === 'unit_price_override' ? basis.unitPrice : quote?.unitPrice,
+    unitPriceCurrency: basis?.kind === 'unit_price_override' ? currency : quote?.currency,
+    quoteAsset: quote?.asset,
+    provider: quote?.source,
+    quotedAt: quote?.timestamp,
+    overrideId: basis && 'overrideId' in basis ? basis.overrideId : undefined,
+  };
+}
+
 /** Build exclusively from the JSON rendered on the open report page. */
 export function accountantPackage(
   json: string,
@@ -87,12 +118,14 @@ export function accountantPackage(
     'calculation.json contains the complete report. Use its report ID for offline verification.',
     'summary.csv uses the field names in the calculation summary. Amounts use the report currency.',
     'disposals.csv shows gross proceeds and selling costs separately. issues.csv lists items to review.',
+    'valuations.csv links each disposal and income row to its recorded valuation, quote or correction. An unrecorded source means the report supplied no evidence for that field.',
     'CSV timestamps retain their source offsets. Import identifiers and exact decimals as text in spreadsheets.',
     'Original imports and the full transaction ledger can be downloaded separately.',
     '',
     'calculation.json は計算結果の原本です。summary.csv の金額は上記の通貨で表示されます。',
     'disposals.csv の売却額と売却費用は別の列です。issues.csv には確認が必要な項目があります。',
     '表計算ソフトでは識別子と高精度の数値を文字列として読み込んでください。',
+    'valuations.csv では譲渡・所得の各金額と、使用した価格・為替・修正を照合できます。unrecorded は元のレポートに評価根拠の記録がないことを表します。',
     '元のインポートファイルと取引台帳は別途ダウンロードできます。',
   ].join('\n');
   const files: Record<string, Uint8Array> = {
@@ -129,6 +162,41 @@ export function accountantPackage(
       'value',
       'ruleRefs',
     ]),
+    'valuations.csv': table(
+      [
+        ...calc.disposals.flatMap((d) => [
+          valuationRow(d, 'proceeds', d.proceeds, calc.reportingCurrency, d.proceedsSource),
+          valuationRow(
+            d,
+            'sellingCosts',
+            d.sellingCosts,
+            calc.reportingCurrency,
+            d.sellingCostsSource,
+          ),
+        ]),
+        ...calc.income.map((i) =>
+          valuationRow(i, 'incomeValue', i.value, calc.reportingCurrency, i.valueSource),
+        ),
+      ],
+      [
+        'recordId',
+        'eventId',
+        'accountId',
+        'asset',
+        'field',
+        'amount',
+        'currency',
+        'sourceKind',
+        'impliedFromKind',
+        'valuedAsset',
+        'unitPrice',
+        'unitPriceCurrency',
+        'quoteAsset',
+        'provider',
+        'quotedAt',
+        'overrideId',
+      ],
+    ),
     'expenses.csv': table(calc.expenses, [
       'id',
       'eventId',
