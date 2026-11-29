@@ -49,6 +49,10 @@ describe('bitbank 販売所 売買履歴 (synthetic examples)', () => {
       [4, 'assumption'],
       [5, 'unrecognized_row'],
     ]);
+    for (const warning of result.warnings.filter((w) => w.code === 'unrecognized_row')) {
+      expect(warning.message).toContain('101');
+      expect(warning.messageJa).toContain('101');
+    }
     expect(result.events[0]?.id).not.toBe(read([row], 'personal').events[0]?.id);
   });
 

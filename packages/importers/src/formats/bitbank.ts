@@ -63,8 +63,8 @@ export const bitbankBrokerageCsv: CsvImporter = {
           warnings.push({
             line: row.line,
             code: 'unrecognized_row',
-            message: 'Conflicting rows share this bitbank order ID. Review the original order.',
-            messageJa: '同じ注文IDの行で内容が異なります。bitbankの注文履歴を確認してください。',
+            message: `Conflicting rows share bitbank order ID ${id}. Review this order on your statement.`,
+            messageJa: `注文ID「${id}」の行で内容が異なります。bitbankの注文履歴を確認してください。`,
           });
         continue;
       }
