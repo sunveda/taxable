@@ -10,6 +10,7 @@ import {
   authenticate,
   createUser,
   getBrokerStatement,
+  getBrokerStatementSource,
   getPriceSnapshot,
   listPriceSnapshots,
   getOpeningBalance,
@@ -352,6 +353,42 @@ export function createApp(database: Database) {
       );
       if (!row) return c.json(errorBody('not_found', 'No such statement'), 404);
       return c.json({ ...row, createdAt: row.createdAt.toISOString() }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/v1/users/{userId}/broker-statements/{statementId}/source',
+      security,
+      description: 'Download the exact bytes submitted for one broker statement snapshot.',
+      request: { params: BrokerStatementParams },
+      responses: {
+        200: {
+          description: 'Original uploaded CSV with its stored SHA-256 digest',
+          headers: {
+            'X-Content-SHA256': { schema: { type: 'string', pattern: '^[0-9a-f]{64}$' } },
+          },
+          content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } },
+        },
+        400: err('Invalid request'),
+        401: err('Authentication required'),
+        404: err('No such statement'),
+      },
+    }),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      const { userId, statementId } = c.req.valid('param');
+      const source = await tenant(c, (tx) =>
+        getBrokerStatementSource(tx, c.var.caller.tenantId, userId, statementId),
+      );
+      if (!source) return c.json(errorBody('not_found', 'No such statement'), 404);
+      return c.body(new Uint8Array(source.content), 200, {
+        'Content-Type': 'application/octet-stream',
+        'Content-Disposition': `attachment; filename="broker-statement-${statementId}.csv"`,
+        'X-Content-SHA256': source.sha256,
+        'X-Content-Type-Options': 'nosniff',
+      });
     },
   );
 

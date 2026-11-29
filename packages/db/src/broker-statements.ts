@@ -59,6 +59,19 @@ export async function getBrokerStatement(tx: Tx, tenantId: string, userId: strin
   return statement;
 }
 
+export async function getBrokerStatementSource(
+  tx: Tx,
+  tenantId: string,
+  userId: string,
+  id: string,
+) {
+  const [source] = await tx
+    .select({ content: s.content, sha256: s.sha256 })
+    .from(s)
+    .where(and(owner(tenantId, userId), eq(s.id, id)));
+  return source;
+}
+
 export function listBrokerStatements(
   tx: Tx,
   tenantId: string,
