@@ -1,5 +1,5 @@
 import 'server-only';
-import { rulePacks } from '@svdt/rule-packs';
+import { reportingTimeZone, rulePacks } from '@svdt/rule-packs';
 import { cookies } from 'next/headers';
 import type { Jurisdiction, Method } from './api-types';
 import type { Lang } from './i18n';
@@ -21,6 +21,7 @@ export interface Session {
    * Asia/Tokyo).
    */
   timeZone: string | null;
+  reportingTimeZone: string;
 }
 
 /** True when the runtime knows `tz` as an IANA time zone. */
@@ -69,9 +70,11 @@ export async function getSession(): Promise<Session> {
   const year = Number(c.get('svdt_year')?.value);
   const method = c.get('svdt_method')?.value as Method | undefined;
   const tz = c.get('svdt_tz')?.value;
+  const timeZone = tz && isTimeZone(tz) ? tz : null;
   return {
     userId: configuredUserId(),
-    timeZone: tz && isTimeZone(tz) ? tz : null,
+    timeZone,
+    reportingTimeZone: reportingTimeZone(rulePacks[jurisdiction], timeZone),
     lang,
     jurisdiction,
     taxYear: years.includes(year) ? year : years[0]!,

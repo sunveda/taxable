@@ -97,10 +97,7 @@ export async function importFile(_prev: ImportState, form: FormData): Promise<Im
 export async function addOverride(form: FormData): Promise<void> {
   const session = await getSession();
   const eventId = String(form.get('eventId') ?? '');
-  // The zone calendar dates are read in: the rule pack's (Japan) or the user's (US).
-  const zone =
-    session.jurisdiction === 'jp' ? 'Asia/Tokyo' : (session.timeZone ?? 'America/New_York');
-  const action = parseAction(form, session.jurisdiction, zone);
+  const action = parseAction(form, session.jurisdiction, session.reportingTimeZone);
   if (!eventId || !action) return;
   await getBackend().addOverride(session.userId, { eventId, action });
   revalidatePath('/', 'layout');

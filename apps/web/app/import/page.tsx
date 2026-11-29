@@ -22,7 +22,6 @@ export default async function ImportPage() {
         Number(a.markets.includes(session.jurisdiction)),
     )
     .map((i) => ({ id: i.id, name: i.name, verified: i.format.status === 'verified' }));
-  const tz = session.jurisdiction === 'jp' ? 'Asia/Tokyo' : 'America/New_York';
 
   return (
     <>
@@ -49,7 +48,7 @@ export default async function ImportPage() {
               <tbody>
                 {imports.map((i) => (
                   <tr key={i.id}>
-                    <td>{dateTime(i.createdAt, session.lang, tz)}</td>
+                    <td>{dateTime(i.createdAt, session.lang, session.reportingTimeZone)}</td>
                     <td>
                       <strong>{i.accountName}</strong>
                       <div className="small muted">{i.filename ?? '—'}</div>
