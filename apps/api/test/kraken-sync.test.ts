@@ -125,6 +125,27 @@ describe('read-only Kraken ledger sync', () => {
     await expect(syncKraken(dir, key, load({ ...page({}), count: 100 }))).rejects.toThrow();
     expect(exportKrakenArchive(dir).path).toBe(refreshed.path);
   });
+  it('preserves later archived entries when the local clock moves backwards', async () => {
+    const first = vi
+      .fn()
+      .mockResolvedValueOnce(reply(info))
+      .mockResolvedValueOnce(reply(page({ entry: row('XXBT', '1') })));
+    const original = await syncKraken(dir, key, first);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue((time - 60) * 1000);
+    try {
+      for (const full of [true, false]) {
+        const request = vi
+          .fn()
+          .mockResolvedValueOnce(reply(info))
+          .mockResolvedValueOnce(reply(page({})));
+        await expect(syncKraken(dir, key, request, full)).rejects.toThrow('clock');
+        expect(request).toHaveBeenCalledTimes(1);
+        expect(exportKrakenArchive(dir).path).toBe(original.path);
+      }
+    } finally {
+      clock.mockRestore();
+    }
+  });
   it.each([
     { ...info, permissions: ['query-ledger', 'withdraw-funds'] },
     { ...info, permissions: ['query-ledger', 'unknown'] },

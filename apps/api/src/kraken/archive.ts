@@ -67,13 +67,15 @@ export async function syncKraken(dir: string, key: string, request: KrakenClient
         'The key restricts history by date. Use a read-only key with unrestricted history.',
       );
     db.prepare('INSERT OR IGNORE INTO account VALUES (1,?)').run(fingerprint);
-    if (full) db.exec('DELETE FROM ledger');
     const latest = db.prepare('SELECT MAX(time) AS latest FROM ledger').get()?.latest;
     // Revisit recent entries so late postings and updated rows can be picked up on refresh.
-    const start = typeof latest === 'number' ? Math.max(0, Math.floor(latest) - 3 * 86400) : 0;
+    const start =
+      !full && typeof latest === 'number' ? Math.max(0, Math.floor(latest) - 3 * 86400) : 0;
     const end = Math.floor(Date.now() / 1000);
-    if (start >= end) throw new Error('Local clock is behind the archived ledger.');
-    db.prepare('DELETE FROM ledger WHERE time > ? AND time <= ?').run(start, end);
+    if (typeof latest === 'number' && end < latest)
+      throw new Error('Local clock is behind the archived ledger.');
+    if (full) db.exec('DELETE FROM ledger');
+    else db.prepare('DELETE FROM ledger WHERE time > ? AND time <= ?').run(start, end);
     const savePage = db.prepare('INSERT OR IGNORE INTO pages VALUES (?,?)');
     const saveRow = db.prepare('INSERT OR REPLACE INTO ledger VALUES (?,?,?,?)');
     const markSeen = db.prepare('INSERT OR IGNORE INTO seen VALUES (?)');
