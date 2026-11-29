@@ -145,6 +145,25 @@ describe('Crypto.com App Token Wallet', () => {
     expect(native.map((e) => e.id)).toEqual(r.events.map((e) => e.id));
   });
 
+  it('uses USD weights from either fiat column and conserves unequal-scale decimal shares exactly', () => {
+    const r = read([
+      row('CRO,193.02779901061902311,,,USD,10.59,10.59', 'dust_conversion_credited'),
+      row('DOT,-0.62,,,USD,5.837712,', 'dust_conversion_debited'),
+      row('UNI,-1.33,,,EUR,5.84,7.1025496', 'dust_conversion_debited'),
+    ]);
+    expect(r.events).toHaveLength(2);
+    // Check the emitted strings in integer units, independently of decimal.js arithmetic.
+    const units = (s: string) => {
+      const [whole, frac = ''] = s.split('.');
+      return BigInt(whole + frac.padEnd(62, '0'));
+    };
+    const trades = r.events.filter((e) => e.kind === 'trade');
+    expect(trades.reduce((n, e) => n + units(e.received.quantity), 0n)).toBe(
+      units('193.02779901061902311'),
+    );
+    expect(trades.reduce((n, e) => n + units(e.received.value!.amount), 0n)).toBe(units('10.59'));
+  });
+
   it('keeps exact quantities for a one-asset conversion even when fiat values round to zero', () => {
     const r = read([
       row('CRO,0.0000130001,,,EUR,0,0', 'dust_conversion_credited'),
@@ -169,11 +188,16 @@ describe('Crypto.com App Token Wallet', () => {
       [debit],
       [credit, credit, debit],
       [credit, debit, debit],
-      [credit, debit, row('UNI,-1,,,USD,3,', 'dust_conversion_debited')],
+      [credit, debit, row('UNI,-1,,,JPY,3,', 'dust_conversion_debited')],
       [credit, debit, row('UNI,-1,,,EUR,0,0', 'dust_conversion_debited')],
       [credit, debit, row('USD,-1,,,EUR,3,3', 'dust_conversion_debited')],
       [credit, debit, row('UNI,1,,,EUR,3,3', 'dust_conversion_debited')],
       [credit, debit.replace(date, '2025-02-14 01:02:04')],
+      [
+        credit.replace('CRO,1,', 'CRO,1.' + '2'.repeat(61) + ','),
+        debit,
+        row('UNI,-1,,,USD,-2,-2', 'dust_conversion_debited'),
+      ],
       [credit + ',aaa', debit + ',bbb'],
     ]) {
       const r = read(rows, columns + ',Transaction Hash');

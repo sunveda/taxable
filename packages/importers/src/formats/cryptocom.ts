@@ -3,7 +3,8 @@ import {
   dec,
   type AssetAmount,
   type LedgerEvent,
-  type Decimal,
+  Decimal,
+  sum,
   type TradeEvent,
   type ValueInput,
 } from '@svdt/domain';
@@ -77,6 +78,18 @@ interface DustLeg {
   usd: ValueInput | undefined;
 }
 
+/** Use one decimal scale for the shares so their exact sum equals the printed credit. */
+function splitDustTotal(total: Decimal, weights: Decimal[]): Decimal[] | null {
+  if (weights.length === 1) return [total];
+  if (total.sd() > Decimal.precision) return null;
+  const quantum = dec(`1e${total.e - Decimal.precision + 1}`);
+  const shares = allocateProportionally(total, weights)
+    .slice(0, -1)
+    .map((share) => share.toNearest(quantum, Decimal.ROUND_DOWN));
+  shares.push(total.minus(sum(shares)));
+  return shares.every((share) => share.isFinite() && share.gt(0)) ? shares : null;
+}
+
 function dustTrades(
   rows: CsvRow[],
   timestamp: string,
@@ -143,8 +156,8 @@ function dustTrades(
   debits.sort((a, b) => (a.asset < b.asset ? -1 : a.asset > b.asset ? 1 : 0));
   let weights = [dec('1')];
   if (debits.length > 1) {
-    const useUsd = debits.every((d) => d.usd);
-    const quotes = debits.map((d) => (useUsd ? d.usd : d.native));
+    const usd = debits.map((d) => d.usd ?? (d.native?.currency === 'USD' ? d.native : undefined));
+    const quotes = usd.every(Boolean) ? usd : debits.map((d) => d.native);
     if (!quotes.every((q) => q && q.currency === quotes[0]?.currency)) {
       return reject(
         'Cannot divide a shared CRO credit without a nonzero valuation in one currency for each debit.',
@@ -152,12 +165,10 @@ function dustTrades(
     }
     weights = quotes.map((q) => dec(q!.amount));
   }
-  const split = (total: Decimal) =>
-    weights.length === 1 ? [total] : allocateProportionally(total, weights);
-  const quantities = split(credit.quantity);
+  const quantities = splitDustTotal(credit.quantity, weights);
   const value = credit.native ?? credit.usd;
-  const values = value && split(dec(value.amount));
-  if (quantities.some((q) => !q.gt(0)) || values?.some((v) => !v.gt(0))) {
+  const values = value && splitDustTotal(dec(value.amount), weights);
+  if (!quantities || (value && !values)) {
     return reject('Dust conversion split exceeds the available decimal precision.');
   }
   if (debits.length > 1) {
