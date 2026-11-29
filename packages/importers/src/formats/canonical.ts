@@ -1,4 +1,5 @@
 import { parseInstant, type AssetAmount, type IncomeType, type LedgerEvent } from '@svdt/domain';
+import { ledgerExportFormat } from '../ledger-export';
 import { normalizeTicker } from '../assets';
 import type { CsvTable } from '../csv';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from '../types';
@@ -29,7 +30,16 @@ export const canonicalCsv: CsvImporter = {
     const ids = new RowIds(`canonical:${ctx.accountId}`);
     let skipped = 0;
 
-    for (const { line, cells } of table.rows) {
+    for (const { line, cells: raw } of table.rows) {
+      const cells =
+        raw['text_encoding'] === 'apostrophe-v1'
+          ? Object.fromEntries(
+              Object.entries(raw).map(([key, value]) => [
+                key,
+                value.startsWith("'") ? value.slice(1) : value,
+              ]),
+            )
+          : raw;
       const warn = (code: ImportWarning['code'], message: string): void => {
         warnings.push({ line, code, message });
       };
@@ -38,7 +48,18 @@ export const canonicalCsv: CsvImporter = {
         warn('invalid_timestamp', `Unreadable timestamp "${cells['timestamp'] ?? ''}".`);
         continue;
       }
-      const id = cells['id'] ? `canonical:${ctx.accountId}:${cells['id']}` : ids.next(cells);
+      const exported = cells['ledger_format'] === ledgerExportFormat;
+      const suppliedId = cells['id'];
+      // Recognize persisted importer namespaces only. Derived transfer and lot IDs are reserved.
+      const originalId =
+        exported &&
+        suppliedId &&
+        /^(canonical|coinbase|kraken|jpstd|bitflyer|demo):/.test(suppliedId);
+      const id = originalId
+        ? suppliedId
+        : suppliedId
+          ? `canonical:${ctx.accountId}:${suppliedId}`
+          : ids.next(cells);
       const accountId = cells['account'] || ctx.accountId;
       // Quantities are positive; the column gives the direction (docs/spec/canonical-csv.md).
       // A sign is an error, not something to flip. A zero fee means no fee.
@@ -59,7 +80,7 @@ export const canonicalCsv: CsvImporter = {
           );
           return null;
         }
-        return { asset: normalizeTicker(asset), quantity: q.toFixed() };
+        return { asset: exported ? asset : normalizeTicker(asset), quantity: q.toFixed() };
       };
       const withValue = (a: AssetAmount): AssetAmount => {
         const v = parseAmount(cells['value']);
@@ -104,10 +125,29 @@ export const canonicalCsv: CsvImporter = {
           continue;
         }
       }
+      // v1 export extensions retain independent valuations of the sent and fee legs.
+      const kind = (cells['type'] ?? '').toLowerCase();
+      let invalidLeg = false;
+      for (const [column, leg] of [
+        ['sent_value', sent],
+        ['fee_value', fee],
+      ] as const) {
+        const currency = cells[column + '_currency'];
+        if (!filled(column) && !currency) continue;
+        const value = parseAmount(cells[column]);
+        const supported = kind === 'trade' || (kind === 'transfer' && column === 'fee_value');
+        if (!supported || !leg || !currency || !value || value.isNegative()) {
+          warn('invalid_number', `${column} needs a leg, non-negative amount and currency.`);
+          invalidLeg = true;
+          break;
+        }
+        leg.value = { amount: value.toFixed(), currency: currency.toUpperCase() };
+      }
+      if (invalidLeg) continue;
       const feePart = fee ? { fee } : {};
       const sourceRef = `line ${line}`;
 
-      switch ((cells['type'] ?? '').toLowerCase()) {
+      switch (kind) {
         case 'trade':
           if (!sent || !received) {
             warn('unrecognized_row', 'A trade needs both sent_* and received_* columns.');

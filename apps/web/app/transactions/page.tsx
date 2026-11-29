@@ -28,6 +28,17 @@ export default async function Transactions({
     <>
       <div className="page-head">
         <h1>{tr.title}</h1>
+        <nav className="row" aria-label={tr.exportAll}>
+          <a className="button secondary" href="/transactions/export?format=json" download>
+            {tr.downloadJson}
+          </a>
+          <a className="button secondary" href="/transactions/export?format=csv" download>
+            {tr.downloadCsv}
+          </a>
+          <a href="/schemas/ledger-export-v1.schema.json" download>
+            {tr.schema}
+          </a>
+        </nav>
       </div>
       <section className="card">
         {page.data.length === 0 ? (

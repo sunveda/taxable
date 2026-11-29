@@ -1,0 +1,449 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "string",
+      "const": "svdt-ledger-v1"
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "accountName": {
+            "type": "string"
+          },
+          "importId": {
+            "type": "string"
+          },
+          "importerId": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "$ref": "#/$defs/__schema0"
+          },
+          "event": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/__schema1"
+                  },
+                  "timestamp": {
+                    "$ref": "#/$defs/__schema0"
+                  },
+                  "sourceRef": {
+                    "$ref": "#/$defs/__schema2"
+                  },
+                  "accountId": {
+                    "$ref": "#/$defs/__schema3"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "const": "trade"
+                  },
+                  "sent": {
+                    "$ref": "#/$defs/__schema4"
+                  },
+                  "received": {
+                    "$ref": "#/$defs/__schema4"
+                  },
+                  "fee": {
+                    "$ref": "#/$defs/__schema4"
+                  }
+                },
+                "required": ["id", "timestamp", "accountId", "kind", "sent", "received"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/__schema1"
+                  },
+                  "timestamp": {
+                    "$ref": "#/$defs/__schema0"
+                  },
+                  "sourceRef": {
+                    "$ref": "#/$defs/__schema2"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "const": "transfer"
+                  },
+                  "fromAccountId": {
+                    "type": "string"
+                  },
+                  "toAccountId": {
+                    "type": "string"
+                  },
+                  "asset": {
+                    "type": "string"
+                  },
+                  "quantity": {
+                    "$ref": "#/$defs/__schema5"
+                  },
+                  "fee": {
+                    "$ref": "#/$defs/__schema4"
+                  }
+                },
+                "required": [
+                  "id",
+                  "timestamp",
+                  "kind",
+                  "fromAccountId",
+                  "toAccountId",
+                  "asset",
+                  "quantity"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/__schema1"
+                  },
+                  "timestamp": {
+                    "$ref": "#/$defs/__schema0"
+                  },
+                  "sourceRef": {
+                    "$ref": "#/$defs/__schema2"
+                  },
+                  "accountId": {
+                    "$ref": "#/$defs/__schema3"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "const": "income"
+                  },
+                  "incomeType": {
+                    "type": "string",
+                    "enum": ["staking", "mining", "airdrop", "interest", "hard_fork", "other"]
+                  },
+                  "received": {
+                    "$ref": "#/$defs/__schema4"
+                  }
+                },
+                "required": ["id", "timestamp", "accountId", "kind", "incomeType", "received"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/__schema1"
+                  },
+                  "timestamp": {
+                    "$ref": "#/$defs/__schema0"
+                  },
+                  "sourceRef": {
+                    "$ref": "#/$defs/__schema2"
+                  },
+                  "accountId": {
+                    "$ref": "#/$defs/__schema3"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "const": "fee"
+                  },
+                  "fee": {
+                    "$ref": "#/$defs/__schema4"
+                  }
+                },
+                "required": ["id", "timestamp", "accountId", "kind", "fee"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/__schema1"
+                  },
+                  "timestamp": {
+                    "$ref": "#/$defs/__schema0"
+                  },
+                  "sourceRef": {
+                    "$ref": "#/$defs/__schema2"
+                  },
+                  "accountId": {
+                    "$ref": "#/$defs/__schema3"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "const": "external_deposit"
+                  },
+                  "received": {
+                    "$ref": "#/$defs/__schema4"
+                  },
+                  "costBasis": {
+                    "$ref": "#/$defs/__schema6"
+                  },
+                  "acquiredAt": {
+                    "$ref": "#/$defs/__schema0"
+                  }
+                },
+                "required": ["id", "timestamp", "accountId", "kind", "received"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/__schema1"
+                  },
+                  "timestamp": {
+                    "$ref": "#/$defs/__schema0"
+                  },
+                  "sourceRef": {
+                    "$ref": "#/$defs/__schema2"
+                  },
+                  "accountId": {
+                    "$ref": "#/$defs/__schema3"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "const": "external_withdrawal"
+                  },
+                  "sent": {
+                    "$ref": "#/$defs/__schema4"
+                  }
+                },
+                "required": ["id", "timestamp", "accountId", "kind", "sent"],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "required": ["id", "accountName", "importId", "importerId", "occurredAt", "event"],
+        "additionalProperties": false
+      }
+    },
+    "imports": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "accountName": {
+            "type": "string"
+          },
+          "filename": {
+            "type": ["string", "null"]
+          },
+          "importerId": {
+            "type": "string"
+          },
+          "stats": {
+            "type": "object",
+            "properties": {
+              "rows": {
+                "type": "number"
+              },
+              "imported": {
+                "type": "number"
+              },
+              "skipped": {
+                "type": "number"
+              }
+            },
+            "required": ["rows", "imported", "skipped"],
+            "additionalProperties": false
+          },
+          "warningCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "accountName",
+          "filename",
+          "importerId",
+          "stats",
+          "warningCount",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "overrides": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "eventId": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "note": {
+            "type": ["string", "null"]
+          },
+          "action": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "set_unit_price"
+                      },
+                      "asset": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "unitPrice": {
+                        "$ref": "#/$defs/__schema5"
+                      }
+                    },
+                    "required": ["type", "asset", "unitPrice"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "set_cost_basis"
+                      },
+                      "costBasis": {
+                        "$ref": "#/$defs/__schema5"
+                      },
+                      "acquiredAt": {
+                        "$ref": "#/$defs/__schema0"
+                      }
+                    },
+                    "required": ["type", "costBasis"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "classify_withdrawal"
+                      },
+                      "as": {
+                        "type": "string",
+                        "enum": ["own_wallet", "spent"]
+                      },
+                      "proceeds": {
+                        "$ref": "#/$defs/__schema5"
+                      }
+                    },
+                    "required": ["type", "as"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "revoke"
+                      },
+                      "overrideId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
+                    },
+                    "required": ["type", "overrideId"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "revoke"
+                  },
+                  "overrideId": {
+                    "type": "string"
+                  }
+                },
+                "required": ["type", "overrideId"],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "eventId", "author", "note", "action", "createdAt"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["format", "events", "imports", "overrides"],
+  "additionalProperties": false,
+  "$defs": {
+    "__schema0": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "__schema1": {
+      "type": "string"
+    },
+    "__schema2": {
+      "type": "string"
+    },
+    "__schema3": {
+      "type": "string"
+    },
+    "__schema4": {
+      "type": "object",
+      "properties": {
+        "asset": {
+          "type": "string"
+        },
+        "quantity": {
+          "$ref": "#/$defs/__schema5"
+        },
+        "value": {
+          "$ref": "#/$defs/__schema6"
+        }
+      },
+      "required": ["asset", "quantity"],
+      "additionalProperties": false
+    },
+    "__schema5": {
+      "type": "string",
+      "pattern": "^\\d+(\\.\\d+)?$"
+    },
+    "__schema6": {
+      "type": "object",
+      "properties": {
+        "amount": {
+          "$ref": "#/$defs/__schema5"
+        },
+        "currency": {
+          "type": "string"
+        }
+      },
+      "required": ["amount", "currency"],
+      "additionalProperties": false
+    }
+  }
+}

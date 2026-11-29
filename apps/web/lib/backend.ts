@@ -26,6 +26,7 @@ export interface Backend {
     userId: string,
     input: { account: string; filename: string | null; importerId?: string; content: Uint8Array },
   ): Promise<ImportResult>;
+  exportLedger(userId: string, format: 'json' | 'csv'): Promise<Response>;
   listImports(userId: string): Promise<ImportSummary[]>;
   listEvents(userId: string, opts: { limit: number; cursor?: string }): Promise<EventPage>;
   listOverrides(userId: string): Promise<OverrideRow[]>;
@@ -49,11 +50,11 @@ export function getBackend(): Backend {
 }
 
 function httpBackend(base: string, key: string): Backend {
-  const call = async <T>(
+  const request = async (
     method: string,
     path: string,
     body?: { json: unknown } | { bytes: Uint8Array; type: string },
-  ): Promise<T> => {
+  ): Promise<Response> => {
     const headers: Record<string, string> = { authorization: `Bearer ${key}` };
     let payload: BodyInit | undefined;
     if (body && 'json' in body) {
@@ -80,11 +81,16 @@ function httpBackend(base: string, key: string): Backend {
         err?.error?.line,
       );
     }
+    return res;
+  };
+  const call = async <T>(...args: Parameters<typeof request>): Promise<T> => {
+    const res = await request(...args);
     return (res.status === 204 ? undefined : await res.json()) as T;
   };
   const u = (userId: string) => `/v1/users/${encodeURIComponent(userId)}`;
   return {
     mode: 'api',
+    exportLedger: (userId, format) => request('GET', `${u(userId)}/ledger-export?format=${format}`),
     importCsv: (userId, { account, filename, importerId, content }) => {
       const q = new URLSearchParams({ account });
       if (filename) q.set('filename', filename);

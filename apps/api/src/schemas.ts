@@ -2,11 +2,13 @@ import { z } from '@hono/zod-openapi';
 
 /** Request/response schemas. The OpenAPI 3.1 document is generated from these (ADR-0011). */
 
-const decimal = z
+export const decimal = z
   .string()
   .regex(/^\d+(\.\d+)?$/, 'a non-negative decimal string, e.g. "1234.56"')
   .openapi({ example: '1234.56' });
-const instant = z.iso.datetime({ offset: true }).openapi({ example: '2025-03-01T12:00:00Z' });
+export const instant = z.iso
+  .datetime({ offset: true })
+  .openapi({ example: '2025-03-01T12:00:00Z' });
 
 export const OkSchema = z.object({ ok: z.literal(true) }).openapi('Ok');
 
@@ -131,6 +133,7 @@ export const EventPageSchema = z
         accountName: z.string(),
         occurredAt: z.string(),
         importerId: z.string(),
+        importId: z.string(),
         event: z.record(z.string(), z.unknown()).openapi({ description: 'A LedgerEvent.' }),
       }),
     ),

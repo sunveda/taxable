@@ -1,3 +1,4 @@
+import type { LedgerEvent } from '@svdt/domain';
 import type { CalculationProvenance } from '@svdt/tax-engine/report-provenance';
 
 /**
@@ -14,36 +15,10 @@ export type OverrideAction =
   | { type: 'classify_withdrawal'; as: 'own_wallet' | 'spent'; proceeds?: string }
   | { type: 'revoke'; overrideId: string };
 
-export interface AssetAmount {
-  asset: string;
-  quantity: string;
-  value?: { amount: string; currency: string };
-}
-
-/** A LedgerEvent as stored (see packages/domain/src/ledger.ts). */
-export type LedgerEvent = { id: string; timestamp: string; sourceRef?: string } & (
-  | {
-      kind: 'trade';
-      accountId: string;
-      sent: AssetAmount;
-      received: AssetAmount;
-      fee?: AssetAmount;
-    }
-  | {
-      kind: 'transfer';
-      fromAccountId: string;
-      toAccountId: string;
-      asset: string;
-      quantity: string;
-      fee?: AssetAmount;
-    }
-  | { kind: 'income'; accountId: string; incomeType: string; received: AssetAmount }
-  | { kind: 'fee'; accountId: string; fee: AssetAmount }
-  | { kind: 'external_deposit'; accountId: string; received: AssetAmount; costBasis?: unknown }
-  | { kind: 'external_withdrawal'; accountId: string; sent: AssetAmount }
-);
+export type { AssetAmount, LedgerEvent } from '@svdt/domain';
 
 export interface EventRow {
+  importId: string;
   id: string;
   accountName: string;
   occurredAt: string;
