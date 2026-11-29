@@ -55,6 +55,18 @@ const ja = {
     title: '取引履歴の取り込み',
     intro:
       '取引所からダウンロードしたCSVファイルを選んでください。形式は自動で判別します。同じファイルを再度取り込んでも重複しません。',
+    preview: '保存前にプレビュー',
+    previewTitle: '取り込み前の確認',
+    previewBusy: 'CSVを確認中…',
+    previewError: 'プレビューを作成できませんでした。',
+    previewNote:
+      'プレビューではこの端末でファイルを読み取ります。「取り込む」を押すとファイルが送信され、保存済みの取引との重複を確認します。',
+    parsedRows: (n: number) => `読み取り成功 ${n}行`,
+    samples: (n: number, total: number) => `取引の例（${total}件中${n}件）`,
+    warningPage: (first: number, last: number, total: number) =>
+      `注意事項 ${first}〜${last}件目（全${total}件）`,
+    previousWarnings: '前の注意事項',
+    nextWarnings: '次の注意事項',
     file: 'CSVファイル',
     account: '口座名',
     accountHint: '例: bitflyer, coincheck, wallet',
@@ -299,6 +311,18 @@ const en: Dict = {
     title: 'Import history',
     intro:
       'Choose a CSV file exported from your exchange. The format is detected automatically, and importing the same file again never creates duplicates.',
+    preview: 'Preview CSV',
+    previewTitle: 'Import preview',
+    previewBusy: 'Reading CSV…',
+    previewError: 'The browser could not preview this file.',
+    previewNote:
+      'Preview reads the file on this device. Choose Import to send it and check for conflicts with saved transactions.',
+    parsedRows: (n: number) => `${n} rows recognized`,
+    samples: (n: number, total: number) => `Sample transactions (${n} of ${total})`,
+    warningPage: (first: number, last: number, total: number) =>
+      `Warnings ${first}–${last} of ${total}`,
+    previousWarnings: 'Previous warnings',
+    nextWarnings: 'Next warnings',
     file: 'CSV file',
     account: 'Account name',
     accountHint: 'e.g. bitflyer, coincheck, wallet',

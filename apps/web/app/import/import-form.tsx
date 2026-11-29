@@ -1,6 +1,9 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useEffect, useRef, useState } from 'react';
+import { MAX_BYTES } from '../../lib/import-limits';
+import { PreviewDetails } from './preview-result';
+import type { PreviewReply, PreviewRequest } from './preview.worker';
 import { importFile, type ImportState } from '../actions';
 import { t, type Lang } from '../../lib/i18n';
 import { SubmitButton } from '../submit-button';
@@ -15,10 +18,75 @@ export function ImportForm({
   accounts: string[];
 }) {
   const tr = t(lang).importPage;
-  const [state, action] = useActionState<ImportState, FormData>(importFile, { status: 'idle' });
+  const [state, action, saving] = useActionState<ImportState, FormData>(importFile, {
+    status: 'idle',
+  });
+  const [showImportResult, setShowImportResult] = useState(true);
+  const worker = useRef<Worker | null>(null);
+  const [reply, setReply] = useState<PreviewReply | { error: 'noFile' | 'tooLarge' } | null>(null);
+  const [reading, setReading] = useState(false);
+  const stop = () => {
+    worker.current?.terminate();
+    worker.current = null;
+  };
+  useEffect(() => () => stop(), []);
+  const clearPreview = () => {
+    stop();
+    setReply(null);
+    setReading(false);
+  };
+  function inputsChanged() {
+    clearPreview();
+    setShowImportResult(false);
+  }
+  function showPreview(form: HTMLFormElement | null) {
+    if (!form || !form.reportValidity()) return;
+    inputsChanged();
+    const fields = new FormData(form);
+    const file = fields.get('file');
+    if (!(file instanceof File) || !file.size) {
+      setReply({ error: 'noFile' });
+      return;
+    }
+    if (file.size > MAX_BYTES) {
+      setReply({ error: 'tooLarge' });
+      return;
+    }
+    const request: PreviewRequest = {
+      file,
+      accountId: String(fields.get('account')).trim(),
+      importerId: String(fields.get('importerId') ?? ''),
+    };
+    try {
+      const task = new Worker(new URL('./preview.worker.ts', import.meta.url), { type: 'module' });
+      worker.current = task;
+      setReading(true);
+      const finish = (result: PreviewReply) => {
+        if (worker.current !== task) return;
+        stop();
+        setReply(result);
+        setReading(false);
+      };
+      task.onmessage = (e: MessageEvent<PreviewReply>) => finish(e.data);
+      task.onerror = () => finish({ error: 'previewError' });
+      task.postMessage(request);
+    } catch {
+      clearPreview();
+      setReply({ error: 'previewError' });
+    }
+  }
   return (
     <>
-      <form action={action} className="stack">
+      <form
+        action={action}
+        className="stack"
+        onChange={inputsChanged}
+        onReset={clearPreview}
+        onSubmit={() => {
+          clearPreview();
+          setShowImportResult(true);
+        }}
+      >
         <label>
           {tr.file}
           <input type="file" name="file" accept=".csv,text/csv" required />
@@ -50,12 +118,35 @@ export function ImportForm({
             ))}
           </select>
         </label>
-        <div>
+        <p className="small muted">{tr.previewNote}</p>
+        <div className="row">
+          <button
+            type="button"
+            className="secondary"
+            disabled={reading || saving}
+            onClick={(e) => showPreview(e.currentTarget.form)}
+          >
+            {tr.preview}
+          </button>
           <SubmitButton pendingLabel={tr.submitting}>{tr.submit}</SubmitButton>
         </div>
       </form>
 
-      {state.status === 'error' ? (
+      <div aria-live="polite" aria-atomic="true">
+        {reading && <p>{tr.previewBusy}</p>}
+        {reply && 'data' in reply && <h2>{tr.previewTitle}</h2>}
+      </div>
+      {reply &&
+        ('data' in reply ? (
+          <PreviewDetails data={reply.data} lang={lang} />
+        ) : (
+          <p className="notice error" role="alert">
+            {'line' in reply && reply.line ? <strong>{tr.line(reply.line)} · </strong> : null}
+            {reply.error === 'previewError' ? tr.previewError : tr.errors[reply.error]}
+          </p>
+        ))}
+
+      {showImportResult && !saving && state.status === 'error' ? (
         <p className="notice error" role="alert" style={{ marginTop: 16 }}>
           {state.line ? <strong>{tr.line(state.line)} · </strong> : null}
           {tr.errors[state.error]}
@@ -63,7 +154,7 @@ export function ImportForm({
         </p>
       ) : null}
 
-      {state.status === 'done' ? (
+      {showImportResult && !saving && state.status === 'done' ? (
         <div style={{ marginTop: 20 }} role="status">
           <h2>{tr.result}</h2>
           <p>
