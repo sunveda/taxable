@@ -1,16 +1,33 @@
+import { contractAssetId, type ReceiptTokenRules } from '@svdt/domain';
 import { rulePacks } from '@svdt/rule-packs';
 import type { Metadata } from 'next';
+import { dateTime } from '../../lib/format';
 import { getBackend } from '../../lib/backend';
 import { t } from '../../lib/i18n';
 import { getSession, METHODS, taxYears } from '../../lib/session';
-import { saveSettings } from '../actions';
+import { saveSettings, setReceiptTokenRule } from '../actions';
 import { SubmitButton } from '../submit-button';
 
 export const metadata: Metadata = { title: 'Settings' };
 
-export default async function Settings() {
+export default async function Settings({
+  searchParams,
+}: {
+  searchParams: Promise<{ token?: string; invalidToken?: string }>;
+}) {
   const session = await getSession();
   const tr = t(session.lang);
+  const params = await searchParams;
+  const asset = typeof params.token === 'string' ? contractAssetId(params.token) : null;
+  const history = await getBackend()
+    .listReceiptTokenDecisions(session.userId)
+    .catch(() => null);
+  const rules: ReceiptTokenRules = {};
+  // Replay this same audit snapshot oldest first, including rule removals.
+  for (const { asset, rule } of [...(history ?? [])].reverse()) {
+    if (rule === null) delete rules[asset];
+    else rules[asset] = rule;
+  }
   return (
     <>
       <div className="page-head">
@@ -83,10 +100,101 @@ export default async function Settings() {
           </div>
         </form>
       </section>
+      <section className="card" id="receipt-token-rules">
+        <h2>{tr.fixes.tokenRules}</h2>
+        <p>{tr.fixes.tokenRulesHelp}</p>
+        {params.invalidToken && <p role="alert">{tr.fixes.invalidToken}</p>}
+        {history === null ? (
+          <p role="alert">{tr.fixes.rulesUnavailable}</p>
+        ) : (
+          <>
+            {Object.entries(rules)
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([id, rule]) => (
+                <form key={id} className="stack" action={setReceiptTokenRule}>
+                  <code>{id}</code>
+                  <input type="hidden" name="asset" value={id} />
+                  <RuleSelect labels={tr.fixes} current={rule} />
+                  <div>
+                    <SubmitButton secondary>{tr.fixes.save}</SubmitButton>
+                  </div>
+                </form>
+              ))}
+            {(!asset || !rules[asset]) && (
+              <form className="stack" action={setReceiptTokenRule}>
+                <label>
+                  {tr.fixes.contractId}
+                  <input
+                    name="asset"
+                    required
+                    maxLength={120}
+                    defaultValue={asset ?? ''}
+                    autoCapitalize="none"
+                    spellCheck={false}
+                  />
+                </label>
+                <RuleSelect labels={tr.fixes} />
+                <div>
+                  <SubmitButton>{tr.fixes.save}</SubmitButton>
+                </div>
+              </form>
+            )}
+          </>
+        )}
+        {history && history.length > 0 && (
+          <details>
+            <summary>{tr.fixes.tokenHistory}</summary>
+            <ol>
+              {history.map((item, index) => (
+                <li key={index}>
+                  <time dateTime={item.createdAt}>
+                    {dateTime(
+                      item.createdAt,
+                      session.lang,
+                      session.jurisdiction === 'jp'
+                        ? 'Asia/Tokyo'
+                        : (session.timeZone ?? 'America/New_York'),
+                    )}
+                  </time>
+                  {' · '}
+                  {item.rule === 'allow'
+                    ? tr.fixes.allowToken
+                    : item.rule === 'deny'
+                      ? tr.fixes.denyToken
+                      : tr.fixes.clearedRule}
+                  {' · '}
+                  <code>{item.asset}</code>
+                  {' · '}
+                  {item.author}
+                </li>
+              ))}
+            </ol>
+          </details>
+        )}
+      </section>
       <section className="card">
         <div className="stat-label">{tr.settings.backend}</div>
         <p>{getBackend().mode === 'demo' ? tr.settings.backendDemo : tr.settings.backendApi}</p>
       </section>
     </>
+  );
+}
+
+function RuleSelect({
+  labels,
+  current,
+}: {
+  labels: ReturnType<typeof t>['fixes'];
+  current?: ReceiptTokenRules[string];
+}) {
+  return (
+    <label>
+      {labels.tokenRule}
+      <select name="rule" defaultValue={current ?? 'allow'}>
+        <option value="allow">{labels.allowToken}</option>
+        <option value="deny">{labels.denyToken}</option>
+        {current && <option value="clear">{labels.removeRule}</option>}
+      </select>
+    </label>
   );
 }

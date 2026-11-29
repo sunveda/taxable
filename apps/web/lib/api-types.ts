@@ -5,6 +5,13 @@
 
 import type { IncomeType } from '@svdt/domain';
 
+export interface TokenRuleDecision {
+  asset: string;
+  rule: 'allow' | 'deny' | null;
+  author: string;
+  createdAt: string;
+}
+
 export type Jurisdiction = 'us' | 'jp';
 export type Method = 'FIFO' | 'LIFO' | 'HIFO' | 'MOVING_AVERAGE' | 'TOTAL_AVERAGE';
 
@@ -13,6 +20,7 @@ export type OverrideAction =
   | { type: 'set_cost_basis'; costBasis: string; acquiredAt?: string }
   | { type: 'classify_withdrawal'; as: 'own_wallet' | 'spent'; proceeds?: string }
   | { type: 'classify_deposit_income'; incomeType: IncomeType }
+  | { type: 'include_token_receipt'; asset: string }
   | { type: 'exclude_spam_receipt'; asset: string }
   | { type: 'revoke'; overrideId: string };
 
@@ -230,6 +238,7 @@ export interface Calculation {
   lots: Lot[];
   holdings: Holding[];
   issues: Issue[];
+  tokenExcludedEventIds?: string[];
   overrides: {
     overrideId: string;
     eventId: string;
@@ -237,6 +246,7 @@ export interface Calculation {
     reason?: string;
     appliedIncomeType?: IncomeType;
     excludedAsSpam?: true;
+    includedByException?: true;
   }[];
   transferMatches: { withdrawalId: string; depositId: string; transferId: string }[];
   summary: Summary;

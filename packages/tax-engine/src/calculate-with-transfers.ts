@@ -7,7 +7,7 @@ import type { CalculationInput } from './types';
 export function calculateWithTransfers(input: CalculationInput) {
   const overrides = input.overrides ?? [];
   const currency = input.rulePack.reportingCurrency;
-  const source = resolveOverrides(input.events, overrides, currency);
+  const source = resolveOverrides(input.events, overrides, currency, input.receiptTokenRules);
   const spentWithdrawalIds = new Set<string>();
   for (const [id, treatment] of source.withdrawals) {
     if (treatment.as === 'spent') spentWithdrawalIds.add(id);
@@ -27,7 +27,7 @@ export function calculateWithTransfers(input: CalculationInput) {
     outcomes = outcomes.map((o) => byId.get(o.overrideId) ?? o);
   }
   return {
-    ...calculateResolved(input, { events, withdrawals: source.withdrawals, outcomes }),
+    ...calculateResolved(input, { ...source, events, outcomes }),
     transferMatches: matched.matches,
   };
 }

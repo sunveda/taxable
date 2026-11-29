@@ -183,6 +183,7 @@ type Issue = {
 | `set_unit_price { asset, unitPrice }` | any event holding that asset | Values every amount of that asset in the event (incl. fees). Resolves `missing_price`. |
 | `set_cost_basis { costBasis, acquiredAt? }` | `external_deposit` | Sets basis and, optionally, the original acquisition date (holding period). Resolves `missing_basis`. |
 | `classify_deposit_income { incomeType }` | Entire external crypto deposit | Applies the rule pack’s income treatment to the receipt before transfer matching. Its original event ID, account, timestamp and valuation carry through to the report. |
+| `include_token_receipt { asset }` | One deposit or income receipt of an exact token contract | Includes the individual source receipt despite a token deny rule. Revoking it reapplies the current rule. |
 | `exclude_spam_receipt { asset }` | One external crypto deposit or income receipt with the recorded asset | Excludes the source event before transfer matching, pricing and reporting. The original import remains available in the ledger. |
 | `classify_withdrawal { as: own_wallet }` | `external_withdrawal` | Confirms a move to the user's own wallet: not taxable; clears `unmatched_withdrawal`. |
 | `classify_withdrawal { as: spent, proceeds? }` | `external_withdrawal` | A disposal (`kind: 'spend'`) at `proceeds` or market value; `missing_price` if neither. |

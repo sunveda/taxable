@@ -1,4 +1,6 @@
 import {
+  contractAssetId,
+  type ReceiptTokenRules,
   dec,
   fiatAsset,
   incomeTypes,
@@ -25,6 +27,7 @@ export interface ResolvedOverrides {
   withdrawals: Map<EventId, WithdrawalTreatment>;
   /** One per input override, oldest first. */
   outcomes: OverrideOutcome[];
+  tokenExcludedEventIds: EventId[];
 }
 
 /**
@@ -39,6 +42,7 @@ export function resolveOverrides(
   events: readonly LedgerEvent[],
   overrides: readonly Override[],
   reportingCurrency: CurrencyCode,
+  receiptTokenRules: Readonly<ReceiptTokenRules> = {},
 ): ResolvedOverrides {
   const byId = new Map<EventId, LedgerEvent>(events.map((e) => [e.id, e]));
   // Stable sort: overrides with the same timestamp keep their input order, which callers
@@ -57,6 +61,9 @@ export function resolveOverrides(
         : {}),
       ...(s === 'applied' && o.action.type === 'exclude_spam_receipt'
         ? { excludedAsSpam: true }
+        : {}),
+      ...(s === 'applied' && o.action.type === 'include_token_receipt'
+        ? { includedByException: true }
         : {}),
       ...(reason ? { reason } : {}),
     });
@@ -104,6 +111,16 @@ export function resolveOverrides(
       .filter((o) => o.action.type === 'exclude_spam_receipt')
       .map((o) => o.eventId),
   );
+  const tokenExcludedEventIds: EventId[] = [];
+  for (const event of events) {
+    if (event.kind !== 'income' && event.kind !== 'external_deposit') continue;
+    const asset = event.received.asset;
+    if (receiptTokenRules[asset] !== 'deny' || !contractAssetId(asset)) continue;
+    // An explicit receipt treatment takes priority over the account-wide rule.
+    if (winners.has(receiptSlot(event.id))) continue;
+    excluded.add(event.id);
+    tokenExcludedEventIds.push(event.id);
+  }
   const patched = new Map<EventId, LedgerEvent>();
   const withdrawals = new Map<EventId, WithdrawalTreatment>();
   for (const o of winners.values()) {
@@ -167,8 +184,13 @@ export function resolveOverrides(
   return {
     events: events.filter((e) => !excluded.has(e.id)).map((e) => patched.get(e.id) ?? e),
     withdrawals,
+    tokenExcludedEventIds,
     outcomes: ordered.map((o) => status.get(o.id)!),
   };
+}
+
+function receiptSlot(eventId: EventId): string {
+  return `${eventId}\u0000basis`;
 }
 
 function slotOf(o: Override): string {
@@ -177,9 +199,10 @@ function slotOf(o: Override): string {
     case 'set_unit_price':
       return `${o.eventId}\u0000price\u0000${a.asset}`;
     case 'exclude_spam_receipt':
+    case 'include_token_receipt':
     case 'classify_deposit_income':
     case 'set_cost_basis':
-      return `${o.eventId}\u0000basis`;
+      return receiptSlot(o.eventId);
     case 'classify_withdrawal':
       return `${o.eventId}\u0000withdrawal`;
     case 'revoke':
@@ -200,13 +223,17 @@ function checkOverride(
       if (a.asset === fiatAsset(reportingCurrency)) return 'report_currency_has_no_price';
       if (!amountsOf(event).some((x) => x.asset === a.asset)) return 'asset_not_in_event';
       return nonNegative(a.unitPrice) ? null : 'invalid_amount';
+    case 'include_token_receipt':
     case 'exclude_spam_receipt':
       if (
         (event.kind !== 'external_deposit' && event.kind !== 'income') ||
         isFiat(event.received.asset)
       )
         return 'event_kind_mismatch';
-      return event.received.asset === a.asset ? null : 'asset_not_in_event';
+      return event.received.asset ===
+        (a.type === 'include_token_receipt' ? contractAssetId(a.asset) : a.asset)
+        ? null
+        : 'asset_not_in_event';
     case 'classify_deposit_income':
       if (event.kind !== 'external_deposit' || isFiat(event.received.asset))
         return 'event_kind_mismatch';

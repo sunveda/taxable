@@ -1,8 +1,17 @@
 import { createHash, randomBytes } from 'node:crypto';
-import type { LedgerEvent } from '@svdt/domain';
+import type { LedgerEvent, ReceiptTokenRules } from '@svdt/domain';
 import { and, asc, desc, eq, gt, or, sql } from 'drizzle-orm';
 import type { Database, Tx } from './client';
-import { accounts, events, imports, overrides, rawBlobs, tenants, users } from './schema';
+import {
+  accounts,
+  events,
+  imports,
+  overrides,
+  rawBlobs,
+  receiptTokenDecisions as tokenDecisions,
+  tenants,
+  users,
+} from './schema';
 
 /**
  * Data access. Every function takes a transaction from `withTenant` and still filters by
@@ -87,6 +96,64 @@ export async function getUser(tx: Tx, tenantId: string, userId: string): Promise
     .from(users)
     .where(and(eq(users.tenantId, tenantId), eq(users.id, userId)));
   return row ? { ...row, createdAt: row.createdAt.toISOString() } : null;
+}
+
+const userDecisions = (tenantId: string, userId: string) =>
+  and(eq(tokenDecisions.tenantId, tenantId), eq(tokenDecisions.userId, userId));
+
+export async function getReceiptTokenRules(
+  tx: Tx,
+  tenantId: string,
+  userId: string,
+): Promise<ReceiptTokenRules> {
+  const rows = await tx
+    .selectDistinctOn([tokenDecisions.asset], {
+      asset: tokenDecisions.asset,
+      rule: tokenDecisions.rule,
+    })
+    .from(tokenDecisions)
+    .where(userDecisions(tenantId, userId))
+    .orderBy(tokenDecisions.asset, desc(tokenDecisions.seq));
+  const rules: ReceiptTokenRules = {};
+  for (const { asset, rule } of rows) if (rule) rules[asset] = rule;
+  return rules;
+}
+
+export async function listReceiptTokenDecisions(tx: Tx, tenantId: string, userId: string) {
+  const rows = await tx
+    .select({
+      asset: tokenDecisions.asset,
+      rule: tokenDecisions.rule,
+      author: tokenDecisions.author,
+      createdAt: tokenDecisions.createdAt,
+    })
+    .from(tokenDecisions)
+    .where(userDecisions(tenantId, userId))
+    .orderBy(desc(tokenDecisions.seq));
+  return rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
+}
+
+export async function setReceiptTokenRule(
+  tx: Tx,
+  tenantId: string,
+  userId: string,
+  asset: string,
+  rule: ReceiptTokenRules[string] | null,
+  author: string,
+) {
+  // Serialize decisions per user. A repeated request leaves the effective state and audit trail intact.
+  const [user] = await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.tenantId, tenantId), eq(users.id, userId)))
+    .for('no key update');
+  if (!user) return null;
+  const rules = await getReceiptTokenRules(tx, tenantId, userId);
+  if ((rules[asset] ?? null) === rule) return rules;
+  await tx.insert(tokenDecisions).values({ tenantId, userId, asset, rule, author });
+  if (rule === null) delete rules[asset];
+  else rules[asset] = rule;
+  return rules;
 }
 
 /** Deletes the user and every layer of their data. Returns false if there was no such user. */

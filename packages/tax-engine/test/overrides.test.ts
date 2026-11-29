@@ -1,6 +1,12 @@
 import { jp, us } from '@svdt/rule-packs';
 import { describe, expect, it } from 'vitest';
-import { calculate, type CalculationInput, type Override, type OverrideAction } from '../src';
+import {
+  calculate,
+  calculateWithTransfers,
+  type CalculationInput,
+  type Override,
+  type OverrideAction,
+} from '../src';
 import { amt, buy, income, s, sell, usd } from './helpers';
 
 /** Override layer (ADR-0009) and suggested resolutions (spec §8). */
@@ -268,5 +274,63 @@ describe('overrides that cannot apply', () => {
       ],
     };
     expect(JSON.stringify(calculate(input))).toBe(JSON.stringify(calculate(input)));
+  });
+});
+
+describe('contract receipt rules', () => {
+  const asset = 'eip155:1/erc20:0x' + '12'.repeat(20);
+  const receipt = { ...deposit, received: amt('1', asset) };
+  const sent = {
+    ...withdrawal,
+    timestamp: receipt.timestamp,
+    sent: receipt.received,
+    accountId: 'b',
+  };
+  const denied = {
+    rulePack: us,
+    taxYear: 2025,
+    events: [sent, receipt],
+    receiptTokenRules: { [asset]: 'deny' as const },
+  };
+  it('excludes before transfer matching and permits a single receipt exception', () => {
+    expect(calculateWithTransfers(denied)).toMatchObject({
+      transferMatches: [],
+      tokenExcludedEventIds: [receipt.id],
+    });
+    const overrides = [override(receipt.id, { type: 'include_token_receipt', asset })];
+    expect(calculateWithTransfers({ ...denied, overrides })).toMatchObject({
+      transferMatches: [{ withdrawalId: sent.id, depositId: receipt.id }],
+      tokenExcludedEventIds: [],
+    });
+    const basis = override(receipt.id, { type: 'set_cost_basis', costBasis: '100' });
+    expect(calculateWithTransfers({ ...denied, overrides: [basis] })).toMatchObject({
+      transferMatches: [],
+      tokenExcludedEventIds: [],
+      overrides: [{ status: 'applied' }],
+    });
+  });
+  it('suppresses an independent price until restored and leaves other chains and unqualified assets alone', () => {
+    const event = { ...airdrop, received: amt('2', asset) };
+    const other = { ...event, id: 'other', received: amt('1', asset.replace(':1/', ':8453/')) };
+    const price = override(event.id, { type: 'set_unit_price', asset, unitPrice: '25' });
+    const input = {
+      ...denied,
+      events: [event, other, deposit],
+      overrides: [price],
+      receiptTokenRules: { ...denied.receiptTokenRules, ETH: 'deny' as const },
+    };
+    expect(calculate(input)).toMatchObject({
+      tokenExcludedEventIds: [event.id],
+      overrides: [{ status: 'superseded' }],
+    });
+    expect(
+      calculate({ ...input, receiptTokenRules: { [asset]: 'allow' } })
+        .income.find((i) => i.eventId === event.id)
+        ?.value.toFixed(),
+    ).toBe('50');
+    const manual = override(event.id, { type: 'exclude_spam_receipt', asset });
+    expect(
+      calculate({ ...input, receiptTokenRules: { [asset]: 'allow' }, overrides: [manual] }),
+    ).toMatchObject({ tokenExcludedEventIds: [], overrides: [{ excludedAsSpam: true }] });
   });
 });

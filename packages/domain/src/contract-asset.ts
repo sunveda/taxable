@@ -1,4 +1,4 @@
-import type { AssetId } from '@svdt/domain';
+import type { AssetId } from './ledger';
 
 const EVM_TOKEN = /^eip155:(?:0|[1-9][0-9]{0,31})\/erc20:0x[0-9a-fA-F]{40}$/;
 const SOLANA_TOKEN = /^solana:[1-9A-HJ-NP-Za-km-z]{32}\/token:([1-9A-HJ-NP-Za-km-z]{32,44})$/;
@@ -17,3 +17,6 @@ export function contractAssetId(raw: string): AssetId | null {
   const bytes = value === 0n ? 0 : Math.ceil(value.toString(16).length / 2);
   return bytes + leadingZeros === 32 ? raw : null;
 }
+
+/** User decisions keyed by canonical contract asset ID. */
+export type ReceiptTokenRules = Record<AssetId, 'allow' | 'deny'>;

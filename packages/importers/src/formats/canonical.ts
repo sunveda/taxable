@@ -1,4 +1,5 @@
 import {
+  contractAssetId,
   incomeTypes,
   parseInstant,
   type AssetAmount,
@@ -6,7 +7,6 @@ import {
   type LedgerEvent,
 } from '@svdt/domain';
 import { normalizeTicker } from '../assets';
-import { contractAssetId } from '../contract-asset';
 import type { CsvTable } from '../csv';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from '../types';
 import { parseAmount, parseTimestamp, RowIds } from '../values';

@@ -424,6 +424,78 @@ describe('import → fix queue → override → recalculate', () => {
     });
   });
 
+  it('persists isolated contract rules across imports and honours a reversible receipt exception', async () => {
+    const user = await newUser();
+    const other = await newUser();
+    const path = `/v1/users/${user}/receipt-token-rules`;
+    const token = 'eip155:1/erc20:0x' + 'aB'.repeat(20);
+    const mint =
+      'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp/token:EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+    const change = (asset: string, rule: string | null, key = keyA) =>
+      call('PATCH', path, { key, json: { asset, rule } });
+    expect((await change('BTC', 'deny')).status).toBe(400);
+    expect((await change(token, 'spam')).status).toBe(400);
+    expect((await change(token, 'deny', keyB)).status).toBe(404);
+    expect((await call('GET', path, { key: null })).status).toBe(401);
+    const responses = await Promise.all([change(token, 'deny'), change(mint, 'allow')]);
+    expect(responses.map((r) => r.status)).toEqual([200, 200]);
+    expect(await (await call('GET', path)).json()).toEqual({
+      [token.toLowerCase()]: 'deny',
+      [mint]: 'allow',
+    });
+    expect(await (await call('GET', `/v1/users/${other}/receipt-token-rules`)).json()).toEqual({});
+    const csv = [
+      'timestamp,type,received_asset,received_asset_id,received_quantity,value,value_currency,id',
+      `2025-09-01T10:00:00Z,income,ABC,${token},1,10,USD,a`,
+      `2025-09-01T10:00:00Z,income,ABC,${mint},2,20,USD,b`,
+    ].join('\n');
+    for (const account of ['one', 'two'])
+      expect((await importCsv(user, csv, account)).status).toBe(201);
+    const eventId = 'canonical:one:a';
+    const second = 'canonical:two:a';
+    const initial = await calculate(user);
+    expect(initial).toMatchObject({
+      holdings: [
+        { accountId: 'one', asset: mint },
+        { accountId: 'two', asset: mint },
+      ],
+      tokenExcludedEventIds: [eventId, second],
+    });
+    expect(
+      await (await call('GET', `/v1/users/${user}/events?eventId=${eventId}`)).json(),
+    ).toMatchObject({ data: [{ id: eventId }] });
+    const override = (action: unknown) =>
+      call('POST', `/v1/users/${user}/overrides`, { json: { eventId, action } });
+    const included = await override({ type: 'include_token_receipt', asset: token.toLowerCase() });
+    expect(included.status).toBe(201);
+    expect((await importCsv(user, csv, 'one')).status).toBe(201);
+    expect(await calculate(user)).toMatchObject({
+      tokenExcludedEventIds: [second],
+      income: expect.arrayContaining([expect.objectContaining({ eventId, value: '10' })]),
+    });
+    const { id } = (await included.json()) as { id: string };
+    expect((await override({ type: 'revoke', overrideId: id })).status).toBe(201);
+    expect(await calculate(user)).toMatchObject({ tokenExcludedEventIds: [eventId, second] });
+    expect((await change(token, 'allow')).status).toBe(200);
+    expect(await calculate(user)).toMatchObject({ tokenExcludedEventIds: [] });
+    expect(await (await change(token, null)).json()).toEqual({ [mint]: 'allow' });
+    expect((await change(token, null)).status).toBe(200);
+    const history = (await (await call('GET', path + '/history')).json()) as {
+      data: { asset: string; rule: string | null; author: string; createdAt: string }[];
+    };
+    expect(
+      history.data.filter((row) => row.asset === token.toLowerCase()).map((row) => row.rule),
+    ).toEqual([null, 'allow', 'deny']);
+    expect(
+      history.data.every(
+        (row) => row.author === 'key:test-a' && Number.isFinite(Date.parse(row.createdAt)),
+      ),
+    ).toBe(true);
+    expect((await call('GET', path + '/history', { key: keyB })).status).toBe(404);
+    expect((await call('DELETE', `/v1/users/${user}`)).ok).toBe(true);
+    expect((await call('GET', path + '/history')).status).toBe(404);
+  });
+
   it('keeps a spam receipt visible and reversible through re-import and the calculation API', async () => {
     const user = await newUser();
     const csv =

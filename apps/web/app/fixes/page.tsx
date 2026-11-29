@@ -61,7 +61,8 @@ export default async function Fixes() {
                       <td>
                         {tr.fixes.action(o.action, calc?.reportingCurrency ?? '')}
                         <div className="small muted">
-                          {o.action.type === 'exclude_spam_receipt' ? (
+                          {o.action.type === 'exclude_spam_receipt' ||
+                          o.action.type === 'include_token_receipt' ? (
                             <Link href={`/transactions?eventId=${encodeURIComponent(o.eventId)}`}>
                               <code>{o.eventId}</code>
                             </Link>

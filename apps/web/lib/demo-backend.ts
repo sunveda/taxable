@@ -5,7 +5,11 @@ import {
   UnclosedCsvQuoteError,
   UnknownFormatError,
 } from '@svdt/importers';
-import type { LedgerEvent as EngineEvent } from '@svdt/domain';
+import {
+  contractAssetId,
+  type ReceiptTokenRules,
+  type LedgerEvent as EngineEvent,
+} from '@svdt/domain';
 import { getRulePack } from '@svdt/rule-packs';
 import { calculateWithTransfers, type Override } from '@svdt/tax-engine';
 import {
@@ -16,6 +20,7 @@ import {
   type ImportWarning,
   type LedgerEvent,
   type OverrideRow,
+  type TokenRuleDecision,
 } from './api-types';
 import type { Backend } from './backend';
 import { demoEvents } from './demo-data';
@@ -28,6 +33,8 @@ import { demoEvents } from './demo-data';
 interface Store {
   events: Map<string, EventRow>;
   imports: (ImportSummary & { warnings?: ImportWarning[] })[];
+  tokenRuleHistory?: TokenRuleDecision[];
+  receiptTokenRules?: ReceiptTokenRules;
   overrides: OverrideRow[];
 }
 
@@ -171,6 +178,26 @@ export const demoBackend: Backend = {
     return { data, nextCursor: next };
   },
 
+  async listReceiptTokenDecisions(userId) {
+    return [...(store(userId).tokenRuleHistory ?? [])].reverse();
+  },
+  async setReceiptTokenRule(userId, asset, rule) {
+    const id = contractAssetId(asset);
+    if (!id) throw new ApiError(400, 'invalid_request', 'Invalid contract asset');
+    const s = store(userId);
+    const rules = (s.receiptTokenRules ??= {});
+    if ((rules[id] ?? null) === rule) return { ...rules };
+    (s.tokenRuleHistory ??= []).push({
+      asset: id,
+      rule,
+      createdAt: new Date().toISOString(),
+      author: 'demo',
+    });
+    if (rule === null) delete rules[id];
+    else rules[id] = rule;
+    return { ...rules };
+  },
+
   async listOverrides(userId) {
     return store(userId).overrides;
   },
@@ -208,6 +235,7 @@ export const demoBackend: Backend = {
         rulePack: getRulePack(req.jurisdiction),
         taxYear: req.taxYear,
         events: ledger,
+        receiptTokenRules: s.receiptTokenRules ?? {},
         overrides,
         ...(req.methods?.default ? { methods: { default: req.methods.default } } : {}),
         ...(req.timeZone ? { timeZone: req.timeZone } : {}),

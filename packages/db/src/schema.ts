@@ -119,3 +119,19 @@ export const overrides = svdt.table(
     index('overrides_in_order').on(t.tenantId, t.userId, t.seq),
   ],
 );
+
+export const receiptTokenDecisions = svdt.table(
+  'receipt_token_decisions',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    seq: bigint('seq', { mode: 'number' }).generatedAlwaysAsIdentity().primaryKey(),
+    asset: text('asset').notNull(),
+    rule: text('rule', { enum: ['allow', 'deny'] }),
+    author: text('author').notNull(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('receipt_token_decisions_by_asset').on(t.tenantId, t.userId, t.asset, t.seq.desc()),
+  ],
+);

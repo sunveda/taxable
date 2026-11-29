@@ -1,4 +1,5 @@
 import 'server-only';
+import type { ReceiptTokenRules } from '@svdt/domain';
 import {
   ApiError,
   type Calculation,
@@ -9,6 +10,7 @@ import {
   type ImportWarningPage,
   type OverrideAction,
   type OverrideRow,
+  type TokenRuleDecision,
 } from './api-types';
 import { demoBackend } from './demo-backend';
 
@@ -38,6 +40,12 @@ export interface Backend {
     userId: string,
     opts: { limit: number; cursor?: string; eventId?: string },
   ): Promise<EventPage>;
+  listReceiptTokenDecisions(userId: string): Promise<TokenRuleDecision[]>;
+  setReceiptTokenRule(
+    userId: string,
+    asset: string,
+    rule: ReceiptTokenRules[string] | null,
+  ): Promise<ReceiptTokenRules>;
   listOverrides(userId: string): Promise<OverrideRow[]>;
   addOverride(
     userId: string,
@@ -118,6 +126,11 @@ function httpBackend(base: string, key: string): Backend {
         ? { data: page.data.filter((row) => row.id === eventId), nextCursor: null }
         : page;
     },
+    listReceiptTokenDecisions: async (userId) =>
+      (await call<{ data: TokenRuleDecision[] }>('GET', `${u(userId)}/receipt-token-rules/history`))
+        .data,
+    setReceiptTokenRule: (userId, asset, rule) =>
+      call('PATCH', `${u(userId)}/receipt-token-rules`, { json: { asset, rule } }),
     listOverrides: async (userId) =>
       (await call<{ data: OverrideRow[] }>('GET', `${u(userId)}/overrides`)).data,
     addOverride: (userId, input) => call('POST', `${u(userId)}/overrides`, { json: input }),
