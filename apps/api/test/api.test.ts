@@ -101,12 +101,32 @@ describe('meta', () => {
       paths: Record<string, unknown>;
     };
     expect(doc.openapi).toBe('3.1.0');
+    expect(doc).toMatchObject({
+      components: {
+        schemas: {
+          SavedCalculationComparison: {
+            properties: {
+              changes: {
+                items: {
+                  oneOf: [
+                    { required: ['path', 'change', 'after'] },
+                    { required: ['path', 'change', 'before'] },
+                    { required: ['path', 'change', 'before', 'after'] },
+                  ],
+                },
+              },
+            },
+          },
+        },
+      },
+    });
     expect(Object.keys(doc.paths)).toEqual(
       expect.arrayContaining([
         '/v1/users',
         '/v1/users/{userId}/imports',
         '/v1/users/{userId}/overrides',
         '/v1/users/{userId}/calculations',
+        '/v1/users/{userId}/calculations/{reportId}/compare',
       ]),
     );
   });
@@ -1339,6 +1359,74 @@ describe('saved calculation history', () => {
     });
   });
 
+  it('pages verified saved changes in offline comparison order and enforces ownership on both IDs', async () => {
+    const user = await newUser();
+    const path = '/v1/users/' + user + '/calculations';
+    const save = async () => {
+      const settings = { jurisdiction: 'us', taxYear: 2025 };
+      const report = await (await call('POST', path, { json: settings })).json();
+      const id = verifyReport(report).provenance.reportId;
+      expect(
+        (await call('POST', path, { json: { ...settings, archiveReportId: id } })).status,
+      ).toBe(200);
+      return { report, id };
+    };
+    const first = await save();
+    const csv =
+      CSV.split('\n').slice(0, 2).join('\n') +
+      '\n' +
+      Array.from(
+        { length: 65 },
+        (_, n) => `2025-06-01T10:00:00Z,trade,BTC,0.0001,USD,4,,,sale-${n}`,
+      ).join('\n');
+    expect((await importCsv(user, csv)).status).toBe(201);
+    const second = await save();
+    const expected = compareReports(first.report, second.report);
+    expect(expected.changes.length).toBeGreaterThan(50);
+    const compare = path + '/' + first.id + '/compare?after=' + second.id;
+    const result = await call('GET', compare);
+    expect(result.status).toBe(200);
+    expect(result.headers.get('Cache-Control')).toBe('private, no-store');
+    const page = await result.json();
+    expect(page).toEqual({
+      ...expected,
+      changes: expected.changes.slice(0, 50),
+      totalChanges: expected.changes.length,
+      nextOffset: 50,
+    });
+    const next = await (await call('GET', compare + '&offset=50')).json();
+    expect(next).toMatchObject({ changes: expected.changes.slice(50, 100) });
+    const last = await (
+      await call('GET', compare + '&offset=' + (expected.changes.length - 1))
+    ).json();
+    expect(last).toMatchObject({ changes: expected.changes.slice(-1), nextOffset: null });
+    expect(
+      await (await call('GET', path + '/' + first.id + '/compare?after=' + first.id)).json(),
+    ).toMatchObject({
+      changedInputs: [],
+      changes: [],
+      totalChanges: 0,
+      nextOffset: null,
+    });
+    expect((await call('GET', compare + '&offset=-1')).status).toBe(400);
+    expect((await call('GET', compare, { key: null })).status).toBe(401);
+    expect((await call('GET', compare, { key: keyB })).status).toBe(404);
+    const other = await newUser();
+    const otherPath = '/v1/users/' + other + '/calculations';
+    const settings = { jurisdiction: 'us', taxYear: 2025 };
+    const otherId = verifyReport(await (await call('POST', otherPath, { json: settings })).json())
+      .provenance.reportId;
+    expect(
+      (await call('POST', otherPath, { json: { ...settings, archiveReportId: otherId } })).status,
+    ).toBe(200);
+    expect(
+      (await call('GET', otherPath + '/' + otherId + '/compare?after=' + second.id)).status,
+    ).toBe(404);
+    expect(
+      (await call('GET', otherPath + '/' + second.id + '/compare?after=' + otherId)).status,
+    ).toBe(404);
+  });
+
   it('serves the original bytes of a historical engine envelope', async () => {
     const name = 'archive-legacy';
     const tenantId = await createTenant(database, name, 'Historical archive');
@@ -1365,6 +1453,21 @@ describe('saved calculation history', () => {
     expect(response.headers.get('content-type')).toContain('application/json');
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(await response.text()).toBe(reportJson);
+    const comparePath = `/v1/users/${userId}/calculations/${id}/compare?after=`;
+    expect((await call('GET', comparePath + id, { key })).status).toBe(200);
+    // A valid historical document stored under the wrong key must fail identity verification.
+    const wrongId = '1'.repeat(64);
+    await withTenant(database, tenantId, (tx) =>
+      saveCalculation(tx, {
+        tenantId,
+        userId,
+        jurisdiction: 'us',
+        taxYear: 2025,
+        id: wrongId,
+        reportJson,
+      }),
+    );
+    expect((await call('GET', comparePath + wrongId, { key })).status).toBe(409);
   });
 
   it('requires authentication, isolates both tenants and users, and purges saved reports', async () => {

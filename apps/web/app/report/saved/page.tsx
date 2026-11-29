@@ -7,7 +7,7 @@ import { t } from '../../../lib/i18n';
 export default async function SavedReports({
   searchParams,
 }: {
-  searchParams: Promise<{ cursor?: string; error?: string; saved?: string }>;
+  searchParams: Promise<{ cursor?: string; error?: string; saved?: string; before?: string }>;
 }) {
   const session = await getSession();
   const tr = t(session.lang).report;
@@ -20,8 +20,33 @@ export default async function SavedReports({
         <Link href="/report">{tr.backToReport}</Link>
       </>
     );
-  const { cursor, error, saved } = await searchParams;
+  const { cursor, error, saved, before } = await searchParams;
+  const baseline =
+    typeof before === 'string' && snapshotIdPattern.test(before) ? before : undefined;
   const page = await backend.listSavedCalculations(session.userId, cursor).catch(() => null);
+  function reportLinks(id: string) {
+    return (
+      <>
+        <a href={'/report/saved/' + id + '/download'}>
+          {tr.downloadSaved} · <code>{id}</code>
+        </a>
+        {' · '}
+        {baseline ? (
+          <Link
+            prefetch={false}
+            href={{
+              pathname: '/report/saved/compare',
+              query: { before: baseline, after: id },
+            }}
+          >
+            {tr.chooseAfter}
+          </Link>
+        ) : (
+          <Link href={{ pathname: '/report/saved', query: { before: id } }}>{tr.chooseBefore}</Link>
+        )}
+      </>
+    );
+  }
   return (
     <>
       <h1>{tr.history}</h1>
@@ -29,11 +54,13 @@ export default async function SavedReports({
         <Link href="/report">{tr.backToReport}</Link>
       </p>
       {error && <p role="alert">{error === 'changed' ? tr.changed : tr.archiveError}</p>}
-      {saved && snapshotIdPattern.test(saved) && !page?.data.some((row) => row.id === saved) && (
-        <p>
-          <a href={'/report/saved/' + saved + '/download'}>
-            {tr.downloadSaved} · <code>{saved}</code>
-          </a>
+      {typeof saved === 'string' &&
+        snapshotIdPattern.test(saved) &&
+        !page?.data.some((row) => row.id === saved) && <p>{reportLinks(saved)}</p>}
+      {baseline && (
+        <p className="report-download">
+          {tr.beforeReport} · <code>{baseline}</code> ·{' '}
+          <Link href="/report/saved">{tr.history}</Link>
         </p>
       )}
       {!page ? (
@@ -41,7 +68,7 @@ export default async function SavedReports({
       ) : page.data.length === 0 ? (
         <p>{tr.noSaved}</p>
       ) : (
-        <ul>
+        <ul className="report-download">
           {page.data.map((row) => (
             <li key={row.id}>
               <strong>
@@ -57,15 +84,15 @@ export default async function SavedReports({
                 UTC
               </time>
               {' · '}
-              <a href={'/report/saved/' + row.id + '/download'}>
-                {tr.downloadSaved} · <code>{row.id}</code>
-              </a>
+              {reportLinks(row.id)}
             </li>
           ))}
         </ul>
       )}
       {page?.nextCursor && (
-        <Link href={{ pathname: '/report/saved', query: { cursor: page.nextCursor } }}>
+        <Link
+          href={{ pathname: '/report/saved', query: { cursor: page.nextCursor, before: baseline } }}
+        >
           {tr.nextSaved}
         </Link>
       )}
