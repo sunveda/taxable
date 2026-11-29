@@ -77,8 +77,14 @@ export function parseBrokerStatement(text: string, taxYear: number): BrokerState
         'Use a valid sale date in the selected tax year (YYYY-MM-DD).',
       );
     }
-    if (dateAcquired && (!calendarDate(dateAcquired) || (dateSold && dateAcquired > dateSold)))
-      throw new BrokerStatementError(line, 'Use an acquisition date on or before the sale date.');
+    if (
+      dateAcquired &&
+      (!calendarDate(dateAcquired) || dateAcquired > (dateSold || `${taxYear}-12-31`))
+    )
+      throw new BrokerStatementError(
+        line,
+        'The acquisition date must be valid and on or before the sale date or the end of the statement year.',
+      );
     if (
       proceeds.length > 80 ||
       !signed.test(proceeds) ||

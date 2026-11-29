@@ -38,6 +38,11 @@ describe('broker statement CSV', () => {
       dateAcquired: '2024-02-29',
     });
   });
+  it('bounds a dated acquisition even when aggregate proceeds have no sale date', () => {
+    const record = header + ',date_acquired\naggregate,USDC,50000,,50000,,unknown,';
+    expect(parse(record + '2026-12-31')[0]?.dateAcquired).toBe('2026-12-31');
+    expect(() => parse(record + '2027-01-01')).toThrow(expect.objectContaining({ line: 2 }));
+  });
   it.each([
     sale.replace('2026-09-05', '2026-02-29'),
     sale.replace('2026-09-05', '2025-09-05'),
