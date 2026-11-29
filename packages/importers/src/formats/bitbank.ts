@@ -47,6 +47,7 @@ export const bitbankBrokerageCsv: CsvImporter = {
           line: row.line,
           code: 'unrecognized_row',
           message: 'Missing bitbank order ID (注文ID).',
+          messageJa: '注文IDが空欄です。',
         });
         continue;
       }
@@ -63,6 +64,7 @@ export const bitbankBrokerageCsv: CsvImporter = {
             line: row.line,
             code: 'unrecognized_row',
             message: 'Conflicting rows share this bitbank order ID. Review the original order.',
+            messageJa: '同じ注文IDの行で内容が異なります。bitbankの注文履歴を確認してください。',
           });
         continue;
       }
@@ -71,6 +73,7 @@ export const bitbankBrokerageCsv: CsvImporter = {
           line: duplicate.line,
           code: 'assumption',
           message: 'Repeated bitbank order. See line ' + line + '.',
+          messageJa: `同じ注文が重複しています。${line}行目を確認してください。`,
         });
         skipped++;
       }
@@ -80,6 +83,8 @@ export const bitbankBrokerageCsv: CsvImporter = {
           line,
           code: 'unsupported_type',
           message: 'Expected 買 (buy) or 売 (sell) in 売/買.',
+          messageJa:
+            '「売/買」欄の売買区分を読み取れません。「買」または「売」を確認してください。',
         });
         continue;
       }
@@ -90,6 +95,7 @@ export const bitbankBrokerageCsv: CsvImporter = {
           line,
           code: 'unrecognized_row',
           message: 'Expected a crypto asset in 通貨.',
+          messageJa: '「通貨」欄の暗号資産の銘柄を確認してください。',
         });
         continue;
       }
@@ -100,6 +106,8 @@ export const bitbankBrokerageCsv: CsvImporter = {
           line,
           code: 'invalid_timestamp',
           message: 'Expected a local Japan date and time in 売買日時.',
+          messageJa:
+            '「売買日時」欄の日時を読み取れません。日本時間の年月日と時刻を確認してください。',
         });
         continue;
       }
@@ -110,6 +118,7 @@ export const bitbankBrokerageCsv: CsvImporter = {
           line,
           code: 'invalid_number',
           message: '数量 and 指値価格 must be positive decimal numbers.',
+          messageJa: '「数量」と「指値価格」には、0より大きい数値が必要です。',
         });
         continue;
       }
@@ -129,6 +138,8 @@ export const bitbankBrokerageCsv: CsvImporter = {
         code: 'assumption',
         message:
           'JPY total calculated from displayed quantity × unit price. Check the settled yen amount on your bitbank statement.',
+        messageJa:
+          '円換算額はCSVの数量と単価から計算した概算です。bitbankの取引明細で実際の受渡金額を確認してください。',
       });
     }
     warnings.sort((a, b) => a.line! - b.line!);

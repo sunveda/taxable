@@ -89,7 +89,8 @@ export function ImportForm({
               <ul className="small">
                 {state.result.warnings.slice(0, 50).map((w, i) => (
                   <li key={i}>
-                    <strong>{tr.line(w.line)}</strong>: {w.message}
+                    <strong>{tr.line(w.line)}</strong>:{' '}
+                    {lang === 'ja' ? (w.messageJa ?? w.message) : w.message}
                   </li>
                 ))}
               </ul>

@@ -213,7 +213,12 @@ describe('import → fix queue → override → recalculate', () => {
       importer: { id: 'bitbank.brokerage.csv.v1', status: 'unverified' },
       upserted: 2,
       warnings: [
-        { line: 2, code: 'assumption' },
+        {
+          line: 2,
+          code: 'assumption',
+          message: expect.stringContaining('settled yen'),
+          messageJa: expect.stringContaining('受渡金額'),
+        },
         { line: 3, code: 'assumption' },
       ],
     });
