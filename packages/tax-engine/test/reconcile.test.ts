@@ -140,3 +140,95 @@ describe('1099-DA statement comparisons', () => {
     );
   });
 });
+
+describe('2025 Form 8949 broker worksheet', () => {
+  const worksheet = (events: LedgerEvent[], overrides: Partial<BrokerStatementLine> = {}) =>
+    run(events, [row(2, overrides)]).form8949Worksheet.entries[0];
+
+  it.each([
+    ['2025-01-05', true, '80', 'G', '80.00', '-20.00'],
+    ['2024-01-05', true, '110', 'J', '110.00', '10.00'],
+    ['2025-01-05', false, '0', 'H', '100.00', '0.00'],
+    ['2024-01-05', false, '99.99', 'K', '100.00', '0.00'],
+  ] as const)(
+    'previews a basis correction for %s, reported=%s, basis=%s',
+    (day, reported, basis, box, columnE, columnG) => {
+      expect(
+        worksheet([purchase('1', '100', day), sale('1', '150')], {
+          basisReported: reported,
+          costBasis: basis,
+        }),
+      ).toEqual({
+        sourceLine: 2,
+        status: 'verify_basis_correction',
+        columns: {
+          box,
+          description: '1 BTC',
+          dateAcquired: day,
+          dateSold: '2025-06-01',
+          proceeds: '150.00',
+          costBasis: columnE,
+          adjustmentCode: 'B',
+          adjustment: columnG,
+          gain: '50.00',
+        },
+      });
+    },
+  );
+
+  it('uses dated lots and preserves the difference between blank and zero basis', () => {
+    const events = [purchase('0.2', '20'), purchase('0.8', '80', '2025-02-05'), sale('1', '150')];
+    expect(worksheet(events, { basisReported: false, costBasis: null })).toMatchObject({
+      status: 'draft',
+      columns: {
+        box: 'H',
+        dateAcquired: 'VARIOUS',
+        costBasis: '100.00',
+        adjustmentCode: null,
+        adjustment: null,
+        gain: '50.00',
+      },
+    });
+    expect(worksheet(events, { basisReported: true, costBasis: '0' })).toMatchObject({
+      status: 'verify_basis_correction',
+      columns: { costBasis: '0.00', adjustment: '-100.00' },
+    });
+  });
+
+  it('withholds columns when the evidence cannot support a line', () => {
+    const events = [purchase('1', '100'), sale('1', '150')];
+    for (const [inputs, reason] of [
+      [{ basisReported: null }, 'basis_reporting_unknown'],
+      [{ basisReported: true, costBasis: null }, 'reported_basis_missing'],
+      [{ proceeds: '149.99' }, 'proceeds_difference'],
+      [{ asset: 'ETH' }, 'unresolved_match'],
+      [{ kind: 'aggregate', dateSold: null }, 'unresolved_match'],
+    ] as const) {
+      expect(worksheet(events, inputs)).toEqual({ sourceLine: 2, status: 'needs_review', reason });
+    }
+    expect(
+      worksheet([purchase('0.5', '50', '2024-01-05'), purchase('0.5', '50'), sale('1', '150')]),
+    ).toEqual({
+      sourceLine: 2,
+      status: 'needs_review',
+      reason: 'holding_period',
+    });
+    expect(worksheet([sale('1', '150')])).toMatchObject({
+      status: 'needs_review',
+      reason: 'engine_issue',
+    });
+  });
+
+  it('applies US report rounding and keeps year-specific boxes out of other years', () => {
+    const events = [purchase('1', '100.005'), sale('1', '150.005')];
+    expect(worksheet(events, { costBasis: '100.01', proceeds: '150.01' })).toMatchObject({
+      status: 'draft',
+      columns: { costBasis: '100.01', proceeds: '150.01', gain: '50.00' },
+    });
+    const result = calculate({ rulePack: us, events, taxYear: 2026 });
+    expect(reconcileBrokerStatement(result, account, []).form8949Worksheet).toEqual({
+      status: 'unsupported_year',
+      entries: [],
+    });
+  });
+});

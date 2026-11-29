@@ -205,7 +205,7 @@ type Issue = {
   - `not_in_engine`;
   - `not_on_form`.
 - Output: Form 8949 rows in the correct digital-asset box, with adjustment codes and amounts.
-  Exact box/code mapping is pending verification against IRS instructions.
+  The 2025 statement worksheet supports G/H/J/K and conditional code B proposals. I/L and other adjustment codes remain open.
 
 ## 10. Determinism and reproducibility
 
@@ -251,13 +251,13 @@ interface. See [ADR-0003](../adr/0003-typescript-across-the-stack.md).
 | Opening positions, incl. US Rev. Proc. 2024-28 safe-harbor allocation with mismatch check | ✅ |
 | Fix queue: missing price/basis, negative balance, unmatched withdrawal, invalid method, opening-position problems; ordered by impact | ✅ |
 | Suggested resolutions (missing price, unmatched withdrawal) and override layer: price, basis, withdrawal classification, revoke; latest wins; orphaned/invalid overrides become issues | ✅ (overrides are engine input; storing them needs `apps/api`) |
-| US summary (short/long buckets, ordinary income, Form 8949 lines) | ✅ (checkbox G–L assignment awaits 1099-DA reconciliation) |
+| US summary (short/long buckets, ordinary income, Form 8949 lines) | ✅ (the selected-statement worksheet adds 2025 box assignments) |
 | JP summary (雑所得: disposals + income − expenses; loss not offsettable) | ✅ |
 | Golden scenarios + property tests (conservation, determinism) | ✅ `packages/tax-engine/test` |
 | Transfer matching | ✅ `packages/importers` (`matchTransfers`, ADR-0017) |
 | CSV importers: canonical, Coinbase, Kraken, Coincheck (業界標準), bitFlyer | ✅ `packages/importers` (all but canonical `unverified`) |
 | Classifier and protocol registry (on-chain) | ⏳ |
-| 1099-DA reconciliation | [Normalized statement CSV import and snapshot retrieval](./broker-statement-csv.md) implemented in the API. US calculations can compare a selected snapshot with ledger sales and lots. Filing box assignment and 8949 adjustments remain open. |
+| 1099-DA reconciliation | [Normalized statement CSV import and snapshot retrieval](./broker-statement-csv.md) implemented in the API. US calculations can compare a selected snapshot with ledger sales and lots. For 2025 the worksheet identifies G/H/J/K and previews basis corrections. Unreported sales and other adjustment codes require further review. |
 | Specific identification (user-chosen lots) | ⏳ |
 | Japan separate taxation (2028+) | ⏳ (pack refuses those years) |
 | Recompute caching, report hashing | ⏳ |

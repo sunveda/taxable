@@ -241,6 +241,40 @@ const reconciliation = z
         basisDifference: z.string().nullable(),
       }),
     ),
+    form8949Worksheet: z.object({
+      status: z.enum(['available', 'unsupported_year']),
+      entries: z.array(
+        z.union([
+          z.object({
+            sourceLine: z.number().int(),
+            status: z.literal('needs_review'),
+            reason: z.enum([
+              'unresolved_match',
+              'engine_issue',
+              'holding_period',
+              'basis_reporting_unknown',
+              'reported_basis_missing',
+              'proceeds_difference',
+            ]),
+          }),
+          z.object({
+            sourceLine: z.number().int(),
+            status: z.enum(['draft', 'verify_basis_correction']),
+            columns: z.object({
+              box: z.enum(['G', 'H', 'J', 'K']),
+              description: z.string(),
+              dateAcquired: z.string(),
+              dateSold: z.string(),
+              proceeds: z.string(),
+              costBasis: z.string(),
+              adjustmentCode: z.literal('B').nullable(),
+              adjustment: z.string().nullable(),
+              gain: z.string(),
+            }),
+          }),
+        ]),
+      ),
+    }),
     unpairedDisposals: z.array(
       z.object({ disposalId: z.string(), status: z.enum(['not_on_form', 'needs_review']) }),
     ),
@@ -316,6 +350,7 @@ export const BrokerStatementSchema = BrokerStatementMeta.extend({
       asset: z.string(),
       quantity: decimal,
       dateAcquired: z.iso.date().nullable(),
+      saleTransactionId: z.string().optional(),
       basisReported: z.boolean().nullable(),
       dateSold: z.iso.date().nullable(),
       proceeds: z.string().regex(/^-?\d+(?:\.\d+)?$/),

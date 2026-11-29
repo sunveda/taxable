@@ -16,6 +16,7 @@ Start with the [synthetic example](../examples/broker-statement-1099-da.csv). Cr
 | `basis_usd` | The USD basis shown in box 1g. A blank cell means no amount was supplied. A reported zero is `0`. |
 | `coverage` | `covered`, `noncovered` or `unknown`, according to the broker's statement. |
 | `date_acquired` (optional) | A specific acquisition date as YYYY-MM-DD. Leave blank when multiple or unknown. |
+| `sale_transaction_id` (optional) | Include the sale transaction ID when available. Column (a) displays the supplied ID with the asset and exact quantity. |
 | `basis_reported` (optional) | Whether the broker reports basis to the IRS, taken from the statement. Use `yes`, `no`, or blank for unknown. Coverage and the presence of a dollar amount are recorded independently. |
 
 The import accepts this normalized format. Broker-specific exports and PDFs require conversion. The API validates every row before saving the snapshot. For the source fields and aggregate reporting conventions, see the [IRS instructions for Form 1099-DA](https://www.irs.gov/instructions/i1099da).
@@ -59,4 +60,12 @@ Each result identifies the statement's original `sourceLine` and the correspondi
 | `not_on_form` | An engine disposal has no counterpart in the selected snapshot. Other statements may contain it. |
 | `aggregate_review`, `needs_review` | The statement contains an aggregate, possible pairings overlap, or the quantities or dates do not identify a supported split. The engine leaves the affected rows available for manual review. |
 
-The reconciliation accompanies the calculation. The original ledger, reported figures and tax totals remain available independently. Automatic Form 8949 adjustments and filing box assignment are still pending.
+The reconciliation accompanies the calculation. The original ledger, reported figures and tax totals remain available independently.
+
+## 2025 Form 8949 worksheet
+
+For 2025, `reconciliation.form8949Worksheet.entries` returns one entry per statement source line. Each draft line includes its digital-asset box, description, local dates and USD columns (d) through (h). G and J apply to short- and long-term sales respectively when basis was reported to the IRS. H and K apply when it was not. The importer reads this distinction from `basis_reported`. Multiple purchases in the same holding-period category can use VARIOUS for the acquisition date. [2025 Form 8949](https://www.irs.gov/pub/irs-prior/f8949--2025.pdf)
+
+A `verify_basis_correction` entry shows the result **if the ledger basis is confirmed correct**. For G/J, column (e) shows the broker basis and column (g) shows broker basis minus ledger basis. For H/K, column (e) shows the ledger basis and column (g) is zero. Both proposals use code B. A blank unreported basis alone uses the ledger basis and leaves the adjustment blank. Reconciliation compares exact amounts within a cent. The worksheet checks whether amounts agree after report rounding, so even a one-cent difference can require review. [2025 IRS instructions, columns (d)–(h) and the code B worksheet](https://www.irs.gov/pub/irs-prior/i8949--2025.pdf)
+
+Entries marked `needs_review` include a reason and omit form columns. These cover uncertain matches, engine issues, unresolved holding periods, unknown basis reporting, missing reported basis and proceeds differences. The worksheet covers only the selected statement. Unpaired disposals remain in `unpairedDisposals` for checking against other statements before assigning I or L. For other tax years, the worksheet returns `unsupported_year` and the statement comparison is still available.

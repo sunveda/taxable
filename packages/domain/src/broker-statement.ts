@@ -5,6 +5,7 @@ export interface BrokerStatementLine {
   asset: string;
   quantity: string;
   dateAcquired: string | null;
+  saleTransactionId?: string;
   basisReported: boolean | null;
   dateSold: string | null;
   proceeds: string;

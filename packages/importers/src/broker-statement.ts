@@ -10,7 +10,7 @@ const required = [
   'basis_usd',
   'coverage',
 ];
-const optional = ['date_acquired', 'basis_reported'];
+const optional = ['date_acquired', 'basis_reported', 'sale_transaction_id'];
 const unsigned = /^\d+(?:\.\d+)?$/;
 const signed = /^-?\d+(?:\.\d+)?$/;
 
@@ -61,6 +61,9 @@ export function parseBrokerStatement(text: string, taxYear: number): BrokerState
     const costBasis = cell('basis_usd');
     const coverage = cell('coverage');
     const dateAcquired = cell('date_acquired');
+    const saleTransactionId = cell('sale_transaction_id');
+    if (saleTransactionId.length > 256 || /\p{Cc}/u.test(saleTransactionId))
+      throw new BrokerStatementError(line, 'Invalid sale transaction ID.');
     const basisReported = cell('basis_reported');
     if (kind !== 'sale' && kind !== 'aggregate')
       throw new BrokerStatementError(line, 'Use sale or aggregate for kind.');
@@ -109,6 +112,7 @@ export function parseBrokerStatement(text: string, taxYear: number): BrokerState
       costBasis: costBasis || null,
       coverage,
       dateAcquired: dateAcquired || null,
+      ...(saleTransactionId ? { saleTransactionId } : {}),
       basisReported: basisReported ? basisReported === 'yes' : null,
     };
   });
