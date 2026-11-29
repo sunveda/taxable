@@ -98,6 +98,10 @@ For the partner API, first compute the report with `POST /v1/users/{userId}/calc
 
 List entries with `GET /v1/users/{userId}/calculations`. Pages contain up to 50 entries sorted by report ID. Pass `nextCursor` as the next request's `cursor`. Retrieve the original JSON with `GET /v1/users/{userId}/calculations/{reportId}` using the same tenant credentials. User deletion removes all of the user's saved calculations. The current implementation stores the original response text in PostgreSQL alongside its owner and version ID.
 
+In **Saved reports**, choose **Download accountant package (ZIP)** beside a report ID to get the original calculation JSON and its schedules. The export uses that saved version even if the ledger, settings or engine have since changed. For a report with a broker reconciliation, the ZIP also includes the normalized source lines from the statement named in the saved report. For an account-wide worksheet, `worksheet-statements.json` and `worksheet-source-lines.csv` contain the exact statement IDs that the worksheet used. Source line numbers are scoped to each statement. If a linked statement cannot be retrieved, the original JSON remains available separately.
+
+Partners can add `?verify=1` to the saved calculation GET endpoint to verify both the manifest and the output hash against the requested ID. A successful response preserves the original JSON bytes and includes the saved resource path in `Content-Location`. A failed integrity check returns HTTP 409.
+
 ### Compare two archived reports
 
 In **Saved reports**, choose **Use as the before report**, then **Compare with this report** on the second version. The first selection carries over as you browse the archive pages. The comparison shows which input fingerprints changed and the exact values at each changed output path. **Reverse comparison** swaps the before and after reports.

@@ -171,6 +171,8 @@ const ja = {
     history: '保存済みレポート',
     savedAt: '保存日時',
     downloadSaved: 'ダウンロード（JSON）',
+    savedPackageError:
+      'この保存済みレポートの税理士向け資料を作成できませんでした。保存済みレポートに戻り、再試行するか、元のJSONをダウンロードしてください。',
     preview: '現在の計算と比較',
     previewTitle: '保存前に再計算の差分を確認',
     previewAfter: '現在の計算',
@@ -509,6 +511,8 @@ const en: Dict = {
     history: 'Saved reports',
     savedAt: 'Saved at',
     downloadSaved: 'Download JSON',
+    savedPackageError:
+      'Could not create the accountant package for this saved report. Return to Saved reports to retry or download the original JSON.',
     preview: 'Compare with current calculation',
     previewTitle: 'Review a recalculation before saving',
     previewAfter: 'Current calculation',

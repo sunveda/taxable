@@ -25,6 +25,21 @@ function rows(csv: string) {
   );
 }
 describe('accountant package', () => {
+  it('preserves historical engine bytes and the archived disposal amounts', async () => {
+    const json = readFileSync(
+      new URL('../../api/test/fixtures/us-2025-calculation-v0.4.0.json', import.meta.url),
+      'utf8',
+    );
+    const files = await unpack(json);
+    expect(files['calculation.json']).toBe(json);
+    expect(files['README.txt']).toContain('Engine: 0.4.0');
+    expect(rows(files['form-8949-ledger-lines.csv']!)[0]).toMatchObject({
+      disposalId: 'canonical:coinbase:t2#0.0',
+      costBasis: '502.5',
+      gain: '397.5',
+    });
+  });
+
   it('preserves the exact US report, rounded totals, source links, and unknown issue impacts', async () => {
     const calc: Calculation = JSON.parse(fixture);
     const files = await unpack(fixture);

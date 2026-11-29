@@ -1538,6 +1538,13 @@ describe('saved calculation history', () => {
     expect(response.headers.get('content-type')).toContain('application/json');
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(await response.text()).toBe(reportJson);
+    const path = `/v1/users/${userId}/calculations/${id}`;
+    const verified = await call('GET', path + '?verify=1', { key });
+    expect(verified.status).toBe(200);
+    expect(verified.headers.get('Content-Location')).toBe(path);
+    expect(await verified.text()).toBe(reportJson);
+    expect((await call('GET', path + '?verify=no', { key })).status).toBe(400);
+    expect((await call('GET', path + '?verify=1', { key: keyB })).status).toBe(404);
     const comparePath = `/v1/users/${userId}/calculations/${id}/compare?after=`;
     expect((await call('GET', comparePath + id, { key })).status).toBe(200);
     // A valid historical document stored under the wrong key must fail identity verification.
@@ -1553,6 +1560,27 @@ describe('saved calculation history', () => {
       }),
     );
     expect((await call('GET', comparePath + wrongId, { key })).status).toBe(409);
+    const badArchive = await call('GET', `/v1/users/${userId}/calculations/${wrongId}?verify=1`, {
+      key,
+    });
+    expect(badArchive.status).toBe(409);
+    expect(badArchive.headers.get('Content-Location')).toBeNull();
+    const damagedUser = await newUser(key);
+    await withTenant(database, tenantId, (tx) =>
+      saveCalculation(tx, {
+        tenantId,
+        userId: damagedUser,
+        jurisdiction: 'us',
+        taxYear: 2025,
+        id,
+        reportJson: JSON.stringify({ ...JSON.parse(reportJson), reportingCurrency: 'JPY' }),
+      }),
+    );
+    const damaged = await call('GET', `/v1/users/${damagedUser}/calculations/${id}?verify=1`, {
+      key,
+    });
+    expect(damaged.status).toBe(409);
+    expect(damaged.headers.get('Content-Location')).toBeNull();
     const invalidDownload = await call('GET', comparePath + wrongId + '&download=1', { key });
     expect(invalidDownload.status).toBe(409);
     expect(invalidDownload.headers.get('Content-Disposition')).toBeNull();

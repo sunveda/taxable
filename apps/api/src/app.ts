@@ -2,7 +2,7 @@ import { ledgerExportRoute, exportLedger } from './ledger-export';
 import { normalizeOpeningBalances } from './opening-balances';
 import { normalizeQuotes } from './price-snapshots';
 import { compareSavedReports } from './report-comparison';
-import { digest, sealReport } from './report-provenance';
+import { digest, sealReport, verifyReport } from './report-provenance';
 import { unreportedSalesWorksheet, WorksheetInputError } from './unreported-sales';
 import { createRoute, OpenAPIHono, type z } from '@hono/zod-openapi';
 import {
@@ -71,6 +71,7 @@ import {
   ReportComparison,
   SavedCalculationPage,
   SavedCalculationParams,
+  SavedCalculationQuery,
   OpeningBalanceBody,
   OpeningBalanceMeta,
   OpeningBalanceParams,
@@ -1161,10 +1162,12 @@ export function createApp(database: Database) {
       method: 'get',
       path: '/v1/users/{userId}/calculations/{reportId}',
       security,
-      description: 'Retrieve the original calculation JSON without running the engine.',
-      request: { params: SavedCalculationParams },
+      description:
+        'Retrieve the original calculation JSON. With verify=1, check its saved ID and output hash before returning the original bytes and Content-Location.',
+      request: { params: SavedCalculationParams, query: SavedCalculationQuery },
       responses: {
         200: ok(CalculationSchema, 'Saved calculation'),
+        409: err('Saved calculation failed verification'),
         400: err('Invalid report ID'),
         401: err('Authentication required'),
         404: err('No such saved report'),
@@ -1177,6 +1180,17 @@ export function createApp(database: Database) {
         getSavedCalculation(tx, c.var.caller.tenantId, userId, reportId),
       );
       if (!row) return c.json(errorBody('not_found', 'No such saved report'), 404);
+      if (c.req.valid('query').verify) {
+        try {
+          verifyReport(JSON.parse(row.reportJson), reportId);
+        } catch {
+          return c.json(
+            errorBody('invalid_saved_calculation', 'A saved calculation failed verification'),
+            409,
+          );
+        }
+        c.header('Content-Location', `/v1/users/${userId}/calculations/${reportId}`);
+      }
       // This is already a serialized calculation. Preserve the bytes emitted by its writer.
       return c.newResponse(row.reportJson, 200, {
         'Content-Type': 'application/json',

@@ -1,0 +1,74 @@
+import { accountantPackage } from '../../../../../lib/accountant-package';
+import { ApiError, snapshotIdPattern, type Calculation } from '../../../../../lib/api-types';
+import type { Statement } from '../../../../../lib/broker-statements';
+import { getBackend } from '../../../../../lib/backend';
+import { getSession } from '../../../../../lib/session';
+import { t } from '../../../../../lib/i18n';
+
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const session = await getSession();
+  const headers = { 'Cache-Control': 'private, no-store' };
+  const errorText = t(session.lang).report.savedPackageError;
+  if (!snapshotIdPattern.test(id)) return new Response(errorText, { status: 400, headers });
+
+  try {
+    const backend = getBackend();
+    const report = await backend.downloadSavedCalculation(session.userId, id, true);
+    const json = await report.text();
+    const { reconciliation, unreportedSalesWorksheet, taxYear }: Calculation = JSON.parse(json);
+    const sources = new Map<string, Statement>();
+    // A calculation may use the same immutable upload in both worksheets.
+    async function source(statementId: string, accountName: string) {
+      const statement =
+        sources.get(statementId) ?? (await backend.getStatement(session.userId, statementId));
+      if (
+        !statement ||
+        statement.id !== statementId ||
+        statement.accountName !== accountName ||
+        statement.taxYear !== taxYear ||
+        !Array.isArray(statement.lines) ||
+        statement.lines.length !== statement.lineCount
+      ) {
+        throw new ApiError(
+          409,
+          'statement_mismatch',
+          'The archived statement could not be confirmed.',
+        );
+      }
+      sources.set(statementId, statement);
+      return statement;
+    }
+    const selected = reconciliation
+      ? await source(reconciliation.statementId, reconciliation.accountName)
+      : undefined;
+    const worksheetStatements: Statement[] = [];
+    if (unreportedSalesWorksheet) {
+      const { accountName, statementIds } = unreportedSalesWorksheet;
+      for (let start = 0; start < statementIds.length; start += 8) {
+        const batch = statementIds.slice(start, start + 8);
+        worksheetStatements.push(
+          ...(await Promise.all(batch.map((id) => source(id, accountName)))),
+        );
+      }
+    }
+    const zip = await accountantPackage(
+      json,
+      false,
+      selected,
+      unreportedSalesWorksheet ? worksheetStatements : undefined,
+    );
+    return new Response(zip, {
+      headers: {
+        ...headers,
+        'Content-Type': 'application/zip',
+        'Content-Disposition': `attachment; filename="svdt-${id}-accountant.zip"`,
+      },
+    });
+  } catch (error) {
+    return new Response(errorText, {
+      status: error instanceof ApiError ? error.status : 502,
+      headers,
+    });
+  }
+}

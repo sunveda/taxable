@@ -349,6 +349,7 @@ export const OpeningBalancePage = z
   .openapi('OpeningBalancePage');
 export const OpeningBalanceParams = UserIdParams.extend({ balanceId: sha256 });
 
+export const SavedCalculationQuery = z.object({ verify: z.literal('1').optional() });
 export const SavedCalculationParams = UserIdParams.extend({ reportId: sha256 });
 export const SavedCalculationPage = z
   .object({
