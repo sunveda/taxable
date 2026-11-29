@@ -41,7 +41,7 @@ import type {
 } from './types';
 import { Valuer } from './valuation';
 
-export const ENGINE_VERSION = '0.4.0';
+export const ENGINE_VERSION = '0.5.0';
 
 /** One thing that happens at a point in time: a ledger event or a declared opening position. */
 interface Item {
@@ -491,6 +491,7 @@ export function calculate(input: CalculationInput): CalculationResult {
             term,
             lotId: part.lotId,
             basisShortfall: part.shortfall,
+            ...(part.averageBasis && { averageBasis: part.averageBasis }),
             ruleRefs: dedupe([
               ...eff.ruleRefs,
               ...lotRules(part.lotId),

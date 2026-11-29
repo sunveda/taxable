@@ -183,9 +183,35 @@ function Explain({
             date(lot.acquiredAt, lang, calc.timeZone),
           )
       : tr.averageCost(t(lang).method[calc.methods[d.asset] ?? 'TOTAL_AVERAGE']);
+  const average = d.averageBasis;
+  const unitsAndCost = (units: string, cost: string) =>
+    `${qty(units)} ${asset(d.asset)} · ${qty(cost)} ${calc.reportingCurrency}`;
   return (
     <details className="explain">
       <summary>{basis}</summary>
+      {average && (
+        <dl className="breakdown">
+          {average.method === 'MOVING_AVERAGE' ? (
+            <>
+              <dt>{tr.poolBeforeSale}</dt>
+              <dd>{unitsAndCost(average.poolQuantity, average.poolCost)}</dd>
+            </>
+          ) : (
+            <>
+              <dt>{tr.openingPool}</dt>
+              <dd>{unitsAndCost(average.openingQuantity, average.openingCost)}</dd>
+              <dt>{tr.acquiredInYear}</dt>
+              <dd>{unitsAndCost(average.acquiredQuantity, average.acquiredCost)}</dd>
+              <dt>{tr.annualUnitCost}</dt>
+              <dd>
+                {qty(average.unitCost)} {calc.reportingCurrency} / {asset(d.asset)}
+              </dd>
+            </>
+          )}
+          <dt>{tr.allocatedBasis}</dt>
+          <dd>{unitsAndCost(d.quantity, d.costBasis)}</dd>
+        </dl>
+      )}
       <ul>
         <li>
           <SourceLinks id={d.eventId} match={matches.get(d.eventId)} />

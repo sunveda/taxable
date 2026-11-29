@@ -3,6 +3,8 @@
  * strings. Hand-written until `packages/api-client` is generated from the OpenAPI document.
  */
 
+import type { AverageBasis } from '@svdt/tax-engine';
+
 export type Jurisdiction = 'us' | 'jp';
 export type Method = 'FIFO' | 'LIFO' | 'HIFO' | 'MOVING_AVERAGE' | 'TOTAL_AVERAGE';
 
@@ -127,6 +129,7 @@ export interface Disposal {
   term: 'short' | 'long' | null;
   lotId: string | null;
   basisShortfall: boolean;
+  averageBasis?: AverageBasis<string>;
   ruleRefs: string[];
 }
 
