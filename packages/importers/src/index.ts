@@ -1,5 +1,5 @@
 import { parseCsvRecords, toTable } from './csv';
-import { bitbankBrokerageCsv } from './formats/bitbank';
+import { bitbankBrokerageCsv, bitbankExecutionCsv } from './formats/bitbank';
 import { canonicalCsv } from './formats/canonical';
 import { coinbaseCsv } from './formats/coinbase';
 import { cryptoComCsv } from './formats/cryptocom';
@@ -21,6 +21,7 @@ export const csvImporters: readonly CsvImporter[] = [
   jpIndustryStandardCsv,
   bitflyerCsv,
   bitbankBrokerageCsv,
+  bitbankExecutionCsv,
 ];
 
 export class UnknownFormatError extends Error {

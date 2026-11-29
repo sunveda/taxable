@@ -150,3 +150,182 @@ export const bitbankBrokerageCsv: CsvImporter = {
     };
   },
 };
+
+const executionColumns = [
+  '注文id',
+  '取引id',
+  '通貨ペア',
+  '現物/信用',
+  'タイプ',
+  '売/買',
+  '数量',
+  '価格',
+  '実現損益',
+  '発生手数料',
+  '実現手数料',
+  '実現利息',
+  'm/t',
+  '取引日時',
+] as const;
+
+function signedDecimal(cell: string | undefined) {
+  return cell && /^-?\d+(?:\.\d+)?$/.test(cell) ? dec(cell) : null;
+}
+
+export const bitbankExecutionCsv: CsvImporter = {
+  id: 'bitbank.executions.csv.v1',
+  name: 'bitbank 取引所 約定履歴 (JPY spot fills)',
+  markets: ['jp'],
+  requiredColumns: executionColumns,
+  format: {
+    status: 'unverified',
+    sources: [
+      'https://support.bitbank.cc/hc/ja/articles/360038712134',
+      'https://cryptolinc.com/blog/bitbank-pl-calculation',
+      'https://github.com/bitbankinc/bitbank-api-docs/blob/master/rest-api_JP.md',
+      'https://support.bitbank.cc/hc/ja/articles/360039188614',
+    ],
+    notes:
+      'Fourteen-column spot and margin export. Only yen-quoted spot executions are normalized. Tested with synthetic rows and published examples.',
+  },
+  parse(table, { accountId }) {
+    const events: LedgerEvent[] = [];
+    const warnings: ImportWarning[] = [];
+    const fills = new Map<string, CsvRow[]>();
+    let skipped = 0;
+    for (const row of table.rows) {
+      const id = row.cells['取引id'] ?? '';
+      if (!/^\d+$/.test(id)) {
+        warnings.push({
+          line: row.line,
+          code: 'unrecognized_row',
+          message: 'Missing or invalid bitbank execution ID.',
+          messageJa: '取引idには約定ごとの番号が必要です。',
+        });
+        continue;
+      }
+      const group = fills.get(id);
+      if (group) group.push(row);
+      else fills.set(id, [row]);
+    }
+    for (const [id, rows] of fills) {
+      const { cells, line } = rows[0]!;
+      if (rows.some((row) => executionColumns.some((col) => row.cells[col] !== cells[col]))) {
+        for (const row of rows)
+          warnings.push({
+            line: row.line,
+            code: 'unrecognized_row',
+            message: `Conflicting rows share bitbank execution ID ${id}.`,
+            messageJa: `取引id「${id}」が同じ行で約定内容が一致しません。`,
+          });
+        continue;
+      }
+      for (const duplicate of rows.slice(1)) {
+        warnings.push({
+          line: duplicate.line,
+          code: 'assumption',
+          message: `Duplicate of the execution on line ${line}.`,
+          messageJa: `${line}行目と同じ約定が重複しています。`,
+        });
+        skipped++;
+      }
+      const warn = (code: ImportWarning['code'], message: string, messageJa: string) =>
+        warnings.push({ line, code, message, messageJa });
+      if (cells['現物/信用'] !== '現物') {
+        warn(
+          'unsupported_type',
+          'Only spot (現物) executions can be imported here.',
+          '現物取引のみ取り込めます。信用取引などは別途確認してください。',
+        );
+        continue;
+      }
+      const pair = /^([a-z0-9]+)_jpy$/i.exec(cells['通貨ペア'] ?? '');
+      const ticker = pair?.[1]?.toUpperCase();
+      if (!ticker || isFiat(normalizeTicker(ticker))) {
+        warn(
+          'unsupported_type',
+          'Expected a crypto/JPY execution pair.',
+          '円建ての暗号資産の通貨ペアを確認してください。',
+        );
+        continue;
+      }
+      const side = cells['売/買'];
+      if (side !== 'buy' && side !== 'sell') {
+        warn(
+          'unsupported_type',
+          'Unknown execution side. Expected buy or sell.',
+          '「売/買」欄はbuyまたはsellである必要があります。',
+        );
+        continue;
+      }
+      const date = cells['取引日時'] ?? '';
+      const timestamp = localDateTime.test(date) && parseTimestamp(date, '+09:00');
+      if (!timestamp) {
+        warn(
+          'invalid_timestamp',
+          'Invalid local Japan execution time.',
+          '「取引日時」欄の日本時間を確認してください。',
+        );
+        continue;
+      }
+      const quantity = positiveDecimal(cells['数量']);
+      const price = positiveDecimal(cells['価格']);
+      const fee = signedDecimal(cells['実現手数料']);
+      const occurred = signedDecimal(cells['発生手数料']);
+      if (!quantity || !price || !fee || !occurred) {
+        warn(
+          'invalid_number',
+          'Expected positive quantity and price and two numeric fee fields.',
+          '数量と価格には正の数、発生手数料と実現手数料には数値が必要です。',
+        );
+        continue;
+      }
+      if (
+        !fee.eq(occurred) ||
+        ['実現損益', '実現利息'].some((col) => cells[col] && !signedDecimal(cells[col])?.isZero())
+      ) {
+        warn(
+          'unrecognized_row',
+          'The fees or margin amounts are inconsistent with a spot fill.',
+          '現物取引の手数料、実現損益、実現利息が整合していません。',
+        );
+        continue;
+      }
+      const gross = quantity.times(price);
+      const buy = side === 'buy';
+      const settlement = buy ? gross.plus(fee) : gross.minus(fee);
+      if (settlement.lte(0)) {
+        warn(
+          'invalid_number',
+          'Fee would consume or reverse the entire yen settlement.',
+          '手数料を含めた円の受渡額を確認してください。',
+        );
+        continue;
+      }
+      const coin = {
+        asset: aliases.get(ticker) ?? normalizeTicker(ticker),
+        quantity: quantity.toFixed(),
+      };
+      const yen = {
+        asset: fiatAsset('JPY'),
+        quantity: (fee.lt(0) ? settlement : gross).toFixed(),
+      };
+      events.push({
+        kind: 'trade',
+        id: `bitbank:execution:${encodeURIComponent(accountId)}:${id}`,
+        accountId,
+        timestamp,
+        sent: buy ? yen : coin,
+        received: buy ? coin : yen,
+        ...(fee.gt(0) ? { fee: { asset: fiatAsset('JPY'), quantity: fee.toFixed() } } : {}),
+        sourceRef: `line ${line}`,
+      });
+    }
+    warnings.sort((a, b) => a.line! - b.line!);
+    return {
+      events,
+      warnings,
+      stats: { rows: table.rows.length, imported: events.length, skipped },
+    };
+  },
+};

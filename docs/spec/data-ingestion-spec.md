@@ -99,7 +99,8 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 | Crypto.com App Token Wallet | US | CSV | 🟡 implemented, unverified |
 | Gemini, Robinhood Crypto, Binance.US | US | CSV, then API | ⏳ |
 | bitbank brokerage (販売所 売買履歴) | JP | CSV | 🟡 implemented, unverified |
-| bitbank exchange, GMO Coin, SBI VC Trade, bitTrade | JP | CSV (several may offer 業界標準フォーマット) | ⏳ |
+| bitbank exchange (取引所 約定履歴) | JP | 14-column CSV, JPY spot executions | 🟡 implemented, unverified |
+| GMO Coin, SBI VC Trade, bitTrade | JP | CSV (several may offer 業界標準フォーマット) | ⏳ |
 | Exchange API sync (Coinbase, Kraken, bitFlyer) | US/JP | Read-only API keys (ADR-0014) | ⏳ |
 | BTC, EVM (Ethereum, Base, Arbitrum, Optimism, Polygon), Solana | all | Address import via indexer | ⏳ |
 
@@ -127,3 +128,9 @@ An identical repeated order in one file counts once. If rows disagree for the sa
 - **Labels:** 取引種別 values vary by exchange. Importers decide what happened from structure (増加/減少 columns, signed quantities). Labels are used only to recognise income (ステーキング, 貸暗号資産, エアドロップ, 報酬 …). Anything else crypto-in-only becomes a deposit with unknown basis, for the user to review.
 - **Values:** bitFlyer's 通貨1の対円レート gives a JPY value for received coins, used for income and deposits.
 - **Industry standard format:** Coincheck's 業界標準フォーマット follows the JCBA reference format (2021). Other Japanese exchanges adopting it should be covered by the same importer once verified.
+
+### bitbank exchange execution CSV
+
+Choose **取引所 → 約定履歴** on bitbank’s data page. Extract the 14-column CSV from the ZIP and import it under the same Taxable account each time. The statement can mix spot fills and margin activity. Taxable imports the rows marked 現物 for yen-quoted pairs and reports the source line for unsupported rows. Individual fills on the same order retain their own execution IDs and Japan timestamps.
+
+For a spot fill, the incurred and realized fee columns describe the same yen amount. Taxable checks that they agree and records a positive fee once. A negative fee reduces the yen paid on a buy or increases the yen received on a sale. Gross consideration comes from executed quantity multiplied by execution price. The format remains unverified pending an anonymized customer export. [bitbank export instructions](https://support.bitbank.cc/hc/ja/articles/360038712134) · [Worked execution statement](https://cryptolinc.com/blog/bitbank-pl-calculation)
