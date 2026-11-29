@@ -1105,9 +1105,10 @@ export function createApp(database: Database) {
         getSavedCalculation(tx, c.var.caller.tenantId, userId, reportId),
       );
       if (!row) return c.json(errorBody('not_found', 'No such saved report'), 404);
-      // Only the server writes these already serialized calculation envelopes.
-      const report = JSON.parse(row.reportJson) as z.infer<typeof CalculationSchema>;
-      return c.json(report, 200);
+      // This is already a serialized calculation. Preserve the bytes emitted by its writer.
+      return c.newResponse(row.reportJson, 200, {
+        'Content-Type': 'application/json',
+      }) as ReturnType<typeof c.json<z.infer<typeof CalculationSchema>, 200>>;
     },
   );
 

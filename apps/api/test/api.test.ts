@@ -11,7 +11,15 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { verifyReport } from '../src/report-provenance';
 import { compareReports } from '../src/report-comparison';
-import { createApiKey, createDatabase, createTenant, migrate, type Database } from '@svdt/db';
+import {
+  createApiKey,
+  createDatabase,
+  createTenant,
+  migrate,
+  saveCalculation,
+  withTenant,
+  type Database,
+} from '@svdt/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 
@@ -1329,6 +1337,34 @@ describe('saved calculation history', () => {
       data: [{ id: ids[1] }],
       nextCursor: null,
     });
+  });
+
+  it('serves the original bytes of a historical engine envelope', async () => {
+    const name = 'archive-legacy';
+    const tenantId = await createTenant(database, name, 'Historical archive');
+    const { key } = await createApiKey(database, name, 'replay');
+    const userId = await newUser(key);
+    const original = await readFile(
+      new URL('./fixtures/us-2025-calculation-v0.4.0.json', import.meta.url),
+      'utf8',
+    );
+    const reportJson = JSON.stringify(JSON.parse(original), null, 2) + '\n';
+    const id = verifyReport(JSON.parse(reportJson)).provenance.reportId;
+    await withTenant(database, tenantId, (tx) =>
+      saveCalculation(tx, {
+        tenantId,
+        userId,
+        jurisdiction: 'us',
+        taxYear: 2025,
+        id,
+        reportJson,
+      }),
+    );
+    const response = await call('GET', `/v1/users/${userId}/calculations/${id}`, { key });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toContain('application/json');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(await response.text()).toBe(reportJson);
   });
 
   it('requires authentication, isolates both tenants and users, and purges saved reports', async () => {
