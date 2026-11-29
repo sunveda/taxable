@@ -13,25 +13,29 @@ const PAGE = 100;
 export default async function Transactions({
   searchParams,
 }: {
-  searchParams: Promise<{ cursor?: string }>;
+  searchParams: Promise<{ cursor?: string; eventId?: string | string[] }>;
 }) {
   const session = await getSession();
   const tr = t(session.lang).tx;
-  const { cursor } = await searchParams;
+  const params = await searchParams;
+  const eventId = Array.isArray(params.eventId) ? params.eventId[0] : params.eventId;
+  const cursor = params.cursor;
   const page = await getBackend().listEvents(session.userId, {
     limit: PAGE,
-    ...(cursor ? { cursor } : {}),
+    ...(eventId ? { eventId } : cursor ? { cursor } : {}),
   });
+  const rows = eventId ? page.data.filter((row) => row.id === eventId) : page.data;
   const tz = session.jurisdiction === 'jp' ? 'Asia/Tokyo' : 'America/New_York';
 
   return (
     <>
       <div className="page-head">
         <h1>{tr.title}</h1>
+        {eventId ? <Link href="/transactions">{tr.all}</Link> : null}
       </div>
       <section className="card">
-        {page.data.length === 0 ? (
-          <p className="empty">{tr.empty}</p>
+        {rows.length === 0 ? (
+          <p className="empty">{eventId ? tr.missing : tr.empty}</p>
         ) : (
           <div className="table-wrap">
             <table>
@@ -45,7 +49,7 @@ export default async function Transactions({
                 </tr>
               </thead>
               <tbody>
-                {page.data.map((r) => (
+                {rows.map((r) => (
                   <tr key={r.id}>
                     <td style={{ whiteSpace: 'nowrap' }}>
                       {dateTime(r.occurredAt, session.lang, tz)}
@@ -68,7 +72,7 @@ export default async function Transactions({
             </table>
           </div>
         )}
-        {page.nextCursor ? (
+        {!eventId && page.nextCursor ? (
           <p style={{ marginTop: 16 }}>
             <Link
               href={`/transactions?cursor=${encodeURIComponent(page.nextCursor)}`}

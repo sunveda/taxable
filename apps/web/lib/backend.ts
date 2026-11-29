@@ -27,7 +27,10 @@ export interface Backend {
     input: { account: string; filename: string | null; importerId?: string; content: Uint8Array },
   ): Promise<ImportResult>;
   listImports(userId: string): Promise<ImportSummary[]>;
-  listEvents(userId: string, opts: { limit: number; cursor?: string }): Promise<EventPage>;
+  listEvents(
+    userId: string,
+    opts: { limit: number; cursor?: string; eventId?: string },
+  ): Promise<EventPage>;
   listOverrides(userId: string): Promise<OverrideRow[]>;
   addOverride(
     userId: string,
@@ -92,9 +95,10 @@ function httpBackend(base: string, key: string): Backend {
     },
     listImports: async (userId) =>
       (await call<{ data: ImportSummary[] }>('GET', `${u(userId)}/imports`)).data,
-    listEvents: (userId, { limit, cursor }) => {
+    listEvents: (userId, { limit, cursor, eventId }) => {
       const q = new URLSearchParams({ limit: String(limit) });
       if (cursor) q.set('cursor', cursor);
+      if (eventId) q.set('eventId', eventId);
       return call('GET', `${u(userId)}/events?${q}`);
     },
     listOverrides: async (userId) =>

@@ -168,6 +168,32 @@ describe('import → fix queue → override → recalculate', () => {
     expect(list.data).toHaveLength(2);
   });
 
+  it('finds a source row beyond the first page by exact ID within its user and tenant', async () => {
+    const userId = await newUser();
+    const otherUser = await newUser();
+    const eventId = 'canonical:coinbase:t3+&/end';
+    await importCsv(userId, CSV.replace(',,,t3', ',,,t3+&/end'));
+    const query = new URLSearchParams({ limit: '1', eventId });
+    const path = (id: string) => `/v1/users/${id}/events?${query}`;
+    const response = await call('GET', path(userId));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      data: [
+        expect.objectContaining({
+          id: eventId,
+          filename: 'history.csv',
+          event: expect.objectContaining({ sourceRef: 'line 4' }),
+        }),
+      ],
+      nextCursor: null,
+    });
+    expect(await (await call('GET', path(otherUser))).json()).toEqual({
+      data: [],
+      nextCursor: null,
+    });
+    expect((await call('GET', path(userId), { key: keyB })).status).toBe(404);
+  });
+
   it('matches transfers between the user’s accounts before calculating', async () => {
     const userId = await newUser();
     await importCsv(

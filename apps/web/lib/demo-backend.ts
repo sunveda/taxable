@@ -123,8 +123,10 @@ export const demoBackend: Backend = {
     return store(userId).imports;
   },
 
-  async listEvents(userId, { limit, cursor }) {
-    const rows = sortedEvents(store(userId));
+  async listEvents(userId, { limit, cursor, eventId }) {
+    const s = store(userId);
+    const match = eventId ? s.events.get(eventId) : undefined;
+    const rows = eventId ? (match ? [match] : []) : sortedEvents(s);
     const start = cursor ? Number(cursor) : 0;
     const data = rows.slice(start, start + limit);
     const next = start + limit < rows.length ? String(start + limit) : null;

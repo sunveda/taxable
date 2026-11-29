@@ -104,6 +104,7 @@ export const ImportListSchema = z
   .openapi('ImportList');
 
 export const EventsQuery = z.object({
+  eventId: z.string().min(1).optional().openapi({ description: 'Exact stored ledger event ID.' }),
   limit: z.coerce
     .number()
     .int()
