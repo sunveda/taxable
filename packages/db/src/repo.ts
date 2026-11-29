@@ -12,6 +12,7 @@ import {
   accounts,
   events,
   imports,
+  importOutcomes,
   overrides,
   rawBlobs,
   receiptTokenDecisions as tokenDecisions,
@@ -293,6 +294,9 @@ export async function saveImport(tx: Tx, input: SaveImportInput): Promise<SaveIm
     for (const e of chunk)
       if (!ok.has(e.id)) conflictDetails.push(importConflict(e, 'other_account'));
   }
+  await tx
+    .insert(importOutcomes)
+    .values({ tenantId, importId, upserted, conflicts: conflictDetails });
   return {
     importId,
     sha256,
@@ -413,6 +417,8 @@ export interface ImportRow {
   importerId: string;
   stats: { rows: number; imported: number; skipped: number };
   warningCount: number;
+  upserted: number | null;
+  conflictCount: number | null;
   createdAt: string;
 }
 
@@ -451,6 +457,37 @@ export async function getImportWarnings(
   return row;
 }
 
+const outcomeJoin = and(
+  eq(importOutcomes.tenantId, imports.tenantId),
+  eq(importOutcomes.importId, imports.id),
+);
+
+export async function getImportConflicts(
+  tx: Tx,
+  tenantId: string,
+  userId: string,
+  importId: string,
+  offset: number,
+  limit: number,
+) {
+  const range = `$[${offset} to ${offset + limit - 1}]`;
+  const [row] = await tx
+    .select({
+      accountName: imports.accountName,
+      filename: imports.filename,
+      total: importOutcomes.conflictCount,
+      data: sql<
+        ImportConflict[]
+      >`jsonb_path_query_array(${importOutcomes.conflicts}, ${range}::jsonpath)`,
+    })
+    .from(imports)
+    .innerJoin(importOutcomes, outcomeJoin)
+    .where(
+      and(eq(imports.tenantId, tenantId), eq(imports.userId, userId), eq(imports.id, importId)),
+    );
+  return row;
+}
+
 /** Newest first. */
 export async function listImports(tx: Tx, tenantId: string, userId: string): Promise<ImportRow[]> {
   const rows = await tx
@@ -461,9 +498,12 @@ export async function listImports(tx: Tx, tenantId: string, userId: string): Pro
       importerId: imports.importerId,
       stats: imports.stats,
       warningCount,
+      upserted: importOutcomes.upserted,
+      conflictCount: importOutcomes.conflictCount,
       createdAt: imports.createdAt,
     })
     .from(imports)
+    .leftJoin(importOutcomes, outcomeJoin)
     .where(and(eq(imports.tenantId, tenantId), eq(imports.userId, userId)))
     .orderBy(desc(imports.createdAt), desc(imports.id));
   return rows.map(({ stats, createdAt, ...r }) => ({

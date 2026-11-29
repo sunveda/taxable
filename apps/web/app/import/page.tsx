@@ -64,8 +64,22 @@ export default async function ImportPage() {
                     <td>
                       <code>{i.importerId}</code>
                     </td>
-                    <td className="num">{tr.imported(i.stats.imported)}</td>
                     <td className="num">
+                      {tr.imported(i.stats.imported)}
+                      <div className="small muted">
+                        {i.upserted == null ? tr.outcomeUnknown : tr.ledgerSaved(i.upserted)}
+                      </div>
+                    </td>
+                    <td className="num">
+                      {i.conflictCount ? (
+                        <Link
+                          prefetch={false}
+                          href={`/import/conflicts/${encodeURIComponent(i.id)}`}
+                          className="badge warn"
+                        >
+                          {tr.conflicts(i.conflictCount)}
+                        </Link>
+                      ) : null}
                       {i.warningCount ? (
                         <Link
                           prefetch={false}

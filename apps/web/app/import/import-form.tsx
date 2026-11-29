@@ -3,7 +3,8 @@
 import { useActionState, useState } from 'react';
 import type { ImportResult, ImportWarning } from '../../lib/api-types';
 import { importFile, type ImportState } from '../actions';
-import { sourceLabel, t, type Lang } from '../../lib/i18n';
+import { t, type Lang } from '../../lib/i18n';
+import { ConflictRow } from './conflict-row';
 import { SubmitButton } from '../submit-button';
 import { WARNINGS_PER_PAGE, WarningRows } from './warning-rows';
 
@@ -107,21 +108,9 @@ function ConflictList({ result, lang }: { result: ImportResult; lang: Lang }) {
     <details className="notice warn small">
       <summary>{tr.conflicts(result.conflicts.length)}</summary>
       <ul>
-        {result.conflicts.slice(0, limit).map((id, i) => {
-          const detail = result.conflictDetails?.[i];
-          return (
-            <li key={i}>
-              <code>{id}</code>
-              {detail && (
-                <>
-                  {' '}
-                  · {tr[detail.reason]}
-                  {detail.sourceRef && <> · {sourceLabel(detail.sourceRef, lang)}</>}
-                </>
-              )}
-            </li>
-          );
-        })}
+        {result.conflicts.slice(0, limit).map((eventId, i) => (
+          <ConflictRow key={i} eventId={eventId} detail={result.conflictDetails?.[i]} lang={lang} />
+        ))}
       </ul>
       {limit < result.conflicts.length && (
         <button type="button" className="secondary" onClick={() => setLimit(limit + 50)}>

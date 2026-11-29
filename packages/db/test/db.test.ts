@@ -1,5 +1,5 @@
 import type { LedgerEvent } from '@svdt/domain';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   addOverride,
@@ -8,12 +8,15 @@ import {
   createDatabase,
   createTenant,
   createUser,
+  getImportConflicts,
+  listImports,
   listEvents,
   listOverrides,
   loadLedger,
   migrate,
   purgeUser,
   saveImport,
+  schema,
   withoutTenant,
   withTenant,
   type Database,
@@ -133,6 +136,34 @@ describe('imports and events', () => {
         ['k1', 'kraken', undefined],
       ],
     );
+  });
+
+  it('keeps legacy uploads visible without inferred save counts and purges new outcomes', async () => {
+    const user = await newUser(tenantA);
+    const first = await importEvents(tenantA, user, 'cb', []);
+    const second = await importEvents(tenantA, user, 'cb', []);
+    // Reproduce an existing import that predates the outcome table.
+    await database.db.execute(
+      sql`delete from svdt.import_outcomes where tenant_id = ${tenantA} and import_id = ${first.importId}`,
+    );
+    await withTenant(database, tenantA, async (tx) => {
+      const rows = await listImports(tx, tenantA, user);
+      expect(rows.find((r) => r.id === first.importId)).toMatchObject({
+        upserted: null,
+        conflictCount: null,
+      });
+      expect(rows.find((r) => r.id === second.importId)).toMatchObject({
+        upserted: 0,
+        conflictCount: 0,
+      });
+      expect(await getImportConflicts(tx, tenantA, user, first.importId, 0, 50)).toBeUndefined();
+      expect(await purgeUser(tx, user)).toBe(true);
+    });
+    const remaining = await database.db
+      .select({ id: schema.importOutcomes.importId })
+      .from(schema.importOutcomes)
+      .where(eq(schema.importOutcomes.importId, second.importId));
+    expect(remaining).toEqual([]);
   });
 
   it('pages events by time, then id', async () => {

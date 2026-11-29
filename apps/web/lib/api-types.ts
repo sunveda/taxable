@@ -81,12 +81,15 @@ export interface ImportWarning {
   eventId?: string;
 }
 
-export interface ImportWarningPage {
+export interface ImportDetailPage<T> {
   accountName: string;
   filename: string | null;
   total: number;
-  data: ImportWarning[];
+  data: T[];
 }
+
+export type ImportWarningPage = ImportDetailPage<ImportWarning>;
+export type ImportConflictPage = ImportDetailPage<ImportConflict>;
 
 export interface ImportResult {
   importId: string;
@@ -106,6 +109,8 @@ export interface ImportSummary {
   importerId: string;
   stats: { rows: number; imported: number; skipped: number };
   warningCount: number;
+  upserted?: number | null;
+  conflictCount?: number | null;
   createdAt: string;
 }
 

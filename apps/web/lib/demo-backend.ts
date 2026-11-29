@@ -10,6 +10,7 @@ import {
   importConflict,
   partitionImportEvents,
   type ReceiptTokenRules,
+  type ImportConflict,
   type LedgerEvent as EngineEvent,
 } from '@svdt/domain';
 import { getRulePack } from '@svdt/rule-packs';
@@ -34,7 +35,7 @@ import { demoEvents } from './demo-data';
  */
 interface Store {
   events: Map<string, EventRow>;
-  imports: (ImportSummary & { warnings?: ImportWarning[] })[];
+  imports: (ImportSummary & { warnings?: ImportWarning[]; conflictDetails?: ImportConflict[] })[];
   tokenRuleHistory?: TokenRuleDecision[];
   receiptTokenRules?: ReceiptTokenRules;
   overrides: OverrideRow[];
@@ -136,6 +137,9 @@ export const demoBackend: Backend = {
       importerId: parsed.importer.id,
       stats: parsed.stats,
       warningCount: parsed.warnings.length,
+      upserted,
+      conflictCount: conflictDetails.length,
+      conflictDetails,
       warnings: parsed.warnings,
       createdAt: new Date().toISOString(),
     });
@@ -167,8 +171,21 @@ export const demoBackend: Backend = {
     };
   },
 
+  async getImportConflicts(userId, importId, offset, limit) {
+    const record = store(userId).imports.find((item) => item.id === importId);
+    if (!record?.conflictDetails) throw new ApiError(404, 'not_found', 'Import outcome not found');
+    return {
+      accountName: record.accountName,
+      filename: record.filename,
+      total: record.conflictDetails.length,
+      data: record.conflictDetails.slice(offset, offset + limit),
+    };
+  },
+
   async listImports(userId) {
-    return store(userId).imports.map(({ warnings: _warnings, ...summary }) => summary);
+    return store(userId).imports.map(
+      ({ warnings: _warnings, conflictDetails: _details, ...summary }) => summary,
+    );
   },
 
   async listEvents(userId, { limit, cursor, eventId }) {

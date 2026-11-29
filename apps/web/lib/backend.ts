@@ -6,6 +6,7 @@ import {
   type CalculateRequest,
   type EventPage,
   type ImportResult,
+  type ImportConflictPage,
   type ImportSummary,
   type ImportWarningPage,
   type OverrideAction,
@@ -35,6 +36,12 @@ export interface Backend {
     offset: number,
     limit: number,
   ): Promise<ImportWarningPage>;
+  getImportConflicts(
+    userId: string,
+    importId: string,
+    offset: number,
+    limit: number,
+  ): Promise<ImportConflictPage>;
   listImports(userId: string): Promise<ImportSummary[]>;
   listEvents(
     userId: string,
@@ -113,6 +120,11 @@ function httpBackend(base: string, key: string): Backend {
       call(
         'GET',
         `${u(userId)}/imports/${encodeURIComponent(importId)}/warnings?offset=${offset}&limit=${limit}`,
+      ),
+    getImportConflicts: (userId, importId, offset, limit) =>
+      call(
+        'GET',
+        `${u(userId)}/imports/${encodeURIComponent(importId)}/conflicts?offset=${offset}&limit=${limit}`,
       ),
     listImports: async (userId) =>
       (await call<{ data: ImportSummary[] }>('GET', `${u(userId)}/imports`)).data,
