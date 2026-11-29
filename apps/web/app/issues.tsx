@@ -3,6 +3,7 @@ import type { Issue } from '../lib/api-types';
 import { money, swing } from '../lib/format';
 import { t, type Lang } from '../lib/i18n';
 import { addOverride } from './actions';
+import { DepositIncomeForm } from './deposit-income-form';
 import { SubmitButton } from './submit-button';
 
 /** Fix-queue items, in the engine's order (largest impact first, unknowns never buried). */
@@ -78,7 +79,11 @@ function IssueItem({ issue, currency, lang }: { issue: Issue; currency: string; 
         ) : null}
 
         {eventId ? (
-          <ManualFix issue={issue} eventId={eventId} lang={lang} currency={currency} />
+          <>
+            <ManualFix issue={issue} eventId={eventId} lang={lang} currency={currency} />
+            {(issue.kind === 'missing_basis' || issue.kind === 'missing_acquisition_date') &&
+              !issue.params['returned'] && <DepositIncomeForm eventId={eventId} lang={lang} />}
+          </>
         ) : null}
       </div>
     </li>

@@ -1,3 +1,4 @@
+import { incomeTypes } from '@svdt/domain';
 import { z } from '@hono/zod-openapi';
 
 /** Request/response schemas. The OpenAPI 3.1 document is generated from these (ADR-0011). */
@@ -146,6 +147,7 @@ export const OverrideActionSchema = z
       as: z.enum(['own_wallet', 'spent']),
       proceeds: decimal.optional(),
     }),
+    z.object({ type: z.literal('classify_deposit_income'), incomeType: z.enum(incomeTypes) }),
     z.object({ type: z.literal('revoke'), overrideId: z.uuid() }),
   ])
   .openapi('OverrideAction');
@@ -240,6 +242,7 @@ export const CalculationSchema = z
         eventId: z.string(),
         status: z.string(),
         reason: z.string().optional(),
+        appliedIncomeType: z.enum(incomeTypes).optional(),
       }),
     ),
     transferMatches: z.array(

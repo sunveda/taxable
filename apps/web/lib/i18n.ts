@@ -3,6 +3,24 @@ import type { Issue, Jurisdiction, Method, OverrideAction } from './api-types';
 /** UI text in Japanese (default; first launch market) and English. */
 export type Lang = 'ja' | 'en';
 
+const incomeLabels = {
+  ja: {
+    staking: 'ステーキング報酬',
+    mining: 'マイニング報酬',
+    airdrop: 'エアドロップ',
+    interest: '利息',
+    hard_fork: 'ハードフォーク',
+    other: 'その他の収入',
+  },
+  en: {
+    staking: 'Staking reward',
+    mining: 'Mining reward',
+    airdrop: 'Airdrop',
+    interest: 'Interest',
+    hard_fork: 'Hard fork',
+    other: 'Other income',
+  },
+};
 const ja = {
   brand: 'svdt',
   tagline: '一つひとつの数字を確かめられる、暗号資産の税金計算。',
@@ -104,6 +122,7 @@ const ja = {
     },
     fee: '手数料',
   },
+  incomeLabels: incomeLabels.ja,
   fixes: {
     title: '要確認の項目',
     intro:
@@ -122,6 +141,9 @@ const ja = {
     save: '保存',
     ownWallet: '自分のウォレットへの移動',
     spent: '売却・支払いに使った',
+    recordIncome: 'この入庫の全額を収入として記録',
+    incomeCategory: '収入の種類',
+    chooseCategory: '種類を選択',
     importHistory: '不足している取引履歴を取り込む',
     event: '対象の取引',
     resolved: '解決済みの修正',
@@ -141,6 +163,8 @@ const ja = {
           return `${a.asset} の単価を ${a.unitPrice} ${currency} に設定`;
         case 'set_cost_basis':
           return `取得価額を ${a.costBasis} ${currency} に設定${a.acquiredAt ? `（取得日 ${a.acquiredAt.slice(0, 10)}）` : ''}`;
+        case 'classify_deposit_income':
+          return `入庫を「${incomeLabels.ja[a.incomeType]}」として記録`;
         case 'classify_withdrawal':
           return a.as === 'own_wallet'
             ? '自分のウォレットへの移動として確定'
@@ -347,6 +371,7 @@ const en: Dict = {
     },
     fee: 'fee',
   },
+  incomeLabels: incomeLabels.en,
   fixes: {
     title: 'Fix queue',
     intro:
@@ -365,6 +390,9 @@ const en: Dict = {
     save: 'Save',
     ownWallet: 'Moved to my own wallet',
     spent: 'Sold or spent it',
+    recordIncome: 'Record this entire deposit as income',
+    incomeCategory: 'Income category',
+    chooseCategory: 'Select a category',
     importHistory: 'Import the missing history',
     event: 'Transaction',
     resolved: 'Your corrections',
@@ -384,6 +412,8 @@ const en: Dict = {
           return `Set ${a.asset} price to ${a.unitPrice} ${currency}`;
         case 'set_cost_basis':
           return `Set cost basis to ${a.costBasis} ${currency}${a.acquiredAt ? ` (acquired ${a.acquiredAt.slice(0, 10)})` : ''}`;
+        case 'classify_deposit_income':
+          return `Recorded deposit as income (${incomeLabels.en[a.incomeType]})`;
         case 'classify_withdrawal':
           return a.as === 'own_wallet'
             ? 'Confirmed: moved to my own wallet'
