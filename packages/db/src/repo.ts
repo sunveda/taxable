@@ -1,5 +1,11 @@
 import { createHash, randomBytes } from 'node:crypto';
-import type { LedgerEvent, ReceiptTokenRules } from '@svdt/domain';
+import {
+  importConflict,
+  partitionImportEvents,
+  type ImportConflict,
+  type LedgerEvent,
+  type ReceiptTokenRules,
+} from '@svdt/domain';
 import { and, asc, desc, eq, gt, or, sql } from 'drizzle-orm';
 import type { Database, Tx } from './client';
 import {
@@ -188,6 +194,7 @@ export interface SaveImportResult {
   upserted: number;
   /** Ids already used by another account of this user, or repeated in the file; not written. */
   conflicts: string[];
+  conflictDetails: ImportConflict[];
 }
 
 /** Serialize full address imports, including the first two concurrent uploads. */
@@ -250,17 +257,7 @@ export async function saveImport(tx: Tx, input: SaveImportInput): Promise<SaveIm
   const importId = imp!.id;
 
   let upserted = 0;
-  const conflicts: string[] = [];
-  // One row per id: a repeated id in one file can't be upserted twice in one statement.
-  const unique: LedgerEvent[] = [];
-  const seen = new Set<string>();
-  for (const e of input.events) {
-    if (seen.has(e.id)) conflicts.push(e.id);
-    else {
-      seen.add(e.id);
-      unique.push(e);
-    }
-  }
+  const { unique, conflictDetails } = partitionImportEvents(input.events);
   for (let i = 0; i < unique.length; i += CHUNK) {
     const chunk = unique.slice(i, i + CHUNK);
     const written = await tx
@@ -293,9 +290,16 @@ export async function saveImport(tx: Tx, input: SaveImportInput): Promise<SaveIm
       .returning({ id: events.id });
     upserted += written.length;
     const ok = new Set(written.map((w) => w.id));
-    for (const e of chunk) if (!ok.has(e.id)) conflicts.push(e.id);
+    for (const e of chunk)
+      if (!ok.has(e.id)) conflictDetails.push(importConflict(e, 'other_account'));
   }
-  return { importId, sha256, upserted, conflicts };
+  return {
+    importId,
+    sha256,
+    upserted,
+    conflicts: conflictDetails.map((item) => item.eventId),
+    conflictDetails,
+  };
 }
 
 // --- Events -----------------------------------------------------------------------------

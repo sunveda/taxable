@@ -3,7 +3,7 @@
  * strings. Hand-written until `packages/api-client` is generated from the OpenAPI document.
  */
 
-import type { IncomeType } from '@svdt/domain';
+import type { ImportConflict, IncomeType } from '@svdt/domain';
 
 export interface TokenRuleDecision {
   asset: string;
@@ -96,6 +96,7 @@ export interface ImportResult {
   warnings: ImportWarning[];
   upserted: number;
   conflicts: string[];
+  conflictDetails?: ImportConflict[];
 }
 
 export interface ImportSummary {

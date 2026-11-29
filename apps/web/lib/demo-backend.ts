@@ -7,6 +7,8 @@ import {
 } from '@svdt/importers';
 import {
   contractAssetId,
+  importConflict,
+  partitionImportEvents,
   type ReceiptTokenRules,
   type LedgerEvent as EngineEvent,
 } from '@svdt/domain';
@@ -110,11 +112,11 @@ export const demoBackend: Backend = {
     }
     const importId = newId('imp');
     let upserted = 0;
-    const conflicts: string[] = [];
-    for (const e of parsed.events) {
+    const { unique, conflictDetails } = partitionImportEvents(parsed.events);
+    for (const e of unique) {
       const existing = s.events.get(e.id);
       if (existing && existing.accountName !== account) {
-        conflicts.push(e.id);
+        conflictDetails.push(importConflict(e, 'other_account'));
         continue;
       }
       s.events.set(e.id, {
@@ -148,7 +150,8 @@ export const demoBackend: Backend = {
       stats: parsed.stats,
       warnings: parsed.warnings,
       upserted,
-      conflicts,
+      conflicts: conflictDetails.map((item) => item.eventId),
+      conflictDetails,
     };
   },
 
