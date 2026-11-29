@@ -99,6 +99,12 @@ const sampleStatement: Statement = { ...sampleMeta, lines: parseBrokerStatement(
 
 export const demoBackend: Backend = {
   mode: 'demo',
+  async listSavedCalculations() {
+    return { data: [], nextCursor: null };
+  },
+  async downloadSavedCalculation() {
+    throw new ApiError(404, 'not_found', 'No such saved report');
+  },
   async savePrices() {
     throw new ApiError(403, 'demo_prices', 'Connect the API to save price snapshots.');
   },
@@ -256,6 +262,8 @@ export const demoBackend: Backend = {
   },
 
   async calculate(userId, req) {
+    if (req.archiveReportId)
+      throw new ApiError(403, 'demo_archive', 'Connect the API to archive a report.');
     const s = store(userId);
     const ledger = sortedEvents(s).map((r) => r.event);
     const matched = matchTransfers(ledger);

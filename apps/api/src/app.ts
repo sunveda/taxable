@@ -15,6 +15,9 @@ import {
   getOpeningBalance,
   listOpeningBalances,
   saveOpeningBalance,
+  saveCalculation,
+  listSavedCalculations,
+  getSavedCalculation,
   savePriceSnapshot,
   listBrokerStatements,
   saveBrokerStatement,
@@ -61,6 +64,8 @@ import {
   BrokerStatementQuery,
   BrokerStatementSchema,
   CalculateBody,
+  SavedCalculationPage,
+  SavedCalculationParams,
   OpeningBalanceBody,
   OpeningBalanceMeta,
   OpeningBalanceParams,
@@ -828,13 +833,14 @@ export function createApp(database: Database) {
       security,
       description:
         'Computes a tax year from the stored ledger and overrides: transfers are matched, then ' +
-        'the engine runs. Supply openingBalanceId for declared opening lots and priceSnapshotId for saved quotes. Supply brokerStatementId to compare a saved statement to this US calculation. Supply unreportedSales to review disposals for 2025 boxes I and L across saved account statements. Derived data is recomputed on every call, never stored (ADR-0009).',
+        'the engine runs. Supply openingBalanceId for declared opening lots and priceSnapshotId for saved quotes. Supply brokerStatementId to compare a saved statement to this US calculation. Supply unreportedSales to review disposals for 2025 boxes I and L across saved account statements. Supply archiveReportId to preserve a server-generated copy that matches the report you reviewed.',
       request: {
         params: UserIdParams,
         body: { content: { 'application/json': { schema: CalculateBody } } },
       },
       responses: {
         200: ok(CalculationSchema, 'The calculation'),
+        409: err('The current calculation differs from the requested report ID'),
         400: err('Invalid request'),
         401: err('Missing or invalid API key'),
         404: err('No such user, statement, price snapshot or opening balance'),
@@ -1011,6 +1017,31 @@ export function createApp(database: Database) {
           },
           brokerEvidence,
         });
+        if (body.archiveReportId) {
+          if (body.archiveReportId !== sealed.provenance.reportId)
+            return c.json(
+              errorBody(
+                'report_changed',
+                'The calculation has changed. Review the current report before saving.',
+              ),
+              409,
+            );
+          const saved = await tenant(c, (tx) =>
+            saveCalculation(tx, {
+              tenantId,
+              userId,
+              id: sealed.provenance.reportId,
+              jurisdiction: body.jurisdiction,
+              taxYear: sealed.taxYear,
+              reportJson: JSON.stringify(sealed),
+            }),
+          );
+          if (!saved) return c.json(noUser, 404);
+          c.header(
+            'Content-Location',
+            `/v1/users/${userId}/calculations/${sealed.provenance.reportId}`,
+          );
+        }
         return c.json(sealed, 200);
       } catch (e) {
         if (e instanceof WorksheetInputError)
@@ -1020,6 +1051,63 @@ export function createApp(database: Database) {
         }
         throw e;
       }
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/v1/users/{userId}/calculations',
+      security,
+      description: 'List explicitly saved calculations in report ID order.',
+      request: { params: UserIdParams, query: SnapshotListQuery },
+      responses: {
+        200: ok(SavedCalculationPage, 'Saved report metadata'),
+        400: err('Invalid cursor'),
+        401: err('Authentication required'),
+        404: err('No such user'),
+      },
+    }),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      const { userId } = c.req.valid('param');
+      const { cursor } = c.req.valid('query');
+      const { tenantId } = c.var.caller;
+      const rows = await tenant(c, async (tx) =>
+        (await getUser(tx, tenantId, userId))
+          ? listSavedCalculations(tx, tenantId, userId, cursor)
+          : null,
+      );
+      if (!rows) return c.json(noUser, 404);
+      const data = rows.slice(0, 50).map((row) => ({ ...row, savedAt: row.savedAt.toISOString() }));
+      return c.json({ data, nextCursor: rows.length > 50 ? data[49]!.id : null }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/v1/users/{userId}/calculations/{reportId}',
+      security,
+      description: 'Retrieve the original calculation JSON without running the engine.',
+      request: { params: SavedCalculationParams },
+      responses: {
+        200: ok(CalculationSchema, 'Saved calculation'),
+        400: err('Invalid report ID'),
+        401: err('Authentication required'),
+        404: err('No such saved report'),
+      },
+    }),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      const { userId, reportId } = c.req.valid('param');
+      const row = await tenant(c, (tx) =>
+        getSavedCalculation(tx, c.var.caller.tenantId, userId, reportId),
+      );
+      if (!row) return c.json(errorBody('not_found', 'No such saved report'), 404);
+      // Only the server writes these already serialized calculation envelopes.
+      const report = JSON.parse(row.reportJson) as z.infer<typeof CalculationSchema>;
+      return c.json(report, 200);
     },
   );
 

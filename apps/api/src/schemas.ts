@@ -349,9 +349,27 @@ export const OpeningBalancePage = z
   .openapi('OpeningBalancePage');
 export const OpeningBalanceParams = UserIdParams.extend({ balanceId: sha256 });
 
+export const SavedCalculationParams = UserIdParams.extend({ reportId: sha256 });
+export const SavedCalculationPage = z
+  .object({
+    data: z.array(
+      z.object({
+        id: sha256,
+        jurisdiction: z.enum(['us', 'jp']),
+        taxYear: z.number().int(),
+        savedAt: z.iso.datetime(),
+      }),
+    ),
+    nextCursor: sha256.nullable(),
+  })
+  .openapi('SavedCalculationPage');
+
 export const CalculateBody = z
   .object({
     jurisdiction: z.enum(['us', 'jp']),
+    archiveReportId: sha256
+      .optional()
+      .describe('Save this calculation only if its report ID matches the supplied digest.'),
     openingBalanceId: sha256
       .optional()
       .describe('Use one saved opening-balance declaration in the reporting currency.'),

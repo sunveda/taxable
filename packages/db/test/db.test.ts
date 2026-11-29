@@ -15,6 +15,7 @@ import {
   purgeUser,
   saveImport,
   saveBrokerStatement,
+  saveCalculation,
   savePriceSnapshot,
   saveOpeningBalance,
   withoutTenant,
@@ -479,4 +480,33 @@ describe('stored opening balances', () => {
     await withTenant(database, tenantA, (tx) => purgeUser(tx, user));
     expect(await database.db.execute(query)).toMatchObject({ rows: [{ user_id: other }] });
   });
+});
+
+it('maintains immutable saved report rows under RLS and removes them on user purge', async () => {
+  const userId = await newUser(tenantA);
+  const id = 'd'.repeat(64);
+  const data = {
+    tenantId: tenantA,
+    userId,
+    id,
+    jurisdiction: 'jp' as const,
+    taxYear: 2025,
+    reportJson: '{"original":true}',
+  };
+  await withTenant(database, tenantA, (tx) => saveCalculation(tx, data));
+  const query = sql`select report_json from svdt.saved_calculations where user_id=${userId}`;
+  expect(await withTenant(database, tenantB, (tx) => tx.execute(query))).toMatchObject({
+    rows: [],
+  });
+  expect(
+    await pgError(
+      withTenant(database, tenantA, (tx) =>
+        tx.execute(
+          sql`update svdt.saved_calculations set report_json='{}' where user_id=${userId}`,
+        ),
+      ),
+    ),
+  ).toMatch(/permission denied/);
+  await withTenant(database, tenantA, (tx) => purgeUser(tx, userId));
+  expect(await database.db.execute(query)).toMatchObject({ rows: [] });
 });

@@ -5,6 +5,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { Calculation, Disposal, Lot } from '../../lib/api-types';
 import { getBackend } from '../../lib/backend';
+import { saveReport } from './saved/actions';
+import { SubmitButton } from '../submit-button';
 import { DownloadReport } from './download-report';
 import { getCalculation } from '../../lib/data';
 import { asset, date, money, qty } from '../../lib/format';
@@ -39,6 +41,11 @@ export default async function Report() {
         <YearSwitcher session={session} />
       </div>
       {getBackend().mode === 'api' && (
+        <p>
+          <Link href="/report/saved">{tr.report.history}</Link>
+        </p>
+      )}
+      {getBackend().mode === 'api' && (
         <CalculationInputLinks
           session={session}
           currency={session.jurisdiction === 'us' ? 'USD' : 'JPY'}
@@ -57,6 +64,12 @@ export default async function Report() {
               packageLabel={tr.report.accountantPackage}
               packageError={tr.report.packageError}
             />
+            {!demo && calc.provenance && (
+              <form action={saveReport}>
+                <input type="hidden" name="reportId" value={calc.provenance.reportId} />
+                <SubmitButton secondary>{tr.report.archive}</SubmitButton>
+              </form>
+            )}
             {calc.provenance ? (
               <p className="muted small">
                 {tr.report.reportId} <code>{calc.provenance.reportId}</code>
