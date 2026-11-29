@@ -76,6 +76,10 @@ const ja = {
       '先頭行の列名を選んでください。数量には正の値を使用します。取り込み後は同じ割り当てを再利用できます。',
     mappingTooLarge:
       '割り当てが保存できるサイズを超えています。使用しない列や取引の表記を削除してください。',
+    decimalMark: '数値の小数点',
+    decimalMarks: { '.': 'ピリオド（1.25）', ',': 'カンマ（1,25）' },
+    originalNumbers: '従来のCSV形式',
+    numberHint: '桁区切りのない数値を使用してください。',
     delimiter: '列の区切り文字',
     delimiterNames: { ',': 'カンマ', ';': 'セミコロン', '\t': 'タブ' },
     sourceOffset: '時差表記がない日時のUTCオフセット',
@@ -387,6 +391,10 @@ const en: Dict = {
       'Choose source columns from the first row. Quantities must be positive. After import you can reuse these choices.',
     mappingTooLarge:
       'This mapping exceeds the saved mapping size limit. Remove unused columns or transaction labels.',
+    decimalMark: 'Decimal mark',
+    decimalMarks: { '.': 'Period (1.25)', ',': 'Comma (1,25)' },
+    originalNumbers: 'Standard CSV numbers',
+    numberHint: 'Use numbers without thousands separators.',
     delimiter: 'Column separator',
     delimiterNames: { ',': 'Comma', ';': 'Semicolon', '\t': 'Tab' },
     sourceOffset: 'UTC offset for timestamps without a zone',

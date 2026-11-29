@@ -1,4 +1,4 @@
-import { dec, type Decimal, type Timestamp } from '@svdt/domain';
+import { dec, type CsvDecimalMark, type Decimal, type Timestamp } from '@svdt/domain';
 
 /** Parsing helpers shared by format modules. All pure; failures return `null`. */
 
@@ -12,13 +12,21 @@ function toHalfWidth(s: string): string {
  * Parses a decimal cell: tolerates thousands separators, currency symbols ($, ¥, ￥),
  * surrounding spaces, full-width digits and a trailing currency code (`12.5 USD`).
  */
-export function parseAmount(raw: string | undefined): Decimal | null {
+export function parseAmount(raw: string | undefined, decimalMark?: CsvDecimalMark): Decimal | null {
   if (raw === undefined) return null;
   let s = toHalfWidth(raw).trim();
   if (s === '') return null;
-  s = s.replace(/\s+[A-Za-z]{3,5}$/, '');
-  s = s.replace(/[$¥￥€£,\s]/g, '');
-  if (/^\(.*\)$/.test(s)) s = `-${s.slice(1, -1)}`;
+  if (decimalMark) {
+    // An explicit decimal mark permits ungrouped numbers only.
+    if (decimalMark === ',') {
+      if (s.includes('.')) return null;
+      s = s.replace(',', '.');
+    }
+  } else {
+    s = s.replace(/\s+[A-Za-z]{3,5}$/, '');
+    s = s.replace(/[$¥￥€£,\s]/g, '');
+    if (/^\(.*\)$/.test(s)) s = `-${s.slice(1, -1)}`;
+  }
   if (!/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s)) return null;
   return dec(s.replace(/^\+/, ''));
 }

@@ -1,6 +1,8 @@
 import {
   canonicalTransactionTypes,
   csvDelimiters,
+  csvDecimalMarks,
+  type CsvDecimalMark,
   type CsvDelimiter,
   maxEncodedMappingLength,
   isFixedUtcOffset,
@@ -62,6 +64,7 @@ export function splitColumnMapping(mapping: ColumnMapping): {
   transactionTypes: TransactionLabel[];
   defaultOffset: FixedUtcOffset;
   delimiter: CsvDelimiter;
+  decimalMark?: CsvDecimalMark;
 } {
   if (!isVersionedMapping(mapping))
     return { columns: mapping, transactionTypes: [], defaultOffset: 'Z', delimiter: ',' };
@@ -70,6 +73,7 @@ export function splitColumnMapping(mapping: ColumnMapping): {
     transactionTypes: mapping.transactionTypes,
     defaultOffset: mapping.version === 2 ? 'Z' : mapping.defaultOffset,
     delimiter: mapping.version === 4 ? mapping.delimiter : ',',
+    ...(mapping.version === 4 ? { decimalMark: mapping.decimalMark ?? '.' } : {}),
   };
 }
 
@@ -108,9 +112,23 @@ export function validateColumnMapping(value: unknown): ColumnMapping {
   }
   if (value.version === 4) {
     const delimiter = csvDelimiters.find((item) => item === value.delimiter);
-    if (fieldCount !== 5 || !delimiter || !isFixedUtcOffset(value.defaultOffset))
+    const hasDecimalMark = 'decimalMark' in value;
+    const decimalMark = csvDecimalMarks.find((item) => item === value.decimalMark);
+    if (
+      fieldCount !== (hasDecimalMark ? 6 : 5) ||
+      !delimiter ||
+      (hasDecimalMark && !decimalMark) ||
+      !isFixedUtcOffset(value.defaultOffset)
+    )
       throw new ColumnMappingError();
-    return { version: 4, columns, transactionTypes, defaultOffset: value.defaultOffset, delimiter };
+    return {
+      version: 4,
+      columns,
+      transactionTypes,
+      defaultOffset: value.defaultOffset,
+      delimiter,
+      ...(decimalMark ? { decimalMark } : {}),
+    };
   }
   if (value.version === 3) {
     if (fieldCount !== 4 || !isFixedUtcOffset(value.defaultOffset)) throw new ColumnMappingError();

@@ -274,3 +274,94 @@ describe('mapped field delimiters', () => {
     ).toThrow(ColumnMappingError);
   });
 });
+
+describe('mapped decimal marks', () => {
+  const fields = [
+    'timestamp',
+    'type',
+    'received_asset',
+    'received_quantity',
+    'sent_asset',
+    'sent_quantity',
+    'fee_asset',
+    'fee_quantity',
+    'value',
+    'value_currency',
+    'cost_basis',
+    'cost_basis_currency',
+  ];
+  const mapping = {
+    version: 4 as const,
+    columns: Object.fromEntries(fields.map((field) => [field, field])),
+    delimiter: ';' as const,
+    transactionTypes: [],
+    defaultOffset: 'Z' as const,
+  };
+  const rows = [
+    [
+      '2025-01-01 00:00',
+      'trade',
+      'BTC',
+      '1,25',
+      'USD',
+      '1500,75',
+      'ETH',
+      '0,015',
+      '1200,50',
+      'USD',
+      '',
+      '',
+    ],
+    ['2025-01-02 00:00', 'deposit', 'ETH', '１，２５', '', '', '', '', '', '', '500,25', 'USD'],
+  ];
+  const csv = (lines: string[][]) => [fields, ...lines].map((row) => row.join(';')).join('\n');
+  it('reads comma decimals for both trade legs, fees, value and acquisition basis', () => {
+    const result = importCsv(csv(rows), {
+      accountId: 'desk',
+      columnMapping: { ...mapping, decimalMark: ',' },
+    });
+    expect(result.warnings).toEqual([]);
+    expect(result.events).toMatchObject([
+      {
+        kind: 'trade',
+        received: { quantity: '1.25', value: { amount: '1200.5', currency: 'USD' } },
+        sent: { quantity: '1500.75' },
+        fee: { quantity: '0.015' },
+      },
+      { kind: 'external_deposit', received: { quantity: '1.25' }, costBasis: { amount: '500.25' } },
+    ]);
+  });
+  it('warns on another decimal mark and grouping before writing a number', () => {
+    const input = csv([
+      ['2025-01-01 00:00', 'deposit', 'BTC', '1,25'],
+      ['2025-01-02 00:00', 'deposit', 'BTC', '1.25'],
+    ]);
+    const dot = importCsv(input, { accountId: 'desk', columnMapping: mapping });
+    expect(dot.events).toMatchObject([{ received: { quantity: '1.25' } }]);
+    expect(dot.warnings).toMatchObject([{ line: 2, code: 'invalid_number' }]);
+    const comma = importCsv(input, {
+      accountId: 'desk',
+      columnMapping: { ...mapping, decimalMark: ',' },
+    });
+    expect(comma.events).toMatchObject([{ received: { quantity: '1.25' } }]);
+    expect(comma.warnings).toMatchObject([{ line: 3, code: 'invalid_number' }]);
+    for (const decimalMark of ['.', ','] as const) {
+      const invalid = importCsv(
+        csv(
+          ['1,234.56', '1.234,56', '1 234', '1,2,3', '1.2.3'].map((n) => [
+            '2025-01-01 00:00',
+            'deposit',
+            'BTC',
+            n,
+          ]),
+        ),
+        { accountId: 'desk', columnMapping: { ...mapping, decimalMark } },
+      );
+      expect(invalid.events).toEqual([]);
+      expect(invalid.warnings.map((w) => w.line)).toEqual([2, 3, 4, 5, 6]);
+    }
+    expect(() => validateColumnMapping({ ...mapping, decimalMark: ':' })).toThrow(
+      ColumnMappingError,
+    );
+  });
+});

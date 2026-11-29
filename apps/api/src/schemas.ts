@@ -1,5 +1,6 @@
 import {
   csvDelimiters,
+  csvDecimalMarks,
   canonicalTransactionTypes,
   isFixedUtcOffset,
   maxEncodedMappingLength,
@@ -129,6 +130,7 @@ export const ImportListSchema = z
               version: z.literal(4),
               defaultOffset: mappedUtcOffset,
               delimiter: z.enum(csvDelimiters),
+              decimalMark: z.enum(csvDecimalMarks).optional(),
             }),
           ])
           .nullable(),
@@ -289,6 +291,6 @@ export const CalculationSchema = z
 export const ImportHeaders = z.object({
   'x-svdt-column-mapping': z.string().max(maxEncodedMappingLength).optional().openapi({
     description:
-      'Percent-encoded JSON column mapping. Version 2 adds transaction labels. Version 3 also sets the default UTC offset for unzoned transaction and acquisition times. Version 4 also sets the field delimiter (comma, semicolon or tab).',
+      'Percent-encoded JSON column mapping. Version 2 adds transaction labels. Version 3 also sets the default UTC offset for unzoned transaction and acquisition times. Version 4 also sets the field delimiter (comma, semicolon or tab) and accepts a decimalMark of period (default) or comma.',
   }),
 });

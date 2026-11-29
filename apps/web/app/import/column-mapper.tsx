@@ -12,6 +12,7 @@ import {
 import {
   csvDelimiters,
   type CsvDelimiter,
+  type CsvDecimalMark,
   canonicalTransactionTypes,
   maxEncodedMappingLength,
   isFixedUtcOffset,
@@ -39,6 +40,7 @@ export function ColumnMapper({
 }) {
   const tr = t(lang).importPage;
   const [delimiter, setDelimiter] = useState<CsvDelimiter>(',');
+  const [decimalMark, setDecimalMark] = useState<CsvDecimalMark | ''>('');
   const [selection, setMapping] = useState<Record<string, string> | null>(null);
   const [sample, setSample] = useState<{
     delimiter: CsvDelimiter;
@@ -122,14 +124,20 @@ export function ColumnMapper({
     ),
   ];
   const transactionTypes = labels.map(({ source, type }) => ({ source: source.trim(), type }));
-  const definition =
-    delimiter !== ','
-      ? { version: 4, columns: mapping, transactionTypes, defaultOffset: offset, delimiter }
-      : offset !== 'Z'
-        ? { version: 3, columns: mapping, transactionTypes, defaultOffset: offset }
-        : labels.length
-          ? { version: 2, columns: mapping, transactionTypes }
-          : mapping;
+  const definition = decimalMark
+    ? {
+        version: 4,
+        columns: mapping,
+        transactionTypes,
+        defaultOffset: offset,
+        delimiter,
+        decimalMark,
+      }
+    : offset !== 'Z'
+      ? { version: 3, columns: mapping, transactionTypes, defaultOffset: offset }
+      : labels.length
+        ? { version: 2, columns: mapping, transactionTypes }
+        : mapping;
   const serialized = JSON.stringify(definition);
   const tooLarge = encodeURIComponent(serialized).length > maxEncodedMappingLength;
   return (
@@ -146,10 +154,10 @@ export function ColumnMapper({
             disabled={!file || file.size > MAX_BYTES}
             onChange={(e) => {
               setPreset(e.target.value);
-              const { columns, transactionTypes, defaultOffset, delimiter } = splitColumnMapping(
-                saved.find((item) => item.id === e.target.value)?.mapping ?? {},
-              );
+              const { columns, transactionTypes, defaultOffset, delimiter, decimalMark } =
+                splitColumnMapping(saved.find((item) => item.id === e.target.value)?.mapping ?? {});
               setDelimiter(delimiter);
+              setDecimalMark(decimalMark ?? '');
               setMapping(columns);
               setOffset(defaultOffset);
               setLabels(transactionTypes.map((label) => ({ ...label, key: nextKey.current++ })));
@@ -170,6 +178,7 @@ export function ColumnMapper({
           value={delimiter}
           onChange={(e) => {
             setDelimiter(e.target.value as CsvDelimiter);
+            if (!decimalMark && e.target.value !== ',') setDecimalMark('.');
             setMapping(null);
             setPreset('');
           }}
@@ -181,6 +190,26 @@ export function ColumnMapper({
           ))}
         </select>
       </label>
+      <label>
+        {tr.decimalMark}
+        <select
+          value={decimalMark}
+          aria-describedby={decimalMark ? 'csv-number-hint' : undefined}
+          onChange={(event) => {
+            setDecimalMark(event.target.value as CsvDecimalMark | '');
+            setPreset('');
+          }}
+        >
+          {delimiter === ',' && <option value="">{tr.originalNumbers}</option>}
+          <option value=".">{tr.decimalMarks['.']}</option>
+          <option value=",">{tr.decimalMarks[',']}</option>
+        </select>
+      </label>
+      {decimalMark && (
+        <p className="hint" id="csv-number-hint">
+          {tr.numberHint}
+        </p>
+      )}
       <label>
         <span id="csv-offset-label">{tr.sourceOffset}</span>
         <input

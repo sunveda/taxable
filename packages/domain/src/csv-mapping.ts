@@ -27,6 +27,8 @@ export function isFixedUtcOffset(value: unknown): value is FixedUtcOffset {
 }
 
 export const csvDelimiters = [',', ';', '\t'] as const;
+export const csvDecimalMarks = ['.', ','] as const;
+export type CsvDecimalMark = (typeof csvDecimalMarks)[number];
 export type CsvDelimiter = (typeof csvDelimiters)[number];
 
 interface MappedColumns {
@@ -38,4 +40,9 @@ export type ColumnMapping =
   | Record<string, string>
   | (MappedColumns & { version: 2 })
   | (MappedColumns & { version: 3; defaultOffset: FixedUtcOffset })
-  | (MappedColumns & { version: 4; defaultOffset: FixedUtcOffset; delimiter: CsvDelimiter });
+  | (MappedColumns & {
+      version: 4;
+      defaultOffset: FixedUtcOffset;
+      delimiter: CsvDelimiter;
+      decimalMark?: CsvDecimalMark;
+    });

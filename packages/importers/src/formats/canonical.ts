@@ -2,6 +2,7 @@ import {
   parseInstant,
   type AssetAmount,
   type FixedUtcOffset,
+  type CsvDecimalMark,
   type IncomeType,
   type LedgerEvent,
 } from '@svdt/domain';
@@ -29,7 +30,12 @@ export const canonicalCsv = {
   markets: ['us', 'jp'],
   format: { status: 'verified', sources: ['docs/spec/canonical-csv.md'] },
   requiredColumns: ['timestamp', 'type'],
-  parse(table: CsvTable, ctx: ImportContext, defaultOffset: FixedUtcOffset = 'Z'): ImportResult {
+  parse(
+    table: CsvTable,
+    ctx: ImportContext,
+    defaultOffset: FixedUtcOffset = 'Z',
+    decimalMark?: CsvDecimalMark,
+  ): ImportResult {
     const events: LedgerEvent[] = [];
     const warnings: ImportWarning[] = [];
     const ids = new RowIds(`canonical:${ctx.accountId}`);
@@ -58,7 +64,7 @@ export const canonicalCsv = {
         const asset = cells[assetCol];
         const qtyRaw = cells[qtyCol];
         if (!asset && !qtyRaw) return undefined;
-        const q = parseAmount(qtyRaw);
+        const q = parseAmount(qtyRaw, decimalMark);
         if (q && zeroIsNone && q.isZero()) return undefined;
         if (!asset || !q || !q.greaterThan(0)) {
           warn(
@@ -70,7 +76,7 @@ export const canonicalCsv = {
         return { asset: normalizeTicker(asset), quantity: q.toFixed() };
       };
       const withValue = (a: AssetAmount): AssetAmount => {
-        const v = parseAmount(cells['value']);
+        const v = parseAmount(cells['value'], decimalMark);
         const cur = cells['value_currency'];
         return v && cur ? { ...a, value: { amount: v.toFixed(), currency: cur.toUpperCase() } } : a;
       };
@@ -83,7 +89,7 @@ export const canonicalCsv = {
       const filled = (col: string): boolean => (cells[col] ?? '') !== '';
       if (filled('value')) {
         // A market value can't be negative: it would invert basis and income.
-        const v = parseAmount(cells['value']);
+        const v = parseAmount(cells['value'], decimalMark);
         if (!v || v.isNegative() || !filled('value_currency')) {
           warn('invalid_number', 'value must be a non-negative number and needs value_currency.');
           continue;
@@ -91,7 +97,7 @@ export const canonicalCsv = {
       }
       if (filled('cost_basis')) {
         // Same invariants as the set_cost_basis override: a number, non-negative, with currency.
-        const basis = parseAmount(cells['cost_basis']);
+        const basis = parseAmount(cells['cost_basis'], decimalMark);
         if (!basis || basis.isNegative() || !filled('cost_basis_currency')) {
           warn(
             'invalid_number',
@@ -183,7 +189,7 @@ export const canonicalCsv = {
             warn('unrecognized_row', 'A deposit needs received_*.');
             continue;
           }
-          const basis = parseAmount(cells['cost_basis']);
+          const basis = parseAmount(cells['cost_basis'], decimalMark);
           const basisCurrency = cells['cost_basis_currency'];
           const acquiredAt = parseTimestamp(cells['acquired_at'], defaultOffset);
           events.push({
