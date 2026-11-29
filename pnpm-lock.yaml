@@ -176,6 +176,9 @@ importers:
       '@svdt/domain':
         specifier: workspace:*
         version: link:../domain
+      zod:
+        specifier: 4.6.6
+        version: 4.6.6
     devDependencies:
       '@svdt/config':
         specifier: workspace:*

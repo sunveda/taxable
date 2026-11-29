@@ -53,9 +53,20 @@ export function matchTransfers(
   const byTime = <E extends LedgerEvent>(a: Timed<E>, b: Timed<E>): number =>
     a.ms - b.ms || (a.e.id < b.e.id ? -1 : a.e.id > b.e.id ? 1 : 0);
 
+  // Bitcoin address imports identify both sides of a payment by the same txid and output index.
+  const outpoints = new Map<string, string>();
+  const bitcoinWithdrawals = new Set<string>();
+  const bitcoinDeposits = new Set<string>();
   const withdrawals: Timed<ExternalWithdrawalEvent>[] = [];
   const depositsByAsset = new Map<string, Timed<ExternalDepositEvent>[]>();
   for (const e of events) {
+    if (e.kind === 'external_withdrawal' || (e.kind === 'external_deposit' && !e.costBasis)) {
+      const point = /^bitcoin:[^:]+:(in|out):([a-f0-9]{64}:[0-9]+)$/.exec(e.id);
+      if (point && (e.kind === 'external_withdrawal' ? point[1] === 'out' : point[1] === 'in')) {
+        outpoints.set(e.id, point[2]!);
+        (e.kind === 'external_withdrawal' ? bitcoinWithdrawals : bitcoinDeposits).add(point[2]!);
+      }
+    }
     if (e.kind === 'external_withdrawal') {
       withdrawals.push({ e, ms: parseInstant(e.timestamp) });
     } else if (e.kind === 'external_deposit' && !e.costBasis) {
@@ -75,11 +86,20 @@ export function matchTransfers(
     const deposits = depositsByAsset.get(w.sent.asset);
     if (!deposits) continue;
     const wQty = dec(w.sent.quantity);
+    const sentPoint = outpoints.get(w.id);
     let best: { d: ExternalDepositEvent; gap: number; diff: Decimal } | null = null;
     for (let i = firstAtOrAfter(deposits, wMs - skewMs); i < deposits.length; i++) {
       const { e: d, ms: dMs } = deposits[i]!;
       if (dMs > wMs + windowMs) break;
       if (used.has(d.id) || d.accountId === w.accountId) continue;
+      const receivedPoint = outpoints.get(d.id);
+      if (
+        sentPoint !== receivedPoint &&
+        ((sentPoint && receivedPoint) ||
+          (sentPoint && bitcoinDeposits.has(sentPoint)) ||
+          (receivedPoint && bitcoinWithdrawals.has(receivedPoint)))
+      )
+        continue;
       const dQty = dec(d.received.quantity);
       if (dQty.greaterThan(wQty) || wQty.minus(dQty).greaterThan(wQty.times(maxFeeRatio))) continue;
       const gap = Math.abs(dMs - wMs);

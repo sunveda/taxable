@@ -62,7 +62,15 @@ export type ImportState =
   | { status: 'idle' }
   | {
       status: 'error';
-      error: 'noFile' | 'badAccount' | 'tooLarge' | 'unknownFormat' | 'unclosedQuote' | 'generic';
+      error:
+        | 'noFile'
+        | 'badAccount'
+        | 'tooLarge'
+        | 'unknownFormat'
+        | 'unclosedQuote'
+        | 'bitcoinConflict'
+        | 'invalidBitcoin'
+        | 'generic';
       line?: number;
       detail?: string;
     }
@@ -86,6 +94,10 @@ export async function importFile(_prev: ImportState, form: FormData): Promise<Im
     revalidatePath('/', 'layout');
     return { status: 'done', result };
   } catch (e) {
+    if (e instanceof ApiError && e.code === 'bitcoin_conflict')
+      return { status: 'error', error: 'bitcoinConflict' };
+    if (e instanceof ApiError && e.code === 'invalid_bitcoin_snapshot')
+      return { status: 'error', error: 'invalidBitcoin' };
     if (e instanceof ApiError && e.code === 'unclosed_csv_quote') {
       return { status: 'error', error: 'unclosedQuote', ...(e.line ? { line: e.line } : {}) };
     }

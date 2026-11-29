@@ -25,6 +25,7 @@ export interface ImportContext {
 }
 
 export interface ImportResult {
+  bitcoinAddress?: string;
   events: LedgerEvent[];
   warnings: ImportWarning[];
   /** Data rows read, rows turned into events, and rows intentionally skipped (e.g. fiat deposits). */
