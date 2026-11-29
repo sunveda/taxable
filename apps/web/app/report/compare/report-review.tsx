@@ -217,7 +217,9 @@ export function ReportReview({ lang }: { lang: Lang }) {
                         <thead>
                           <tr>
                             {[tr.path, tr.change, tr.before, tr.after].map((label) => (
-                              <th key={label}>{label}</th>
+                              <th key={label} scope="col">
+                                {label}
+                              </th>
                             ))}
                           </tr>
                         </thead>

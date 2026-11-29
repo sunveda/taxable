@@ -18,7 +18,7 @@ function sendPage(filter: Filter, page: number) {
   const start = page * pageSize;
   const preview = (value: unknown) => {
     const text = JSON.stringify(value);
-    return text.length > 512 ? text.slice(0, 512) + '…' : text;
+    return text.length > 512 ? text.slice(0, 512).replace(/[\uD800-\uDBFF]$/u, '') + '…' : text;
   };
   send({
     type: 'page',
