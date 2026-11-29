@@ -56,6 +56,9 @@ importers:
       '@svdt/tax-engine':
         specifier: workspace:*
         version: link:../../packages/tax-engine
+      fast-json-stable-stringify:
+        specifier: 2.1.0
+        version: 2.1.0
       hono:
         specifier: 4.13.22
         version: 4.13.22

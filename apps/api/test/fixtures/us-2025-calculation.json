@@ -1,0 +1,159 @@
+{
+  "disposals": [
+    {
+      "accountId": "coinbase",
+      "acquiredAt": "2025-01-02T10:00:00Z",
+      "asset": "BTC",
+      "basisShortfall": false,
+      "costBasis": "502.5",
+      "disposedAt": "2025-06-01T10:00:00Z",
+      "eventId": "canonical:coinbase:t2",
+      "gain": "397.5",
+      "id": "canonical:coinbase:t2#0.0",
+      "kind": "sale",
+      "lotId": "canonical:coinbase:t1#0",
+      "proceeds": "900",
+      "quantity": "0.01",
+      "ruleRefs": ["us.trade_fee", "us.basis.methods", "us.basis.per_wallet", "us.holding_period"],
+      "sellingCosts": "0",
+      "taxYear": 2025,
+      "term": "short"
+    }
+  ],
+  "engineVersion": "0.4.0",
+  "expenses": [],
+  "holdings": [
+    {
+      "accountId": "svdt:unconnected-own-wallets",
+      "asset": "BTC",
+      "costBasis": "502.5",
+      "method": "FIFO",
+      "quantity": "0.01"
+    }
+  ],
+  "income": [],
+  "issues": [
+    {
+      "asset": "BTC",
+      "eventIds": ["canonical:coinbase:t3"],
+      "id": "unmatched_withdrawal:canonical:coinbase:t3:0",
+      "impact": {
+        "max": "0",
+        "min": "0"
+      },
+      "impactKnown": false,
+      "kind": "unmatched_withdrawal",
+      "message": "0.01 BTC left to a wallet that isn't connected. Treated as a move to your own wallet (not taxable). If it was a payment or sale, it is taxable.",
+      "params": {
+        "asset": "BTC",
+        "quantity": "0.01"
+      },
+      "suggestedResolution": {
+        "confidence": 0.5,
+        "message": "Confirm this went to a wallet you own. If it was sold or spent, classify it as spent instead.",
+        "override": {
+          "action": {
+            "as": "own_wallet",
+            "type": "classify_withdrawal"
+          },
+          "eventId": "canonical:coinbase:t3"
+        },
+        "params": {}
+      },
+      "taxYear": 2025
+    }
+  ],
+  "lots": [
+    {
+      "accountId": "coinbase",
+      "acquiredAt": "2025-01-02T10:00:00Z",
+      "asset": "BTC",
+      "costBasis": "1005",
+      "eventId": "canonical:coinbase:t1",
+      "id": "canonical:coinbase:t1#0",
+      "origin": "purchase",
+      "parentLotId": null,
+      "quantity": "0.02",
+      "ruleRefs": ["us.trade_fee"]
+    },
+    {
+      "accountId": "svdt:unconnected-own-wallets",
+      "acquiredAt": "2025-01-02T10:00:00Z",
+      "asset": "BTC",
+      "costBasis": "502.5",
+      "eventId": "canonical:coinbase:t3",
+      "id": "canonical:coinbase:t1#0>canonical:coinbase:t3",
+      "origin": "transfer",
+      "parentLotId": "canonical:coinbase:t1#0",
+      "quantity": "0.01",
+      "ruleRefs": ["us.trade_fee"]
+    }
+  ],
+  "methods": {
+    "BTC": "FIFO"
+  },
+  "overrides": [],
+  "reportingCurrency": "USD",
+  "rulePack": {
+    "id": "us",
+    "status": "draft",
+    "version": "0.1.0"
+  },
+  "summary": {
+    "form8949": [
+      {
+        "costBasis": "502.5",
+        "dateAcquired": "2025-01-02",
+        "dateSold": "2025-06-01",
+        "description": "0.01 BTC",
+        "disposalId": "canonical:coinbase:t2#0.0",
+        "gain": "397.5",
+        "part": "I",
+        "proceeds": "900"
+      }
+    ],
+    "form8949Totals": {
+      "partI": {
+        "costBasis": "502.5",
+        "gain": "397.5",
+        "proceeds": "900"
+      },
+      "partII": {
+        "costBasis": "0",
+        "gain": "0",
+        "proceeds": "0"
+      }
+    },
+    "longTerm": {
+      "costBasis": "0",
+      "gain": "0",
+      "proceeds": "0",
+      "sellingCosts": "0"
+    },
+    "model": "us_capital_gains",
+    "ordinaryIncome": "0",
+    "reportedOrdinaryIncome": "0",
+    "shortTerm": {
+      "costBasis": "502.5",
+      "gain": "397.5",
+      "proceeds": "900",
+      "sellingCosts": "0"
+    }
+  },
+  "taxYear": 2025,
+  "timeZone": "America/New_York",
+  "transferMatches": [],
+  "provenance": {
+    "format": "svdt-calculation-v1",
+    "inputs": {
+      "ledger": "0d0c9178a794a3bf640f97ea50b82fd963fde1dac31aaa148b41e08d08f460dc",
+      "overrides": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "prices": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "openingPositions": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "settings": "4859bef9392db31fdb3a65460917a3e1501072dfb3546af34c56bfcb020c9471",
+      "brokerEvidence": "f56b39a67ab2aab44bc59632a7e5831c5d6fec2e4daf17d1b29ffd343a259902"
+    },
+    "outputHash": "db815b14ac499b999a94f86dc29f83948b1d349ae1a4a949507c05888e3bd36c",
+    "reportId": "823625f52aacb2a81a44700ed61c93367cb58df9e779d4f961572e196508335a"
+  }
+}

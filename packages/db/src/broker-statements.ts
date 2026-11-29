@@ -95,7 +95,7 @@ export function brokerStatementsForWorksheet(
   year: number,
 ) {
   return tx
-    .select({ id: s.id, lines: s.lines })
+    .select({ id: s.id, sha256: s.sha256, lines: s.lines })
     .from(s)
     .where(and(owner(tenantId, userId), eq(s.accountName, account), eq(s.taxYear, year)))
     .orderBy(asc(s.id));

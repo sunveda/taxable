@@ -1,4 +1,7 @@
 import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { verifyReport } from '../src/report-provenance';
+import { compareReports } from '../src/report-comparison';
 import { createApiKey, createDatabase, createTenant, migrate, type Database } from '@svdt/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
@@ -641,5 +644,112 @@ describe('2025 digital asset sales absent from all broker forms', () => {
       status: 'needs_review',
       reason: 'engine_issue',
     });
+  });
+});
+
+describe('calculation provenance', () => {
+  const requestReport = (user: string, features: Record<string, unknown> = {}) =>
+    call('POST', '/v1/users/' + user + '/calculations', {
+      json: { jurisdiction: 'us', taxYear: 2025, ...features },
+    });
+
+  it('reproduces the golden bytes and tracks source-line changes after a reordered import', async () => {
+    const golden = JSON.parse(
+      await readFile(new URL('./fixtures/us-2025-calculation.json', import.meta.url), 'utf8'),
+    );
+    const user = await newUser();
+    await importCsv(user);
+    const response = await requestReport(user);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    expect(await response.text()).toBe(JSON.stringify(golden));
+    await importCsv(user);
+    expect(await (await requestReport(user)).text()).toBe(JSON.stringify(golden));
+    const [header, ...rows] = CSV.trimEnd().split('\n');
+    await importCsv(user, [header, ...rows.reverse()].join('\n'));
+    expect(compareReports(golden, await (await requestReport(user)).json())).toMatchObject({
+      changedInputs: ['ledger'],
+      changes: [],
+    });
+    expect(verifyReport(golden, golden.provenance.reportId).provenance.reportId).toBe(
+      golden.provenance.reportId,
+    );
+    expect(compareReports(golden, golden)).toMatchObject({ changedInputs: [], changes: [] });
+  });
+
+  it('distinguishes historical input changes from changed monetary results', async () => {
+    const user = await newUser();
+    await importCsv(user);
+    const before = await (await requestReport(user)).json();
+    const elected = await (await requestReport(user, { methods: { default: 'FIFO' } })).json();
+    expect(compareReports(before, elected)).toMatchObject({
+      changedInputs: ['settings'],
+      changes: [],
+    });
+    await importCsv(user, CSV.replace('USD,900,,,t2', 'USD,1000,,,t2'));
+    const corrected = await (await requestReport(user)).json();
+    const diff = compareReports(before, corrected);
+    expect(diff.changedInputs).toEqual(['ledger']);
+    expect(diff.changes).toContainEqual({
+      path: '/summary/shortTerm/gain',
+      change: 'modified',
+      before: '397.5',
+      after: '497.5',
+    });
+    await call('POST', '/v1/users/' + user + '/overrides', {
+      json: {
+        eventId: 'canonical:coinbase:t3',
+        action: { type: 'classify_withdrawal', as: 'own_wallet' },
+      },
+    });
+    const adjusted = await (await requestReport(user)).json();
+    expect(compareReports(corrected, adjusted).changedInputs).toEqual(['overrides']);
+    const jp = await (await requestReport(user, { jurisdiction: 'jp' })).json();
+    expect(verifyReport(jp).provenance.reportId).not.toBe(
+      verifyReport(adjusted).provenance.reportId,
+    );
+  });
+
+  it('retains worksheet evidence even if a snapshot does not match a disposal', async () => {
+    const user = await newUser();
+    await importCsv(user);
+    const before = await (await requestReport(user)).json();
+    const opts = { unreportedSales: { accountName: 'coinbase' } };
+    const review = await (await requestReport(user, opts)).json();
+    const added = await call(
+      'POST',
+      '/v1/users/' + user + '/broker-statements?account=coinbase&taxYear=2025',
+      {
+        body: 'kind,asset,quantity,date_sold,proceeds_usd,basis_usd,coverage\nsale,ETH,1,2025-03-08,8,,unknown',
+      },
+    );
+    expect(added.status).toBe(201);
+    const withStatement = await (await requestReport(user, opts)).json();
+    expect(compareReports(review, withStatement).changedInputs).toEqual(['brokerEvidence']);
+    expect(verifyReport(await (await requestReport(user)).json()).provenance.reportId).toBe(
+      verifyReport(before).provenance.reportId,
+    );
+    const { id } = (await added.json()) as { id: string };
+    const selected = await (await requestReport(user, { brokerStatementId: id })).json();
+    expect(compareReports(before, selected).changedInputs).toEqual(['brokerEvidence']);
+  });
+
+  it('detects damaged reports and supports an independently retained report ID', async () => {
+    const original = JSON.parse(
+      await readFile(new URL('./fixtures/us-2025-calculation.json', import.meta.url), 'utf8'),
+    );
+    expect(verifyReport(Object.fromEntries(Object.entries(original).reverse())).provenance).toEqual(
+      original.provenance,
+    );
+    expect(() => verifyReport(original, '0'.repeat(64))).toThrow(/expected ID/);
+    const modified = structuredClone(original);
+    modified.disposals[0].gain = '0';
+    expect(() => compareReports(original, modified)).toThrow(/output hash/);
+    const altered = structuredClone(original);
+    altered.provenance.inputs.ledger = 'f'.repeat(64);
+    expect(() => verifyReport(altered)).toThrow(/report ID/);
+    expect(() => verifyReport({ summary: original.summary })).toThrow(
+      /unsupported calculation provenance/,
+    );
   });
 });

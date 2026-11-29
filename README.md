@@ -20,7 +20,7 @@ Launch jurisdictions: **United States** and **Japan**
 4. [Architecture diagrams](./docs/architecture/README.md): context, components, and flows
 5. [ADR index](./docs/adr/README.md): key technical decisions
 
-For US broker statements, see the [1099-DA CSV format and API example](docs/spec/broker-statement-csv.md).
+For US broker statements, see the [1099-DA CSV format and API example](docs/spec/broker-statement-csv.md). To check or compare saved US and Japanese calculations, see [report verification](docs/spec/calculation-provenance.md).
 
 ## Repository layout
 

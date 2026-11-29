@@ -213,7 +213,7 @@ type Issue = {
 - **Lots carry their rule citations** (`Lot.ruleRefs`, e.g. trade-fee capitalisation, income basis, Rev. Proc. 2024-28 safe harbor). Child lots created by transfers inherit them, and disposals include the consumed lot's citations.
 
 - A report is identified by `hash(normalized ledger, overrides, engine version, rule-pack version, price snapshot)`.
-- Re-running with the same hash must produce byte-identical output. A CI golden-file suite enforces this.
+- Re-running with the same hash must produce byte-identical output. The API publishes [calculation provenance and offline comparison](./calculation-provenance.md). CI pins a complete 2025 synthetic US calculation response.
 - Rule-pack and engine upgrades never silently change a filed report. Old versions remain runnable, and users see a diff before accepting a recompute.
 
 ## 11. Performance targets
@@ -260,5 +260,5 @@ interface. See [ADR-0003](../adr/0003-typescript-across-the-stack.md).
 | 1099-DA reconciliation | [Normalized statement CSV import and snapshot retrieval](./broker-statement-csv.md) implemented in the API. US calculations can compare a selected snapshot with ledger sales and lots. For 2025 the worksheet identifies G/H/J/K and previews basis corrections. Confirmed disposals absent from all received forms have a separate I/L worksheet. Other adjustment codes still require review. |
 | Specific identification (user-chosen lots) | ⏳ |
 | Japan separate taxation (2028+) | ⏳ (pack refuses those years) |
-| Recompute caching, report hashing | ⏳ |
+| Recompute caching, report hashing | API report fingerprints, offline verification and saved-report comparison implemented. Server-side caching and historical engine execution remain open. |
 

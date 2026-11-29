@@ -107,13 +107,14 @@ export async function withTenant<T>(
   database: Database,
   tenantId: string,
   fn: (tx: Tx) => Promise<T>,
+  options?: Parameters<Db['transaction']>[1],
 ): Promise<T> {
   return database.db.transaction(async (tx) => {
     await tx.execute(sql`select set_config('svdt.tenant_id', ${tenantId}, true)`);
     await tx.execute(sql`set local role svdt_app`);
     await tx.execute(sql`set local search_path to svdt`);
     return fn(tx);
-  });
+  }, options);
 }
 
 /** As `withTenant`, before a tenant is known (authentication). */

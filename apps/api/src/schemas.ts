@@ -342,12 +342,30 @@ const reconciliation = z
   })
   .openapi('BrokerReconciliation');
 
+const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
+export const ReportProvenance = z
+  .strictObject({
+    format: z.literal('svdt-calculation-v1'),
+    inputs: z.strictObject({
+      ledger: sha256,
+      overrides: sha256,
+      prices: sha256,
+      openingPositions: sha256,
+      settings: sha256,
+      brokerEvidence: sha256,
+    }),
+    outputHash: sha256,
+    reportId: sha256,
+  })
+  .openapi('CalculationProvenance');
+
 /**
  * The engine's CalculationResult with decimals as strings. Nested records are left open
  * here; `packages/api-client` will tighten them when it is generated.
  */
 export const CalculationSchema = z
   .object({
+    provenance: ReportProvenance,
     engineVersion: z.string(),
     rulePack: z.object({ id: z.string(), version: z.string(), status: z.string() }),
     taxYear: z.number().int(),
