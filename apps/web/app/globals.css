@@ -579,6 +579,14 @@ button.link {
   color: var(--warn);
 }
 
+tr[id^='disposal-'] {
+  scroll-margin-top: 7rem;
+}
+
+tr[id^='disposal-']:target {
+  background: var(--accent-soft);
+}
+
 details.explain summary {
   cursor: pointer;
   color: var(--accent);

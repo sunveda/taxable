@@ -75,13 +75,17 @@ export default async function Report() {
   );
 }
 
+function disposalAnchor(id: string) {
+  return 'disposal-' + Buffer.from(id).toString('base64url');
+}
+
 function ReturnFigures({ calc, lang }: { calc: Calculation; lang: Lang }) {
   const tr = t(lang);
   const cur = calc.reportingCurrency;
   const s = calc.summary;
   return (
     <section className="card">
-      <h2>{tr.report.returnFigures}</h2>
+      <h2>{tr.report.returnFigures(cur)}</h2>
       {s.model === 'jp_miscellaneous_income' ? (
         <dl className="breakdown" style={{ maxWidth: 480 }}>
           <dt>{tr.overview.revenue}</dt>
@@ -105,8 +109,8 @@ function ReturnFigures({ calc, lang }: { calc: Calculation; lang: Lang }) {
             <tbody>
               {(
                 [
-                  ['Part I (short-term)', s.form8949Totals.partI],
-                  ['Part II (long-term)', s.form8949Totals.partII],
+                  [tr.report.shortPart, s.form8949Totals.partI],
+                  [tr.report.longPart, s.form8949Totals.partII],
                 ] as const
               ).map(([label, p]) => (
                 <tr key={label}>
@@ -119,6 +123,43 @@ function ReturnFigures({ calc, lang }: { calc: Calculation; lang: Lang }) {
             </tbody>
           </table>
         </div>
+      )}
+      {s.model === 'us_capital_gains' && s.form8949 && s.form8949.length > 0 && (
+        <details className="explain">
+          <summary>
+            {tr.report.ledgerLines} ({s.form8949.length})
+          </summary>
+          <div className="table-wrap">
+            <table aria-label={tr.report.ledgerLines}>
+              <thead>
+                <tr>
+                  <th>{tr.report.ledgerPart}</th>
+                  <th>{tr.report.ledgerDescription}</th>
+                  <th>{tr.report.acquiredAt}</th>
+                  <th>{tr.report.disposedAt}</th>
+                  <th className="num">{tr.report.proceeds}</th>
+                  <th className="num">{tr.report.costBasis}</th>
+                  <th className="num">{tr.report.gain}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {s.form8949.map((line) => (
+                  <tr key={line.disposalId}>
+                    <td>{line.part}</td>
+                    <td>
+                      <a href={'#' + disposalAnchor(line.disposalId)}>{line.description}</a>
+                    </td>
+                    <td>{line.dateAcquired}</td>
+                    <td>{line.dateSold}</td>
+                    <td className="num">{money(line.proceeds, cur)}</td>
+                    <td className="num">{money(line.costBasis, cur)}</td>
+                    <td className="num">{money(line.gain, cur)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
       )}
       {s.model === 'us_capital_gains' && (
         <p>
@@ -157,7 +198,7 @@ function Disposals({ calc, lang }: { calc: Calculation; lang: Lang }) {
             </thead>
             <tbody>
               {calc.disposals.map((d) => (
-                <tr key={d.id}>
+                <tr key={d.id} id={disposalAnchor(d.id)} tabIndex={-1}>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     {qty(d.quantity)} {asset(d.asset)}
                   </td>
