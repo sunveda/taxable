@@ -50,7 +50,55 @@ describe('accountant package', () => {
     });
     expect(files['income.csv']).toContain('receivedAt');
     expect(rows(files['income.csv']!)).toEqual([]);
-    expect(Object.keys(files)).toHaveLength(12);
+    if (calc.summary.model !== 'us_capital_gains') throw new Error('Wrong fixture');
+    expect(rows(files['form-8949-ledger-lines.csv']!)).toEqual(calc.summary.form8949);
+    expect(Object.keys(files)).toHaveLength(13);
+  });
+  it('keeps both rounded lot allocations for one sale and their distinct disposal references', async () => {
+    const user = 'rounded-ledger-lines-user';
+    const csv = [
+      'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,id',
+      '2024-01-05T12:00:00Z,trade,USD,12.3456,TRACE,1,old-buy',
+      '2026-01-07T12:00:00Z,trade,USD,20.5678,TRACE,1,new-buy',
+      '2026-06-05T12:00:00Z,trade,TRACE,2,USD,31.115,sale%#&/選',
+    ].join('\n');
+    await demoBackend.importCsv(user, {
+      account: 'test-broker',
+      filename: 'lots.csv',
+      content: new TextEncoder().encode(csv),
+      importerId: 'svdt.canonical.v1',
+    });
+    const calc = await demoBackend.calculate(user, {
+      jurisdiction: 'us',
+      taxYear: 2026,
+      methods: { default: 'FIFO' },
+    });
+    const files = await unpack(JSON.stringify(calc));
+    const disposals = rows(files['disposals.csv']!).filter((row) => row.asset === 'TRACE');
+    const lines = rows(files['form-8949-ledger-lines.csv']!).filter(
+      (row) => row.description === '1 TRACE',
+    );
+    expect(
+      lines.map(({ part, proceeds, costBasis, gain }) => [part, proceeds, costBasis, gain]),
+    ).toEqual([
+      ['II', '15.56', '12.35', '3.21'],
+      ['I', '15.56', '20.57', '-5.01'],
+    ]);
+    expect(lines.map((line) => line.disposalId)).toEqual(disposals.map((d) => d.id));
+    expect(disposals[0]!.id).not.toBe(disposals[1]!.id);
+    expect(disposals[0]!.eventId).toBe(disposals[1]!.eventId);
+  });
+  it('distinguishes an empty US ledger schedule from an older report without one', async () => {
+    const calc: Calculation = JSON.parse(fixture);
+    if (calc.summary.model !== 'us_capital_gains') throw new Error('Wrong fixture');
+    calc.summary.form8949 = [];
+    const empty = await unpack(JSON.stringify(calc));
+    expect(rows(empty['form-8949-ledger-lines.csv']!)).toEqual([]);
+    expect(empty['form-8949-ledger-lines.csv']).toContain('disposalId,part,description');
+    delete calc.summary.form8949;
+    const older = await unpack(JSON.stringify(calc));
+    expect(older['form-8949-ledger-lines.csv']).toBeUndefined();
+    expect(older['README.txt']).not.toContain('form-8949-ledger-lines.csv');
   });
   it('exports annual and moving inputs by disposal, keeping older and uncovered rows distinct', async () => {
     const user = 'average-schedule-user';
@@ -78,6 +126,7 @@ describe('accountant package', () => {
       const [sale, covered, missing] = calc.disposals.filter((d) => d.asset === 'TRAIL');
       expect(missing!.basisShortfall).toBe(true);
       const files = await unpack(JSON.stringify(calc));
+      expect(files['form-8949-ledger-lines.csv']).toBeUndefined();
       const schedule = rows(files['average-basis.csv']!).filter((r) => r.asset === 'TRAIL');
       expect(schedule.map((r) => [r.disposalId, r.evidenceStatus])).toEqual([
         [sale!.id, 'recorded'],

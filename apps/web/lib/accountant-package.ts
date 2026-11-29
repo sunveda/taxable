@@ -43,8 +43,7 @@ function table<T>(rows: readonly T[], columns: (keyof T & string)[]) {
   return strToU8('\uFEFF' + lines.join('\r\n') + '\r\n');
 }
 
-// The summary has nested totals. Row-level schedules, including US Form 8949,
-// already have disposal references and remain available in calculation.json.
+// The summary has nested totals. Row schedules are exported separately.
 function summaryAmounts(value: object, prefix = ''): { field: string; amount: string }[] {
   return Object.entries(value).flatMap(([key, item]: [string, unknown]) => {
     const field = prefix + key;
@@ -130,6 +129,7 @@ export function accountantPackage(
       },
     ];
   });
+  const ledgerLines = calc.summary.model === 'us_capital_gains' ? calc.summary.form8949 : undefined;
   const readme = [
     'svdt accountant package v1 / 税理士向け資料',
     demo ? 'Demo / サンプルデータ' : 'Account report / アカウントのレポート',
@@ -154,6 +154,12 @@ export function accountantPackage(
     'summary.csv uses the field names in the calculation summary. Amounts use the report currency.',
     'disposals.csv shows gross proceeds and selling costs separately. issues.csv lists items to review.',
     'valuations.csv links each disposal and income row to its recorded valuation, quote or correction. An unrecorded source means the report supplied no evidence for that field.',
+    ...(ledgerLines
+      ? [
+          'form-8949-ledger-lines.csv contains the rounded ledger lines behind the Part I and II totals in summary.csv. Match disposalId to id in disposals.csv. Broker box assignments and adjustments belong to the separate broker worksheets.',
+          'form-8949-ledger-lines.csv には summary.csv の Part I・II の合計に含まれる端数処理後の台帳明細を収録しています。disposalId は disposals.csv の id に対応します。ブローカー別の区分や調整は別のワークシートに記載されます。',
+        ]
+      : []),
     ...(averageRows.length
       ? [
           'average-basis.csv joins to disposals.csv by disposalId (id in disposals.csv). Annual inputs include all acquisitions for the year. Moving inputs are the pool immediately before the disposal. shortfall identifies uncovered units. unrecorded identifies an older row without pool evidence.',
@@ -286,6 +292,18 @@ export function accountantPackage(
       'depositId',
     ]),
   };
+  if (ledgerLines) {
+    files['form-8949-ledger-lines.csv'] = table(ledgerLines, [
+      'disposalId',
+      'part',
+      'description',
+      'dateAcquired',
+      'dateSold',
+      'proceeds',
+      'costBasis',
+      'gain',
+    ]);
+  }
   if (averageRows.length) {
     files['average-basis.csv'] = table(averageRows, [
       'disposalId',

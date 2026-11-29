@@ -163,6 +163,16 @@ export type Summary =
       longTerm: Bucket;
       ordinaryIncome: string;
       reportedOrdinaryIncome: string;
+      form8949?: {
+        disposalId: string;
+        part: 'I' | 'II';
+        description: string;
+        dateAcquired: string;
+        dateSold: string;
+        proceeds: string;
+        costBasis: string;
+        gain: string;
+      }[];
       form8949Totals: {
         partI: { proceeds: string; costBasis: string; gain: string };
         partII: { proceeds: string; costBasis: string; gain: string };
