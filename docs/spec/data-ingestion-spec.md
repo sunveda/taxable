@@ -70,6 +70,7 @@ matchTransfers(events, { windowHours?, maxFeeRatio? })
   - a token allow/deny list;
   - heuristics: unsolicited transfer, no liquidity, airdrop to many addresses;
   - spam is auto-classified `spam`, excluded from reports and pricing, and visible and reversible.
+  - The transaction ledger also supports manual review. A user can exclude one incoming crypto receipt, inspect its original row and undo the correction. Other receipts of the same asset keep their existing treatment.
 
 ## 5. Asset identity
 

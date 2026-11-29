@@ -366,6 +366,43 @@ describe('import → fix queue → override → recalculate', () => {
     });
   });
 
+  it('keeps a spam receipt visible and reversible through re-import and the calculation API', async () => {
+    const user = await newUser();
+    const csv =
+      'timestamp,type,received_asset,received_quantity,value,value_currency,id,income_type\n2025-09-01T10:00:00Z,income,XYZ,3,120,USD,token,airdrop';
+    const eventId = 'canonical:wallet:token';
+    const post = (action: unknown) =>
+      call('POST', '/v1/users/' + user + '/overrides', { json: { eventId, action } });
+    expect((await importCsv(user, csv, 'wallet')).status).toBe(201);
+    const before = await calculate(user);
+    expect(before).toMatchObject({ income: [{ eventId, value: '120' }] });
+    expect((await post({ type: 'exclude_spam_receipt' })).status).toBe(400);
+    const saved = await post({ type: 'exclude_spam_receipt', asset: 'XYZ' });
+    expect(saved.status).toBe(201);
+    const { id } = (await saved.json()) as { id: string };
+    expect((await importCsv(user, csv, 'wallet')).status).toBe(201);
+    expect(await calculate(user)).toMatchObject({
+      income: [],
+      holdings: [],
+      issues: [],
+      overrides: [{ status: 'applied', excludedAsSpam: true }],
+    });
+    const raw = await call(
+      'GET',
+      '/v1/users/' + user + '/events?eventId=' + encodeURIComponent(eventId),
+    );
+    expect(await raw.json()).toMatchObject({
+      data: [
+        { id: eventId, event: { kind: 'income', incomeType: 'airdrop', sourceRef: 'line 2' } },
+      ],
+    });
+    expect((await post({ type: 'revoke', overrideId: id })).status).toBe(201);
+    expect(await calculate(user)).toMatchObject({
+      income: [{ eventId, value: '120' }],
+      overrides: [{ status: 'revoked' }, { status: 'applied' }],
+    });
+  });
+
   it('finds a source row beyond the first page by exact ID within its user and tenant', async () => {
     const userId = await newUser();
     const otherUser = await newUser();

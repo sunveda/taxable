@@ -173,6 +173,7 @@ export const OverrideActionSchema = z
       as: z.enum(['own_wallet', 'spent']),
       proceeds: decimal.optional(),
     }),
+    z.object({ type: z.literal('exclude_spam_receipt'), asset: z.string().min(1) }),
     z.object({ type: z.literal('classify_deposit_income'), incomeType: z.enum(incomeTypes) }),
     z.object({ type: z.literal('revoke'), overrideId: z.uuid() }),
   ])
@@ -269,6 +270,7 @@ export const CalculationSchema = z
         status: z.string(),
         reason: z.string().optional(),
         appliedIncomeType: z.enum(incomeTypes).optional(),
+        excludedAsSpam: z.literal(true).optional(),
       }),
     ),
     transferMatches: z.array(

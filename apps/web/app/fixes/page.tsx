@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { getBackend } from '../../lib/backend';
 import { getCalculation } from '../../lib/data';
 import { dateTime } from '../../lib/format';
@@ -60,7 +61,13 @@ export default async function Fixes() {
                       <td>
                         {tr.fixes.action(o.action, calc?.reportingCurrency ?? '')}
                         <div className="small muted">
-                          <code>{o.eventId}</code>
+                          {o.action.type === 'exclude_spam_receipt' ? (
+                            <Link href={`/transactions?eventId=${encodeURIComponent(o.eventId)}`}>
+                              <code>{o.eventId}</code>
+                            </Link>
+                          ) : (
+                            <code>{o.eventId}</code>
+                          )}
                         </div>
                       </td>
                       <td>

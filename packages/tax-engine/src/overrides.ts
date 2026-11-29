@@ -20,7 +20,7 @@ export interface WithdrawalTreatment {
 }
 
 export interface ResolvedOverrides {
-  /** Input events with price and basis overrides written into them. Same ids, same order. */
+  /** Effective events in source order, after corrections and spam exclusions. */
   events: LedgerEvent[];
   withdrawals: Map<EventId, WithdrawalTreatment>;
   /** One per input override, oldest first. */
@@ -54,6 +54,9 @@ export function resolveOverrides(
       status: s,
       ...(s === 'applied' && o.action.type === 'classify_deposit_income'
         ? { appliedIncomeType: o.action.incomeType }
+        : {}),
+      ...(s === 'applied' && o.action.type === 'exclude_spam_receipt'
+        ? { excludedAsSpam: true }
         : {}),
       ...(reason ? { reason } : {}),
     });
@@ -96,9 +99,19 @@ export function resolveOverrides(
     set(o, 'applied');
   }
 
+  const excluded = new Set(
+    [...winners.values()]
+      .filter((o) => o.action.type === 'exclude_spam_receipt')
+      .map((o) => o.eventId),
+  );
   const patched = new Map<EventId, LedgerEvent>();
   const withdrawals = new Map<EventId, WithdrawalTreatment>();
   for (const o of winners.values()) {
+    if (excluded.has(o.eventId)) {
+      // An independent price correction becomes effective again when the receipt is restored.
+      if (o.action.type !== 'exclude_spam_receipt') set(o, 'superseded');
+      continue;
+    }
     const event = patched.get(o.eventId) ?? byId.get(o.eventId)!;
     const action = o.action;
     switch (action.type) {
@@ -152,7 +165,7 @@ export function resolveOverrides(
   }
 
   return {
-    events: events.map((e) => patched.get(e.id) ?? e),
+    events: events.filter((e) => !excluded.has(e.id)).map((e) => patched.get(e.id) ?? e),
     withdrawals,
     outcomes: ordered.map((o) => status.get(o.id)!),
   };
@@ -163,6 +176,7 @@ function slotOf(o: Override): string {
   switch (a.type) {
     case 'set_unit_price':
       return `${o.eventId}\u0000price\u0000${a.asset}`;
+    case 'exclude_spam_receipt':
     case 'classify_deposit_income':
     case 'set_cost_basis':
       return `${o.eventId}\u0000basis`;
@@ -186,6 +200,13 @@ function checkOverride(
       if (a.asset === fiatAsset(reportingCurrency)) return 'report_currency_has_no_price';
       if (!amountsOf(event).some((x) => x.asset === a.asset)) return 'asset_not_in_event';
       return nonNegative(a.unitPrice) ? null : 'invalid_amount';
+    case 'exclude_spam_receipt':
+      if (
+        (event.kind !== 'external_deposit' && event.kind !== 'income') ||
+        isFiat(event.received.asset)
+      )
+        return 'event_kind_mismatch';
+      return event.received.asset === a.asset ? null : 'asset_not_in_event';
     case 'classify_deposit_income':
       if (event.kind !== 'external_deposit' || isFiat(event.received.asset))
         return 'event_kind_mismatch';

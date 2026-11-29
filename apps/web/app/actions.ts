@@ -182,6 +182,10 @@ function parseAction(
       if (proceeds !== undefined && (!DECIMAL.test(proceeds) || as !== 'spent')) return null;
       return { type, as, ...(proceeds ? { proceeds } : {}) };
     }
+    case 'exclude_spam_receipt': {
+      const asset = form.get('asset');
+      return typeof asset === 'string' && asset.length ? { type, asset } : null;
+    }
     case 'classify_deposit_income': {
       const selected = form.get('incomeType');
       const incomeType = incomeTypes.find((choice) => choice === selected);

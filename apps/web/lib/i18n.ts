@@ -157,6 +157,11 @@ const ja = {
     save: '保存',
     ownWallet: '自分のウォレットへの移動',
     spent: '売却・支払いに使った',
+    markSpam: 'この入庫をスパムとして扱う',
+    spamEffect:
+      'この入庫を振替照合、評価額、保有残高、レポートの計算から除外します。元の取引記録は台帳で確認できます。',
+    excludeReceipt: 'この入庫を除外',
+    restoreReceipt: '除外を取り消す',
     recordIncome: 'この入庫の全額を収入として記録',
     incomeCategory: '収入の種類',
     chooseCategory: '種類を選択',
@@ -179,6 +184,8 @@ const ja = {
           return `${a.asset} の単価を ${a.unitPrice} ${currency} に設定`;
         case 'set_cost_basis':
           return `取得価額を ${a.costBasis} ${currency} に設定${a.acquiredAt ? `（取得日 ${a.acquiredAt.slice(0, 10)}）` : ''}`;
+        case 'exclude_spam_receipt':
+          return 'スパムとして除外した入庫';
         case 'classify_deposit_income':
           return `入庫を「${incomeLabels.ja[a.incomeType]}」として記録`;
         case 'classify_withdrawal':
@@ -424,6 +431,11 @@ const en: Dict = {
     save: 'Save',
     ownWallet: 'Moved to my own wallet',
     spent: 'Sold or spent it',
+    markSpam: 'Mark this receipt as spam',
+    spamEffect:
+      'Exclude this receipt from transfer matching, valuation, holdings and reports. The original row stays in your ledger.',
+    excludeReceipt: 'Exclude receipt',
+    restoreReceipt: 'Undo spam exclusion',
     recordIncome: 'Record this entire deposit as income',
     incomeCategory: 'Income category',
     chooseCategory: 'Select a category',
@@ -446,6 +458,8 @@ const en: Dict = {
           return `Set ${a.asset} price to ${a.unitPrice} ${currency}`;
         case 'set_cost_basis':
           return `Set cost basis to ${a.costBasis} ${currency}${a.acquiredAt ? ` (acquired ${a.acquiredAt.slice(0, 10)})` : ''}`;
+        case 'exclude_spam_receipt':
+          return 'Receipt excluded as spam';
         case 'classify_deposit_income':
           return `Recorded deposit as income (${incomeLabels.en[a.incomeType]})`;
         case 'classify_withdrawal':
