@@ -1,3 +1,5 @@
+import Link from 'next/link';
+import { openingCopy } from '../../lib/opening-balances';
 import { rulePacks } from '@svdt/rule-packs';
 import type { Metadata } from 'next';
 import { getBackend } from '../../lib/backend';
@@ -83,6 +85,11 @@ export default async function Settings() {
           </div>
         </form>
       </section>
+      {getBackend().mode === 'api' && (
+        <p>
+          <Link href="/opening-balances">{openingCopy(session.lang).title}</Link>
+        </p>
+      )}
       <section className="card">
         <div className="stat-label">{tr.settings.backend}</div>
         <p>{getBackend().mode === 'demo' ? tr.settings.backendDemo : tr.settings.backendApi}</p>

@@ -325,6 +325,10 @@ export const OpeningBalanceMeta = z
 export const OpeningBalance = OpeningBalanceMeta.extend({
   positions: z.array(openingPosition),
 }).openapi('OpeningBalance');
+export const OpeningBalanceListQuery = z.object({ cursor: sha256.optional() });
+export const OpeningBalancePage = z
+  .object({ data: z.array(OpeningBalanceMeta), nextCursor: sha256.nullable() })
+  .openapi('OpeningBalancePage');
 export const OpeningBalanceParams = UserIdParams.extend({ balanceId: sha256 });
 
 export const CalculateBody = z

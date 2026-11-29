@@ -208,6 +208,7 @@ export interface Calculation {
 
 export interface CalculateRequest {
   brokerStatementId?: string;
+  openingBalanceId?: string;
   unreportedSales?: UnreportedRequest;
   jurisdiction: Jurisdiction;
   taxYear: number;

@@ -12,6 +12,7 @@ import {
   getBrokerStatement,
   getPriceSnapshot,
   getOpeningBalance,
+  listOpeningBalances,
   saveOpeningBalance,
   savePriceSnapshot,
   listBrokerStatements,
@@ -60,6 +61,8 @@ import {
   OpeningBalanceBody,
   OpeningBalanceMeta,
   OpeningBalanceParams,
+  OpeningBalanceListQuery,
+  OpeningBalancePage,
   OpeningBalance,
   PriceSnapshotBody,
   PriceSnapshotMeta,
@@ -699,6 +702,36 @@ export function createApp(database: Database) {
       );
       if (!saved) return c.json(noUser, 404);
       return c.json(saved.snapshot, saved.created ? 201 : 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/v1/users/{userId}/opening-balances',
+      security,
+      description: 'List up to 50 saved opening declarations in digest order.',
+      request: { params: UserIdParams, query: OpeningBalanceListQuery },
+      responses: {
+        200: ok(OpeningBalancePage, 'Opening declarations'),
+        400: err('Invalid cursor'),
+        401: err('Authentication required'),
+        404: err('No such user'),
+      },
+    }),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      const { userId } = c.req.valid('param');
+      const { cursor } = c.req.valid('query');
+      const { tenantId } = c.var.caller;
+      const rows = await tenant(c, async (tx) =>
+        (await getUser(tx, tenantId, userId))
+          ? listOpeningBalances(tx, tenantId, userId, cursor)
+          : null,
+      );
+      if (!rows) return c.json(noUser, 404);
+      const data = rows.slice(0, 50);
+      return c.json({ data, nextCursor: rows.length > 50 ? data[49]!.id : null }, 200);
     },
   );
 

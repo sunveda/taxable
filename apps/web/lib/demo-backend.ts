@@ -91,6 +91,15 @@ const sampleStatement: Statement = { ...sampleMeta, lines: parseBrokerStatement(
 
 export const demoBackend: Backend = {
   mode: 'demo',
+  async saveOpening() {
+    throw new ApiError(403, 'demo_opening', 'Connect the API to save declarations.');
+  },
+  async listOpenings() {
+    return { data: [], nextCursor: null };
+  },
+  async getOpening() {
+    throw new ApiError(404, 'not_found', 'No such opening balance');
+  },
   async importStatement() {
     throw new ApiError(403, 'demo_statement', 'Use the built-in sample in demo mode.');
   },

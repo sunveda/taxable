@@ -39,6 +39,10 @@ One request accepts 1–10,000 rows and up to 4 MiB. Use an explicit time-zone o
 
 ## Declare lots from before imported history
 
+In the connected web app, open **Report → Opening balances**. Enter one row per lot or import a declaration JSON file. Saving opens the normalized lots for inspection. You can also download the declaration there. Choose **Use for reports in USD** or **Use for reports in JPY** to apply that version. This browser keeps one selection for each currency across report years. The US broker comparison and account-wide review use the USD selection even when the main report is set to Japan. Clear a selection on the opening balances page to return to calculations using imported history alone.
+
+List declarations with `GET /v1/users/{userId}/opening-balances`. Each page contains up to 50 IDs, basis currencies and position counts in digest order. Pass the response’s `nextCursor` as the next request’s `cursor`.
+
 Send JSON to `POST /v1/users/{userId}/opening-balances` using partner authentication. Supply the account ID used on the ledger and the currency of the total cost basis of each lot. This synthetic declaration says the account already held 2 ETH with a combined USD basis of 150.
 
 ```json

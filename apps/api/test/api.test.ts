@@ -1,7 +1,12 @@
 import { z } from '@hono/zod-openapi';
 import { LedgerExport } from '../src/ledger-export';
 import { parseCsvRecords } from '@svdt/importers';
-import { ImportSchema, OpeningBalanceMeta, PriceSnapshotMeta } from '../src/schemas';
+import {
+  ImportSchema,
+  OpeningBalanceMeta,
+  OpeningBalancePage,
+  PriceSnapshotMeta,
+} from '../src/schemas';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { verifyReport } from '../src/report-provenance';
@@ -901,6 +906,34 @@ describe('opening balance declarations', () => {
     });
   const idFrom = async (r: Response) => OpeningBalanceMeta.parse(await r.json()).id;
 
+  it('pages only the owner’s saved declarations and returns metadata without lots', async () => {
+    const owner = await newUser();
+    const other = await newUser();
+    const ids = [];
+    for (let i = 0; i < 51; i++)
+      ids.push(await idFrom(await save(owner, [{ ...position, accountId: 'wallet-' + i }])));
+    await save(other, [{ ...position, accountId: 'other' }]);
+    const path = '/v1/users/' + owner + '/opening-balances';
+    const response = await call('GET', path);
+    expect(response.headers.get('Cache-Control')).toContain('no-store');
+    const payload = await response.json();
+    const first = OpeningBalancePage.parse(payload);
+    expect(payload).toEqual(first);
+    expect(first.data).toEqual(
+      ids
+        .sort()
+        .slice(0, 50)
+        .map((id) => ({ id, currency: 'USD', positionCount: 1 })),
+    );
+    expect(first.nextCursor).toBe(ids[49]);
+    const last = await (await call('GET', path + '?cursor=' + first.nextCursor)).json();
+    expect(last).toEqual({
+      data: [{ id: ids[50], currency: 'USD', positionCount: 1 }],
+      nextCursor: null,
+    });
+    expect((await call('GET', path + '?cursor=bad')).status).toBe(400);
+    expect((await call('GET', path, { key: keyB })).status).toBe(404);
+  });
   it('applies declared US basis before a sale, preserves acquisition date and replays a correction independently', async () => {
     const user = await newUser();
     const sale =

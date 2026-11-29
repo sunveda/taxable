@@ -1,3 +1,4 @@
+import { OpeningLink } from '../../opening-balances/link';
 import Link from 'next/link';
 import { getBackend } from '../../../lib/backend';
 import { getSession } from '../../../lib/session';
@@ -24,6 +25,9 @@ export default async function UnreportedSales({
   return (
     <>
       <Link href="/broker-statements">{broker.title}</Link>
+      {live && session.openingIds.USD && (
+        <OpeningLink lang={session.lang} id={session.openingIds.USD} />
+      )}
       <h1>{broker.unreported}</h1>
       <p>{tr.intro}</p>
       {live ? (
