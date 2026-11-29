@@ -75,9 +75,11 @@ export function mappedTable(records: RawRecord[], mapping: ColumnMapping): CsvTa
         fields.map(({ field, index }) => [field, (values[index] ?? '').trim()]),
       );
       if (cells.id) return { line, cells };
-      const identityCells = Object.fromEntries(
-        values.map((value, index) => [sourceKeys[index] ?? 'extra:' + index, value]),
-      );
+      const identityCells: Record<string, string> = {};
+      values.forEach((value, index) => {
+        const trimmed = value.trim();
+        if (trimmed) identityCells[sourceKeys[index] ?? 'extra:' + index] = trimmed;
+      });
       return { line, cells, identityCells };
     }),
   };

@@ -349,3 +349,30 @@ it('saves and reuses a scoped column mapping while hashing the original CSV byte
   });
   expect((await call('GET', path, { key: keyB })).status).toBe(404);
 });
+
+it('upserts a mapped row without a transaction ID across whitespace-only re-exports', async () => {
+  const user = await newUser();
+  const path = '/v1/users/' + user;
+  const headers = {
+    authorization: 'Bearer ' + keyA,
+    'content-type': 'text/csv',
+    'x-svdt-column-mapping': encodeURIComponent(
+      JSON.stringify({
+        timestamp: 'Time',
+        type: 'Type',
+        received_quantity: 'Amount',
+        received_asset: 'Asset',
+      }),
+    ),
+  };
+  for (const row of ['BTC,1,desk', ' BTC , 1 ,desk  ']) {
+    const response = await app.request(path + '/imports?account=desk', {
+      method: 'POST',
+      headers,
+      body: 'Time,Type,Asset,Amount,Note\n2025-01-01T00:00:00Z,deposit,' + row,
+    });
+    expect(response.status).toBe(201);
+  }
+  const page = (await (await call('GET', path + '/events')).json()) as { data: unknown[] };
+  expect(page.data).toHaveLength(1);
+});

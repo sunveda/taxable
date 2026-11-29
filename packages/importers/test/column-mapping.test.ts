@@ -39,6 +39,8 @@ describe('mapped CSV', () => {
     const id = (text: string, columnMapping = map) =>
       importCsv(text, { accountId: 'desk', columnMapping }).events[0]?.id;
     expect(id(first)).toBeTruthy();
+    expect(id(first.replace('BTC,1,2,first', ' BTC , 1,2, first  '))).toBe(id(first));
+    expect(id(first + ',')).toBe(id(first));
     expect(id(first)).not.toBe(id(first.replace('first', 'second')));
     expect(id(first)).toBe(id(first, { ...map, received_quantity: 'Gross' }));
     expect(id(first)).toBe(id('Memo,Kind,Coin,Net,Gross,Time\nfirst,deposit,BTC,1,2,' + date));
