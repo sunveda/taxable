@@ -257,7 +257,7 @@ interface. See [ADR-0003](../adr/0003-typescript-across-the-stack.md).
 | Transfer matching | ✅ `packages/importers` (`matchTransfers`, ADR-0017) |
 | CSV importers: canonical, Coinbase, Kraken, Coincheck (業界標準), bitFlyer | ✅ `packages/importers` (all but canonical `unverified`) |
 | Classifier and protocol registry (on-chain) | ⏳ |
-| 1099-DA reconciliation | [Normalized statement CSV import and snapshot retrieval](./broker-statement-csv.md) implemented in the API. Disposal matching and 8949 adjustments remain open. |
+| 1099-DA reconciliation | [Normalized statement CSV import and snapshot retrieval](./broker-statement-csv.md) implemented in the API. US calculations can compare a selected snapshot with ledger sales and lots. Filing box assignment and 8949 adjustments remain open. |
 | Specific identification (user-chosen lots) | ⏳ |
 | Japan separate taxation (2028+) | ⏳ (pack refuses those years) |
 | Recompute caching, report hashing | ⏳ |

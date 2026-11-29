@@ -384,3 +384,56 @@ describe('reported broker statements', () => {
     expect(res.status).toBe(422);
   });
 });
+
+describe('broker statement reconciliation through calculations', () => {
+  it('compares the selected snapshot with the current scoped ledger and leaves tax totals intact', async () => {
+    const user = await newUser(),
+      other = await newUser();
+    await importCsv(user);
+    const base = '/v1/users/' + user;
+    const brokerCsv =
+      'kind,asset,quantity,date_sold,proceeds_usd,basis_usd,coverage\nsale,BTC,0.010,2025-06-01,905,500,covered';
+    const imported = await call('POST', base + '/broker-statements?account=coinbase&taxYear=2025', {
+      body: brokerCsv,
+    });
+    expect(imported.status).toBe(201);
+    const { id } = (await imported.json()) as { id: string };
+    const req = { jurisdiction: 'us', taxYear: 2025 };
+    const run = (path: string, json: unknown, key = keyA) =>
+      call('POST', '/v1/users/' + path + '/calculations', { json, key });
+    const before = (await (await run(user, req)).json()) as { summary: unknown };
+    expect(before).not.toHaveProperty('reconciliation');
+    const asked = { ...req, brokerStatementId: id };
+    const response = await run(user, asked);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    const calc = (await response.json()) as { summary: unknown };
+    expect(calc.summary).toEqual(before.summary);
+    expect(calc).toMatchObject({
+      reconciliation: {
+        statementId: id,
+        accountName: 'coinbase',
+        lines: [
+          {
+            sourceLine: 2,
+            statuses: ['proceeds_mismatch', 'basis_mismatch'],
+            engineProceeds: '900',
+            engineBasis: '502.5',
+            proceedsDifference: '5',
+            basisDifference: '-2.5',
+          },
+        ],
+      },
+    });
+    await importCsv(user, CSV.replace('USD,900,,,t2', 'USD,905,,,t2'));
+    expect(await (await run(user, asked)).json()).toMatchObject({
+      reconciliation: {
+        lines: [{ sourceLine: 2, engineProceeds: '905', statuses: ['basis_mismatch'] }],
+      },
+    });
+    expect((await run(other, asked)).status).toBe(404);
+    expect((await run(user, asked, keyB)).status).toBe(404);
+    expect((await run(user, { ...asked, taxYear: 2026 })).status).toBe(422);
+    expect((await run(user, { ...asked, jurisdiction: 'jp' })).status).toBe(422);
+  });
+});

@@ -31,7 +31,7 @@ import {
   UnclosedCsvQuoteError,
 } from '@svdt/importers';
 import { getRulePack, UnsupportedTaxYearError } from '@svdt/rule-packs';
-import { calculate, type Override } from '@svdt/tax-engine';
+import { calculate, reconcileBrokerStatement, type Override } from '@svdt/tax-engine';
 import { bodyLimit } from 'hono/body-limit';
 import type { Context } from 'hono';
 import {
@@ -559,7 +559,7 @@ export function createApp(database: Database) {
       security,
       description:
         'Computes a tax year from the stored ledger and overrides: transfers are matched, then ' +
-        'the engine runs. Derived data is recomputed on every call, never stored (ADR-0009).',
+        'the engine runs. Supply brokerStatementId to compare a saved statement to this US calculation. Derived data is recomputed on every call, never stored (ADR-0009).',
       request: {
         params: UserIdParams,
         body: { content: { 'application/json': { schema: CalculateBody } } },
@@ -568,23 +568,42 @@ export function createApp(database: Database) {
         200: ok(CalculationSchema, 'The calculation'),
         400: err('Invalid request'),
         401: err('Missing or invalid API key'),
-        404: err('No such user'),
-        422: err('Tax year not supported'),
+        404: err('No such user or statement'),
+        422: err('Unsupported year or incompatible broker statement scope'),
       },
     }),
     async (c) => {
       const { userId } = c.req.valid('param');
       const body = c.req.valid('json');
       const { tenantId } = c.var.caller;
+      if (body.brokerStatementId && body.jurisdiction !== 'us')
+        return c.json(
+          errorBody('statement_scope', 'Broker statements require a US calculation'),
+          422,
+        );
       const data = await tenant(c, async (tx) => {
         if (!(await getUser(tx, tenantId, userId))) return null;
+        const statement = body.brokerStatementId
+          ? await getBrokerStatement(tx, tenantId, userId, body.brokerStatementId)
+          : undefined;
+        if (body.brokerStatementId && !statement) return { error: 'missing_statement' } as const;
+        if (statement && statement.taxYear !== body.taxYear)
+          return { error: 'statement_year' } as const;
         return {
+          statement,
           ledger: await loadLedger(tx, tenantId, userId),
           overrides: await listOverrides(tx, tenantId, userId),
         };
       });
       if (!data) return c.json(noUser, 404);
 
+      if (data.error === 'missing_statement')
+        return c.json(errorBody('not_found', 'No such statement'), 404);
+      if (data.error === 'statement_year')
+        return c.json(
+          errorBody('statement_scope', 'Use the tax year of the selected statement'),
+          422,
+        );
       const matched = matchTransfers(data.ledger);
       const overrides: Override[] = data.overrides.map((o) => ({
         id: o.id,
@@ -605,6 +624,22 @@ export function createApp(database: Database) {
         });
         // Decimals serialize as exact strings (ADR-0008).
         const plain = JSON.parse(JSON.stringify(result)) as z.infer<typeof CalculationSchema>;
+        if (data.statement) {
+          c.header('Cache-Control', 'private, no-store');
+          const comparison = reconcileBrokerStatement(
+            result,
+            data.statement.accountName,
+            data.statement.lines,
+          );
+          return c.json(
+            {
+              ...plain,
+              transferMatches: matched.matches,
+              reconciliation: { statementId: data.statement.id, ...comparison },
+            },
+            200,
+          );
+        }
         return c.json({ ...plain, transferMatches: matched.matches }, 200);
       } catch (e) {
         if (e instanceof UnsupportedTaxYearError) {
