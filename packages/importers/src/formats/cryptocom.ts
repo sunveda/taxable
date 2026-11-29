@@ -98,9 +98,6 @@ export const cryptoComCsv: CsvImporter = {
         warn('invalid_number', 'Expected Currency and a finite, nonzero Amount.');
         continue;
       }
-      // Newer exports may add a transaction hash. It can be shared by multiple wallet entries.
-      const identity = Object.fromEntries(columns.map((key) => [key, cells[key] ?? '']));
-      const common = { accountId, timestamp, id: ids.next(identity), sourceRef: `line ${line}` };
       const nativeCurrency = (cells['Native Currency'] ?? '').toUpperCase();
       const nativeAmount = parseAmount(cells['Native Amount']);
       const value =
@@ -112,9 +109,32 @@ export const cryptoComCsv: CsvImporter = {
           : undefined;
       const asset = normalizeTicker(currency);
       const leg = { asset, quantity: amount.abs().toFixed() };
+      // The same movement can be re-exported in a different display language or native currency.
+      // Allocate an occurrence only after the row qualifies for import.
+      const eventBase = (to?: AssetAmount) => ({
+        accountId,
+        timestamp,
+        sourceRef: `line ${line}`,
+        id: ids.next({
+          timestamp,
+          kind,
+          asset,
+          amount: amount.toFixed(),
+          toAsset: to?.asset ?? '',
+          toQuantity: to?.quantity ?? '',
+        }),
+      });
       const valued = (side: AssetAmount): AssetAmount => {
         if (value) return { ...side, value };
-        if (cells['Native Amount'] || nativeCurrency) {
+        const usd = parseAmount(cells['Native Amount (in USD)']);
+        if (usd?.isFinite() && !usd.isZero()) {
+          warn(
+            'assumption',
+            'Native valuation is unavailable. Used the USD valuation reported in the same row.',
+          );
+          return { ...side, value: { currency: 'USD', amount: usd.abs().toFixed() } };
+        }
+        if (cells['Native Amount'] || nativeCurrency || cells['Native Amount (in USD)']) {
           warn(
             'assumption',
             'Native valuation is missing, zero, or unreadable. Check the price for this event.',
@@ -141,7 +161,7 @@ export const cryptoComCsv: CsvImporter = {
         }
         const received = { asset: normalizeTicker(toCurrency), quantity: toAmount.toFixed() };
         events.push({
-          ...common,
+          ...eventBase(received),
           kind: 'trade',
           sent: leg,
           received: operation === 'swap' ? valued(received) : received,
@@ -161,7 +181,7 @@ export const cryptoComCsv: CsvImporter = {
           continue;
         }
         events.push({
-          ...common,
+          ...eventBase(),
           kind: 'trade',
           sent: { asset: `fiat:${value.currency}`, quantity: value.amount },
           received: leg,
@@ -174,11 +194,16 @@ export const cryptoComCsv: CsvImporter = {
         (operation === 'staking' || operation === 'interest' || operation === 'other') &&
         amount.gt(0)
       ) {
-        events.push({ ...common, kind: 'income', incomeType: operation, received: valued(leg) });
+        events.push({
+          ...eventBase(),
+          kind: 'income',
+          incomeType: operation,
+          received: valued(leg),
+        });
       } else if ((operation === 'deposit' || operation === 'transfer') && amount.gt(0)) {
-        events.push({ ...common, kind: 'external_deposit', received: valued(leg) });
+        events.push({ ...eventBase(), kind: 'external_deposit', received: valued(leg) });
       } else if ((operation === 'withdraw' || operation === 'transfer') && amount.lt(0)) {
-        events.push({ ...common, kind: 'external_withdrawal', sent: valued(leg) });
+        events.push({ ...eventBase(), kind: 'external_withdrawal', sent: valued(leg) });
       } else {
         warn('unrecognized_row', `Unexpected amount direction for "${kind}".`);
       }

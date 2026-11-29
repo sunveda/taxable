@@ -90,6 +90,28 @@ describe('Crypto.com App Token Wallet', () => {
     expect(r.warnings).toMatchObject([{ line: 5, code: 'unsupported_type' }]);
   });
 
+  it('uses a stated USD equivalent only when the native valuation cannot be used', () => {
+    const r = read([
+      row('ETH,2,,,EUR,broken,10', 'crypto_earn_interest_paid'),
+      row('ETH,-1,,,EUR,,-8', 'crypto_withdrawal'),
+      row('BTC,-1,ETH,2,,,18', 'crypto_exchange'),
+      row('CRO,2,,,CAD,3,4', 'crypto_deposit'),
+      row('CRO,2,,,EUR,broken,5', 'crypto_purchase'),
+    ]);
+    expect(r.events).toMatchObject([
+      { received: { value: { currency: 'USD', amount: '10' } } },
+      { sent: { value: { currency: 'USD', amount: '8' } } },
+      { received: { value: { currency: 'USD', amount: '18' } } },
+      { received: { value: { currency: 'CAD', amount: '3' } } },
+    ]);
+    expect(r.warnings.map((w) => [w.line, w.code])).toEqual([
+      [2, 'assumption'],
+      [3, 'assumption'],
+      [4, 'assumption'],
+      [6, 'unrecognized_row'],
+    ]);
+  });
+
   it('counts reservations separately and reports each unsupported or inconsistent row', () => {
     const r = read([
       row('USD,-5,SOL,11,USD,5,5', 'trading.limit_order.cash_account.purchase_lock'),

@@ -134,7 +134,9 @@ describe('import → fix queue → override → recalculate', () => {
       stats: { rows: 3, imported: 2, skipped: 0 },
       warnings: [{ line: 4, code: 'unsupported_type' }],
     });
-    const overlap = [header + ',Transaction Hash', sell + ',hash'].join('\n');
+    const revisedDisplay =
+      '2025-02-01 12:00:00,売却,BTC,-0.0020,USD,90.00,JPY,13800,91,crypto_viban_exchange,hash';
+    const overlap = [header + ',Transaction Hash', revisedDisplay].join('\n');
     const second = await importCsv(userId, overlap, 'token-wallet');
     expect(second.status).toBe(201);
     expect(await second.json()).toMatchObject({ upserted: 1, conflicts: [] });
