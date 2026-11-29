@@ -1,11 +1,13 @@
 import { dec } from '@svdt/domain';
-import { rulePacks } from '@svdt/rule-packs';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import type { Calculation, Disposal, Lot } from '../../lib/api-types';
 import { getCalculation } from '../../lib/data';
 import { asset, date, money, qty } from '../../lib/format';
 import { t, type Lang } from '../../lib/i18n';
 import { SourceLinks } from '../source-links';
+import { basisKey } from './basis-key';
+import { RuleCitations } from './rule-citations';
 import { YearSwitcher } from '../year-switcher';
 
 export const metadata: Metadata = { title: 'Report' };
@@ -171,11 +173,15 @@ function Explain({
   lang: Lang;
 }) {
   const tr = t(lang).report;
-  const pack = rulePacks[calc.rulePack.id];
   const basis = d.basisShortfall
     ? tr.shortfall
     : lot
-      ? tr.lotFrom(tr.origins[lot.origin] ?? lot.origin, date(lot.acquiredAt, lang, calc.timeZone))
+      ? lot.origin === 'transfer'
+        ? tr.transferredLot(date(lot.acquiredAt, lang, calc.timeZone))
+        : tr.lotFrom(
+            tr.origins[lot.origin] ?? lot.origin,
+            date(lot.acquiredAt, lang, calc.timeZone),
+          )
       : tr.averageCost(t(lang).method[calc.methods[d.asset] ?? 'TOTAL_AVERAGE']);
   return (
     <details className="explain">
@@ -189,27 +195,20 @@ function Explain({
             ← <SourceLinks id={lot.eventId} match={matches.get(lot.eventId)} />
           </li>
         ) : null}
-        {d.ruleRefs.map((r) => {
-          const rule = pack.rules[r];
-          return (
-            <li key={r}>
-              {rule ? (
-                <>
-                  {rule.summary}{' '}
-                  {rule.url ? (
-                    <a href={rule.url} target="_blank" rel="noreferrer">
-                      {rule.source}
-                    </a>
-                  ) : (
-                    rule.source
-                  )}
-                </>
-              ) : (
-                <code>{r}</code>
-              )}
-            </li>
-          );
-        })}
+        {d.lotId && (
+          <li>
+            <Link
+              href={{
+                pathname: '/report/basis',
+                query: { disposalId: d.id, basis: basisKey(calc, d) },
+              }}
+              prefetch={false}
+            >
+              {tr.lotHistory}
+            </Link>
+          </li>
+        )}
+        <RuleCitations pack={calc.rulePack} ids={d.ruleRefs} />
       </ul>
     </details>
   );
