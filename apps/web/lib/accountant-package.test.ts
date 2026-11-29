@@ -4,6 +4,7 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { sampleStatementId, type Statement } from './broker-statements';
 import { demoBackend } from './demo-backend';
+import { describeValuation } from './describe-valuation';
 import { accountantPackage } from './accountant-package';
 import type { Calculation } from './api-types';
 
@@ -115,6 +116,24 @@ describe('accountant package', () => {
       unitPrice: '',
     });
     expect(files['calculation.json']).toBe(JSON.stringify(calc));
+  });
+
+  it('keeps an amount available when a saved trade-implied source omits its other leg', async () => {
+    const report = JSON.parse(fixture);
+    report.disposals[0].proceedsSource = { kind: 'trade_implied' };
+    const json = JSON.stringify(report);
+    const source = report.disposals[0].proceedsSource;
+    expect(describeValuation(source, 'en', 'USD')).toContain('unrecorded');
+    expect(describeValuation(source, 'ja', 'USD')).toContain('未記録');
+    const files = await unpack(json);
+    expect(files['calculation.json']).toBe(json);
+    expect(rows(files['valuations.csv']!)[0]).toMatchObject({
+      amount: report.disposals[0].proceeds,
+      sourceKind: 'trade_implied',
+      impliedFromKind: '',
+      unitPrice: '',
+      quotedAt: '',
+    });
   });
 
   it('distinguishes absent legacy evidence from an explicit zero valuation', async () => {

@@ -68,7 +68,7 @@ function valuationRow(
     amount,
     currency,
     sourceKind: source?.kind ?? 'unrecorded',
-    impliedFromKind: source?.kind === 'trade_implied' ? source.from.kind : undefined,
+    impliedFromKind: source?.kind === 'trade_implied' ? basis?.kind : undefined,
     valuedAsset: basis && 'asset' in basis ? basis.asset : undefined,
     unitPrice: basis?.kind === 'unit_price_override' ? basis.unitPrice : quote?.unitPrice,
     unitPriceCurrency: basis?.kind === 'unit_price_override' ? currency : quote?.currency,

@@ -30,6 +30,10 @@ export function describeValuation(source: ValuationSource, lang: Lang, currency:
         ? `修正で指定した譲渡価額（${source.overrideId}）`
         : `Proceeds entered in correction ${source.overrideId}`;
     case 'trade_implied':
+      if (!source.from)
+        return ja
+          ? '取引の交換比率から計算（相手側の評価根拠は未記録）'
+          : 'Implied by the trade ratio (other leg’s valuation source unrecorded)';
       return (
         (ja ? '取引の交換比率から計算 · ' : 'Implied by the trade ratio · ') +
         describeValuation(source.from, lang, currency)
