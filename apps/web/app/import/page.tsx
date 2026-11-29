@@ -23,6 +23,26 @@ export default async function ImportPage() {
     )
     .map((i) => ({ id: i.id, name: i.name, verified: i.format.status === 'verified' }));
   const tz = session.jurisdiction === 'jp' ? 'Asia/Tokyo' : 'America/New_York';
+  const seen = new Set<string>();
+  const savedMappings = imports.flatMap(
+    ({ id, accountName, filename, columnMapping, createdAt }) => {
+      if (!columnMapping) return [];
+      const signature = JSON.stringify(
+        Object.entries(columnMapping).sort(([a], [b]) => a.localeCompare(b)),
+      );
+      if (seen.has(signature)) return [];
+      seen.add(signature);
+      return [
+        {
+          id,
+          mapping: columnMapping,
+          label: [accountName, filename, dateTime(createdAt, session.lang, tz)]
+            .filter(Boolean)
+            .join(' · '),
+        },
+      ];
+    },
+  );
 
   return (
     <>
@@ -36,6 +56,7 @@ export default async function ImportPage() {
         <ImportForm
           lang={session.lang}
           formats={formats}
+          savedMappings={savedMappings}
           accounts={[...new Set(imports.map((i) => i.accountName))]}
         />
       </section>

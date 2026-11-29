@@ -29,7 +29,7 @@ export const canonicalCsv: CsvImporter = {
     const ids = new RowIds(`canonical:${ctx.accountId}`);
     let skipped = 0;
 
-    for (const { line, cells } of table.rows) {
+    for (const { line, cells, identityCells } of table.rows) {
       const warn = (code: ImportWarning['code'], message: string): void => {
         warnings.push({ line, code, message });
       };
@@ -38,7 +38,9 @@ export const canonicalCsv: CsvImporter = {
         warn('invalid_timestamp', `Unreadable timestamp "${cells['timestamp'] ?? ''}".`);
         continue;
       }
-      const id = cells['id'] ? `canonical:${ctx.accountId}:${cells['id']}` : ids.next(cells);
+      const id = cells['id']
+        ? `canonical:${ctx.accountId}:${cells['id']}`
+        : ids.next(identityCells ?? cells);
       const accountId = cells['account'] || ctx.accountId;
       // Quantities are positive; the column gives the direction (docs/spec/canonical-csv.md).
       // A sign is an error, not something to flip. A zero fee means no fee.

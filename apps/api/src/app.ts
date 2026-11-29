@@ -18,6 +18,10 @@ import {
 } from '@svdt/db';
 import {
   csvImporters,
+  mappedCsvId,
+  validateColumnMapping,
+  ColumnMappingError,
+  type ColumnMapping,
   decodeText,
   importCsv,
   matchTransfers,
@@ -37,6 +41,7 @@ import {
   EventPageSchema,
   EventsQuery,
   ImportQuery,
+  ImportHeaders,
   ImportListSchema,
   ImportSchema,
   OkSchema,
@@ -191,6 +196,7 @@ export function createApp(database: Database) {
       request: {
         params: UserIdParams,
         query: ImportQuery,
+        headers: ImportHeaders,
         body: {
           required: true,
           content: { 'text/csv': { schema: { type: 'string', format: 'binary' } } },
@@ -210,14 +216,33 @@ export function createApp(database: Database) {
       const { account, importerId, filename } = c.req.valid('query');
       const content = new Uint8Array(await c.req.arrayBuffer());
       if (content.byteLength === 0) return c.json(errorBody('invalid_request', 'Empty file'), 400);
-      if (importerId && !csvImporters.some((i) => i.id === importerId)) {
+      if (
+        importerId &&
+        importerId !== mappedCsvId &&
+        !csvImporters.some((i) => i.id === importerId)
+      ) {
         return c.json(errorBody('invalid_request', `Unknown importerId "${importerId}"`), 400);
       }
       const { text, encoding } = decodeText(content);
+      let columnMapping: ColumnMapping | undefined;
+      const encoded = c.req.valid('header')['x-svdt-column-mapping'];
+      if (encoded !== undefined) {
+        try {
+          columnMapping = validateColumnMapping(JSON.parse(decodeURIComponent(encoded)));
+        } catch {
+          return c.json(errorBody('invalid_mapping', 'Invalid CSV column mapping.'), 422);
+        }
+      }
       let parsed;
       try {
-        parsed = importCsv(text, { accountId: account, ...(importerId ? { importerId } : {}) });
+        parsed = importCsv(text, {
+          accountId: account,
+          ...(importerId ? { importerId } : {}),
+          ...(columnMapping ? { columnMapping } : {}),
+        });
       } catch (e) {
+        if (e instanceof ColumnMappingError)
+          return c.json(errorBody('invalid_mapping', 'Check the selected CSV columns.'), 422);
         if (e instanceof UnclosedCsvQuoteError) {
           return c.json(
             { error: { code: 'unclosed_csv_quote', message: e.message, line: e.line } },
@@ -239,6 +264,7 @@ export function createApp(database: Database) {
           content,
           filename: filename ?? null,
           encoding,
+          ...(columnMapping ? { columnMapping } : {}),
           importerId: parsed.importer.id,
           stats: parsed.stats,
           warnings: parsed.warnings,

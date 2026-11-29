@@ -4,6 +4,8 @@ export interface CsvRow {
   /** 1-based line number where the record starts. */
   line: number;
   cells: Record<string, string>;
+  /** Original source fields when column mapping projects only part of the row. */
+  identityCells?: Record<string, string>;
 }
 
 export interface CsvTable {
@@ -13,7 +15,7 @@ export interface CsvTable {
   rows: CsvRow[];
 }
 
-interface RawRecord {
+export interface RawRecord {
   line: number;
   fields: string[];
 }
@@ -25,7 +27,7 @@ export class UnclosedCsvQuoteError extends Error {
   }
 }
 
-export function parseCsvRecords(text: string): RawRecord[] {
+export function parseCsvRecords(text: string, limit = Infinity): RawRecord[] {
   const src = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   const records: RawRecord[] = [];
   let fields: string[] = [];
@@ -67,6 +69,7 @@ export function parseCsvRecords(text: string): RawRecord[] {
     } else if (ch === '\r' || ch === '\n') {
       if (ch === '\r' && src[i + 1] === '\n') i++;
       endRecord();
+      if (records.length >= limit) return records;
       line++;
       recordLine = line;
     } else {

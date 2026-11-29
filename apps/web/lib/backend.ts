@@ -24,7 +24,13 @@ export interface Backend {
   readonly mode: 'api' | 'demo';
   importCsv(
     userId: string,
-    input: { account: string; filename: string | null; importerId?: string; content: Uint8Array },
+    input: {
+      account: string;
+      filename: string | null;
+      importerId?: string;
+      columnMapping?: Record<string, string>;
+      content: Uint8Array;
+    },
   ): Promise<ImportResult>;
   listImports(userId: string): Promise<ImportSummary[]>;
   listEvents(userId: string, opts: { limit: number; cursor?: string }): Promise<EventPage>;
@@ -52,7 +58,9 @@ function httpBackend(base: string, key: string): Backend {
   const call = async <T>(
     method: string,
     path: string,
-    body?: { json: unknown } | { bytes: Uint8Array; type: string },
+    body?:
+      | { json: unknown }
+      | { bytes: Uint8Array; type: string; columnMapping?: Record<string, string> },
   ): Promise<T> => {
     const headers: Record<string, string> = { authorization: `Bearer ${key}` };
     let payload: BodyInit | undefined;
@@ -61,6 +69,8 @@ function httpBackend(base: string, key: string): Backend {
       payload = JSON.stringify(body.json);
     } else if (body) {
       headers['content-type'] = body.type;
+      if (body.columnMapping)
+        headers['x-svdt-column-mapping'] = encodeURIComponent(JSON.stringify(body.columnMapping));
       payload = body.bytes as unknown as BodyInit;
     }
     const res = await fetch(`${base}${path}`, {
@@ -85,11 +95,15 @@ function httpBackend(base: string, key: string): Backend {
   const u = (userId: string) => `/v1/users/${encodeURIComponent(userId)}`;
   return {
     mode: 'api',
-    importCsv: (userId, { account, filename, importerId, content }) => {
+    importCsv: (userId, { account, filename, importerId, columnMapping, content }) => {
       const q = new URLSearchParams({ account });
       if (filename) q.set('filename', filename);
       if (importerId) q.set('importerId', importerId);
-      return call('POST', `${u(userId)}/imports?${q}`, { bytes: content, type: 'text/csv' });
+      return call('POST', `${u(userId)}/imports?${q}`, {
+        bytes: content,
+        type: 'text/csv',
+        ...(columnMapping ? { columnMapping } : {}),
+      });
     },
     listImports: async (userId) =>
       (await call<{ data: ImportSummary[] }>('GET', `${u(userId)}/imports`)).data,
