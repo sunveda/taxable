@@ -8,6 +8,10 @@ const decimal = z
   .openapi({ example: '1234.56' });
 const instant = z.iso.datetime({ offset: true }).openapi({ example: '2025-03-01T12:00:00Z' });
 
+export const SourceFileSchema = z
+  .string()
+  .openapi({ format: 'binary', description: 'Original CSV upload bytes.' });
+
 export const OkSchema = z.object({ ok: z.literal(true) }).openapi('Ok');
 
 export const ErrorSchema = z

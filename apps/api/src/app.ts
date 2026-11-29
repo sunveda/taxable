@@ -5,6 +5,7 @@ import {
   createUser,
   getUser,
   getImportWarnings,
+  getImportSource,
   listEvents,
   listImports,
   listOverrides,
@@ -40,6 +41,7 @@ import {
   ImportIdParams,
   WarningPageQuery,
   WarningPageSchema,
+  SourceFileSchema,
   ImportListSchema,
   ImportSchema,
   OkSchema,
@@ -282,6 +284,47 @@ export function createApp(database: Database) {
       });
       if (!rows) return c.json(noUser, 404);
       return c.json({ data: rows }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/v1/users/{userId}/imports/{importId}/source',
+      security,
+      description: 'Downloads the original uploaded CSV, preserving its encoding and line endings.',
+      request: { params: ImportIdParams },
+      responses: {
+        200: {
+          description: 'Original import file',
+          content: { 'application/octet-stream': { schema: SourceFileSchema } },
+        },
+        400: err('Invalid request'),
+        401: err('Missing or invalid API key'),
+        404: err('Import source not found'),
+      },
+    }),
+    async (c) => {
+      const { userId, importId } = c.req.valid('param');
+      const source = await tenant(c, (tx) =>
+        getImportSource(tx, c.var.caller.tenantId, userId, importId),
+      );
+      c.header('Cache-Control', 'private, no-store');
+      if (!source) return c.json(errorBody('not_found', 'Import source not found'), 404);
+      const fallback = `import-${importId}.csv`;
+      const basename = source.filename
+        ?.split(/[\\/]/u)
+        .pop()
+        ?.trim()
+        .replace(/[^\p{L}\p{M}\p{N} ._-]/gu, '_')
+        .replace(/^[. ]+/u, '');
+      const name =
+        basename && !basename.toLowerCase().endsWith('.csv') ? `${basename}.csv` : basename;
+      return c.body(new Uint8Array(source.content), 200, {
+        'Content-Type': 'application/octet-stream',
+        'Content-Disposition': `attachment; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(name || fallback)}`,
+        'X-Content-Type-Options': 'nosniff',
+      });
     },
   );
 

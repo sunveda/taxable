@@ -307,6 +307,21 @@ export interface ImportRow {
 const warningArray = sql`case when jsonb_typeof(${imports.warnings}) = 'array' then ${imports.warnings} else '[]'::jsonb end`;
 const warningCount = sql<number>`jsonb_array_length(${warningArray})`;
 
+/** A blob may be shared across imports. Establish ownership through the user's import. */
+export async function getImportSource(tx: Tx, tenantId: string, userId: string, importId: string) {
+  const [source] = await tx
+    .select({ filename: imports.filename, content: rawBlobs.content })
+    .from(imports)
+    .innerJoin(
+      rawBlobs,
+      and(eq(rawBlobs.tenantId, imports.tenantId), eq(rawBlobs.sha256, imports.sha256)),
+    )
+    .where(
+      and(eq(imports.tenantId, tenantId), eq(imports.userId, userId), eq(imports.id, importId)),
+    );
+  return source;
+}
+
 export async function getImportWarnings(
   tx: Tx,
   tenantId: string,
