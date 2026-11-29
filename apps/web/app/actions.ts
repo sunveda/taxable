@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { ApiError, type ImportResult, type OverrideAction } from '../lib/api-types';
+import { ACCOUNT, MAX_BYTES } from '../lib/import-limits';
 import { getBackend } from '../lib/backend';
 import { getSession, isTimeZone, METHODS, taxYears } from '../lib/session';
 
@@ -13,9 +14,6 @@ import { getSession, isTimeZone, METHODS, taxYears } from '../lib/session';
  */
 
 const YEAR = 60 * 60 * 24 * 365;
-// Matches the API limit (apps/api/src/app.ts): hosting platforms cap request bodies near 4.5 MB.
-const MAX_BYTES = 4 * 1024 * 1024;
-const ACCOUNT = /^[A-Za-z0-9._-]{1,64}$/;
 const DECIMAL = /^\d+(\.\d+)?$/;
 
 export async function saveSettings(form: FormData): Promise<void> {

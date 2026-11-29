@@ -90,7 +90,9 @@ function CheckedRows({
   const tr = t(lang).importPage;
   return (
     <>
-      <p role="status">{tr[result?.status ?? 'checkingFile']}</p>
+      <p role="status">
+        {result?.status === 'tooLarge' ? tr.errors.tooLarge : tr[result?.status ?? 'checkingFile']}
+      </p>
       <WarningRows
         warnings={warnings}
         lang={lang}

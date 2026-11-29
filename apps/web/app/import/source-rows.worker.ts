@@ -1,13 +1,15 @@
 import { csvImporters, decodeText, parseCsvRecords, toTable } from '@svdt/importers';
 
+import { MAX_BYTES } from '../../lib/import-limits';
+
 export type SourceRequest = { file: File; sha256: string; importerId: string; lines: number[] };
 export type SourceResult =
   | { status: 'verifiedFile'; header: string[]; rows: Map<number, string[]> }
-  | { status: 'wrongFile' | 'sourceReadError' };
+  | { status: 'wrongFile' | 'sourceReadError' | 'tooLarge' };
 
 async function inspect({ file, sha256, importerId, lines }: SourceRequest): Promise<SourceResult> {
   // The import API accepts at most 4 MiB. Reject larger files before reading them into memory.
-  if (file.size > 4 * 1024 * 1024) return { status: 'wrongFile' };
+  if (file.size > MAX_BYTES) return { status: 'tooLarge' };
   const bytes = await file.arrayBuffer();
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   const hex = Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
