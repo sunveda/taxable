@@ -9,6 +9,9 @@ import {
   listEvents,
   listImports,
   listOverrides,
+  getReceiptTokenRules,
+  listReceiptTokenDecisions,
+  setReceiptTokenRule,
   loadLedger,
   overrideTargetExists,
   purgeUser,
@@ -26,12 +29,16 @@ import {
   UnknownFormatError,
   UnclosedCsvQuoteError,
 } from '@svdt/importers';
+import { contractAssetId } from '@svdt/domain';
 import { getRulePack, UnsupportedTaxYearError } from '@svdt/rule-packs';
 import { calculateWithTransfers, type Override } from '@svdt/tax-engine';
 import { bodyLimit } from 'hono/body-limit';
 import type { Context } from 'hono';
 import {
   CalculateBody,
+  ChangeReceiptTokenRule,
+  ReceiptTokenHistorySchema,
+  ReceiptTokenRulesSchema,
   CalculationSchema,
   CreateOverrideBody,
   CreateUserBody,
@@ -454,6 +461,90 @@ export function createApp(database: Database) {
     },
   );
 
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/v1/users/{userId}/receipt-token-rules',
+      security,
+      description: 'List this user’s contract-specific receipt rules.',
+      request: { params: UserIdParams },
+      responses: {
+        200: ok(ReceiptTokenRulesSchema, 'Token rules'),
+        401: err('Unauthorized'),
+        404: err('No such user'),
+      },
+    }),
+    async (c) => {
+      const { userId } = c.req.valid('param');
+      const rules = await tenant(c, async (tx) =>
+        (await getUser(tx, c.var.caller.tenantId, userId))
+          ? getReceiptTokenRules(tx, c.var.caller.tenantId, userId)
+          : null,
+      );
+      return rules ? c.json(rules, 200) : c.json(noUser, 404);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/v1/users/{userId}/receipt-token-rules/history',
+      security,
+      description: 'Token rule changes including removals, most recent first.',
+      request: { params: UserIdParams },
+      responses: {
+        200: ok(ReceiptTokenHistorySchema, 'Decision history'),
+        401: err('Unauthorized'),
+        404: err('No such user'),
+      },
+    }),
+    async (c) => {
+      const { userId } = c.req.valid('param');
+      const rows = await tenant(c, async (tx) =>
+        (await getUser(tx, c.var.caller.tenantId, userId))
+          ? listReceiptTokenDecisions(tx, c.var.caller.tenantId, userId)
+          : null,
+      );
+      return rows ? c.json({ data: rows }, 200) : c.json(noUser, 404);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: 'patch',
+      path: '/v1/users/{userId}/receipt-token-rules',
+      security,
+      description:
+        'Allow or deny all incoming receipts of an exact token across accounts. Set rule to null to remove it. Individual receipt treatments take precedence.',
+      request: {
+        params: UserIdParams,
+        body: {
+          required: true,
+          content: { 'application/json': { schema: ChangeReceiptTokenRule } },
+        },
+      },
+      responses: {
+        200: ok(ReceiptTokenRulesSchema, 'Updated token rules'),
+        400: err('Invalid token or rule'),
+        401: err('Unauthorized'),
+        404: err('No such user'),
+      },
+    }),
+    async (c) => {
+      const { userId } = c.req.valid('param');
+      const { asset, rule } = c.req.valid('json');
+      const rules = await tenant(c, (tx) =>
+        setReceiptTokenRule(
+          tx,
+          c.var.caller.tenantId,
+          userId,
+          contractAssetId(asset)!,
+          rule,
+          `key:${c.var.caller.keyName}`,
+        ),
+      );
+      return rules ? c.json(rules, 200) : c.json(noUser, 404);
+    },
+  );
+
   // --- Calculations -----------------------------------------------------------------------
   app.openapi(
     createRoute({
@@ -481,6 +572,7 @@ export function createApp(database: Database) {
       const data = await tenant(c, async (tx) => {
         if (!(await getUser(tx, tenantId, userId))) return null;
         return {
+          receiptTokenRules: await getReceiptTokenRules(tx, tenantId, userId),
           ledger: await loadLedger(tx, tenantId, userId),
           overrides: await listOverrides(tx, tenantId, userId),
         };
@@ -500,6 +592,7 @@ export function createApp(database: Database) {
           rulePack: getRulePack(body.jurisdiction),
           taxYear: body.taxYear,
           events: data.ledger,
+          receiptTokenRules: data.receiptTokenRules,
           overrides,
           ...(body.methods ? { methods: compact(body.methods) } : {}),
           ...(body.timeZone ? { timeZone: body.timeZone } : {}),

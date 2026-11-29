@@ -1,4 +1,4 @@
-import { incomeTypes } from '@svdt/domain';
+import { contractAssetId, incomeTypes } from '@svdt/domain';
 import { z } from '@hono/zod-openapi';
 
 /** Request/response schemas. The OpenAPI 3.1 document is generated from these (ADR-0011). */
@@ -159,6 +159,28 @@ export const EventPageSchema = z
   })
   .openapi('EventPage');
 
+const contractId = z
+  .string()
+  .max(120)
+  .refine((id) => contractAssetId(id) !== null, {
+    message: 'Expected a chain-qualified EVM token contract or Solana mint',
+  });
+export const ReceiptTokenRulesSchema = z.record(z.string(), z.enum(['allow', 'deny']));
+export const ReceiptTokenHistorySchema = z.object({
+  data: z.array(
+    z.object({
+      asset: z.string(),
+      rule: z.enum(['allow', 'deny']).nullable(),
+      author: z.string(),
+      createdAt: z.string(),
+    }),
+  ),
+});
+export const ChangeReceiptTokenRule = z.object({
+  asset: contractId,
+  rule: z.enum(['allow', 'deny']).nullable(),
+});
+
 /** Mirrors `OverrideAction` in @svdt/tax-engine. */
 export const OverrideActionSchema = z
   .discriminatedUnion('type', [
@@ -173,6 +195,7 @@ export const OverrideActionSchema = z
       as: z.enum(['own_wallet', 'spent']),
       proceeds: decimal.optional(),
     }),
+    z.object({ type: z.literal('include_token_receipt'), asset: contractId }),
     z.object({ type: z.literal('exclude_spam_receipt'), asset: z.string().min(1) }),
     z.object({ type: z.literal('classify_deposit_income'), incomeType: z.enum(incomeTypes) }),
     z.object({ type: z.literal('revoke'), overrideId: z.uuid() }),
@@ -271,8 +294,10 @@ export const CalculationSchema = z
         reason: z.string().optional(),
         appliedIncomeType: z.enum(incomeTypes).optional(),
         excludedAsSpam: z.literal(true).optional(),
+        includedByException: z.literal(true).optional(),
       }),
     ),
+    tokenExcludedEventIds: z.array(z.string()),
     transferMatches: z.array(
       z.object({ withdrawalId: z.string(), depositId: z.string(), transferId: z.string() }),
     ),

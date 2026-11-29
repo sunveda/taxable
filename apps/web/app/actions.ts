@@ -1,6 +1,6 @@
 'use server';
 
-import { incomeTypes } from '@svdt/domain';
+import { contractAssetId, incomeTypes } from '@svdt/domain';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
@@ -43,6 +43,17 @@ export async function saveSettings(form: FormData): Promise<void> {
     else if (isTimeZone(zone)) set('svdt_tz', zone);
   }
   revalidatePath('/', 'layout');
+}
+
+export async function setReceiptTokenRule(form: FormData): Promise<void> {
+  const session = await getSession();
+  const asset = contractAssetId(String(form.get('asset') ?? '').trim());
+  const rule = form.get('rule');
+  if (!asset || (rule !== 'allow' && rule !== 'deny' && rule !== 'clear'))
+    redirect('/settings?invalidToken=1#receipt-token-rules');
+  await getBackend().setReceiptTokenRule(session.userId, asset, rule === 'clear' ? null : rule);
+  revalidatePath('/', 'layout');
+  redirect('/settings#receipt-token-rules');
 }
 
 export async function setLanguage(form: FormData): Promise<void> {
@@ -182,6 +193,7 @@ function parseAction(
       if (proceeds !== undefined && (!DECIMAL.test(proceeds) || as !== 'spent')) return null;
       return { type, as, ...(proceeds ? { proceeds } : {}) };
     }
+    case 'include_token_receipt':
     case 'exclude_spam_receipt': {
       const asset = form.get('asset');
       return typeof asset === 'string' && asset.length ? { type, asset } : null;

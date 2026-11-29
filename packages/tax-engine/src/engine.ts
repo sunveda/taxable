@@ -41,7 +41,7 @@ import type {
 } from './types';
 import { Valuer } from './valuation';
 
-export const ENGINE_VERSION = '0.8.0';
+export const ENGINE_VERSION = '0.9.0';
 
 /** One thing that happens at a point in time: a ledger event or a declared opening position. */
 interface Item {
@@ -68,6 +68,7 @@ export function calculate(input: CalculationInput): CalculationResult {
     input.events,
     input.overrides ?? [],
     input.rulePack.reportingCurrency,
+    input.receiptTokenRules,
   );
   return calculateResolved(input, resolved);
 }
@@ -716,6 +717,7 @@ export function calculateResolved(
     holdings,
     issues: sortIssues(issues),
     overrides: resolved.outcomes,
+    tokenExcludedEventIds: resolved.tokenExcludedEventIds,
     summary: summarize(pack, { disposals, income, expenses }, timeZone),
   };
 }

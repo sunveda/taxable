@@ -67,7 +67,8 @@ matchTransfers(events, { windowHours?, maxFeeRatio? })
   - versioned data that maps contract addresses and event signatures to classification hints;
   - unknown contract interactions fall back to a generic decoding of balance deltas, with `unknown` classification and an issue.
 - **Spam detection:**
-  - a token allow/deny list;
+  - Each user can allow or deny an exact EVM contract or Solana mint in Settings → Token receipt rules, or open the form from a ledger receipt. A deny rule excludes matching deposits and income across existing and future imports before transfer matching and valuation. The ledger shows the source receipt and lets the user include it individually. Settings retains a dated history of each change and removal, with its author. Resubmitting the current rule leaves that history unchanged.
+  - Manual receipt treatments (include, exclude, stated basis, or income classification) take precedence over token rules. Trades, fees, withdrawals and same-symbol tokens on another chain retain their own treatment.
   - heuristics: unsolicited transfer, no liquidity, airdrop to many addresses;
   - spam is auto-classified `spam`, excluded from reports and pricing, and visible and reversible.
   - The transaction ledger also supports manual review. A user can exclude one incoming crypto receipt, inspect its original row and undo the correction. Other receipts of the same asset keep their existing treatment.

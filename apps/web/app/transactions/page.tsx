@@ -1,4 +1,4 @@
-import { isFiat, type IncomeType } from '@svdt/domain';
+import { contractAssetId, isFiat, type IncomeType } from '@svdt/domain';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { AssetAmount, EventRow } from '../../lib/api-types';
@@ -29,8 +29,12 @@ export default async function Transactions({
     ...(eventId ? { eventId } : cursor ? { cursor } : {}),
   });
   const incomeByEvent = new Map<string, IncomeType>();
+  const tokenExcluded = new Set(calc?.tokenExcludedEventIds ?? []);
+  const includedByEvent = new Map<string, string>();
   const spamByEvent = new Map<string, string>();
   for (const correction of calc?.overrides ?? []) {
+    if (correction.includedByException)
+      includedByEvent.set(correction.eventId, correction.overrideId);
     if (correction.excludedAsSpam) spamByEvent.set(correction.eventId, correction.overrideId);
     if (correction.appliedIncomeType)
       incomeByEvent.set(correction.eventId, correction.appliedIncomeType);
@@ -75,7 +79,8 @@ export default async function Transactions({
                       )}
                       {r.event.kind === 'external_deposit' &&
                         !isFiat(r.event.received.asset) &&
-                        !spamByEvent.has(r.id) && (
+                        !spamByEvent.has(r.id) &&
+                        !tokenExcluded.has(r.id) && (
                           <DepositIncomeForm
                             eventId={r.id}
                             lang={session.lang}
@@ -88,9 +93,19 @@ export default async function Transactions({
                           <SpamReceipt
                             eventId={r.id}
                             assetId={r.event.received.asset}
-                            overrideId={spamByEvent.get(r.id)}
+                            overrideId={spamByEvent.get(r.id) ?? includedByEvent.get(r.id)}
+                            included={includedByEvent.has(r.id)}
+                            tokenExcluded={tokenExcluded.has(r.id)}
                             lang={session.lang}
                           />
+                        )}
+                      {(r.event.kind === 'external_deposit' || r.event.kind === 'income') &&
+                        contractAssetId(r.event.received.asset) && (
+                          <Link
+                            href={`/settings?token=${encodeURIComponent(r.event.received.asset)}#receipt-token-rules`}
+                          >
+                            {t(session.lang).fixes.editTokenRule}
+                          </Link>
                         )}
                     </td>
                     <td>
@@ -124,25 +139,41 @@ export default async function Transactions({
 function SpamReceipt({
   eventId,
   overrideId,
+  included,
+  tokenExcluded,
   lang,
   assetId,
 }: {
   eventId: string;
   assetId: string;
   overrideId: string | undefined;
+  tokenExcluded: boolean;
+  included: boolean;
   lang: Lang;
 }) {
   const tr = t(lang).fixes;
+  if (tokenExcluded)
+    return (
+      <form action={addOverride}>
+        <span className="badge warn">{tr.automaticallyExcluded}</span>
+        <input type="hidden" name="eventId" value={eventId} />
+        <input type="hidden" name="type" value="include_token_receipt" />
+        <input type="hidden" name="asset" value={assetId} />
+        <SubmitButton secondary>{tr.includeReceipt}</SubmitButton>
+      </form>
+    );
   if (overrideId)
     return (
       <form action={addOverride}>
-        <span className="badge warn">
-          {tr.action({ type: 'exclude_spam_receipt', asset: assetId }, '')}
+        <span className={included ? 'badge' : 'badge warn'}>
+          {included
+            ? tr.includedReceipt
+            : tr.action({ type: 'exclude_spam_receipt', asset: assetId }, '')}
         </span>
         <input type="hidden" name="eventId" value={eventId} />
         <input type="hidden" name="type" value="revoke" />
         <input type="hidden" name="overrideId" value={overrideId} />
-        <SubmitButton secondary>{tr.restoreReceipt}</SubmitButton>
+        <SubmitButton secondary>{included ? tr.undo : tr.restoreReceipt}</SubmitButton>
       </form>
     );
   return (

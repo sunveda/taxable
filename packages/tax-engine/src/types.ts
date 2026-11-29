@@ -9,6 +9,7 @@ import type {
   LedgerEvent,
   OpeningPosition,
   PriceQuote,
+  ReceiptTokenRules,
   Timestamp,
 } from '@svdt/domain';
 import type { CostBasisMethod, JurisdictionId, RuleId, RulePack } from '@svdt/rule-packs';
@@ -31,6 +32,7 @@ export interface CalculationInput {
    * by `createdAt`, and by position in this list when timestamps tie.
    */
   overrides?: readonly Override[];
+  receiptTokenRules?: Readonly<ReceiptTokenRules>;
 }
 
 /**
@@ -50,6 +52,7 @@ export type OverrideAction =
   /** Identifies an entire external crypto deposit as an income receipt. */
   | { type: 'classify_deposit_income'; incomeType: IncomeType }
   | { type: 'exclude_spam_receipt'; asset: AssetId }
+  | { type: 'include_token_receipt'; asset: AssetId }
   /** Withdraws an earlier override on the same event. */
   | { type: 'revoke'; overrideId: string };
 
@@ -74,6 +77,7 @@ export interface OverrideOutcome {
   /** Effective income classification for a corrected source deposit, including receipts outside the report year. */
   appliedIncomeType?: IncomeType;
   excludedAsSpam?: true;
+  includedByException?: true;
   reason?: string;
 }
 
@@ -305,5 +309,7 @@ export interface CalculationResult {
   issues: Issue[];
   /** What happened to each input override, oldest first. */
   overrides: OverrideOutcome[];
+  /** Source receipts excluded by a token rule across the ledger. */
+  tokenExcludedEventIds: EventId[];
   summary: UsSummary | JpSummary;
 }

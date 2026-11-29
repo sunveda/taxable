@@ -157,6 +157,22 @@ const ja = {
     save: '保存',
     ownWallet: '自分のウォレットへの移動',
     spent: '売却・支払いに使った',
+    tokenRules: 'トークンの入庫ルール',
+    tokenRulesHelp:
+      'この利用者のすべての口座について、過去と今後の入庫に適用します。入庫ごとの除外・算入や取得価額・収入の指定を優先します。',
+    contractId: 'チェーンを含むトークンID',
+    tokenHistory: 'ルールの変更履歴',
+    clearedRule: 'ルールを削除済み',
+    includedReceipt: '個別の指定により算入',
+    allowToken: '入庫を含める',
+    denyToken: '入庫をスパムとして除外',
+    removeRule: 'ルールを削除',
+    tokenRule: '入庫の扱い',
+    invalidToken: 'チェーンを含むEVMのコントラクトID、またはSolanaのミントIDを入力してください。',
+    rulesUnavailable: 'トークンの入庫ルールを読み込めませんでした。',
+    automaticallyExcluded: 'トークンのルールでスパムとして除外',
+    includeReceipt: 'この入庫だけを含める',
+    editTokenRule: 'このトークンの入庫ルールを設定',
     markSpam: 'この入庫をスパムとして扱う',
     spamEffect:
       'この入庫を振替照合、評価額、保有残高、レポートの計算から除外します。元の取引記録は台帳で確認できます。',
@@ -184,6 +200,8 @@ const ja = {
           return `${a.asset} の単価を ${a.unitPrice} ${currency} に設定`;
         case 'set_cost_basis':
           return `取得価額を ${a.costBasis} ${currency} に設定${a.acquiredAt ? `（取得日 ${a.acquiredAt.slice(0, 10)}）` : ''}`;
+        case 'include_token_receipt':
+          return 'トークンのルールにかかわらず、この入庫を含める';
         case 'exclude_spam_receipt':
           return 'スパムとして除外した入庫';
         case 'classify_deposit_income':
@@ -431,6 +449,22 @@ const en: Dict = {
     save: 'Save',
     ownWallet: 'Moved to my own wallet',
     spent: 'Sold or spent it',
+    tokenRules: 'Token receipt rules',
+    tokenRulesHelp:
+      'Rules cover past and future deposits and income across your accounts. Decisions on individual receipts, including a stated basis or income classification, take precedence.',
+    contractId: 'Chain-qualified token ID',
+    tokenHistory: 'Rule history',
+    clearedRule: 'Rule removed',
+    includedReceipt: 'Included by individual decision',
+    allowToken: 'Allow receipts',
+    denyToken: 'Exclude receipts as spam',
+    removeRule: 'Remove rule',
+    tokenRule: 'Receipt treatment',
+    invalidToken: 'Enter the full EVM contract ID or Solana mint ID, including its chain.',
+    rulesUnavailable: 'Token receipt rules could not be loaded.',
+    automaticallyExcluded: 'Excluded as spam by token rule',
+    includeReceipt: 'Include this receipt only',
+    editTokenRule: 'Set rule for this token',
     markSpam: 'Mark this receipt as spam',
     spamEffect:
       'Exclude this receipt from transfer matching, valuation, holdings and reports. The original row stays in your ledger.',
@@ -458,6 +492,8 @@ const en: Dict = {
           return `Set ${a.asset} price to ${a.unitPrice} ${currency}`;
         case 'set_cost_basis':
           return `Set cost basis to ${a.costBasis} ${currency}${a.acquiredAt ? ` (acquired ${a.acquiredAt.slice(0, 10)})` : ''}`;
+        case 'include_token_receipt':
+          return 'Include this receipt regardless of token rule';
         case 'exclude_spam_receipt':
           return 'Receipt excluded as spam';
         case 'classify_deposit_income':
