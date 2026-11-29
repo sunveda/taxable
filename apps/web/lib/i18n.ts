@@ -77,6 +77,8 @@ const ja = {
     mappingTooLarge:
       '割り当てが保存できるサイズを超えています。使用しない列や取引の表記を削除してください。',
     headerRow: '列名の行',
+    missingHeader: (n: number) =>
+      `このファイルでは${n}件目の見出しを読み取れません。列名がある行を選んでください。`,
     recordNumber: (n: number) => `見出し：${n}件目`,
     decimalMark: '数値の小数点',
     decimalMarks: { '.': 'ピリオド（1.25）', ',': 'カンマ（1,25）' },
@@ -394,6 +396,8 @@ const en: Dict = {
     mappingTooLarge:
       'This mapping exceeds the saved mapping size limit. Remove unused columns or transaction labels.',
     headerRow: 'Header row',
+    missingHeader: (n: number) =>
+      `Header record ${n} is unavailable in this file. Choose the row containing its column names.`,
     recordNumber: (n: number) => `Header record ${n}`,
     decimalMark: 'Decimal mark',
     decimalMarks: { '.': 'Period (1.25)', ',': 'Comma (1,25)' },

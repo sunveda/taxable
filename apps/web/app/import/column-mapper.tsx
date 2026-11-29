@@ -53,6 +53,7 @@ export function ColumnMapper({
   const records =
     sample?.file === file && sample?.delimiter === delimiter ? sample.records : undefined;
   const selectedHeader = records?.[headerRecord - 1];
+  const missingHeader = records?.length && !selectedHeader ? tr.missingHeader(headerRecord) : '';
   const { header, headers } = useMemo(() => {
     const header = selectedHeader?.fields.map(normalizeHeader) ?? [];
     const unique = new Set<string>();
@@ -136,7 +137,9 @@ export function ColumnMapper({
       <legend>{tr.customFormat}</legend>
       <p className="small muted">{tr.mappingHint}</p>
       {file && file.size > MAX_BYTES && <p role="alert">{tr.errors.tooLarge}</p>}
-      {records && !headers.length && <p role="alert">{tr.errors.invalidMapping}</p>}
+      {records && !headers.length && !missingHeader && (
+        <p role="alert">{tr.errors.invalidMapping}</p>
+      )}
       {saved.length > 0 && (
         <label>
           {tr.reuseMapping}
@@ -195,6 +198,9 @@ export function ColumnMapper({
         <select
           value={headerRecord}
           disabled={!records?.length}
+          aria-invalid={!!missingHeader}
+          aria-describedby={missingHeader ? 'csv-missing-header' : undefined}
+          ref={(input) => input?.setCustomValidity(missingHeader)}
           onChange={(event) => {
             setHeaderRecord(Number(event.target.value));
             setPreset('');
@@ -214,6 +220,11 @@ export function ColumnMapper({
           ))}
         </select>
       </label>
+      {missingHeader && (
+        <p className="notice error" role="alert" id="csv-missing-header">
+          {missingHeader}
+        </p>
+      )}
       <label>
         {tr.decimalMark}
         <select
@@ -298,7 +309,7 @@ export function ColumnMapper({
                   setMapping(next);
                 }}
               />
-              {missing && <span className="hint">{tr.missingColumn}</span>}
+              {missing && !missingHeader && <span className="hint">{tr.missingColumn}</span>}
             </label>
           );
         })}
