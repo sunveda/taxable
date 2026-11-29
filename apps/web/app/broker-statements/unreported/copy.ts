@@ -1,0 +1,58 @@
+import type { Lang } from '../../../lib/i18n';
+
+export function worksheetCopy(lang: Lang) {
+  const l = (en: string, ja: string) => (lang === 'ja' ? ja : en);
+  return {
+    intro: l(
+      'Compare this account’s 2025 ledger sales against all its current saved statements. Check each sale against every Form 1099-DA, Form 1099-B and substitute statement you received, including forms outside Taxable.',
+      'この口座の2025年の売却を保存済みの有効な明細すべてと照合します。Taxableの外で受け取ったものも含め、Form 1099-DA、Form 1099-B、代替明細のすべてで各売却の記載を確認してください。',
+    ),
+    open: l('Open worksheet', '確認表を開く'),
+    statements: l('Current statements', '照合対象の明細'),
+    none: l(
+      'No saved statements for this account in 2025.',
+      'この口座の2025年の明細は保存されていません。',
+    ),
+    noSales: l('No ledger sales for this account in 2025.', 'この口座の2025年の売却はありません。'),
+    edit: l('Review corrected statements', '訂正明細を指定'),
+    correction: l(
+      'For each superseded statement, enter the ID of its final corrected version. Leave current statements blank.',
+      '旧明細ごとに、最終の訂正明細のIDを入力してください。現行の明細は空欄のままにしてください。',
+    ),
+    replacedBy: l('Replaced by', '訂正後の明細ID'),
+    apply: l('Apply corrections and review again', '訂正を反映して再確認'),
+    cancel: l('Cancel', 'キャンセル'),
+    gross: l('Gross ledger proceeds', '台帳上の売却総額'),
+    review: l('Ledger sales', '台帳上の売却'),
+    reported: l('On a current statement', '現行の明細に記載あり'),
+    awaiting_confirmation: l('Awaiting confirmation', '確認待ち'),
+    draft: l('Confirmed draft', '確認済みの草案'),
+    statement_match: l('Uncertain statement match', '明細との対応が不明'),
+    engine_issue: l('Open calculation issue', '計算上の未解決事項あり'),
+    holding_period: l('Holding period unresolved', '保有期間が未確定'),
+    confirmRow: l(
+      'I checked every form received and this sale is absent.',
+      '受領したすべての明細を確認し、この売却の記載がないことを確認しました。',
+    ),
+    saleId: l('Sale transaction ID (optional)', '売却取引ID（任意）'),
+    submit: l('Create draft rows for selected sales', '選択した売却の草案を作成'),
+    reload: l('Start a fresh review', '確認を最初からやり直す'),
+    requestOnly: l(
+      'Confirmations apply to this download. Reopening the worksheet starts a fresh review.',
+      '確認結果は今回のダウンロードに反映されます。確認表を開き直すと新たな確認が始まります。',
+    ),
+    unavailable: l(
+      'Could not load the account worksheet. Check the account and API connection.',
+      '口座の確認表を取得できませんでした。口座名とAPI接続を確認してください。',
+    ),
+    demo: l(
+      'Connect your account API to review your own statements and sales.',
+      'ご自身の明細と売却を確認するには、口座のAPIを接続してください。',
+    ),
+    invalid: l(
+      'Enter a ledger alias using 1–64 letters, digits, dots, underscores or hyphens.',
+      '台帳の口座名を半角英数字・ピリオド・アンダースコア・ハイフンの1〜64文字で入力してください。',
+    ),
+    select: l('Select at least one sale to confirm.', '確認する売却を1件以上選択してください。'),
+  };
+}

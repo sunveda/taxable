@@ -94,6 +94,44 @@ describe('accountant package', () => {
     expect(older['draft-8949-worksheet.csv']).toBeUndefined();
     expect(older['broker-comparison.csv']).toBe(archive['broker-comparison.csv']);
   });
+  it('includes draft amounts only for confirmed account-wide sales', async () => {
+    const calc: Calculation = JSON.parse(fixture);
+    calc.unreportedSalesWorksheet = {
+      accountName: 'broker',
+      statementIds: [],
+      entries: [
+        { disposalId: 'a', status: 'awaiting_confirmation', reviewKey: 'key' },
+        { disposalId: 'b', status: 'needs_review', reason: 'statement_match' },
+        { disposalId: 'c', status: 'reported' },
+        {
+          disposalId: 'd',
+          status: 'draft',
+          columns: {
+            box: 'I',
+            description: '1 BTC',
+            dateAcquired: '2025-01-01',
+            dateSold: '2025-05-01',
+            proceeds: '112.01',
+            costBasis: '150.00',
+            gain: '-37.99',
+            adjustmentCode: null,
+            adjustment: null,
+          },
+        },
+      ],
+    };
+    const files = await unpack(JSON.stringify(calc));
+    const worksheet = rows(files['unreported-sales-worksheet.csv']!);
+    expect(worksheet.map((r) => [r.disposalId, r.status, r.reason, r.box, r.gain])).toEqual([
+      ['a', 'awaiting_confirmation', '', '', ''],
+      ['b', 'needs_review', 'statement_match', '', ''],
+      ['c', 'reported', '', '', ''],
+      ['d', 'draft', '', 'I', '-37.99'],
+    ]);
+    expect(JSON.parse(files['calculation.json']!).unreportedSalesWorksheet).toEqual(
+      calc.unreportedSalesWorksheet,
+    );
+  });
   it('exports Japanese reported totals, staking income and pooled holdings from the engine', async () => {
     const calc = await demoBackend.calculate('accountant-package-test', {
       jurisdiction: 'jp',

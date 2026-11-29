@@ -82,6 +82,8 @@ Entries marked `needs_review` include a reason and omit form columns. These cove
 
 For 2025 digital assets, box I covers short-term and box L covers long-term disposals for which the taxpayer received no Form 1099-B, Form 1099-DA or substitute statement. Check forms received outside Taxable as well as the uploaded snapshots. Column (d) uses net proceeds. [2025 Form 8949 instructions, Parts I and II and column (d)](https://www.irs.gov/pub/irs-prior/i8949--2025.pdf)
 
+In the connected web app, open **US broker statements → Review sales absent from broker forms (2025)** and enter the ledger account alias. You can also start from a saved 2025 statement. Open the linked snapshots to inspect the source figures. Use **Review corrected statements** to associate each superseded version with its final correction, then apply the changes before checking sales. Select only sales you have verified against all forms received. You can include a transaction ID for each selected sale. The download contains the displayed calculation, and the accountant ZIP includes `unreported-sales-worksheet.csv` with every review status and draft amounts for confirmed rows. Reopening starts a new review.
+
 1. Request a calculation with the account name. This also works for a wallet that has no broker snapshots.
 
    ```json

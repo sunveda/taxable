@@ -21,3 +21,35 @@ export const statementAccount = /^[A-Za-z0-9._-]{1,64}$/;
 export function validStatementYear(year: number) {
   return Number.isInteger(year) && year >= 2025 && year <= 9999;
 }
+
+export interface UnreportedRequest {
+  accountName: string;
+  replacements?: { previousId: string; currentId: string }[];
+  confirmed?: { reviewKey: string; saleTransactionId?: string }[];
+}
+
+export interface UnreportedWorksheet {
+  accountName: string;
+  statementIds: string[];
+  entries: ({
+    disposalId: string;
+  } & (
+    | { status: 'reported' }
+    | { status: 'needs_review'; reason: 'statement_match' | 'engine_issue' | 'holding_period' }
+    | { status: 'awaiting_confirmation'; reviewKey: string }
+    | {
+        status: 'draft';
+        columns: {
+          box: 'I' | 'L';
+          description: string;
+          dateAcquired: string;
+          dateSold: string;
+          proceeds: string;
+          costBasis: string;
+          gain: string;
+          adjustmentCode: null;
+          adjustment: null;
+        };
+      }
+  ))[];
+}
