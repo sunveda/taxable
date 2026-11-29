@@ -192,6 +192,7 @@ export function isTimeZone(tz: string): boolean {
   }
 }
 
+const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 const reviewKey = z.string().regex(/^[a-f0-9]{64}$/);
 
 export const UnreportedRequest = z
@@ -234,6 +235,15 @@ export const UnreportedWorksheet = z
   .object({
     accountName: z.string(),
     statementIds: z.array(z.uuid()),
+    statementEvidence: z
+      .array(
+        z.object({
+          id: z.uuid(),
+          sha256,
+          replacedBy: z.uuid().nullable(),
+        }),
+      )
+      .describe('All reviewed snapshots. A null replacement identifies a current statement.'),
     entries: z.array(
       z.discriminatedUnion('status', [
         z.object({ disposalId: z.string(), status: z.literal('reported') }),
@@ -257,7 +267,6 @@ export const UnreportedWorksheet = z
   })
   .openapi('UnreportedSalesWorksheet');
 
-const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 const inputLabel = z
   .string()
   .trim()

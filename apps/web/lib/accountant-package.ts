@@ -84,6 +84,13 @@ export function accountantPackage(
           '',
         ]
       : []),
+    ...(calc.unreportedSalesWorksheet?.statementEvidence
+      ? [
+          'broker-statement-evidence.csv lists each reviewed upload and its SHA-256. A blank replacedBy identifies a current statement.',
+          'broker-statement-evidence.csv には確認した明細のIDと原本のSHA-256が含まれます。replacedBy が空欄の行は照合対象の明細です。',
+          '',
+        ]
+      : []),
     'calculation.json contains the complete report. Use its report ID for offline verification.',
     'summary.csv uses the field names in the calculation summary. Amounts use the report currency.',
     'disposals.csv shows gross proceeds and selling costs separately. issues.csv lists items to review.',
@@ -241,6 +248,13 @@ export function accountantPackage(
   }
   const unreported = calc.unreportedSalesWorksheet;
   if (unreported) {
+    if (unreported.statementEvidence) {
+      files['broker-statement-evidence.csv'] = table(unreported.statementEvidence, [
+        'id',
+        'sha256',
+        'replacedBy',
+      ]);
+    }
     const entries = unreported.entries.map((row) => ({
       accountName: unreported.accountName,
       disposalId: row.disposalId,
