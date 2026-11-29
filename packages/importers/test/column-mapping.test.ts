@@ -425,3 +425,70 @@ describe('mapped header records', () => {
     expect(() => importCsv(broken, ctx)).toThrow(UnclosedCsvQuoteError);
   });
 });
+
+describe('mapped year-last dates', () => {
+  const columns = {
+    timestamp: 'When',
+    type: 'Action',
+    received_asset: 'Coin',
+    received_quantity: 'Amount',
+    acquired_at: 'Acquired',
+  };
+  const definition = {
+    version: 6 as const,
+    headerRecord: 2,
+    delimiter: ';' as const,
+    defaultOffset: '+09:00' as const,
+    columns,
+    transactionTypes: [],
+  };
+  const header = 'Report\nWhen;Action;Coin;Amount;Acquired\n';
+  const rows =
+    header +
+    [
+      '03/04/2025 09:30;deposit;ETH;1;02-03-2024t16:00-0500',
+      '2025-04-05T06:00:00Z;deposit;BTC;1;',
+      '31/31/2025 00:00;deposit;BAD;1;',
+      '03/04/2025 09:30;deposit;BAD;1;30/02/2024 10:00',
+    ].join('\n');
+  const imported = (dateOrder: 'dmy' | 'mdy') =>
+    importCsv(rows, {
+      accountId: 'desk',
+      columnMapping: { ...definition, dateOrder },
+    });
+
+  it('applies the selected order to movement and acquisition times and keeps source identities', () => {
+    const day = imported('dmy');
+    const month = imported('mdy');
+    expect(day.events[0]).toMatchObject({
+      timestamp: '2025-04-03T09:30:00+09:00',
+      acquiredAt: '2024-03-02T16:00:00-05:00',
+    });
+    expect(month.events[0]).toMatchObject({
+      timestamp: '2025-03-04T09:30:00+09:00',
+      acquiredAt: '2024-02-03T16:00:00-05:00',
+    });
+    expect(month.events.map((event) => event.id)).toEqual(day.events.map((event) => event.id));
+    for (const result of [day, month]) {
+      expect(result.events).toHaveLength(2);
+      expect(result.events[1]?.timestamp).toBe('2025-04-05T06:00:00Z');
+      expect(result.warnings.map(({ code, line }) => [code, line])).toEqual([
+        ['invalid_timestamp', 5],
+        ['invalid_timestamp', 6],
+      ]);
+    }
+  });
+
+  it('never guesses the order and rejects unsupported date-order options', () => {
+    const legacy = importCsv(rows, {
+      accountId: 'desk',
+      columnMapping: { ...definition, version: 5 },
+    });
+    expect(legacy.events.map((event) => event.timestamp)).toEqual(['2025-04-05T06:00:00Z']);
+    for (const dateOrder of [null, undefined, 'auto', 'ymd', true])
+      expect(() => validateColumnMapping({ ...definition, dateOrder })).toThrow(ColumnMappingError);
+    expect(() => validateColumnMapping({ ...definition, version: 5, dateOrder: 'mdy' })).toThrow(
+      ColumnMappingError,
+    );
+  });
+});

@@ -1,4 +1,10 @@
-import { dec, type CsvDecimalMark, type Decimal, type Timestamp } from '@svdt/domain';
+import {
+  dec,
+  type CsvDateOrder,
+  type CsvDecimalMark,
+  type Decimal,
+  type Timestamp,
+} from '@svdt/domain';
 
 /** Parsing helpers shared by format modules. All pure; failures return `null`. */
 
@@ -48,9 +54,18 @@ const DATE_TIME =
 export function parseTimestamp(
   raw: string | undefined,
   defaultOffset: 'Z' | `${'+' | '-'}${string}`,
+  dateOrder?: CsvDateOrder,
 ): Timestamp | null {
   if (!raw) return null;
-  const m = DATE_TIME.exec(toHalfWidth(raw).trim());
+  let value = toHalfWidth(raw).trim();
+  if (dateOrder) {
+    // Year-first values are already unambiguous, including explicit ISO instants.
+    value = value.replace(
+      /^(\d{1,2})([-/])(\d{1,2})\2(\d{4})(?=[ T])/i,
+      dateOrder === 'dmy' ? '$4-$3-$1' : '$4-$1-$3',
+    );
+  }
+  const m = DATE_TIME.exec(value);
   if (!m) return null;
   const [, y, mo, d, h, mi, sec = '00', frac = '', zone] = m;
   // Date.parse rolls impossible dates over (2025-02-30 → 2 March), so check the calendar.

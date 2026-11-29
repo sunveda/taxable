@@ -76,6 +76,9 @@ const ja = {
       '列名がある行を選び、取り込む項目を割り当ててください。数量には正の値を使用します。取り込み後は同じ割り当てを再利用できます。',
     mappingTooLarge:
       '割り当てが保存できるサイズを超えています。使用しない列や取引の表記を削除してください。',
+    dateOrder: '日付の並び順',
+    yearFirst: '年・月・日（2025/04/03）',
+    dateOrders: { dmy: '日・月・年（03/04/2025）', mdy: '月・日・年（04/03/2025）' },
     headerRow: '列名の行',
     missingHeader: (n: number) =>
       `このファイルでは${n}件目の見出しを読み取れません。列名がある行を選んでください。`,
@@ -395,6 +398,9 @@ const en: Dict = {
       'Choose the row containing the column names, then map its fields. Quantities must be positive. After import you can reuse these choices.',
     mappingTooLarge:
       'This mapping exceeds the saved mapping size limit. Remove unused columns or transaction labels.',
+    dateOrder: 'Date order',
+    yearFirst: 'Year / month / day (2025/04/03)',
+    dateOrders: { dmy: 'Day / month / year (03/04/2025)', mdy: 'Month / day / year (04/03/2025)' },
     headerRow: 'Header row',
     missingHeader: (n: number) =>
       `Header record ${n} is unavailable in this file. Choose the row containing its column names.`,

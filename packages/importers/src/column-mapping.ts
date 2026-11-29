@@ -1,6 +1,8 @@
 import {
   canonicalTransactionTypes,
   csvDelimiters,
+  csvDateOrders,
+  type CsvDateOrder,
   csvDecimalMarks,
   type CsvDecimalMark,
   type CsvDelimiter,
@@ -54,12 +56,14 @@ function isMappingText(value: unknown): value is string {
 }
 const types = new Set<string>(canonicalTransactionTypes);
 
+function isMappingVersion(value: unknown): value is 2 | 3 | 4 | 5 | 6 {
+  return value === 2 || value === 3 || value === 4 || value === 5 || value === 6;
+}
+
 function isVersionedMapping(
   mapping: ColumnMapping,
 ): mapping is Extract<ColumnMapping, { version: number }> {
-  return (
-    mapping.version === 2 || mapping.version === 3 || mapping.version === 4 || mapping.version === 5
-  );
+  return isMappingVersion(mapping.version);
 }
 
 export function splitColumnMapping(mapping: ColumnMapping): {
@@ -69,6 +73,7 @@ export function splitColumnMapping(mapping: ColumnMapping): {
   delimiter: CsvDelimiter;
   decimalMark?: CsvDecimalMark;
   headerRecord: number;
+  dateOrder?: CsvDateOrder;
 } {
   if (!isVersionedMapping(mapping))
     return {
@@ -78,7 +83,7 @@ export function splitColumnMapping(mapping: ColumnMapping): {
       delimiter: ',',
       headerRecord: 1,
     };
-  const dialect = mapping.version === 4 || mapping.version === 5 ? mapping : undefined;
+  const dialect = 'delimiter' in mapping ? mapping : undefined;
   const delimiter = dialect?.delimiter ?? ',';
   // Version 4 always used strict, ungrouped numbers. Picking a later header on an
   // otherwise standard CSV must preserve legacy numbers such as "1,234".
@@ -89,7 +94,8 @@ export function splitColumnMapping(mapping: ColumnMapping): {
     transactionTypes: mapping.transactionTypes,
     defaultOffset: mapping.version === 2 ? 'Z' : mapping.defaultOffset,
     delimiter,
-    headerRecord: mapping.version === 5 ? mapping.headerRecord : 1,
+    headerRecord: 'headerRecord' in mapping ? mapping.headerRecord : 1,
+    ...(mapping.version === 6 ? { dateOrder: mapping.dateOrder } : {}),
     ...(decimalMark ? { decimalMark } : {}),
   };
 }
@@ -98,8 +104,7 @@ export function validateColumnMapping(value: unknown): ColumnMapping {
   if (!isRecord(value)) throw new ColumnMappingError();
   if (encodeURIComponent(JSON.stringify(value)).length > maxEncodedMappingLength)
     throw new ColumnMappingError();
-  const expanded =
-    value.version === 2 || value.version === 3 || value.version === 4 || value.version === 5;
+  const expanded = isMappingVersion(value.version);
   const rawColumns = expanded ? value.columns : value;
   if (!isRecord(rawColumns)) throw new ColumnMappingError();
   const columns: Record<string, string> = {};
@@ -128,12 +133,13 @@ export function validateColumnMapping(value: unknown): ColumnMapping {
     seen.add(entry.source);
     transactionTypes.push({ source: entry.source, type: entry.type as TransactionLabel['type'] });
   }
-  if (value.version === 4 || value.version === 5) {
+  if (value.version === 4 || value.version === 5 || value.version === 6) {
     const delimiter = csvDelimiters.find((item) => item === value.delimiter);
     const hasDecimalMark = 'decimalMark' in value;
     const decimalMark = csvDecimalMarks.find((item) => item === value.decimalMark);
+    const extraFields = Number(value.version !== 4) + Number(value.version === 6); // headerRecord, then dateOrder
     if (
-      fieldCount !== 5 + Number(hasDecimalMark) + Number(value.version === 5) ||
+      fieldCount !== 5 + extraFields + Number(hasDecimalMark) ||
       !delimiter ||
       (hasDecimalMark && !decimalMark) ||
       !isFixedUtcOffset(value.defaultOffset)
@@ -155,6 +161,11 @@ export function validateColumnMapping(value: unknown): ColumnMapping {
       record > maxCsvHeaderRecord
     )
       throw new ColumnMappingError();
+    if (value.version === 6) {
+      const dateOrder = csvDateOrders.find((order) => order === value.dateOrder);
+      if (!dateOrder) throw new ColumnMappingError();
+      return { version: 6, ...dialect, headerRecord: record, dateOrder };
+    }
     return { version: 5, ...dialect, headerRecord: record };
   }
   if (value.version === 3) {

@@ -28,6 +28,8 @@ export function isFixedUtcOffset(value: unknown): value is FixedUtcOffset {
 
 export const maxCsvHeaderRecord = 15;
 export const csvDelimiters = [',', ';', '\t'] as const;
+export const csvDateOrders = ['dmy', 'mdy'] as const;
+export type CsvDateOrder = (typeof csvDateOrders)[number];
 export const csvDecimalMarks = ['.', ','] as const;
 export type CsvDecimalMark = (typeof csvDecimalMarks)[number];
 export type CsvDelimiter = (typeof csvDelimiters)[number];
@@ -42,7 +44,8 @@ export type ColumnMapping =
   | (MappedColumns & { version: 2 })
   | (MappedColumns & { version: 3; defaultOffset: FixedUtcOffset })
   | (MappedDialect & { version: 4 })
-  | (MappedDialect & { version: 5; headerRecord: number });
+  | (MappedDialect & { version: 5; headerRecord: number })
+  | (MappedDialect & { version: 6; headerRecord: number; dateOrder: CsvDateOrder });
 
 interface MappedDialect extends MappedColumns {
   defaultOffset: FixedUtcOffset;

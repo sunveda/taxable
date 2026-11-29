@@ -1,6 +1,7 @@
 import {
   csvDelimiters,
   csvDecimalMarks,
+  csvDateOrders,
   canonicalTransactionTypes,
   isFixedUtcOffset,
   maxEncodedMappingLength,
@@ -120,6 +121,10 @@ const mappedDialect = mappedColumns.extend({
   decimalMark: z.enum(csvDecimalMarks).optional(),
 });
 
+const mappedHeader = mappedDialect.extend({
+  headerRecord: z.number().int().min(1).max(maxCsvHeaderRecord),
+});
+
 export const ImportListSchema = z
   .object({
     data: z.array(
@@ -134,10 +139,8 @@ export const ImportListSchema = z
             mappedColumns.extend({ version: z.literal(2) }),
             mappedColumns.extend({ version: z.literal(3), defaultOffset: mappedUtcOffset }),
             mappedDialect.extend({ version: z.literal(4) }),
-            mappedDialect.extend({
-              version: z.literal(5),
-              headerRecord: z.number().int().min(1).max(maxCsvHeaderRecord),
-            }),
+            mappedHeader.extend({ version: z.literal(5) }),
+            mappedHeader.extend({ version: z.literal(6), dateOrder: z.enum(csvDateOrders) }),
           ])
           .nullable(),
         stats: z.object({ rows: z.number(), imported: z.number(), skipped: z.number() }),

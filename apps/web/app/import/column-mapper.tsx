@@ -12,6 +12,8 @@ import {
 } from '@svdt/importers';
 import {
   csvDelimiters,
+  csvDateOrders,
+  type CsvDateOrder,
   maxCsvHeaderRecord,
   type CsvDelimiter,
   type CsvDecimalMark,
@@ -44,6 +46,7 @@ export function ColumnMapper({
   const [delimiter, setDelimiter] = useState<CsvDelimiter>(',');
   const [decimalMark, setDecimalMark] = useState<CsvDecimalMark | ''>('');
   const [selection, setMapping] = useState<Record<string, string> | null>(null);
+  const [dateOrder, setDateOrder] = useState<CsvDateOrder | ''>('');
   const [headerRecord, setHeaderRecord] = useState(1);
   const [sample, setSample] = useState<{
     file: File;
@@ -120,8 +123,9 @@ export function ColumnMapper({
     delimiter,
     ...(decimalMark ? { decimalMark } : {}),
   };
-  const definition =
-    headerRecord !== 1
+  const definition = dateOrder
+    ? { version: 6, ...dialect, headerRecord, dateOrder }
+    : headerRecord !== 1
       ? { version: 5, ...dialect, headerRecord }
       : decimalMark
         ? { version: 4, ...dialect }
@@ -155,11 +159,13 @@ export function ColumnMapper({
                 delimiter,
                 decimalMark,
                 headerRecord,
+                dateOrder,
               } = splitColumnMapping(
                 saved.find((item) => item.id === e.target.value)?.mapping ?? {},
               );
               setDelimiter(delimiter);
               setHeaderRecord(headerRecord);
+              setDateOrder(dateOrder ?? '');
               setDecimalMark(decimalMark ?? '');
               setMapping(columns);
               setOffset(defaultOffset);
@@ -245,6 +251,23 @@ export function ColumnMapper({
           {tr.numberHint}
         </p>
       )}
+      <label>
+        {tr.dateOrder}
+        <select
+          value={dateOrder}
+          onChange={(event) => {
+            setDateOrder(event.target.value as CsvDateOrder | '');
+            setPreset('');
+          }}
+        >
+          <option value="">{tr.yearFirst}</option>
+          {csvDateOrders.map((order) => (
+            <option key={order} value={order}>
+              {tr.dateOrders[order]}
+            </option>
+          ))}
+        </select>
+      </label>
       <label>
         <span id="csv-offset-label">{tr.sourceOffset}</span>
         <input
