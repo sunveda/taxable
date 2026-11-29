@@ -120,3 +120,21 @@ it('reports the winning correction and restores the original source after undo',
     }).income[0]?.valueSource,
   ).toEqual({ kind: 'price_quote', asset: 'ETH', quote });
 });
+
+it('exports only the five documented quote fields from enriched provider rows', () => {
+  const fx = { ...quote, asset: 'fiat:EUR' };
+  const input = [quote, fx].map((row) => ({ ...row, providerRow: 'synthetic-internal-reference' }));
+  const records = calculate({
+    rulePack: us,
+    taxYear: 2025,
+    prices: input,
+    events: [
+      income(day, 'wallet', 'staking', amt('2', 'ETH')),
+      income(day, 'wallet', 'staking', amt('2', 'ABC', ['8', 'EUR'])),
+    ],
+  }).income;
+  expect(records.map((record) => record.valueSource)).toEqual([
+    { kind: 'price_quote', asset: 'ETH', quote },
+    { kind: 'converted_event_value', asset: 'ABC', quote: fx },
+  ]);
+});

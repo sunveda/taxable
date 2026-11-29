@@ -35,6 +35,11 @@ interface IndexedQuote {
   quote: PriceQuote;
 }
 
+/** A provider row may carry additional fields outside the public quote contract. */
+function reportQuote({ asset, currency, unitPrice, source, timestamp }: PriceQuote): PriceQuote {
+  return { asset, currency, unitPrice, source, timestamp };
+}
+
 /** Values amounts in the report currency, deterministically, from event data and quotes. */
 export class Valuer {
   private readonly index = new Map<string, IndexedQuote[]>();
@@ -81,7 +86,7 @@ export class Valuer {
     if (quote) {
       return {
         value: quantity.times(dec(quote.unitPrice)),
-        via: { kind: 'price_quote', asset: amount.asset, quote: { ...quote } },
+        via: { kind: 'price_quote', asset: amount.asset, quote: reportQuote(quote) },
       };
     }
     const otherFiat = amount.value ? amount.value.currency : fiatCurrency(amount.asset);
@@ -91,7 +96,7 @@ export class Valuer {
         const base = amount.value ? dec(amount.value.amount) : quantity;
         return {
           value: base.times(dec(fx.unitPrice)),
-          via: { kind: 'converted_event_value', asset: amount.asset, quote: { ...fx } },
+          via: { kind: 'converted_event_value', asset: amount.asset, quote: reportQuote(fx) },
         };
       }
     }
