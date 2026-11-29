@@ -1,4 +1,4 @@
-import { ledgerEventKinds } from '@svdt/domain';
+import { ledgerEventKinds, overrideNoteMaxLength } from '@svdt/domain';
 import { z } from '@hono/zod-openapi';
 
 /** Request/response schemas. The OpenAPI 3.1 document is generated from these (ADR-0011). */
@@ -184,7 +184,7 @@ export const CreateOverrideBody = z
   .object({
     eventId: z.string().min(1),
     action: OverrideActionSchema,
-    note: z.string().max(2000).optional(),
+    note: z.string().max(overrideNoteMaxLength).optional(),
   })
   .openapi('CreateOverride');
 

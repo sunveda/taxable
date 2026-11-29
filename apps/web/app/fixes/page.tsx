@@ -5,9 +5,8 @@ import { getBackend } from '../../lib/backend';
 import { getCalculation } from '../../lib/data';
 import { dateTime } from '../../lib/format';
 import { t } from '../../lib/i18n';
-import { addOverride } from '../actions';
+import { CorrectionForm } from '../correction-form';
 import { IssueList } from '../issues';
-import { SubmitButton } from '../submit-button';
 import { YearSwitcher } from '../year-switcher';
 
 export const metadata: Metadata = { title: 'Fix queue' };
@@ -17,10 +16,10 @@ export default async function Fixes() {
   const tr = t(session.lang);
   const overrides = await getBackend()
     .listOverrides(session.userId)
-    .catch(() => []);
+    .catch(() => null);
   const status = new Map(calc?.overrides.map((o) => [o.overrideId, o]) ?? []);
   const revoked = new Set(
-    overrides.flatMap((o) => (o.action.type === 'revoke' ? [o.action.overrideId] : [])),
+    (overrides ?? []).flatMap((o) => (o.action.type === 'revoke' ? [o.action.overrideId] : [])),
   );
   const tz = session.jurisdiction === 'jp' ? 'Asia/Tokyo' : 'America/New_York';
 
@@ -54,7 +53,9 @@ export default async function Fixes() {
 
       <section className="card">
         <h2>{tr.fixes.resolved}</h2>
-        {overrides.length === 0 ? (
+        {overrides === null ? (
+          <p className="notice error">{tr.fixes.historyUnavailable}</p>
+        ) : overrides.length === 0 ? (
           <p className="empty">{tr.fixes.noOverrides}</p>
         ) : (
           <div className="table-wrap">
@@ -75,6 +76,12 @@ export default async function Fixes() {
                         <div className="small muted">
                           <code>{o.eventId}</code>
                         </div>
+                        {o.note && (
+                          <div className="correction-history-note">
+                            <strong>{tr.fixes.note}</strong>
+                            <div>{o.note}</div>
+                          </div>
+                        )}
                       </td>
                       <td>
                         <span className={`badge ${s?.status === 'applied' ? 'good' : ''}`}>
@@ -83,12 +90,11 @@ export default async function Fixes() {
                       </td>
                       <td className="num">
                         {canUndo ? (
-                          <form action={addOverride}>
+                          <CorrectionForm lang={session.lang} submitLabel={tr.fixes.undo} secondary>
                             <input type="hidden" name="eventId" value={o.eventId} />
                             <input type="hidden" name="type" value="revoke" />
                             <input type="hidden" name="overrideId" value={o.id} />
-                            <SubmitButton secondary>{tr.fixes.undo}</SubmitButton>
-                          </form>
+                          </CorrectionForm>
                         ) : null}
                       </td>
                     </tr>

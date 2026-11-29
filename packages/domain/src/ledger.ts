@@ -171,3 +171,6 @@ export interface OpeningPosition {
     acquiredAt: Timestamp;
   }[];
 }
+
+/** Maximum length of the optional audit note attached to a ledger correction. */
+export const overrideNoteMaxLength = 2000;
