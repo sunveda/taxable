@@ -156,7 +156,6 @@ export function ReportReview({ lang }: { lang: Lang }) {
             {second ? tr.compare : tr.verify}
           </button>
         </div>
-        {busy && <p role="status">{tr.busy}</p>}
         {failure && (
           <p role="alert">
             {failure.file && <strong>{failure.file === 'first' ? tr.first : tr.after} · </strong>}
@@ -164,9 +163,12 @@ export function ReportReview({ lang }: { lang: Lang }) {
           </p>
         )}
       </section>
+      <div aria-live="polite" aria-atomic="true">
+        {busy && <p>{tr.busy}</p>}
+        {result && <h2>{result.type === 'verified' ? tr.verified : tr.compared}</h2>}
+      </div>
       {result && (
         <section className="card report-download">
-          <h2 aria-live="polite">{result.type === 'verified' ? tr.verified : tr.compared}</h2>
           <p>
             {tr.before} · <code>{result.before}</code>
           </p>
