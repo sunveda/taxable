@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import type { KrakenClient } from './client';
+import { krakenCsvHeader, krakenCsvRow } from './snapshot-format';
 
 const keyInfo = z.object({
   permissions: z.array(z.string()),
@@ -34,9 +35,6 @@ const ledgerPage = z.object({
   count: z.null(),
   cursor: z.object({ next: z.string().min(1) }).nullish(),
 });
-const csvRow = (fields: string[]) =>
-  fields.map((value) => '"' + value.replaceAll('"', '""') + '"').join(',');
-
 /** Publish a consistent full-history CSV only after every requested page has been validated. */
 export async function syncKraken(dir: string, key: string, request: KrakenClient, full = false) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -102,7 +100,7 @@ export async function syncKraken(dir: string, key: string, request: KrakenClient
         saveRow.run(
           id,
           row.time,
-          csvRow([
+          krakenCsvRow([
             id,
             row.refid,
             time,
@@ -139,7 +137,7 @@ function exportCsv(dir: string, db: DatabaseSync, beforePublish?: () => void) {
   };
   try {
     try {
-      write('txid,refid,time,type,subtype,aclass,asset,amount,fee,balance\n');
+      write(krakenCsvHeader + '\n');
       for (const row of db.prepare('SELECT csv FROM ledger ORDER BY time, id').iterate()) {
         write(String(row.csv) + '\n');
         rows++;

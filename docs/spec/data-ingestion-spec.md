@@ -113,11 +113,26 @@ Run the local command with a dedicated Kraken Spot API key that can query ledger
 pnpm --filter @svdt/api kraken:sync ~/taxable-data/kraken
 ```
 
-The JSON result gives the path to a full-history Kraken CSV. Select that file in Taxable's Import page or send it to the existing CSV import API, using the same account name on each refresh. Review importer warnings. Re-importing updates events with matching IDs. If Kraken removes a transaction, its absence from the new CSV does not remove a previously imported Taxable event. Reconcile that difference before using the report. The web and HTTP import limit is 4 MiB. The local archive can hold larger histories.
+The JSON result gives the path to a full-history Kraken CSV. Select that file in Taxable's Import page or send it to the existing CSV import API, using the same account name on each refresh. Review importer warnings. Re-importing updates events with matching IDs. Use the reconciliation command below to retire events absent from a later full-history snapshot. The web and HTTP import limit is 4 MiB. The local archive can hold larger histories.
 
 Each sync stores original ledger response bytes by SHA-256 in a private local SQLite archive. The first sync follows all pages through a fixed end time. Later syncs refresh the interval beginning three days before the latest saved entry. Use `--full` to pick up older corrections. The key fingerprint binds each archive to one key. A replacement key needs a new directory. Use `--export-only` to regenerate the last committed CSV offline. A failed fetch leaves the last completed ledger available for export.
 
 This command runs on demand. Hosted connections, encrypted credential storage and nightly scheduling are pending. Its parser and connector have been exercised with synthetic fixtures. Verification with an anonymized account export is pending. [Kraken request signing](https://docs.kraken.com/exchange/guides/rest/authentication)
+
+### Reconcile a full-history Kraken snapshot
+
+Run database migrations before using this operation. Set `SVDT_API_URL`, `SVDT_API_KEY` and `SVDT_USER_ID` for the Taxable tenant and user. Use the same account name previously used for that Kraken wallet. The chosen file becomes the complete Kraken currency ledger for that named account.
+
+```sh
+pnpm --filter @svdt/api kraken:reconcile spot "$snapshot"
+pnpm --filter @svdt/api kraken:reconcile spot "$snapshot" --apply "$review_id"
+```
+
+The first command returns the new, corrected and retired event counts, exact before-and-after values, importer warnings and a review ID. A change in the source line number alone counts as unchanged. The preview shows up to 50 changes and warnings per page. Use `--offset 50` (then 100, etc.) to review further pages. Inspect warnings before applying, especially if the importer could not normalize a source row. Applying the displayed review ID imports the raw snapshot and updates the normalized ledger in one transaction. The API rejects a stale preview and returns the original receipt on retry, even if a later import has changed the ledger. To check which events are currently active after later imports, run a fresh preview.
+
+The ordinary CSV upload remains additive. Reconciliation marks absent Kraken events retired, so future calculations and the transactions list exclude them. The original payloads and overrides remain available for audit. Re-importing an event reactivates it. Other accounts and other importers are outside the reconciliation scope.
+
+The authenticated API accepts the original CSV bytes at `POST /v1/users/{userId}/imports/kraken-reconciliation?account=spot&sha256={digest}`. The digest is in the archive CSV filename. Omit `reviewId` for a preview or include it to apply. Read the saved receipt at `GET /v1/users/{userId}/imports/{importId}/kraken-reconciliation`. Its paginated changes link each corrected or retired ID to the prior source import. Both endpoints accept `offset` and `limit` (up to 100).
 
 ## 8. Japan-specific handling
 - **Encoding:** files may be Shift_JIS. `decodeText` tries strict UTF-8 first, then Shift_JIS. Hermes lacks Shift_JIS, so mobile uploads are decoded server-side.
