@@ -57,20 +57,20 @@ export function importCsv(
   text: string,
   ctx: ImportContext & { importerId?: string; columnMapping?: ColumnMapping },
 ): DetectedImport {
-  const records = parseCsvRecords(text);
   if (ctx.columnMapping !== undefined || ctx.importerId === mappedCsvId) {
     if (ctx.importerId && ctx.importerId !== mappedCsvId) throw new ColumnMappingError();
     const mapping = splitColumnMapping(validateColumnMapping(ctx.columnMapping));
-    const table = mappedTable(records, mapping);
+    const table = mappedTable(parseCsvRecords(text, Infinity, mapping.delimiter), mapping);
     return {
       importer: {
         id: mappedCsvId,
         name: 'Custom CSV column mapping',
         format: { status: 'unverified', sources: [] },
       },
-      ...canonicalCsv.parse(table, ctx, mapping.defaultOffset),
+      ...canonicalCsv.parse(table, ctx, mapping.defaultOffset, mapping.decimalMark),
     };
   }
+  const records = parseCsvRecords(text);
   const candidates = ctx.importerId
     ? csvImporters.filter((i) => i.id === ctx.importerId)
     : csvImporters;

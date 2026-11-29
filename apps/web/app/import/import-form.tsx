@@ -108,7 +108,7 @@ export function ImportForm({
           <input
             type="file"
             name="file"
-            accept=".csv,text/csv"
+            accept=".csv,.tsv,text/csv,text/tab-separated-values"
             required
             onChange={(e) => {
               const file = e.target.files?.[0] ?? null;

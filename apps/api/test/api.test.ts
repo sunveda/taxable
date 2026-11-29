@@ -350,54 +350,72 @@ it('saves and reuses a scoped column mapping while hashing the original CSV byte
   expect((await call('GET', path, { key: keyB })).status).toBe(404);
 });
 
-it('round trips a transaction-label mapping, preserves raw bytes and reuses it on reordered headers', async () => {
-  const user = await newUser();
-  const path = '/v1/users/' + user;
-  const mapping = {
-    version: 2,
-    columns: { timestamp: '日時', type: '操作', received_asset: '資産', received_quantity: '数量' },
-    transactionTypes: [{ source: '入金', type: 'deposit' }],
-  };
-  const upload = (csv: string, definition: unknown) =>
-    app.request(path + '/imports?account=desk&importerId=svdt.mapped.v1', {
-      method: 'POST',
-      headers: {
-        authorization: 'Bearer ' + keyA,
-        'content-type': 'text/csv',
-        'x-svdt-column-mapping': encodeURIComponent(JSON.stringify(definition)),
+it.each([',' as const, ';' as const, '\t' as const])(
+  'round trips a label mapping using %j, preserves raw bytes and reuses reordered headers',
+  async (delimiter) => {
+    const user = await newUser();
+    const path = '/v1/users/' + user;
+    const mapping = {
+      ...(delimiter === ',' ? { version: 2 } : { version: 4, defaultOffset: '+09:00', delimiter }),
+      columns: {
+        timestamp: '日時',
+        type: '操作',
+        received_asset: '資産',
+        received_quantity: '数量',
       },
-      body: csv,
+      transactionTypes: [{ source: '入金', type: 'deposit' }],
+    };
+    const upload = (csv: string, definition: unknown) =>
+      app.request(path + '/imports?account=desk&importerId=svdt.mapped.v1', {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer ' + keyA,
+          'content-type': delimiter === '\t' ? 'text/tab-separated-values' : 'text/csv',
+          'x-svdt-column-mapping': encodeURIComponent(JSON.stringify(definition)),
+        },
+        body: csv,
+      });
+    const csv = '日時,操作,資産,数量\r\n2025-01-01T00:00:00Z,入金,ETH,2\r\n';
+    const content = csv.replaceAll(',', delimiter);
+    const first = await upload(content, mapping);
+    expect(first.status).toBe(201);
+    const { createHash } = await import('node:crypto');
+    expect(await first.json()).toMatchObject({
+      sha256: createHash('sha256').update(content).digest('hex'),
+      stats: { imported: 1 },
     });
-  const csv = '日時,操作,資産,数量\r\n2025-01-01T00:00:00Z,入金,ETH,2\r\n';
-  const first = await upload(csv, mapping);
-  expect(first.status).toBe(201);
-  const { createHash } = await import('node:crypto');
-  expect(await first.json()).toMatchObject({
-    sha256: createHash('sha256').update(csv).digest('hex'),
-    stats: { imported: 1 },
-  });
-  const { data } = (await (await call('GET', path + '/imports')).json()) as {
-    data: { columnMapping: unknown }[];
-  };
-  expect(data[0]?.columnMapping).toEqual(mapping);
-  expect(
-    (await upload('数量,資産,操作,日時\n2,ETH,入金,2025-01-01T00:00:00Z', data[0]?.columnMapping))
-      .status,
-  ).toBe(201);
-  expect(await (await call('GET', path + '/events')).json()).toMatchObject({
-    data: [{ event: { kind: 'external_deposit', received: { asset: 'ETH', quantity: '2' } } }],
-  });
-  expect(
-    (await upload(csv, { ...mapping, transactionTypes: [{ source: 'deposit', type: 'ignore' }] }))
-      .status,
-  ).toBe(422);
-  for (const source of ['nul\u0000label', 'invalid\uD800']) {
+    const { data } = (await (await call('GET', path + '/imports')).json()) as {
+      data: { columnMapping: unknown }[];
+    };
+    expect(data[0]?.columnMapping).toEqual(mapping);
     expect(
-      (await upload(csv, { ...mapping, transactionTypes: [{ source, type: 'deposit' }] })).status,
+      (
+        await upload(
+          '数量,資産,操作,日時\n2,ETH,入金,2025-01-01T00:00:00Z'.replaceAll(',', delimiter),
+          data[0]?.columnMapping,
+        )
+      ).status,
+    ).toBe(201);
+    expect(await (await call('GET', path + '/events')).json()).toMatchObject({
+      data: [{ event: { kind: 'external_deposit', received: { asset: 'ETH', quantity: '2' } } }],
+    });
+    expect(
+      (
+        await upload(content, {
+          ...mapping,
+          transactionTypes: [{ source: 'deposit', type: 'ignore' }],
+        })
+      ).status,
     ).toBe(422);
-  }
-  expect((await call('GET', path + '/imports', { key: keyB })).status).toBe(404);
-});
+    for (const source of ['nul\u0000label', 'invalid\uD800']) {
+      expect(
+        (await upload(content, { ...mapping, transactionTypes: [{ source, type: 'deposit' }] }))
+          .status,
+      ).toBe(422);
+    }
+    expect((await call('GET', path + '/imports', { key: keyB })).status).toBe(404);
+  },
+);
 
 it('reuses the source time offset from import history without duplicating the event', async () => {
   const path = '/v1/users/' + (await newUser());

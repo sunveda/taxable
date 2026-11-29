@@ -10,6 +10,9 @@ import {
   type ColumnMapping,
 } from '@svdt/importers';
 import {
+  csvDelimiters,
+  type CsvDelimiter,
+  type CsvDecimalMark,
   canonicalTransactionTypes,
   maxEncodedMappingLength,
   isFixedUtcOffset,
@@ -36,13 +39,23 @@ export function ColumnMapper({
   onEdit: () => void;
 }) {
   const tr = t(lang).importPage;
-  const [headers, setHeaders] = useState<string[]>([]);
-  const [failed, setFailed] = useState(false);
-  const [mapping, setMapping] = useState<Record<string, string>>({});
-  const [sample, setSample] = useState<{ header: string[]; rows: string[][] }>({
-    header: [],
-    rows: [],
-  });
+  const [delimiter, setDelimiter] = useState<CsvDelimiter>(',');
+  const [decimalMark, setDecimalMark] = useState<CsvDecimalMark | ''>('');
+  const [selection, setMapping] = useState<Record<string, string> | null>(null);
+  const [sample, setSample] = useState<{
+    delimiter: CsvDelimiter;
+    header: string[];
+    usable: string[];
+    rows: string[][];
+    failed: boolean;
+  }>();
+  const visible = sample?.delimiter === delimiter ? sample : undefined;
+  const headers = visible?.usable ?? [];
+  const mapping =
+    selection ??
+    Object.fromEntries(
+      canonicalColumns.filter((field) => headers.includes(field)).map((field) => [field, field]),
+    );
   const nextKey = useRef(0);
   const focusNewLabel = useRef<number | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -58,7 +71,7 @@ export function ColumnMapper({
       if (!file || file.size > MAX_BYTES) return;
       const bytes = new Uint8Array(await file.arrayBuffer());
       const text = decodeText(bytes).text;
-      const [first] = parseCsvRecords(text, 1);
+      const [first] = parseCsvRecords(text, 1, delimiter);
       if (!first) throw new Error();
       const seen = new Set<string>(),
         duplicates = new Set<string>();
@@ -68,39 +81,39 @@ export function ColumnMapper({
       }
       const usable = [...seen].filter((h) => h && h.length <= 128 && !duplicates.has(h));
       if (!usable.length) throw new Error();
-      if (current) {
-        setHeaders(usable);
-        // Suggestions are optional. A malformed data row is reported with its source line by preview.
-        try {
-          const rows = parseCsvRecords(text, 51)
-            .slice(1)
-            .map((row) => row.fields);
-          setSample({ header: first.fields.map(normalizeHeader), rows });
-        } catch {
-          /* Keep manual label entry available. */
-        }
-        setMapping(
-          Object.fromEntries(
-            canonicalColumns
-              .filter((field) => usable.includes(field))
-              .map((field) => [field, field]),
-          ),
-        );
+      // Preview reports malformed data rows. Keep the header available for manual mapping.
+      let rows: string[][] = [];
+      try {
+        rows = parseCsvRecords(text, 51, delimiter)
+          .slice(1)
+          .map((row) => row.fields);
+      } catch {
+        /* Suggestions are optional. */
       }
+      if (current)
+        setSample({
+          delimiter,
+          header: first.fields.map(normalizeHeader),
+          rows,
+          usable,
+          failed: false,
+        });
     }
     readHeader().catch(() => {
-      if (current) setFailed(true);
+      if (current) setSample({ delimiter, header: [], rows: [], usable: [], failed: true });
     });
     return () => {
       current = false;
     };
-  }, [file]);
+  }, [file, delimiter]);
 
   const typeIndex =
-    mapping.type && headers.includes(mapping.type) ? sample.header.indexOf(mapping.type) : -1;
+    mapping.type && headers.includes(mapping.type)
+      ? (visible?.header.indexOf(mapping.type) ?? -1)
+      : -1;
   const suggestions = [
     ...new Set(
-      sample.rows
+      (visible?.rows ?? [])
         .map((row) => row[typeIndex]?.trim())
         .filter(
           (value): value is string =>
@@ -111,8 +124,16 @@ export function ColumnMapper({
     ),
   ];
   const transactionTypes = labels.map(({ source, type }) => ({ source: source.trim(), type }));
-  const definition =
-    offset !== 'Z'
+  const definition = decimalMark
+    ? {
+        version: 4,
+        columns: mapping,
+        transactionTypes,
+        defaultOffset: offset,
+        delimiter,
+        decimalMark,
+      }
+    : offset !== 'Z'
       ? { version: 3, columns: mapping, transactionTypes, defaultOffset: offset }
       : labels.length
         ? { version: 2, columns: mapping, transactionTypes }
@@ -124,18 +145,19 @@ export function ColumnMapper({
       <legend>{tr.customFormat}</legend>
       <p className="small muted">{tr.mappingHint}</p>
       {file && file.size > MAX_BYTES && <p role="alert">{tr.errors.tooLarge}</p>}
-      {failed && <p role="alert">{tr.errors.invalidMapping}</p>}
+      {visible?.failed && <p role="alert">{tr.errors.invalidMapping}</p>}
       {saved.length > 0 && (
         <label>
           {tr.reuseMapping}
           <select
             value={preset}
-            disabled={!headers.length}
+            disabled={!file || file.size > MAX_BYTES}
             onChange={(e) => {
               setPreset(e.target.value);
-              const { columns, transactionTypes, defaultOffset } = splitColumnMapping(
-                saved.find((item) => item.id === e.target.value)?.mapping ?? {},
-              );
+              const { columns, transactionTypes, defaultOffset, delimiter, decimalMark } =
+                splitColumnMapping(saved.find((item) => item.id === e.target.value)?.mapping ?? {});
+              setDelimiter(delimiter);
+              setDecimalMark(decimalMark ?? '');
               setMapping(columns);
               setOffset(defaultOffset);
               setLabels(transactionTypes.map((label) => ({ ...label, key: nextKey.current++ })));
@@ -149,6 +171,44 @@ export function ColumnMapper({
             ))}
           </select>
         </label>
+      )}
+      <label>
+        {tr.delimiter}
+        <select
+          value={delimiter}
+          onChange={(e) => {
+            setDelimiter(e.target.value as CsvDelimiter);
+            if (!decimalMark && e.target.value !== ',') setDecimalMark('.');
+            setMapping(null);
+            setPreset('');
+          }}
+        >
+          {csvDelimiters.map((value) => (
+            <option key={value} value={value}>
+              {tr.delimiterNames[value]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        {tr.decimalMark}
+        <select
+          value={decimalMark}
+          aria-describedby={decimalMark ? 'csv-number-hint' : undefined}
+          onChange={(event) => {
+            setDecimalMark(event.target.value as CsvDecimalMark | '');
+            setPreset('');
+          }}
+        >
+          {delimiter === ',' && <option value="">{tr.originalNumbers}</option>}
+          <option value=".">{tr.decimalMarks['.']}</option>
+          <option value=",">{tr.decimalMarks[',']}</option>
+        </select>
+      </label>
+      {decimalMark && (
+        <p className="hint" id="csv-number-hint">
+          {tr.numberHint}
+        </p>
       )}
       <label>
         <span id="csv-offset-label">{tr.sourceOffset}</span>
