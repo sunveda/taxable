@@ -16,15 +16,9 @@ import {
   type Caller,
   type Database,
 } from '@svdt/db';
-import {
-  csvImporters,
-  decodeText,
-  importCsv,
-  matchTransfers,
-  UnknownFormatError,
-} from '@svdt/importers';
+import { csvImporters, decodeText, importCsv, UnknownFormatError } from '@svdt/importers';
 import { getRulePack, UnsupportedTaxYearError } from '@svdt/rule-packs';
-import { calculate, type Override } from '@svdt/tax-engine';
+import { calculateWithTransfers, type Override } from '@svdt/tax-engine';
 import { bodyLimit } from 'hono/body-limit';
 import type { Context } from 'hono';
 import {
@@ -397,8 +391,7 @@ export function createApp(database: Database) {
       path: '/v1/users/{userId}/calculations',
       security,
       description:
-        'Computes a tax year from the stored ledger and overrides: transfers are matched, then ' +
-        'the engine runs. Derived data is recomputed on every call, never stored (ADR-0009).',
+        'Applies source corrections before matching transfers, then applies corrections to the matched transfers and calculates the tax year. Derived data is recomputed on every call (ADR-0009).',
       request: {
         params: UserIdParams,
         body: { content: { 'application/json': { schema: CalculateBody } } },
@@ -424,7 +417,6 @@ export function createApp(database: Database) {
       });
       if (!data) return c.json(noUser, 404);
 
-      const matched = matchTransfers(data.ledger);
       const overrides: Override[] = data.overrides.map((o) => ({
         id: o.id,
         eventId: o.eventId,
@@ -434,17 +426,17 @@ export function createApp(database: Database) {
         action: o.action as Override['action'],
       }));
       try {
-        const result = calculate({
+        const result = calculateWithTransfers({
           rulePack: getRulePack(body.jurisdiction),
           taxYear: body.taxYear,
-          events: matched.events,
+          events: data.ledger,
           overrides,
           ...(body.methods ? { methods: compact(body.methods) } : {}),
           ...(body.timeZone ? { timeZone: body.timeZone } : {}),
         });
         // Decimals serialize as exact strings (ADR-0008).
         const plain = JSON.parse(JSON.stringify(result)) as z.infer<typeof CalculationSchema>;
-        return c.json({ ...plain, transferMatches: matched.matches }, 200);
+        return c.json(plain, 200);
       } catch (e) {
         if (e instanceof UnsupportedTaxYearError) {
           return c.json(errorBody('unsupported_tax_year', e.message), 422);
