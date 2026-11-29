@@ -4,6 +4,7 @@ import {
   canonicalTransactionTypes,
   isFixedUtcOffset,
   maxEncodedMappingLength,
+  maxCsvHeaderRecord,
 } from '@svdt/domain';
 import { z } from '@hono/zod-openapi';
 
@@ -113,6 +114,12 @@ const mappedUtcOffset = z.string().refine(isFixedUtcOffset).openapi({
     'Default for unzoned timestamps and acquisition times. Z or a signed HH:MM up to 14:00, excluding -00:00.',
 });
 
+const mappedDialect = mappedColumns.extend({
+  defaultOffset: mappedUtcOffset,
+  delimiter: z.enum(csvDelimiters),
+  decimalMark: z.enum(csvDecimalMarks).optional(),
+});
+
 export const ImportListSchema = z
   .object({
     data: z.array(
@@ -126,11 +133,10 @@ export const ImportListSchema = z
             z.record(z.string(), z.string()),
             mappedColumns.extend({ version: z.literal(2) }),
             mappedColumns.extend({ version: z.literal(3), defaultOffset: mappedUtcOffset }),
-            mappedColumns.extend({
-              version: z.literal(4),
-              defaultOffset: mappedUtcOffset,
-              delimiter: z.enum(csvDelimiters),
-              decimalMark: z.enum(csvDecimalMarks).optional(),
+            mappedDialect.extend({ version: z.literal(4) }),
+            mappedDialect.extend({
+              version: z.literal(5),
+              headerRecord: z.number().int().min(1).max(maxCsvHeaderRecord),
             }),
           ])
           .nullable(),
@@ -291,6 +297,6 @@ export const CalculationSchema = z
 export const ImportHeaders = z.object({
   'x-svdt-column-mapping': z.string().max(maxEncodedMappingLength).optional().openapi({
     description:
-      'Percent-encoded JSON column mapping. Version 2 adds transaction labels. Version 3 also sets the default UTC offset for unzoned transaction and acquisition times. Version 4 also sets the field delimiter (comma, semicolon or tab) and accepts a decimalMark of period (default) or comma.',
+      'Percent-encoded JSON column mapping. Version 2 adds transaction labels. Version 3 also sets the default UTC offset for unzoned transaction and acquisition times. Version 4 also sets the field delimiter (comma, semicolon or tab) and accepts a decimalMark of period (default) or comma. Version 5 selects a 1-based headerRecord among the first 15 nonempty records. With version 5, omitting decimalMark preserves standard CSV number handling for comma-delimited files and defaults to period otherwise.',
   }),
 });

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { ColumnMappingError, importCsv, mappedCsvId, validateColumnMapping } from '../src/index';
+import {
+  ColumnMappingError,
+  importCsv,
+  mappedCsvId,
+  validateColumnMapping,
+  sampleCsvRecords,
+  UnclosedCsvQuoteError,
+} from '../src/index';
 
 const mapping = {
   timestamp: '約定日時',
@@ -363,5 +370,58 @@ describe('mapped decimal marks', () => {
     expect(() => validateColumnMapping({ ...mapping, decimalMark: ':' })).toThrow(
       ColumnMappingError,
     );
+  });
+});
+
+describe('mapped header records', () => {
+  const header = 'timestamp,type,received_asset,received_quantity';
+  const columns = Object.fromEntries(header.split(',').map((field) => [field, field]));
+  const columnMapping = {
+    version: 5,
+    headerRecord: 3,
+    columns,
+    transactionTypes: [],
+    defaultOffset: 'Z',
+    delimiter: ',',
+  } as const;
+  const ctx = { accountId: 'desk', columnMapping: { ...columnMapping, transactionTypes: [] } };
+  const rows = header + '\r\n2025-01-01T00:00:00Z,deposit,BTC,"1,234"\r\ninvalid,deposit,BTC,2';
+  const prefixed = '\uFEFF\r\nAccount summary\r\n"from\r\nto"\r\n\r\n' + rows;
+
+  it('keeps physical source lines, row identity and standard numeric parsing past a preamble', () => {
+    const imported = importCsv(prefixed, ctx);
+    const original = importCsv(rows, { accountId: 'desk', columnMapping: columns });
+    expect(imported.events).toHaveLength(1);
+    expect(imported.events[0]).toMatchObject({
+      id: original.events[0]!.id,
+      sourceRef: 'line 7',
+      received: { quantity: '1234' },
+    });
+    expect(imported.warnings[0]?.line).toBe(8);
+    expect(imported.stats.rows).toBe(2);
+    expect(() => importCsv(prefixed, { accountId: 'desk', columnMapping: columns })).toThrow(
+      ColumnMappingError,
+    );
+    expect(() => importCsv('extra\n' + prefixed, ctx)).toThrow(ColumnMappingError);
+  });
+
+  it('requires a present and unambiguous header within the first 15 records', () => {
+    for (const value of [0, 16, 1.2, '3', null, undefined]) {
+      expect(() => validateColumnMapping({ ...columnMapping, headerRecord: value })).toThrow(
+        ColumnMappingError,
+      );
+    }
+    expect(() => importCsv(prefixed.replace(header, header + ',type'), ctx)).toThrow(
+      ColumnMappingError,
+    );
+    expect(() => importCsv('only one record', ctx)).toThrow(ColumnMappingError);
+    const last = { ...ctx, columnMapping: { ...ctx.columnMapping, headerRecord: 15 } };
+    expect(importCsv('report\n'.repeat(14) + rows, last).events).toHaveLength(1);
+  });
+
+  it('offers complete records before a broken quote and still rejects the full import', () => {
+    const broken = prefixed + '\r\n"unfinished';
+    expect(sampleCsvRecords(broken, 65, ',').map((record) => record.line)).toEqual([2, 3, 6, 7, 8]);
+    expect(() => importCsv(broken, ctx)).toThrow(UnclosedCsvQuoteError);
   });
 });

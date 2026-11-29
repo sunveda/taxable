@@ -5,6 +5,7 @@ import {
   type CsvDecimalMark,
   type CsvDelimiter,
   maxEncodedMappingLength,
+  maxCsvHeaderRecord,
   isFixedUtcOffset,
   type FixedUtcOffset,
   type ColumnMapping,
@@ -56,7 +57,9 @@ const types = new Set<string>(canonicalTransactionTypes);
 function isVersionedMapping(
   mapping: ColumnMapping,
 ): mapping is Extract<ColumnMapping, { version: number }> {
-  return mapping.version === 2 || mapping.version === 3 || mapping.version === 4;
+  return (
+    mapping.version === 2 || mapping.version === 3 || mapping.version === 4 || mapping.version === 5
+  );
 }
 
 export function splitColumnMapping(mapping: ColumnMapping): {
@@ -65,15 +68,29 @@ export function splitColumnMapping(mapping: ColumnMapping): {
   defaultOffset: FixedUtcOffset;
   delimiter: CsvDelimiter;
   decimalMark?: CsvDecimalMark;
+  headerRecord: number;
 } {
   if (!isVersionedMapping(mapping))
-    return { columns: mapping, transactionTypes: [], defaultOffset: 'Z', delimiter: ',' };
+    return {
+      columns: mapping,
+      transactionTypes: [],
+      defaultOffset: 'Z',
+      delimiter: ',',
+      headerRecord: 1,
+    };
+  const dialect = mapping.version === 4 || mapping.version === 5 ? mapping : undefined;
+  const delimiter = dialect?.delimiter ?? ',';
+  // Version 4 always used strict, ungrouped numbers. Picking a later header on an
+  // otherwise standard CSV must preserve legacy numbers such as "1,234".
+  const decimalMark =
+    dialect?.decimalMark ?? (mapping.version === 4 || delimiter !== ',' ? '.' : undefined);
   return {
     columns: mapping.columns,
     transactionTypes: mapping.transactionTypes,
     defaultOffset: mapping.version === 2 ? 'Z' : mapping.defaultOffset,
-    delimiter: mapping.version === 4 ? mapping.delimiter : ',',
-    ...(mapping.version === 4 ? { decimalMark: mapping.decimalMark ?? '.' } : {}),
+    delimiter,
+    headerRecord: mapping.version === 5 ? mapping.headerRecord : 1,
+    ...(decimalMark ? { decimalMark } : {}),
   };
 }
 
@@ -81,7 +98,8 @@ export function validateColumnMapping(value: unknown): ColumnMapping {
   if (!isRecord(value)) throw new ColumnMappingError();
   if (encodeURIComponent(JSON.stringify(value)).length > maxEncodedMappingLength)
     throw new ColumnMappingError();
-  const expanded = value.version === 2 || value.version === 3 || value.version === 4;
+  const expanded =
+    value.version === 2 || value.version === 3 || value.version === 4 || value.version === 5;
   const rawColumns = expanded ? value.columns : value;
   if (!isRecord(rawColumns)) throw new ColumnMappingError();
   const columns: Record<string, string> = {};
@@ -110,25 +128,34 @@ export function validateColumnMapping(value: unknown): ColumnMapping {
     seen.add(entry.source);
     transactionTypes.push({ source: entry.source, type: entry.type as TransactionLabel['type'] });
   }
-  if (value.version === 4) {
+  if (value.version === 4 || value.version === 5) {
     const delimiter = csvDelimiters.find((item) => item === value.delimiter);
     const hasDecimalMark = 'decimalMark' in value;
     const decimalMark = csvDecimalMarks.find((item) => item === value.decimalMark);
     if (
-      fieldCount !== (hasDecimalMark ? 6 : 5) ||
+      fieldCount !== 5 + Number(hasDecimalMark) + Number(value.version === 5) ||
       !delimiter ||
       (hasDecimalMark && !decimalMark) ||
       !isFixedUtcOffset(value.defaultOffset)
     )
       throw new ColumnMappingError();
-    return {
-      version: 4,
+    const dialect = {
       columns,
       transactionTypes,
       defaultOffset: value.defaultOffset,
       delimiter,
       ...(decimalMark ? { decimalMark } : {}),
     };
+    if (value.version === 4) return { version: 4, ...dialect };
+    const record = value.headerRecord;
+    if (
+      typeof record !== 'number' ||
+      !Number.isInteger(record) ||
+      record < 1 ||
+      record > maxCsvHeaderRecord
+    )
+      throw new ColumnMappingError();
+    return { version: 5, ...dialect, headerRecord: record };
   }
   if (value.version === 3) {
     if (fieldCount !== 4 || !isFixedUtcOffset(value.defaultOffset)) throw new ColumnMappingError();
@@ -138,12 +165,12 @@ export function validateColumnMapping(value: unknown): ColumnMapping {
   return { version: 2, columns, transactionTypes };
 }
 
-/** A mapped export starts with its header. Keep physical source line numbers for warnings and evidence. */
+/** Skip preamble records while retaining physical source lines for warnings and evidence. */
 export function mappedTable(
   records: RawRecord[],
-  { columns, transactionTypes }: ReturnType<typeof splitColumnMapping>,
+  { columns, transactionTypes, headerRecord }: ReturnType<typeof splitColumnMapping>,
 ): CsvTable {
-  const header = records[0];
+  const header = records[headerRecord - 1];
   if (!header) throw new ColumnMappingError();
   const source = header.fields.map(normalizeHeader);
   const aliases = new Map(transactionTypes.map(({ source, type }) => [source, type]));
@@ -163,7 +190,7 @@ export function mappedTable(
   return {
     header: fields.map(({ field }) => field),
     headerLine: header.line,
-    rows: records.slice(1).map(({ line, fields: values }) => {
+    rows: records.slice(headerRecord).map(({ line, fields: values }) => {
       const cells = Object.fromEntries(
         fields.map(({ field, index }) => [field, (values[index] ?? '').trim()]),
       );

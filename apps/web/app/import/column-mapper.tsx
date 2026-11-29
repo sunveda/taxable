@@ -1,16 +1,18 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   canonicalColumns,
   decodeText,
   normalizeHeader,
-  parseCsvRecords,
+  sampleCsvRecords,
+  type RawRecord,
   splitColumnMapping,
   type ColumnMapping,
 } from '@svdt/importers';
 import {
   csvDelimiters,
+  maxCsvHeaderRecord,
   type CsvDelimiter,
   type CsvDecimalMark,
   canonicalTransactionTypes,
@@ -42,15 +44,29 @@ export function ColumnMapper({
   const [delimiter, setDelimiter] = useState<CsvDelimiter>(',');
   const [decimalMark, setDecimalMark] = useState<CsvDecimalMark | ''>('');
   const [selection, setMapping] = useState<Record<string, string> | null>(null);
+  const [headerRecord, setHeaderRecord] = useState(1);
   const [sample, setSample] = useState<{
+    file: File;
     delimiter: CsvDelimiter;
-    header: string[];
-    usable: string[];
-    rows: string[][];
-    failed: boolean;
+    records: RawRecord[];
   }>();
-  const visible = sample?.delimiter === delimiter ? sample : undefined;
-  const headers = visible?.usable ?? [];
+  const records =
+    sample?.file === file && sample?.delimiter === delimiter ? sample.records : undefined;
+  const selectedHeader = records?.[headerRecord - 1];
+  const missingHeader = records?.length && !selectedHeader ? tr.missingHeader(headerRecord) : '';
+  const { header, headers } = useMemo(() => {
+    const header = selectedHeader?.fields.map(normalizeHeader) ?? [];
+    const unique = new Set<string>();
+    const duplicates = new Set<string>();
+    for (const name of header) {
+      if (unique.has(name)) duplicates.add(name);
+      unique.add(name);
+    }
+    return {
+      header,
+      headers: [...unique].filter((name) => name && name.length <= 128 && !duplicates.has(name)),
+    };
+  }, [selectedHeader]);
   const mapping =
     selection ??
     Object.fromEntries(
@@ -71,36 +87,11 @@ export function ColumnMapper({
       if (!file || file.size > MAX_BYTES) return;
       const bytes = new Uint8Array(await file.arrayBuffer());
       const text = decodeText(bytes).text;
-      const [first] = parseCsvRecords(text, 1, delimiter);
-      if (!first) throw new Error();
-      const seen = new Set<string>(),
-        duplicates = new Set<string>();
-      for (const field of first.fields.map(normalizeHeader)) {
-        if (seen.has(field)) duplicates.add(field);
-        seen.add(field);
-      }
-      const usable = [...seen].filter((h) => h && h.length <= 128 && !duplicates.has(h));
-      if (!usable.length) throw new Error();
-      // Preview reports malformed data rows. Keep the header available for manual mapping.
-      let rows: string[][] = [];
-      try {
-        rows = parseCsvRecords(text, 51, delimiter)
-          .slice(1)
-          .map((row) => row.fields);
-      } catch {
-        /* Suggestions are optional. */
-      }
-      if (current)
-        setSample({
-          delimiter,
-          header: first.fields.map(normalizeHeader),
-          rows,
-          usable,
-          failed: false,
-        });
+      const records = sampleCsvRecords(text, maxCsvHeaderRecord + 50, delimiter);
+      if (current) setSample({ file, delimiter, records });
     }
     readHeader().catch(() => {
-      if (current) setSample({ delimiter, header: [], rows: [], usable: [], failed: true });
+      if (current && file) setSample({ file, delimiter, records: [] });
     });
     return () => {
       current = false;
@@ -108,13 +99,11 @@ export function ColumnMapper({
   }, [file, delimiter]);
 
   const typeIndex =
-    mapping.type && headers.includes(mapping.type)
-      ? (visible?.header.indexOf(mapping.type) ?? -1)
-      : -1;
+    mapping.type && headers.includes(mapping.type) ? header.indexOf(mapping.type) : -1;
   const suggestions = [
     ...new Set(
-      (visible?.rows ?? [])
-        .map((row) => row[typeIndex]?.trim())
+      (records?.slice(headerRecord, headerRecord + 50) ?? [])
+        .map((row) => row.fields[typeIndex]?.trim())
         .filter(
           (value): value is string =>
             !!value &&
@@ -124,20 +113,23 @@ export function ColumnMapper({
     ),
   ];
   const transactionTypes = labels.map(({ source, type }) => ({ source: source.trim(), type }));
-  const definition = decimalMark
-    ? {
-        version: 4,
-        columns: mapping,
-        transactionTypes,
-        defaultOffset: offset,
-        delimiter,
-        decimalMark,
-      }
-    : offset !== 'Z'
-      ? { version: 3, columns: mapping, transactionTypes, defaultOffset: offset }
-      : labels.length
-        ? { version: 2, columns: mapping, transactionTypes }
-        : mapping;
+  const dialect = {
+    columns: mapping,
+    transactionTypes,
+    defaultOffset: offset,
+    delimiter,
+    ...(decimalMark ? { decimalMark } : {}),
+  };
+  const definition =
+    headerRecord !== 1
+      ? { version: 5, ...dialect, headerRecord }
+      : decimalMark
+        ? { version: 4, ...dialect }
+        : offset !== 'Z'
+          ? { version: 3, columns: mapping, transactionTypes, defaultOffset: offset }
+          : labels.length
+            ? { version: 2, columns: mapping, transactionTypes }
+            : mapping;
   const serialized = JSON.stringify(definition);
   const tooLarge = encodeURIComponent(serialized).length > maxEncodedMappingLength;
   return (
@@ -145,7 +137,9 @@ export function ColumnMapper({
       <legend>{tr.customFormat}</legend>
       <p className="small muted">{tr.mappingHint}</p>
       {file && file.size > MAX_BYTES && <p role="alert">{tr.errors.tooLarge}</p>}
-      {visible?.failed && <p role="alert">{tr.errors.invalidMapping}</p>}
+      {records && !headers.length && !missingHeader && (
+        <p role="alert">{tr.errors.invalidMapping}</p>
+      )}
       {saved.length > 0 && (
         <label>
           {tr.reuseMapping}
@@ -154,9 +148,18 @@ export function ColumnMapper({
             disabled={!file || file.size > MAX_BYTES}
             onChange={(e) => {
               setPreset(e.target.value);
-              const { columns, transactionTypes, defaultOffset, delimiter, decimalMark } =
-                splitColumnMapping(saved.find((item) => item.id === e.target.value)?.mapping ?? {});
+              const {
+                columns,
+                transactionTypes,
+                defaultOffset,
+                delimiter,
+                decimalMark,
+                headerRecord,
+              } = splitColumnMapping(
+                saved.find((item) => item.id === e.target.value)?.mapping ?? {},
+              );
               setDelimiter(delimiter);
+              setHeaderRecord(headerRecord);
               setDecimalMark(decimalMark ?? '');
               setMapping(columns);
               setOffset(defaultOffset);
@@ -190,6 +193,38 @@ export function ColumnMapper({
           ))}
         </select>
       </label>
+      <label>
+        {tr.headerRow}
+        <select
+          value={headerRecord}
+          disabled={!records?.length}
+          aria-invalid={!!missingHeader}
+          aria-describedby={missingHeader ? 'csv-missing-header' : undefined}
+          ref={(input) => input?.setCustomValidity(missingHeader)}
+          onChange={(event) => {
+            setHeaderRecord(Number(event.target.value));
+            setPreset('');
+          }}
+        >
+          {(!records || records.length < headerRecord) && (
+            <option value={headerRecord}>{tr.recordNumber(headerRecord)}</option>
+          )}
+          {records?.slice(0, maxCsvHeaderRecord).map(({ line, fields }, index) => (
+            <option key={index} value={index + 1}>
+              {tr.line(line)} ·{' '}
+              {fields
+                .slice(0, 3)
+                .map((value) => normalizeHeader(value).slice(0, 24))
+                .join(' / ')}
+            </option>
+          ))}
+        </select>
+      </label>
+      {missingHeader && (
+        <p className="notice error" role="alert" id="csv-missing-header">
+          {missingHeader}
+        </p>
+      )}
       <label>
         {tr.decimalMark}
         <select
@@ -274,7 +309,7 @@ export function ColumnMapper({
                   setMapping(next);
                 }}
               />
-              {missing && <span className="hint">{tr.missingColumn}</span>}
+              {missing && !missingHeader && <span className="hint">{tr.missingColumn}</span>}
             </label>
           );
         })}
