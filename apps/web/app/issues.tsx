@@ -4,6 +4,7 @@ import { money, swing } from '../lib/format';
 import { t, type Lang } from '../lib/i18n';
 import { addOverride } from './actions';
 import { SourceLinks } from './source-links';
+import { CorrectionNote } from './correction-note';
 import { SubmitButton } from './submit-button';
 
 /** Fix-queue items, in the engine's order (largest impact first, unknowns never buried). */
@@ -94,6 +95,7 @@ function IssueItem({
             {Object.entries(issue.suggestedResolution.override.action).map(([k, v]) => (
               <input key={k} type="hidden" name={k} value={String(v)} />
             ))}
+            <CorrectionNote lang={lang} />
             <SubmitButton>{tr.fixes.apply}</SubmitButton>
           </form>
         ) : null}
@@ -132,6 +134,7 @@ function ManualFix({
               {tr.fixes.unitPrice} ({currency})
               <input name="unitPrice" inputMode="decimal" required placeholder="0" />
             </label>
+            <CorrectionNote lang={lang} />
             <SubmitButton secondary>{tr.fixes.save}</SubmitButton>
           </form>
         </details>
@@ -162,6 +165,7 @@ function ManualFix({
               {tr.fixes.acquiredAt}
               <input name="acquiredAt" type="date" required={dateOnly} />
             </label>
+            <CorrectionNote lang={lang} />
             <SubmitButton secondary>{tr.fixes.save}</SubmitButton>
           </form>
         </details>
@@ -176,6 +180,7 @@ function ManualFix({
               {hidden}
               <input type="hidden" name="type" value="classify_withdrawal" />
               <input type="hidden" name="as" value="own_wallet" />
+              <CorrectionNote lang={lang} />
               <SubmitButton secondary>{tr.fixes.ownWallet}</SubmitButton>
             </form>
           </div>
@@ -187,6 +192,7 @@ function ManualFix({
               {tr.fixes.proceeds} ({currency})
               <input name="proceeds" inputMode="decimal" placeholder="0" />
             </label>
+            <CorrectionNote lang={lang} />
             <SubmitButton secondary>{tr.fixes.spent}</SubmitButton>
           </form>
         </details>
