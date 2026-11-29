@@ -1,4 +1,10 @@
-import { importCsv as parseCsv, decodeText, matchTransfers } from '@svdt/importers';
+import {
+  importCsv as parseCsv,
+  decodeText,
+  matchTransfers,
+  UnclosedCsvQuoteError,
+  UnknownFormatError,
+} from '@svdt/importers';
 import type { LedgerEvent as EngineEvent } from '@svdt/domain';
 import { getRulePack } from '@svdt/rule-packs';
 import { calculate, type Override } from '@svdt/tax-engine';
@@ -73,7 +79,10 @@ export const demoBackend: Backend = {
     try {
       parsed = parseCsv(text, { accountId: account, ...(importerId ? { importerId } : {}) });
     } catch (e) {
-      throw new ApiError(422, 'unknown_format', e instanceof Error ? e.message : String(e));
+      if (e instanceof UnclosedCsvQuoteError)
+        throw new ApiError(422, 'unclosed_csv_quote', e.message, e.line);
+      if (e instanceof UnknownFormatError) throw new ApiError(422, 'unknown_format', e.message);
+      throw e;
     }
     const importId = newId('imp');
     let upserted = 0;

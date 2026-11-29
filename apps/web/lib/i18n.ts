@@ -80,6 +80,7 @@ const ja = {
       tooLarge: 'ファイルが大きすぎます（4MBまで）。',
       unknownFormat:
         '対応していない形式です。svdt標準CSV形式に変換してから取り込んでください（docs/spec/canonical-csv.md）。',
+      unclosedQuote: '引用符が閉じていません。CSVを修正してから、もう一度取り込んでください。',
       generic: '取り込みに失敗しました。',
     },
   },
@@ -323,6 +324,8 @@ const en: Dict = {
       tooLarge: 'The file is too large (4 MB maximum).',
       unknownFormat:
         'Unrecognized format. Convert it to the svdt canonical CSV first (docs/spec/canonical-csv.md).',
+      unclosedQuote:
+        'A quoted field is missing its closing quote. Correct the CSV and upload it again.',
       generic: 'The import failed.',
     },
   },
