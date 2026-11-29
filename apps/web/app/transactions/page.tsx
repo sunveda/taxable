@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import type { AssetAmount, EventRow } from '../../lib/api-types';
+import { describeEvent, kindLabel } from '../../lib/event-display';
 import { getBackend } from '../../lib/backend';
-import { asset, dateTime, qty } from '../../lib/format';
-import { t, type Lang } from '../../lib/i18n';
+import { dateTime } from '../../lib/format';
+import { t } from '../../lib/i18n';
 import { getSession } from '../../lib/session';
 
 export const metadata: Metadata = { title: 'Transactions' };
@@ -52,9 +52,9 @@ export default async function Transactions({
                     </td>
                     <td>{r.accountName}</td>
                     <td>
-                      <span className="badge">{kindLabel(r, session.lang)}</span>
+                      <span className="badge">{kindLabel(r.event, session.lang)}</span>
                     </td>
-                    <td>{describe(r, session.lang)}</td>
+                    <td>{describeEvent(r.event, session.lang)}</td>
                     <td>
                       <code>{r.id}</code>
                     </td>
@@ -77,37 +77,4 @@ export default async function Transactions({
       </section>
     </>
   );
-}
-
-function kindLabel(r: EventRow, lang: Lang): string {
-  const k = t(lang).tx.kinds;
-  const e = r.event;
-  if (e.kind === 'trade') {
-    if (e.sent.asset.startsWith('fiat:')) return k.buy;
-    if (e.received.asset.startsWith('fiat:')) return k.sell;
-    return k.swap;
-  }
-  return k[e.kind];
-}
-
-const amt = (a: AssetAmount) => `${qty(a.quantity)} ${asset(a.asset)}`;
-
-function describe(r: EventRow, lang: Lang): string {
-  const tr = t(lang).tx;
-  const e = r.event;
-  const fee = 'fee' in e && e.fee && e.kind !== 'fee' ? ` (${tr.fee} ${amt(e.fee)})` : '';
-  switch (e.kind) {
-    case 'trade':
-      return `${amt(e.sent)} → ${amt(e.received)}${fee}`;
-    case 'transfer':
-      return `${qty(e.quantity)} ${asset(e.asset)}: ${e.fromAccountId} → ${e.toAccountId}${fee}`;
-    case 'income':
-      return `+${amt(e.received)}`;
-    case 'fee':
-      return `−${amt(e.fee)}`;
-    case 'external_deposit':
-      return `+${amt(e.received)}`;
-    case 'external_withdrawal':
-      return `−${amt(e.sent)}`;
-  }
 }

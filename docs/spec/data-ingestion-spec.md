@@ -44,6 +44,8 @@ matchTransfers(events, { windowHours?, maxFeeRatio? })
 - API and on-chain importers will emit the same `LedgerEvent`s.
 - **Warnings** carry a line number and a code: `unknown_type`, `unsupported_type`, `invalid_number`, `invalid_timestamp`, `unrecognized_row`, `assumption`. A row is never dropped without one, except intentional skips (fiat deposits, internal moves), which are counted in `stats.skipped`.
 
+On the web import form, **Preview CSV** reads the selected file on the device using the same decoder and importer as the upload. It shows the recognized format, encoding, parsed row counts, up to ten normalized transactions and every parser warning with its source line. Edit the file, account or format to discard the preview. **Import** saves the original file and checks for conflicts with existing ledger transactions.
+
 ### 3.1 Format verification policy
 - `unverified` importers are built from public descriptions and synthetic fixtures. They must not be offered to users as "supported" until tested against anonymized real exports, which are then committed as fixtures.
 - `verified` importers carry real-export fixtures. Any format change found in the wild becomes a new importer version (e.g. `…csv.v3`); old versions stay so older files still import.
