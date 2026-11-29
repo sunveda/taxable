@@ -199,6 +199,43 @@ describe('import → fix queue → override → recalculate', () => {
     expect(calculation.issues).toEqual([]);
   });
 
+  it('imports overlapping bitbank brokerage downloads and calculates a yen disposal in Japan time', async () => {
+    const userId = await newUser();
+    const header = '注文ID,通貨,売/買,数量,指値価格,売買日時';
+    const buy = '90071992547409930,btc,買,0.002,8000000,2025/01/01 00:05:00';
+    const sell = '90071992547409931,btc,売,0.001,10000000,2025/12/31 23:55:00';
+    const send = async (rows: string[]) => {
+      const response = await importCsv(userId, [header, ...rows].join('\r\n'), 'bitbank');
+      expect(response.status).toBe(201);
+      return response.json();
+    };
+    expect(await send([buy, sell])).toMatchObject({
+      importer: { id: 'bitbank.brokerage.csv.v1', status: 'unverified' },
+      upserted: 2,
+      warnings: [
+        { line: 2, code: 'assumption' },
+        { line: 3, code: 'assumption' },
+      ],
+    });
+    expect(await send([sell])).toMatchObject({ upserted: 1, conflicts: [] });
+    const ledger = await (await call('GET', `/v1/users/${userId}/events`)).json();
+    expect(ledger).toMatchObject({
+      data: [
+        { event: { received: { asset: 'BTC', quantity: '0.002' }, sourceRef: 'line 2' } },
+        { event: { sent: { asset: 'BTC', quantity: '0.001' }, sourceRef: 'line 2' } },
+      ],
+    });
+    const response = await call('POST', `/v1/users/${userId}/calculations`, {
+      json: { jurisdiction: 'jp', taxYear: 2025 },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      disposals: [{ asset: 'BTC', proceeds: '10000', gain: '2000' }],
+      summary: { model: 'jp_miscellaneous_income', miscellaneousIncome: '2000' },
+      issues: [],
+    });
+  });
+
   it('runs the whole loop', async () => {
     const userId = await newUser();
 
