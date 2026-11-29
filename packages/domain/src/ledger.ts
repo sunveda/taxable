@@ -113,6 +113,31 @@ export interface ExternalWithdrawalEvent extends EventBase {
   sent: AssetAmount;
 }
 
+/** Normalized event types exposed by the ledger listing and its filters. */
+export const ledgerEventKinds = [
+  'trade',
+  'transfer',
+  'income',
+  'fee',
+  'external_deposit',
+  'external_withdrawal',
+] as const satisfies readonly LedgerEvent['kind'][];
+
+export interface LedgerEventFilters {
+  account?: string;
+  kind?: LedgerEvent['kind'];
+}
+
+export function matchesLedgerFilters(
+  row: { accountName: string; event: { kind: LedgerEvent['kind'] } },
+  filters: LedgerEventFilters,
+): boolean {
+  return (
+    (!filters.account || row.accountName === filters.account) &&
+    (!filters.kind || row.event.kind === filters.kind)
+  );
+}
+
 export type LedgerEvent =
   | TradeEvent
   | TransferEvent

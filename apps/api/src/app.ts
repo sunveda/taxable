@@ -1,4 +1,4 @@
-import { ledgerExportRoute, exportLedger } from './ledger-export';
+import { ledgerExportRoute, selectionExportRoute, exportLedger } from './ledger-export';
 import { normalizeOpeningBalances } from './opening-balances';
 import { normalizeQuotes } from './price-snapshots';
 import { compareSavedReports } from './report-comparison';
@@ -499,7 +499,7 @@ export function createApp(database: Database) {
     }),
     async (c) => {
       const { userId } = c.req.valid('param');
-      const { limit, cursor, eventId, includeSourceRows } = c.req.valid('query');
+      const { limit, cursor, eventId, includeSourceRows, account, kind } = c.req.valid('query');
       const withSource = includeSourceRows === 'true';
       if (withSource && (!eventId || cursor))
         return c.json(
@@ -512,7 +512,9 @@ export function createApp(database: Database) {
       const result = await tenant(c, async (tx) => {
         if (!(await getUser(tx, tenantId, userId))) return null;
         const rows = await listEvents(tx, tenantId, userId, {
-          limit,
+          limit: limit + 1,
+          ...(account && { account }),
+          ...(kind && { kind }),
           ...(eventId ? { eventId } : {}),
           ...(after ? { after } : {}),
         });
@@ -525,11 +527,11 @@ export function createApp(database: Database) {
       });
       if (!result) return c.json(noUser, 404);
       const { rows, source } = result;
-      const last = !eventId && rows.length === limit ? rows[rows.length - 1] : undefined;
+      const last = rows.length > limit ? rows[limit - 1] : undefined;
       if (withSource) c.header('Cache-Control', 'private, no-store');
       return c.json(
         {
-          data: rows.map((r) => ({
+          data: rows.slice(0, limit).map((r) => ({
             ...r,
             event: r.event as unknown as Record<string, unknown>,
             ...(withSource && {
@@ -547,12 +549,32 @@ export function createApp(database: Database) {
 
   app.openapi(ledgerExportRoute, async (c) => {
     c.header('Cache-Control', 'private, no-store');
+    if (c.req.query('account') !== undefined || c.req.query('kind') !== undefined)
+      return c.json(
+        errorBody('invalid_request', 'Use /ledger-export/selection for filtered downloads.'),
+        400,
+      );
     const { format } = c.req.valid('query');
     const { userId } = c.req.valid('param');
     const body = await exportLedger(database, c.var.caller.tenantId, userId, format);
     if (body === null) return c.json(noUser, 404);
     return c.body(body, 200, {
       'Content-Disposition': `attachment; filename="svdt-ledger.${format}"`,
+      'Content-Type': format === 'json' ? 'application/json' : 'text/csv; charset=utf-8',
+    });
+  });
+
+  app.openapi(selectionExportRoute, async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    const { format, account, kind } = c.req.valid('query');
+    const { userId } = c.req.valid('param');
+    const body = await exportLedger(database, c.var.caller.tenantId, userId, format, {
+      ...(account && { account }),
+      ...(kind && { kind }),
+    });
+    if (body === null) return c.json(noUser, 404);
+    return c.body(body, 200, {
+      'Content-Disposition': `attachment; filename="svdt-transactions-selection.${format}"`,
       'Content-Type': format === 'json' ? 'application/json' : 'text/csv; charset=utf-8',
     });
   });
