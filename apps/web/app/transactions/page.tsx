@@ -13,14 +13,16 @@ const PAGE = 100;
 export default async function Transactions({
   searchParams,
 }: {
-  searchParams: Promise<{ cursor?: string }>;
+  searchParams: Promise<{ cursor?: string; eventId?: string | string[] }>;
 }) {
   const session = await getSession();
   const tr = t(session.lang).tx;
-  const { cursor } = await searchParams;
+  const params = await searchParams;
+  const eventId = Array.isArray(params.eventId) ? params.eventId[0] : params.eventId;
+  const cursor = params.cursor;
   const page = await getBackend().listEvents(session.userId, {
     limit: PAGE,
-    ...(cursor ? { cursor } : {}),
+    ...(eventId ? { eventId } : cursor ? { cursor } : {}),
   });
   const tz = session.jurisdiction === 'jp' ? 'Asia/Tokyo' : 'America/New_York';
 
@@ -39,10 +41,11 @@ export default async function Transactions({
             {tr.schema}
           </a>
         </nav>
+        {eventId ? <Link href="/transactions">{tr.all}</Link> : null}
       </div>
       <section className="card">
         {page.data.length === 0 ? (
-          <p className="empty">{tr.empty}</p>
+          <p className="empty">{eventId ? tr.missing : tr.empty}</p>
         ) : (
           <div className="table-wrap">
             <table>
@@ -67,7 +70,20 @@ export default async function Transactions({
                     </td>
                     <td>{describe(r, session.lang)}</td>
                     <td>
-                      <code>{r.id}</code>
+                      {r.filename && <div>{r.filename}</div>}
+                      {r.event.sourceRef && (
+                        <div className="small">{sourceLabel(r.event.sourceRef, session.lang)}</div>
+                      )}
+                      {eventId ? (
+                        <code>{r.id}</code>
+                      ) : (
+                        <Link
+                          href={{ pathname: '/transactions', query: { eventId: r.id } }}
+                          prefetch={false}
+                        >
+                          <code>{r.id}</code>
+                        </Link>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -75,7 +91,7 @@ export default async function Transactions({
             </table>
           </div>
         )}
-        {page.nextCursor ? (
+        {!eventId && page.nextCursor ? (
           <p style={{ marginTop: 16 }}>
             <Link
               href={`/transactions?cursor=${encodeURIComponent(page.nextCursor)}`}
@@ -86,8 +102,58 @@ export default async function Transactions({
           </p>
         ) : null}
       </section>
+      {eventId && page.data[0] && <OriginalRows row={page.data[0]} lang={session.lang} />}
     </>
   );
+}
+
+function OriginalRows({ row, lang }: { row: EventRow; lang: Lang }) {
+  const tr = t(lang).tx;
+  const source = row.sourceRows;
+  const width =
+    source?.rows.reduce((n, record) => Math.max(n, record.fields.length), source.header.length) ??
+    0;
+  return (
+    <section className="card">
+      <h2>{tr.originalRows}</h2>
+      {source ? (
+        <div className="table-wrap">
+          <table>
+            {row.filename && <caption>{row.filename}</caption>}
+            <thead>
+              <tr>
+                <th scope="col">{tr.csvLine}</th>
+                {Array.from({ length: width }, (_, i) => (
+                  <th key={i} scope="col">
+                    {source.header[i] || tr.csvColumn(i + 1)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {source.rows.map((record) => (
+                <tr key={record.line}>
+                  <th scope="row">{record.line}</th>
+                  {record.fields.map((field, i) => (
+                    <td key={i} style={{ whiteSpace: 'pre-wrap' }}>
+                      {field}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="empty">{tr.sourceUnavailable}</p>
+      )}
+    </section>
+  );
+}
+
+function sourceLabel(ref: string, lang: Lang): string {
+  const lines = /^lines? (\d+(?:,\s*\d+)*)$/.exec(ref);
+  return lines ? t(lang).tx.sourceLines(lines[1]!.split(/,\s*/).join(', ')) : ref;
 }
 
 function kindLabel(r: EventRow, lang: Lang): string {

@@ -49,6 +49,14 @@ describe('JP: total average method (総平均法), the default', () => {
     expect(r.disposals.map((d) => [s(d.quantity), s(d.costBasis), s(d.gain)])).toEqual([
       ['2', '5000000', '2000000'],
     ]);
+    expect(JSON.parse(JSON.stringify(r.disposals[0]!.averageBasis))).toEqual({
+      method: 'TOTAL_AVERAGE',
+      openingQuantity: '3',
+      openingCost: '6000000',
+      acquiredQuantity: '1',
+      acquiredCost: '4000000',
+      unitCost: '2500000',
+    });
     expect(s(r.holdings[0]!.costBasis)).toBe('5000000');
   });
 
@@ -75,6 +83,26 @@ describe('JP: moving average method (移動平均法), when elected', () => {
     expect(r.disposals.map((d) => [s(d.costBasis), s(d.gain)])).toEqual([['1000000', '1500000']]);
     // Remaining: 1 BTC at ¥1,000,000 + 2 BTC at ¥6,000,000.
     expect(s(r.holdings[0]!.costBasis)).toBe('7000000');
+  });
+
+  it('preserves the pool at each sale and separates a later shortfall', () => {
+    const r = calculate({
+      rulePack: jp,
+      taxYear: 2025,
+      methods: { byAsset: { BTC: 'MOVING_AVERAGE' } },
+      events: [...year, sell('2025-12-01T03:00:00Z', 'coincheck', amt('4', 'BTC'), jpy('9000000'))],
+    });
+    const rows = r.disposals.map((d) => [
+      s(d.quantity),
+      s(d.costBasis),
+      d.basisShortfall,
+      d.averageBasis ?? null,
+    ]);
+    expect(JSON.parse(JSON.stringify(rows))).toEqual([
+      ['1', '1000000', false, { method: 'MOVING_AVERAGE', poolQuantity: '2', poolCost: '2000000' }],
+      ['3', '7000000', false, { method: 'MOVING_AVERAGE', poolQuantity: '3', poolCost: '7000000' }],
+      ['1', '0', true, null],
+    ]);
   });
 
   it('rejects US-style lot methods, falling back to total average with an issue', () => {

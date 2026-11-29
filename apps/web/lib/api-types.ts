@@ -1,5 +1,5 @@
 import type { Reconciliation, UnreportedRequest, UnreportedWorksheet } from './broker-statements';
-import type { ValuationSource } from '@svdt/tax-engine';
+import type { AverageBasis, ValuationSource } from '@svdt/tax-engine';
 import type { LedgerEvent } from '@svdt/domain';
 import type { CalculationProvenance } from '@svdt/tax-engine/report-provenance';
 
@@ -23,10 +23,12 @@ export type { AssetAmount, LedgerEvent } from '@svdt/domain';
 
 export interface EventRow {
   importId: string;
+  sourceRows?: { header: string[]; rows: { line: number; fields: string[] }[] } | null;
   id: string;
   accountName: string;
   occurredAt: string;
   importerId: string;
+  filename?: string | null;
   event: LedgerEvent;
 }
 
@@ -108,6 +110,7 @@ export interface Disposal {
   term: 'short' | 'long' | null;
   lotId: string | null;
   basisShortfall: boolean;
+  averageBasis?: AverageBasis<string>;
   ruleRefs: string[];
 }
 

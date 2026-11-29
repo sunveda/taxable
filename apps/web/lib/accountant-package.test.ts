@@ -52,6 +52,88 @@ describe('accountant package', () => {
     expect(rows(files['income.csv']!)).toEqual([]);
     expect(Object.keys(files)).toHaveLength(12);
   });
+  it('exports annual and moving inputs by disposal, keeping older and uncovered rows distinct', async () => {
+    const user = 'average-schedule-user';
+    const account = '=wallet,"大阪"';
+    const csv = [
+      'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,id',
+      '2025-12-01T00:00:00Z,trade,JPY,600,TRAIL,2,carry',
+      '2026-01-02T00:00:00Z,trade,JPY,600,TRAIL,1,buy',
+      '2026-02-01T00:00:00Z,trade,TRAIL,1.25,JPY,1000,sell',
+      '2026-08-01T00:00:00Z,trade,JPY,1000,TRAIL,1,later',
+      '2026-10-01T00:00:00Z,trade,TRAIL,3,JPY,2000,oversale',
+    ].join('\n');
+    await demoBackend.importCsv(user, {
+      account,
+      filename: 'annual.csv',
+      content: new TextEncoder().encode(csv),
+      importerId: 'svdt.canonical.v1',
+    });
+    for (const method of ['TOTAL_AVERAGE', 'MOVING_AVERAGE'] as const) {
+      const calc = await demoBackend.calculate(user, {
+        jurisdiction: 'jp',
+        taxYear: 2026,
+        methods: { default: method },
+      });
+      const [sale, covered, missing] = calc.disposals.filter((d) => d.asset === 'TRAIL');
+      expect(missing!.basisShortfall).toBe(true);
+      const files = await unpack(JSON.stringify(calc));
+      const schedule = rows(files['average-basis.csv']!).filter((r) => r.asset === 'TRAIL');
+      expect(schedule.map((r) => [r.disposalId, r.evidenceStatus])).toEqual([
+        [sale!.id, 'recorded'],
+        [covered!.id, 'recorded'],
+        [missing!.id, 'shortfall'],
+      ]);
+      expect(schedule[0]).toMatchObject({
+        eventId: sale!.eventId,
+        quantity: '1.25',
+        method,
+        currency: 'JPY',
+        accountId: "'" + account,
+        ...(method === 'TOTAL_AVERAGE'
+          ? {
+              costBasis: '687.5',
+              openingQuantity: '2',
+              openingCost: '600',
+              acquiredQuantity: '2',
+              acquiredCost: '1600',
+              unitCost: '550',
+              poolQuantity: '',
+              poolCost: '',
+            }
+          : {
+              costBasis: '500',
+              poolQuantity: '3',
+              poolCost: '1200',
+              openingQuantity: '',
+              openingCost: '',
+              acquiredQuantity: '',
+              acquiredCost: '',
+              unitCost: '',
+            }),
+      });
+      expect(schedule[2]).toMatchObject({
+        quantity: '0.25',
+        costBasis: '0',
+        poolCost: '',
+        openingCost: '',
+        unitCost: '',
+      });
+      delete sale!.averageBasis;
+      const legacy = await unpack(JSON.stringify(calc));
+      expect(
+        rows(legacy['average-basis.csv']!).find((row) => row.disposalId === sale!.id),
+      ).toMatchObject({
+        evidenceStatus: 'unrecorded',
+        costBasis: sale!.costBasis,
+        method,
+        unitCost: '',
+        poolQuantity: '',
+        openingCost: '',
+      });
+    }
+  });
+
   it('links exact valuation evidence to the reported field and lot-level row', async () => {
     const calc: Calculation = JSON.parse(fixture);
     const sale = calc.disposals[0]!;

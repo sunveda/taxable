@@ -104,6 +104,19 @@ export function normalizeHeader(cell: string): string {
   return cell.trim().replace(/\s+/g, ' ');
 }
 
+/** The first header matching this import format, after any export preamble. */
+export function findHeaderIndex(
+  records: RawRecord[],
+  requiredColumns: readonly string[],
+  scanRows = 15,
+): number {
+  for (let i = 0; i < Math.min(records.length, scanRows); i++) {
+    const header = records[i]!.fields.map(normalizeHeader);
+    if (requiredColumns.every((column) => header.includes(column))) return i;
+  }
+  return -1;
+}
+
 /**
  * Finds the first row (within the first `scanRows`) containing every required column and
  * uses it as the header. Rows before it (e.g. Coinbase's account preamble) are ignored.
@@ -113,18 +126,16 @@ export function toTable(
   requiredColumns: readonly string[],
   scanRows = 15,
 ): CsvTable | null {
-  for (let r = 0; r < Math.min(scanRows, records.length); r++) {
-    const rec = records[r]!;
-    const header = rec.fields.map(normalizeHeader);
-    if (!requiredColumns.every((c) => header.includes(c))) continue;
-    const rows = records.slice(r + 1).map((rr) => {
-      const cells: Record<string, string> = {};
-      header.forEach((h, i) => {
-        if (h !== '' && !(h in cells)) cells[h] = (rr.fields[i] ?? '').trim();
-      });
-      return { line: rr.line, cells };
+  const r = findHeaderIndex(records, requiredColumns, scanRows);
+  if (r < 0) return null;
+  const rec = records[r]!;
+  const header = rec.fields.map(normalizeHeader);
+  const rows = records.slice(r + 1).map((rr) => {
+    const cells: Record<string, string> = {};
+    header.forEach((h, i) => {
+      if (h !== '' && !(h in cells)) cells[h] = (rr.fields[i] ?? '').trim();
     });
-    return { header, headerLine: rec.line, rows };
-  }
-  return null;
+    return { line: rr.line, cells };
+  });
+  return { header, headerLine: rec.line, rows };
 }

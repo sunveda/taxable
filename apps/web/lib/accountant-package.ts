@@ -19,6 +19,13 @@ const amounts = new Set([
   'proceedsDifference',
   'basisDifference',
   'adjustment',
+  'openingQuantity',
+  'openingCost',
+  'acquiredQuantity',
+  'acquiredCost',
+  'poolQuantity',
+  'poolCost',
+  'unitCost',
 ]);
 
 function table<T>(rows: readonly T[], columns: (keyof T & string)[]) {
@@ -95,6 +102,34 @@ export function accountantPackage(
   ) {
     throw new Error('Broker snapshot does not match the selected calculation.');
   }
+  const averageRows = calc.disposals.flatMap((d) => {
+    const basis = d.averageBasis;
+    const method = basis?.method ?? calc.methods[d.asset];
+    if (method !== 'TOTAL_AVERAGE' && method !== 'MOVING_AVERAGE') return [];
+    const annual = basis?.method === 'TOTAL_AVERAGE' ? basis : undefined;
+    const moving = basis?.method === 'MOVING_AVERAGE' ? basis : undefined;
+    return [
+      {
+        disposalId: d.id,
+        eventId: d.eventId,
+        accountId: d.accountId,
+        asset: d.asset,
+        disposedAt: d.disposedAt,
+        currency: calc.reportingCurrency,
+        method,
+        quantity: d.quantity,
+        costBasis: d.costBasis,
+        evidenceStatus: d.basisShortfall ? 'shortfall' : basis ? 'recorded' : 'unrecorded',
+        openingQuantity: annual?.openingQuantity,
+        openingCost: annual?.openingCost,
+        acquiredQuantity: annual?.acquiredQuantity,
+        acquiredCost: annual?.acquiredCost,
+        unitCost: annual?.unitCost,
+        poolQuantity: moving?.poolQuantity,
+        poolCost: moving?.poolCost,
+      },
+    ];
+  });
   const readme = [
     'svdt accountant package v1 / 税理士向け資料',
     demo ? 'Demo / サンプルデータ' : 'Account report / アカウントのレポート',
@@ -119,6 +154,12 @@ export function accountantPackage(
     'summary.csv uses the field names in the calculation summary. Amounts use the report currency.',
     'disposals.csv shows gross proceeds and selling costs separately. issues.csv lists items to review.',
     'valuations.csv links each disposal and income row to its recorded valuation, quote or correction. An unrecorded source means the report supplied no evidence for that field.',
+    ...(averageRows.length
+      ? [
+          'average-basis.csv joins to disposals.csv by disposalId (id in disposals.csv). Annual inputs include all acquisitions for the year. Moving inputs are the pool immediately before the disposal. shortfall identifies uncovered units. unrecorded identifies an older row without pool evidence.',
+          'average-basis.csv の disposalId は disposals.csv の id に対応します。総平均法は年初残高と年間取得分、移動平均法は譲渡直前の残高を示します。shortfall は残高不足、unrecorded は計算根拠が未記録であることを示します。',
+        ]
+      : []),
     'CSV timestamps retain their source offsets. Import identifiers and exact decimals as text in spreadsheets.',
     'Original imports and the full transaction ledger can be downloaded separately.',
     '',
@@ -245,6 +286,27 @@ export function accountantPackage(
       'depositId',
     ]),
   };
+  if (averageRows.length) {
+    files['average-basis.csv'] = table(averageRows, [
+      'disposalId',
+      'eventId',
+      'accountId',
+      'asset',
+      'disposedAt',
+      'currency',
+      'method',
+      'quantity',
+      'costBasis',
+      'evidenceStatus',
+      'openingQuantity',
+      'openingCost',
+      'acquiredQuantity',
+      'acquiredCost',
+      'unitCost',
+      'poolQuantity',
+      'poolCost',
+    ]);
+  }
   if (statement) {
     files['broker-statement.json'] = strToU8(JSON.stringify(statement));
     files['broker-source-lines.csv'] = table(statement.lines, [

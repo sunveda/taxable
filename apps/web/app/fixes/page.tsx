@@ -37,7 +37,12 @@ export default async function Fixes() {
         {error || !calc ? (
           <div className="notice error">{error}</div>
         ) : (
-          <IssueList issues={calc.issues} currency={calc.reportingCurrency} lang={session.lang} />
+          <IssueList
+            issues={calc.issues}
+            transferMatches={calc.transferMatches}
+            currency={calc.reportingCurrency}
+            lang={session.lang}
+          />
         )}
         {calc?.issues.some((issue) => issue.kind === 'missing_price') &&
           getBackend().mode === 'api' && (

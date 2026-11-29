@@ -1,4 +1,5 @@
-import { parseCsvRecords, toTable } from './csv';
+import { decodeText } from './text';
+import { findHeaderIndex, parseCsvRecords, toTable } from './csv';
 import { canonicalCsv } from './formats/canonical';
 import { coinbaseCsv } from './formats/coinbase';
 import { bitflyerCsv, jpIndustryStandardCsv } from './formats/japan';
@@ -6,7 +7,7 @@ import { krakenLedgersCsv } from './formats/kraken';
 import type { CsvImporter, ImportContext, ImportResult } from './types';
 
 export * from './types';
-export { decodeText } from './text';
+export { decodeText };
 export { matchTransfers, type MatchOptions, type TransferMatch } from './match-transfers';
 export {
   parseCsvRecords,
@@ -68,3 +69,21 @@ export function importCsv(
 export { parseBrokerStatement, BrokerStatementError } from './broker-statement';
 
 export { ledgerExportFormat, writeLedgerCsv, type LedgerExportRow } from './ledger-export';
+
+/** Original decoded CSV fields at the physical record starts named by this ledger event. */
+export function readSourceRows(
+  content: Uint8Array,
+  importerId: string,
+  sourceRef?: string,
+): { header: string[]; rows: { line: number; fields: string[] }[] } | null {
+  const match = /^lines? (\d+(?:,\s*\d+)*)$/.exec(sourceRef ?? '');
+  const importer = csvImporters.find((candidate) => candidate.id === importerId);
+  if (!match || !importer) return null;
+  const wanted = new Set(match[1]!.split(',').map(Number));
+  const records = parseCsvRecords(decodeText(content).text);
+  const header = records[findHeaderIndex(records, importer.requiredColumns)];
+  if (!header) return null;
+  const rows = records.filter((row) => row.line > header.line && wanted.has(row.line));
+  if (rows.length !== wanted.size) return null;
+  return { header: header.fields, rows };
+}

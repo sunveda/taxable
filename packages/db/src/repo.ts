@@ -213,14 +213,29 @@ export async function saveImport(tx: Tx, input: SaveImportInput): Promise<SaveIm
   return { importId, sha256, upserted, conflicts };
 }
 
+export async function getImportSource(tx: Tx, tenantId: string, userId: string, importId: string) {
+  const [source] = await tx
+    .select({ filename: imports.filename, content: rawBlobs.content })
+    .from(imports)
+    .innerJoin(
+      rawBlobs,
+      and(eq(rawBlobs.tenantId, imports.tenantId), eq(rawBlobs.sha256, imports.sha256)),
+    )
+    .where(
+      and(eq(imports.tenantId, tenantId), eq(imports.userId, userId), eq(imports.id, importId)),
+    );
+  return source;
+}
+
 // --- Events -----------------------------------------------------------------------------
 
 export interface EventRow {
+  importId: string;
   id: string;
   accountName: string;
   occurredAt: string;
   importerId: string;
-  importId: string;
+  filename: string | null;
   event: LedgerEvent;
 }
 
@@ -229,19 +244,32 @@ export async function listEvents(
   tx: Tx,
   tenantId: string,
   userId: string,
-  opts: { limit?: number; after?: { occurredAt: string; id: string } },
+  opts: { limit?: number; eventId?: string; after?: { occurredAt: string; id: string } },
 ): Promise<EventRow[]> {
-  const scope = and(eq(events.tenantId, tenantId), eq(events.userId, userId));
+  const scope = and(
+    eq(events.tenantId, tenantId),
+    eq(events.userId, userId),
+    opts.eventId === undefined ? undefined : eq(events.id, opts.eventId),
+  );
   const query = tx
     .select({
       id: events.id,
+      importId: events.importId,
       accountName: events.accountName,
       occurredAt: events.occurredAt,
       importerId: events.importerId,
-      importId: events.importId,
+      filename: imports.filename,
       payload: events.payload,
     })
     .from(events)
+    .leftJoin(
+      imports,
+      and(
+        eq(imports.tenantId, events.tenantId),
+        eq(imports.userId, events.userId),
+        eq(imports.id, events.importId),
+      ),
+    )
     .where(
       opts.after
         ? and(
