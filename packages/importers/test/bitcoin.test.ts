@@ -2,7 +2,11 @@ import { calculate } from '@svdt/tax-engine';
 import { us } from '@svdt/rule-packs';
 import { describe, expect, it } from 'vitest';
 import { importCsv, matchTransfers } from '../src';
-import { bitcoinAddress, captureBitcoinAddress } from '../src/formats/bitcoin';
+import {
+  bitcoinAddress,
+  captureBitcoinAddress,
+  compareBitcoinSnapshots,
+} from '../src/formats/bitcoin';
 
 const address = '1FhNPRh1TxVidoKkWFEpdmK5RXw9vG1KUb';
 const context = { accountId: 'cold' };
@@ -37,7 +41,7 @@ function transaction(
 const incoming = (i: number) => transaction(i, [input(12, false)], [output(10, true)], 2);
 async function capture(
   txs: ReturnType<typeof transaction>[],
-  opts: { tipChanged?: boolean; truncate?: boolean } = {},
+  opts: { tipChanged?: boolean; truncate?: boolean; tipHash?: string } = {},
 ) {
   const funded = txs.flatMap((tx) => tx.vout).filter((v) => v.scriptpubkey_address === address);
   const spent = txs
@@ -54,7 +58,7 @@ async function capture(
   let tips = 0;
   return captureBitcoinAddress(address, async (path) => {
     if (path === 'blocks/tip/hash')
-      return (++tips === 2 && opts.tipChanged ? 'b'.repeat(64) : tip) + '\n';
+      return (++tips === 2 && opts.tipChanged ? 'b'.repeat(64) : (opts.tipHash ?? tip)) + '\n';
     if (path === 'address/' + address) return JSON.stringify({ address, chain_stats: stats });
     if (path === 'address/' + address + '/txs/chain') return JSON.stringify(txs.slice(0, 25));
     if (path === 'address/' + address + '/txs/chain/' + txs[24]?.txid)
@@ -176,4 +180,90 @@ it('reserves a Bitcoin output for its recipient ahead of heuristic exchange matc
   expect(matchTransfers([withdrawal, { ...deposit, id: 'exchange-deposit' }]).matches).toHaveLength(
     1,
   );
+});
+
+describe('offline comparison of two confirmed address histories', () => {
+  it('identifies added, missing, reconfirmed and changed transactions, including mixed inputs', async () => {
+    const mixed = transaction(4, [input(10, true), input(5, false)], [output(12, false)], 3);
+    const before = [incoming(1), incoming(2), incoming(3), mixed];
+    const changed = {
+      ...incoming(2),
+      status: { ...incoming(2).status, block_hash: 'c'.repeat(64), block_time: 1600000000 },
+    };
+    const after = [
+      incoming(5),
+      changed,
+      incoming(1),
+      transaction(4, mixed.vin, [output(10, false)], 5),
+    ];
+    const result = compareBitcoinSnapshots(await capture(before), await capture(after));
+    expect(result.unchanged).toBe(1);
+    expect(
+      result.changes.map((c) => [
+        c.txid.slice(-1),
+        !!c.previous,
+        !!c.current,
+        c.confirmationChanged,
+        c.transactionChanged,
+      ]),
+    ).toEqual([
+      ['2', true, true, true, false],
+      ['3', true, false, false, false],
+      ['4', true, true, false, true],
+      ['5', false, true, false, false],
+    ]);
+    expect(result.changes[2]).toMatchObject({
+      previous: { spentSats: '10', transactionFeeSats: '3' },
+      current: { spentSats: '10', transactionFeeSats: '5' },
+    });
+  });
+
+  it('shows changed counterparties even when address totals and fees are identical', async () => {
+    const tx = incoming(1);
+    const before = await capture([tx]);
+    const after = before.replaceAll('another-address', 'changed-source-address');
+    expect(compareBitcoinSnapshots(before, after).changes).toMatchObject([
+      {
+        confirmationChanged: false,
+        transactionChanged: true,
+        legs: [
+          {
+            kind: 'input',
+            index: 0,
+            previous: output(12, false),
+            current: { value: 12, scriptpubkey_address: 'changed-source-address' },
+          },
+        ],
+      },
+    ]);
+  });
+
+  it('enforces the size limit in UTF-8 bytes', async () => {
+    const source = await capture([incoming(1)]);
+    const oversized = source.replace('another-address', '界'.repeat(1_400_000));
+    expect(() => compareBitcoinSnapshots(oversized, source)).toThrow(/4 MiB/);
+    expect(() => compareBitcoinSnapshots(source, oversized)).toThrow(/4 MiB/);
+  });
+
+  it('separates a new chain tip from address activity and validates both complete snapshots', async () => {
+    const source = await capture([incoming(1)]);
+    const newTip = await capture([incoming(1)], { tipHash: 'f'.repeat(64) });
+    expect(compareBitcoinSnapshots(source, newTip)).toMatchObject({
+      previousTip: tip,
+      currentTip: 'f'.repeat(64),
+      unchanged: 1,
+      changes: [],
+    });
+    const empty = await capture([]);
+    expect(compareBitcoinSnapshots(empty, empty).changes).toEqual([]);
+    expect(() =>
+      compareBitcoinSnapshots(
+        empty,
+        empty.replaceAll(address, '1BoatSLRHtKNngkdXEeobR76b53LETtpyT'),
+      ),
+    ).toThrow(/same Bitcoin address/);
+    const bad = source.replace('""funded_txo_count"":1', '""funded_txo_count"":2');
+    expect(() => compareBitcoinSnapshots(bad, source)).toThrow(/reconcile/);
+    expect(() => compareBitcoinSnapshots(source, bad)).toThrow(/reconcile/);
+  });
 });

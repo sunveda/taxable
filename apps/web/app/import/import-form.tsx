@@ -60,7 +60,12 @@ export function ImportForm({
       {state.status === 'error' ? (
         <p className="notice error" role="alert" style={{ marginTop: 16 }}>
           {state.line ? <strong>{tr.line(state.line)} · </strong> : null}
-          {tr.errors[state.error]}
+          {tr.errors[state.error]}{' '}
+          {state.error === 'bitcoinConflict' && (
+            <a href="#bitcoin-comparison">
+              {lang === 'ja' ? 'スナップショットを比較' : 'Compare snapshots'}
+            </a>
+          )}
           {state.detail ? <span className="small"> ({state.detail})</span> : null}
         </p>
       ) : null}
