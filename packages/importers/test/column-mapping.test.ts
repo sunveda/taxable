@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ColumnMappingError, importCsv, mappedCsvId } from '../src/index';
+import { ColumnMappingError, importCsv, mappedCsvId, validateColumnMapping } from '../src/index';
 
 const mapping = {
   timestamp: '約定日時',
@@ -60,6 +60,84 @@ describe('mapped CSV', () => {
       ColumnMappingError,
     );
     expect(() => importCsv(source, { accountId: 'desk', importerId: mappedCsvId })).toThrow(
+      ColumnMappingError,
+    );
+  });
+});
+
+describe('mapped transaction labels', () => {
+  const columns = {
+    timestamp: 'Time',
+    type: 'Kind',
+    received_asset: 'Asset',
+    received_quantity: 'Amount',
+  };
+  const transactionTypes = [
+    { source: '入金', type: 'deposit' },
+    { source: 'Reward', type: 'income' },
+    { source: 'Memo', type: 'ignore' },
+  ] as const;
+  const columnMapping = { version: 2 as const, columns, transactionTypes: [...transactionTypes] };
+  const rows = (labels: string[]) =>
+    [
+      'Time,Kind,Asset,Amount',
+      ...labels.map((label) => '2025-01-01T00:00:00Z,' + label + ',ETH,2'),
+    ].join('\n');
+  it('uses exact source labels after trimming and retains canonical, skipped and unknown rows', () => {
+    const result = importCsv(rows([' 入金 ', 'Reward', 'reward', 'Memo', 'DEPOSIT']), {
+      accountId: 'desk',
+      columnMapping,
+    });
+    expect(result.events.map((event) => event.kind)).toEqual([
+      'external_deposit',
+      'income',
+      'external_deposit',
+    ]);
+    expect(result.warnings).toEqual([
+      expect.objectContaining({
+        line: 4,
+        code: 'unknown_type',
+        message: expect.stringContaining('reward'),
+      }),
+    ]);
+    expect(result.stats).toEqual({ rows: 5, imported: 3, skipped: 1 });
+  });
+  it('retains source identity across reclassification and existing type-specific validation', () => {
+    const data = rows(['入金']);
+    const id = importCsv(data, { accountId: 'desk', columnMapping }).events[0]?.id;
+    const changed = {
+      version: 2 as const,
+      columns,
+      transactionTypes: [{ source: '入金', type: 'income' as const }],
+    };
+    expect(id).toBeTruthy();
+    expect(importCsv(data, { accountId: 'desk', columnMapping: changed }).events[0]?.id).toBe(id);
+    const missingLeg = importCsv(data, {
+      accountId: 'desk',
+      columnMapping: { ...changed, transactionTypes: [{ source: '入金', type: 'trade' }] },
+    });
+    expect(missingLeg.events).toHaveLength(0);
+    expect(missingLeg.warnings[0]).toMatchObject({ line: 2, code: 'unrecognized_row' });
+  });
+  it('rejects ambiguous labels, canonical overrides, unknown targets and oversized configurations', () => {
+    for (const labels of [
+      [
+        { source: 'X', type: 'income' },
+        { source: 'X', type: 'fee' },
+      ],
+      [{ source: 'DePoSiT', type: 'ignore' }],
+      [{ source: ' X ', type: 'fee' }],
+      [{ source: 'X', type: 'unsupported' }],
+      [{ source: '', type: 'income' }],
+      Array.from({ length: 150 }, (_, i) => ({ source: 'fee label ' + i, type: 'fee' })),
+    ])
+      expect(() => validateColumnMapping({ ...columnMapping, transactionTypes: labels })).toThrow(
+        ColumnMappingError,
+      );
+    expect(() => validateColumnMapping({ ...columnMapping, version: 3 })).toThrow(
+      ColumnMappingError,
+    );
+    expect(() => validateColumnMapping({ ...columnMapping, extra: true })).toThrow(
       ColumnMappingError,
     );
   });

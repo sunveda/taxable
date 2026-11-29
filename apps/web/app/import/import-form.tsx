@@ -145,7 +145,13 @@ export function ImportForm({
           </select>
         </label>
         {format === mappedCsvId && (
-          <ColumnMapper key={source.version} file={source.file} saved={savedMappings} lang={lang} />
+          <ColumnMapper
+            key={source.version}
+            file={source.file}
+            saved={savedMappings}
+            lang={lang}
+            onEdit={inputsChanged}
+          />
         )}
         <p className="small muted">{tr.previewNote}</p>
         <div className="row">

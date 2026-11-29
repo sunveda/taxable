@@ -1,3 +1,10 @@
+import {
+  canonicalTransactionTypes,
+  maxEncodedMappingLength,
+  type ColumnMapping,
+  type TransactionLabel,
+} from '@svdt/domain';
+export type { ColumnMapping } from '@svdt/domain';
 import { hashString } from './values';
 import { normalizeHeader, type CsvTable, type RawRecord } from './csv';
 
@@ -23,30 +30,70 @@ export const canonicalColumns = [
 ] as const;
 const allowed = new Set<string>(canonicalColumns);
 
-export type ColumnMapping = Record<string, string>;
 export class ColumnMappingError extends Error {}
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+// PostgreSQL JSONB stores Unicode scalar values and cannot represent NUL.
+function isMappingText(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= 128 &&
+    !value.includes('\0') &&
+    !/[\uD800-\uDFFF]/u.test(value)
+  );
+}
+const types = new Set<string>(canonicalTransactionTypes);
+
+function hasTransactionLabels(
+  mapping: ColumnMapping,
+): mapping is Extract<ColumnMapping, { version: 2 }> {
+  return mapping.version === 2;
+}
+
+export function splitColumnMapping(mapping: ColumnMapping): {
+  columns: Record<string, string>;
+  transactionTypes: TransactionLabel[];
+} {
+  return hasTransactionLabels(mapping) ? mapping : { columns: mapping, transactionTypes: [] };
+}
+
 export function validateColumnMapping(value: unknown): ColumnMapping {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new ColumnMappingError();
-  const entries = Object.entries(value);
-  for (const [field, column] of entries) {
+  if (!isRecord(value)) throw new ColumnMappingError();
+  if (encodeURIComponent(JSON.stringify(value)).length > maxEncodedMappingLength)
+    throw new ColumnMappingError();
+  const expanded = value.version === 2;
+  const rawColumns = expanded ? value.columns : value;
+  if (!isRecord(rawColumns)) throw new ColumnMappingError();
+  const columns: Record<string, string> = {};
+  for (const [field, column] of Object.entries(rawColumns)) {
+    if (!allowed.has(field) || !isMappingText(column) || column !== normalizeHeader(column))
+      throw new ColumnMappingError();
+    columns[field] = column;
+  }
+  if (!columns.timestamp || !columns.type) throw new ColumnMappingError();
+  if (!expanded) return columns;
+  if (Object.keys(value).length !== 3 || !Array.isArray(value.transactionTypes))
+    throw new ColumnMappingError();
+  const seen = new Set<string>();
+  const transactionTypes: TransactionLabel[] = [];
+  for (const entry of value.transactionTypes) {
     if (
-      !allowed.has(field) ||
-      typeof column !== 'string' ||
-      !column ||
-      column.length > 128 ||
-      column !== normalizeHeader(column)
+      !isRecord(entry) ||
+      Object.keys(entry).length !== 2 ||
+      !isMappingText(entry.source) ||
+      entry.source !== entry.source.trim() ||
+      seen.has(entry.source) ||
+      types.has(entry.source.toLowerCase()) ||
+      !canonicalTransactionTypes.some((type) => type === entry.type)
     )
       throw new ColumnMappingError();
+    seen.add(entry.source);
+    transactionTypes.push({ source: entry.source, type: entry.type as TransactionLabel['type'] });
   }
-  const mapping = Object.fromEntries(entries) as ColumnMapping;
-  if (
-    !mapping.timestamp ||
-    !mapping.type ||
-    encodeURIComponent(JSON.stringify(mapping)).length > 6000
-  )
-    throw new ColumnMappingError();
-  return mapping;
+  return { version: 2, columns, transactionTypes };
 }
 
 /** A mapped export starts with its header. Keep physical source line numbers for warnings and evidence. */
@@ -54,7 +101,9 @@ export function mappedTable(records: RawRecord[], mapping: ColumnMapping): CsvTa
   const header = records[0];
   if (!header) throw new ColumnMappingError();
   const source = header.fields.map(normalizeHeader);
-  const fields = Object.entries(mapping).map(([field, name]) => {
+  const { columns, transactionTypes } = splitColumnMapping(mapping);
+  const aliases = new Map(transactionTypes.map(({ source, type }) => [source, type]));
+  const fields = Object.entries(columns).map(([field, name]) => {
     const index = source.indexOf(name);
     if (index < 0 || index !== source.lastIndexOf(name)) throw new ColumnMappingError();
     return { field, index };
@@ -74,6 +123,7 @@ export function mappedTable(records: RawRecord[], mapping: ColumnMapping): CsvTa
       const cells = Object.fromEntries(
         fields.map(({ field, index }) => [field, (values[index] ?? '').trim()]),
       );
+      if (cells.type) cells.type = aliases.get(cells.type) ?? cells.type;
       if (cells.id) return { line, cells };
       const identityCells: Record<string, string> = {};
       values.forEach((value, index) => {

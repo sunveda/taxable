@@ -1,13 +1,19 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   canonicalColumns,
   decodeText,
   normalizeHeader,
   parseCsvRecords,
+  splitColumnMapping,
   type ColumnMapping,
 } from '@svdt/importers';
+import {
+  canonicalTransactionTypes,
+  maxEncodedMappingLength,
+  type CanonicalTransactionType,
+} from '@svdt/domain';
 import { t, type Lang } from '../../lib/i18n';
 import { MAX_BYTES } from '../../lib/import-limits';
 
@@ -21,15 +27,27 @@ export function ColumnMapper({
   file,
   saved,
   lang,
+  onEdit,
 }: {
   file: File | null;
   saved: SavedMapping[];
   lang: Lang;
+  onEdit: () => void;
 }) {
   const tr = t(lang).importPage;
   const [headers, setHeaders] = useState<string[]>([]);
   const [failed, setFailed] = useState(false);
-  const [mapping, setMapping] = useState<ColumnMapping>({});
+  const [mapping, setMapping] = useState<Record<string, string>>({});
+  const [sample, setSample] = useState<{ header: string[]; rows: string[][] }>({
+    header: [],
+    rows: [],
+  });
+  const nextKey = useRef(0);
+  const focusNewLabel = useRef<number | null>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const [labels, setLabels] = useState<
+    { key: number; source: string; type: CanonicalTransactionType | '' }[]
+  >([]);
   const [preset, setPreset] = useState('');
 
   useEffect(() => {
@@ -37,7 +55,8 @@ export function ColumnMapper({
     async function readHeader() {
       if (!file || file.size > MAX_BYTES) return;
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const [first] = parseCsvRecords(decodeText(bytes).text, 1);
+      const text = decodeText(bytes).text;
+      const [first] = parseCsvRecords(text, 1);
       if (!first) throw new Error();
       const seen = new Set<string>(),
         duplicates = new Set<string>();
@@ -49,6 +68,15 @@ export function ColumnMapper({
       if (!usable.length) throw new Error();
       if (current) {
         setHeaders(usable);
+        // Suggestions are optional. A malformed data row is reported with its source line by preview.
+        try {
+          const rows = parseCsvRecords(text, 51)
+            .slice(1)
+            .map((row) => row.fields);
+          setSample({ header: first.fields.map(normalizeHeader), rows });
+        } catch {
+          /* Keep manual label entry available. */
+        }
         setMapping(
           Object.fromEntries(
             canonicalColumns
@@ -66,6 +94,24 @@ export function ColumnMapper({
     };
   }, [file]);
 
+  const typeIndex =
+    mapping.type && headers.includes(mapping.type) ? sample.header.indexOf(mapping.type) : -1;
+  const suggestions = [
+    ...new Set(
+      sample.rows
+        .map((row) => row[typeIndex]?.trim())
+        .filter(
+          (value): value is string =>
+            !!value &&
+            value.length <= 128 &&
+            !canonicalTransactionTypes.some((type) => type === value.toLowerCase()),
+        ),
+    ),
+  ];
+  const transactionTypes = labels.map(({ source, type }) => ({ source: source.trim(), type }));
+  const definition = labels.length ? { version: 2, columns: mapping, transactionTypes } : mapping;
+  const serialized = JSON.stringify(definition);
+  const tooLarge = encodeURIComponent(serialized).length > maxEncodedMappingLength;
   return (
     <fieldset className="column-mapper">
       <legend>{tr.customFormat}</legend>
@@ -80,7 +126,11 @@ export function ColumnMapper({
             disabled={!headers.length}
             onChange={(e) => {
               setPreset(e.target.value);
-              setMapping(saved.find((item) => item.id === e.target.value)?.mapping ?? {});
+              const { columns, transactionTypes } = splitColumnMapping(
+                saved.find((item) => item.id === e.target.value)?.mapping ?? {},
+              );
+              setMapping(columns);
+              setLabels(transactionTypes.map((label) => ({ ...label, key: nextKey.current++ })));
             }}
           >
             <option value="">{tr.newMapping}</option>
@@ -115,7 +165,13 @@ export function ColumnMapper({
                 placeholder={required ? tr.chooseColumn : tr.skipColumn}
                 aria-invalid={missing}
                 ref={(input) => {
-                  input?.setCustomValidity(missing ? tr.errors.invalidMapping : '');
+                  input?.setCustomValidity(
+                    missing
+                      ? tr.errors.invalidMapping
+                      : field === 'type' && tooLarge
+                        ? tr.mappingTooLarge
+                        : '',
+                  );
                 }}
                 onChange={(e) => {
                   const next = { ...mapping };
@@ -130,7 +186,118 @@ export function ColumnMapper({
           );
         })}
       </div>
-      <input type="hidden" name="columnMapping" value={JSON.stringify(mapping)} />
+      <fieldset className="stack">
+        <legend>{tr.transactionLabels}</legend>
+        <p className="small muted">{tr.transactionLabelsHint}</p>
+        <datalist id="csv-type-values">
+          {suggestions.map((value) => (
+            <option key={value} value={value} />
+          ))}
+        </datalist>
+        {labels.map((label, index) => {
+          const source = label.source.trim();
+          const conflict =
+            source &&
+            (canonicalTransactionTypes.some((type) => type === source.toLowerCase()) ||
+              labels.some((other) => other.key !== label.key && other.source.trim() === source));
+          return (
+            <div className="row" key={label.key}>
+              <label>
+                <span id={'csv-label-name-' + label.key}>
+                  {tr.sourceLabel} {index + 1}
+                </span>
+                <input
+                  aria-labelledby={'csv-label-name-' + label.key}
+                  aria-describedby={conflict ? 'csv-label-error-' + label.key : undefined}
+                  list="csv-type-values"
+                  required
+                  maxLength={128}
+                  autoComplete="off"
+                  value={label.source}
+                  aria-invalid={!!conflict}
+                  ref={(input) => {
+                    if (input && focusNewLabel.current === label.key) {
+                      focusNewLabel.current = null;
+                      input.focus();
+                    }
+                    input?.setCustomValidity(
+                      conflict || (label.source && !source) ? tr.invalidLabel : '',
+                    );
+                  }}
+                  onChange={(e) => {
+                    setPreset('');
+                    setLabels(
+                      labels.map((item) =>
+                        item.key === label.key ? { ...item, source: e.target.value } : item,
+                      ),
+                    );
+                  }}
+                />
+                {conflict && (
+                  <span id={'csv-label-error-' + label.key} className="hint">
+                    {tr.invalidLabel}
+                  </span>
+                )}
+              </label>
+              <label>
+                {tr.importAs} {index + 1}
+                <select
+                  required
+                  value={label.type}
+                  onChange={(e) => {
+                    setPreset('');
+                    setLabels(
+                      labels.map((item) =>
+                        item.key === label.key
+                          ? { ...item, type: e.target.value as CanonicalTransactionType | '' }
+                          : item,
+                      ),
+                    );
+                  }}
+                >
+                  <option value="">{tr.chooseType}</option>
+                  {canonicalTransactionTypes.map((type) => (
+                    <option key={type} value={type}>
+                      {tr.typeLabels[type]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className="secondary"
+                aria-label={tr.removeLabel + ' ' + (index + 1)}
+                onClick={() => {
+                  setPreset('');
+                  setLabels(labels.filter((item) => item.key !== label.key));
+                  addButton.current?.focus();
+                  onEdit();
+                }}
+              >
+                {tr.removeLabel}
+              </button>
+            </div>
+          );
+        })}
+        <div>
+          <button
+            type="button"
+            className="secondary"
+            ref={addButton}
+            onClick={() => {
+              const key = nextKey.current++;
+              focusNewLabel.current = key;
+              setPreset('');
+              setLabels([...labels, { key, source: '', type: '' }]);
+              onEdit();
+            }}
+          >
+            {tr.addLabel}
+          </button>
+        </div>
+      </fieldset>
+      {tooLarge && <p role="alert">{tr.mappingTooLarge}</p>}
+      <input type="hidden" name="columnMapping" value={serialized} />
     </fieldset>
   );
 }

@@ -1,4 +1,4 @@
-import { csvImporters } from '@svdt/importers';
+import { csvImporters, splitColumnMapping } from '@svdt/importers';
 import type { Metadata } from 'next';
 import { getBackend } from '../../lib/backend';
 import { dateTime } from '../../lib/format';
@@ -27,9 +27,13 @@ export default async function ImportPage() {
   const savedMappings = imports.flatMap(
     ({ id, accountName, filename, columnMapping, createdAt }) => {
       if (!columnMapping) return [];
-      const signature = JSON.stringify(
-        Object.entries(columnMapping).sort(([a], [b]) => a.localeCompare(b)),
-      );
+      const { columns, transactionTypes } = splitColumnMapping(columnMapping);
+      const signature = JSON.stringify([
+        Object.entries(columns).sort(([a], [b]) => a.localeCompare(b)),
+        transactionTypes
+          .map(({ source, type }) => [source, type] as const)
+          .sort(([a], [b]) => a.localeCompare(b)),
+      ]);
       if (seen.has(signature)) return [];
       seen.add(signature);
       return [
