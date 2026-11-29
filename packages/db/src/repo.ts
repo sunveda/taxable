@@ -223,6 +223,7 @@ export async function getKrakenReceipt(
       account: imports.accountName,
       sha256: imports.sha256,
       reviewId: imports.reviewId,
+      createdAt: imports.createdAt,
       counts: sql<ReconciliationCounts>`${imports.reconciliation}->'counts'`,
       changes: sql<
         ReconciledEvent[]
@@ -238,7 +239,9 @@ export async function getKrakenReceipt(
         sql`${imports.reviewId} IS NOT NULL`,
       ),
     );
-  return row?.reviewId ? { ...row, reviewId: row.reviewId } : undefined;
+  return row?.reviewId
+    ? { ...row, createdAt: row.createdAt.toISOString(), reviewId: row.reviewId }
+    : undefined;
 }
 
 const CHUNK = 500;
@@ -478,6 +481,7 @@ export interface ImportRow {
   importerId: string;
   stats: { rows: number; imported: number; skipped: number };
   warningCount: number;
+  hasKrakenReceipt: boolean;
   createdAt: string;
 }
 
@@ -491,6 +495,7 @@ export async function listImports(tx: Tx, tenantId: string, userId: string): Pro
       importerId: imports.importerId,
       stats: imports.stats,
       warnings: imports.warnings,
+      hasKrakenReceipt: sql<boolean>`${imports.reviewId} IS NOT NULL AND ${imports.importerId} = ${krakenImporterId}`,
       createdAt: imports.createdAt,
     })
     .from(imports)

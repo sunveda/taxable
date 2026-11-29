@@ -56,6 +56,7 @@ function seed(s: Store): void {
     importerId: 'demo.sample.v1',
     stats: { rows: demoEvents.length, imported: demoEvents.length, skipped: 0 },
     warningCount: 0,
+    hasKrakenReceipt: false,
     createdAt: '2026-01-01T00:00:00.000Z',
   });
 }
@@ -100,6 +101,7 @@ export const demoBackend: Backend = {
       importerId: parsed.importer.id,
       stats: parsed.stats,
       warningCount: parsed.warnings.length,
+      hasKrakenReceipt: false,
       createdAt: new Date().toISOString(),
     });
     return {
@@ -115,6 +117,10 @@ export const demoBackend: Backend = {
       upserted,
       conflicts,
     };
+  },
+
+  async getKrakenReceipt() {
+    throw new ApiError(404, 'not_found', 'Receipt not found.');
   },
 
   async listImports(userId) {

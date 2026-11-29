@@ -134,6 +134,8 @@ The ordinary CSV upload remains additive. Reconciliation marks absent Kraken eve
 
 The authenticated API accepts the original CSV bytes at `POST /v1/users/{userId}/imports/kraken-reconciliation?account=spot&sha256={digest}`. The digest is in the archive CSV filename. Omit `reviewId` for a preview or include it to apply. Read the saved receipt at `GET /v1/users/{userId}/imports/{importId}/kraken-reconciliation`. Its paginated changes link each corrected or retired ID to the prior source import. Both endpoints accept `offset` and `limit` (up to 100).
 
+In the web app, open **Kraken reconciliation receipt** on the applied snapshot in import history. The receipt shows the historical change counts, apply time, review ID and snapshot digest. Page through changed transaction IDs and follow a previous source link to its original import history row.
+
 ## 8. Japan-specific handling
 - **Encoding:** files may be Shift_JIS. `decodeText` tries strict UTF-8 first, then Shift_JIS. Hermes lacks Shift_JIS, so mobile uploads are decoded server-side.
 - **Time:** exports use JST without an offset. Importers attach `+09:00`; Japan has no DST.

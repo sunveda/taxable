@@ -1,5 +1,6 @@
 import { csvImporters } from '@svdt/importers';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { getBackend } from '../../lib/backend';
 import { dateTime } from '../../lib/format';
 import { t } from '../../lib/i18n';
@@ -13,7 +14,7 @@ export default async function ImportPage() {
   const tr = t(session.lang).importPage;
   const imports = await getBackend()
     .listImports(session.userId)
-    .catch(() => []);
+    .catch(() => null);
   // Formats for this country's users first.
   const formats = [...csvImporters]
     .sort(
@@ -36,23 +37,32 @@ export default async function ImportPage() {
         <ImportForm
           lang={session.lang}
           formats={formats}
-          accounts={[...new Set(imports.map((i) => i.accountName))]}
+          accounts={[...new Set(imports?.map((i) => i.accountName))]}
         />
       </section>
       <section className="card">
         <h2>{tr.history}</h2>
-        {imports.length === 0 ? (
+        {imports === null ? (
+          <p className="notice error" role="alert">
+            {tr.historyUnavailable}
+          </p>
+        ) : imports.length === 0 ? (
           <p className="empty">{tr.noHistory}</p>
         ) : (
           <div className="table-wrap">
             <table>
               <tbody>
                 {imports.map((i) => (
-                  <tr key={i.id}>
+                  <tr key={i.id} id={`import-${i.id}`}>
                     <td>{dateTime(i.createdAt, session.lang, tz)}</td>
                     <td>
                       <strong>{i.accountName}</strong>
                       <div className="small muted">{i.filename ?? '—'}</div>
+                      {i.hasKrakenReceipt ? (
+                        <Link href={`/import/${i.id}/reconciliation`} prefetch={false}>
+                          {t(session.lang).krakenReceipt.title}
+                        </Link>
+                      ) : null}
                     </td>
                     <td>
                       <code>{i.importerId}</code>

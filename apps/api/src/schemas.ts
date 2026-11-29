@@ -114,6 +114,7 @@ export const ReceiptParams = UserIdParams.extend({ importId: z.uuid() });
 export const ReceiptPage = KrakenReviewQuery.pick({ offset: true, limit: true });
 export const KrakenReceiptSchema = reviewBase
   .extend({
+    createdAt: z.iso.datetime(),
     importId: z.uuid(),
     changes: z.array(
       z.object({
@@ -153,6 +154,7 @@ export const ImportListSchema = z
         importerId: z.string(),
         stats: z.object({ rows: z.number(), imported: z.number(), skipped: z.number() }),
         warningCount: z.number().int(),
+        hasKrakenReceipt: z.boolean(),
         createdAt: z.string(),
       }),
     ),
