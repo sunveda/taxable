@@ -5,6 +5,7 @@ import type { ImportWarning } from '../../lib/api-types';
 import { importFile, type ImportState } from '../actions';
 import { t, type Lang } from '../../lib/i18n';
 import { SubmitButton } from '../submit-button';
+import { WARNINGS_PER_PAGE, WarningRows } from './warning-rows';
 
 export function ImportForm({
   lang,
@@ -92,8 +93,6 @@ export function ImportForm({
   );
 }
 
-const WARNINGS_PER_PAGE = 50;
-
 function WarningList({ warnings, lang }: { warnings: ImportWarning[]; lang: Lang }) {
   const tr = t(lang).importPage;
   const [page, setPage] = useState(0);
@@ -123,14 +122,7 @@ function WarningList({ warnings, lang }: { warnings: ImportWarning[]; lang: Lang
           </button>
         </div>
       )}
-      <ul className="small">
-        {warnings.slice(start, end).map((warning, i) => (
-          <li key={start + i}>
-            <strong>{tr.line(warning.line)}</strong> · <code>{warning.code}</code> ·{' '}
-            {warning.message}
-          </li>
-        ))}
-      </ul>
+      <WarningRows warnings={warnings.slice(start, end)} lang={lang} />
     </>
   );
 }
