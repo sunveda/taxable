@@ -14,6 +14,7 @@ export const metadata: Metadata = { title: 'Report' };
 export default async function Report() {
   const { session, calc, error } = await getCalculation();
   const tr = t(session.lang);
+  const demo = calc !== null && getBackend().mode === 'demo';
   return (
     <>
       <div className="page-head">
@@ -38,8 +39,11 @@ export default async function Report() {
           <section className="card report-download">
             <DownloadReport
               json={JSON.stringify(calc)}
-              filename={`svdt-${getBackend().mode === 'demo' ? 'demo-' : ''}${calc.rulePack.id}-${calc.taxYear}-${calc.provenance?.reportId ?? 'legacy'}.json`}
+              filename={`svdt-${demo ? 'demo-' : ''}${calc.rulePack.id}-${calc.taxYear}-${calc.provenance?.reportId ?? 'legacy'}.json`}
+              demo={demo}
               label={tr.report.download}
+              packageLabel={tr.report.accountantPackage}
+              packageError={tr.report.packageError}
             />
             {calc.provenance ? (
               <p className="muted small">
