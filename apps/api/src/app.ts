@@ -11,6 +11,7 @@ import {
   createUser,
   getBrokerStatement,
   getPriceSnapshot,
+  listPriceSnapshots,
   getOpeningBalance,
   listOpeningBalances,
   saveOpeningBalance,
@@ -61,12 +62,13 @@ import {
   OpeningBalanceBody,
   OpeningBalanceMeta,
   OpeningBalanceParams,
-  OpeningBalanceListQuery,
+  SnapshotListQuery,
   OpeningBalancePage,
   OpeningBalance,
   PriceSnapshotBody,
   PriceSnapshotMeta,
   PriceSnapshotParams,
+  PriceSnapshotPage,
   PriceSnapshot,
   CalculationSchema,
   CreateOverrideBody,
@@ -640,6 +642,36 @@ export function createApp(database: Database) {
   app.openapi(
     createRoute({
       method: 'get',
+      path: '/v1/users/{userId}/price-snapshots',
+      security,
+      description: 'List up to 50 saved price snapshots in digest order.',
+      request: { params: UserIdParams, query: SnapshotListQuery },
+      responses: {
+        200: ok(PriceSnapshotPage, 'Price snapshots'),
+        400: err('Invalid cursor'),
+        401: err('Authentication required'),
+        404: err('No such user'),
+      },
+    }),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      const { userId } = c.req.valid('param');
+      const { cursor } = c.req.valid('query');
+      const { tenantId } = c.var.caller;
+      const rows = await tenant(c, async (tx) =>
+        (await getUser(tx, tenantId, userId))
+          ? listPriceSnapshots(tx, tenantId, userId, cursor)
+          : null,
+      );
+      if (!rows) return c.json(noUser, 404);
+      const data = rows.slice(0, 50);
+      return c.json({ data, nextCursor: rows.length > 50 ? data[49]!.id : null }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'get',
       path: '/v1/users/{userId}/price-snapshots/{snapshotId}',
       security,
       description: 'Retrieve the normalized prices used by a calculation.',
@@ -711,7 +743,7 @@ export function createApp(database: Database) {
       path: '/v1/users/{userId}/opening-balances',
       security,
       description: 'List up to 50 saved opening declarations in digest order.',
-      request: { params: UserIdParams, query: OpeningBalanceListQuery },
+      request: { params: UserIdParams, query: SnapshotListQuery },
       responses: {
         200: ok(OpeningBalancePage, 'Opening declarations'),
         400: err('Invalid cursor'),

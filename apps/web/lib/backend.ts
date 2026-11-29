@@ -9,6 +9,7 @@ import {
   type OverrideAction,
   type OverrideRow,
 } from './api-types';
+import type { PriceMeta, PriceSnapshot } from './price-snapshots';
 import type { OpeningMeta, OpeningBalance } from './opening-balances';
 import type { Statement, StatementMeta } from './broker-statements';
 import { demoBackend } from './demo-backend';
@@ -24,6 +25,12 @@ import { demoBackend } from './demo-backend';
  */
 export interface Backend {
   readonly mode: 'api' | 'demo';
+  savePrices(userId: string, content: Uint8Array): Promise<PriceMeta>;
+  listPrices(
+    userId: string,
+    cursor?: string,
+  ): Promise<{ data: PriceMeta[]; nextCursor: string | null }>;
+  getPrices(userId: string, id: string): Promise<PriceSnapshot>;
   saveOpening(userId: string, content: Uint8Array): Promise<OpeningMeta>;
   listOpenings(
     userId: string,
@@ -111,6 +118,15 @@ function httpBackend(base: string, key: string): Backend {
   const u = (userId: string) => `/v1/users/${encodeURIComponent(userId)}`;
   return {
     mode: 'api',
+    savePrices: (userId, content) =>
+      call('POST', u(userId) + '/price-snapshots', { bytes: content, type: 'application/json' }),
+    listPrices: (userId, cursor) =>
+      call(
+        'GET',
+        u(userId) + '/price-snapshots' + (cursor ? '?cursor=' + encodeURIComponent(cursor) : ''),
+      ),
+    getPrices: (userId, id) =>
+      call('GET', u(userId) + '/price-snapshots/' + encodeURIComponent(id)),
     saveOpening: (userId, content) =>
       call('POST', u(userId) + '/opening-balances', { bytes: content, type: 'application/json' }),
     listOpenings: (userId, cursor) =>

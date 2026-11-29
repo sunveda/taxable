@@ -285,10 +285,14 @@ export const PriceSnapshotBody = z
     quotes: z.array(quote).min(1).max(10_000),
   })
   .openapi('PriceSnapshotRequest');
+export const SnapshotListQuery = z.object({ cursor: sha256.optional() });
 export const PriceSnapshotParams = UserIdParams.extend({ snapshotId: sha256 });
 export const PriceSnapshotMeta = z
   .object({ id: sha256, quoteCount: z.number().int() })
   .openapi('PriceSnapshotMetadata');
+export const PriceSnapshotPage = z
+  .object({ data: z.array(PriceSnapshotMeta), nextCursor: sha256.nullable() })
+  .openapi('PriceSnapshotPage');
 export const PriceSnapshot = PriceSnapshotMeta.extend({ quotes: z.array(quote) }).openapi(
   'PriceSnapshot',
 );
@@ -325,7 +329,6 @@ export const OpeningBalanceMeta = z
 export const OpeningBalance = OpeningBalanceMeta.extend({
   positions: z.array(openingPosition),
 }).openapi('OpeningBalance');
-export const OpeningBalanceListQuery = z.object({ cursor: sha256.optional() });
 export const OpeningBalancePage = z
   .object({ data: z.array(OpeningBalanceMeta), nextCursor: sha256.nullable() })
   .openapi('OpeningBalancePage');

@@ -1,12 +1,11 @@
-import { ApiError } from '../../../../lib/api-types';
+import { ApiError, snapshotIdPattern } from '../../../../lib/api-types';
 import { getBackend } from '../../../../lib/backend';
 import { getSession } from '../../../../lib/session';
-import { balanceIdPattern } from '../../../../lib/opening-balances';
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const headers = { 'Cache-Control': 'private, no-store' };
-  if (!balanceIdPattern.test(id)) return new Response(null, { status: 400, headers });
+  if (!snapshotIdPattern.test(id)) return new Response(null, { status: 400, headers });
   const session = await getSession();
   try {
     const { currency, positions } = await getBackend().getOpening(session.userId, id);

@@ -11,7 +11,6 @@ export interface OpeningMeta {
   positionCount: number;
 }
 export type OpeningBalance = OpeningDeclaration & OpeningMeta;
-export const balanceIdPattern = /^[0-9a-f]{64}$/;
 
 export function openingCopy(lang: Lang) {
   const l = (en: string, ja: string) => (lang === 'ja' ? ja : en);

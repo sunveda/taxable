@@ -1,3 +1,5 @@
+import Link from 'next/link';
+import { priceCopy } from '../../lib/price-snapshots';
 import type { Metadata } from 'next';
 import { getBackend } from '../../lib/backend';
 import { getCalculation } from '../../lib/data';
@@ -37,6 +39,12 @@ export default async function Fixes() {
         ) : (
           <IssueList issues={calc.issues} currency={calc.reportingCurrency} lang={session.lang} />
         )}
+        {calc?.issues.some((issue) => issue.kind === 'missing_price') &&
+          getBackend().mode === 'api' && (
+            <p>
+              <Link href="/price-snapshots">{priceCopy(session.lang).title}</Link>
+            </p>
+          )}
       </section>
 
       <section className="card">

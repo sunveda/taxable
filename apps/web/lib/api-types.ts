@@ -7,6 +7,8 @@ import type { CalculationProvenance } from '@svdt/tax-engine/report-provenance';
  * strings. Hand-written until `packages/api-client` is generated from the OpenAPI document.
  */
 
+export const snapshotIdPattern = /^[0-9a-f]{64}$/;
+
 export type Jurisdiction = 'us' | 'jp';
 export type Method = 'FIFO' | 'LIFO' | 'HIFO' | 'MOVING_AVERAGE' | 'TOTAL_AVERAGE';
 
@@ -209,6 +211,7 @@ export interface Calculation {
 export interface CalculateRequest {
   brokerStatementId?: string;
   openingBalanceId?: string;
+  priceSnapshotId?: string;
   unreportedSales?: UnreportedRequest;
   jurisdiction: Jurisdiction;
   taxYear: number;

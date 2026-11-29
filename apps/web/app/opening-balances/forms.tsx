@@ -1,52 +1,9 @@
 'use client';
-import { useRouter } from 'next/navigation';
-import { useRef, useState, useTransition, type ReactNode } from 'react';
+import { SnapshotForm } from '../snapshot-form';
+import { useRef, useState } from 'react';
 import { openingCopy, type BasisCurrency } from '../../lib/opening-balances';
 import type { Lang } from '../../lib/i18n';
 import { saveDeclaration, selectDeclaration } from './actions';
-
-function DeclarationForm({
-  children,
-  label,
-  lang,
-  save = false,
-}: {
-  children: ReactNode;
-  label: string;
-  lang: Lang;
-  save?: boolean;
-}) {
-  const router = useRouter();
-  const [pending, start] = useTransition();
-  const [error, setError] = useState('');
-  return (
-    <form
-      method="post"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const fields = new FormData(e.currentTarget);
-        setError('');
-        start(async () => {
-          try {
-            const result = await (save ? saveDeclaration : selectDeclaration)(fields);
-            if ('error' in result) setError(result.error);
-            else router.push(result.href);
-          } catch {
-            setError(openingCopy(lang).unavailable);
-          }
-        });
-      }}
-    >
-      <fieldset disabled={pending} style={{ border: 0, padding: 0, minWidth: 0 }} className="stack">
-        {children}
-        <div>
-          <button>{label}</button>
-        </div>
-      </fieldset>
-      {error && <p role="alert">{error}</p>}
-    </form>
-  );
-}
 
 export function SelectOpening({
   lang,
@@ -59,10 +16,14 @@ export function SelectOpening({
 }) {
   const tr = openingCopy(lang);
   return (
-    <DeclarationForm lang={lang} label={(id ? tr.apply : tr.clear) + ' ' + currency}>
+    <SnapshotForm
+      failureMessage={tr.unavailable}
+      submitAction={selectDeclaration}
+      label={(id ? tr.apply : tr.clear) + ' ' + currency}
+    >
       <input type="hidden" name="currency" value={currency} />
       {id && <input type="hidden" name="id" value={id} />}
-    </DeclarationForm>
+    </SnapshotForm>
   );
 }
 
@@ -75,7 +36,11 @@ export function NewDeclaration({ lang, currency }: { lang: Lang; currency: Basis
       <section className="card">
         <h2>{tr.create}</h2>
         <p>{tr.dates}</p>
-        <DeclarationForm lang={lang} label={tr.save} save>
+        <SnapshotForm
+          failureMessage={tr.unavailable}
+          label={tr.save}
+          submitAction={saveDeclaration}
+        >
           <label>
             {tr.currency}
             <select name="currency" defaultValue={currency}>
@@ -125,7 +90,7 @@ export function NewDeclaration({ lang, currency }: { lang: Lang; currency: Basis
               {tr.add}
             </button>
           </div>
-        </DeclarationForm>
+        </SnapshotForm>
       </section>
       <section className="card">
         <h2>{tr.upload}</h2>
@@ -158,7 +123,11 @@ export function NewDeclaration({ lang, currency }: { lang: Lang; currency: Basis
             {tr.example}
           </a>
         </p>
-        <DeclarationForm lang={lang} label={tr.save} save>
+        <SnapshotForm
+          failureMessage={tr.unavailable}
+          label={tr.save}
+          submitAction={saveDeclaration}
+        >
           <label>
             {tr.file}
             <input
@@ -174,7 +143,7 @@ export function NewDeclaration({ lang, currency }: { lang: Lang; currency: Basis
               }}
             />
           </label>
-        </DeclarationForm>
+        </SnapshotForm>
       </section>
     </>
   );
