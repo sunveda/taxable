@@ -1,7 +1,7 @@
 'use client';
 
 import { overrideNoteMaxLength } from '@svdt/domain';
-import { type ReactNode, useActionState } from 'react';
+import { type ReactNode, useActionState, useId } from 'react';
 import { t, type Lang } from '../lib/i18n';
 import { addOverride } from './actions';
 import { SubmitButton } from './submit-button';
@@ -19,6 +19,7 @@ export function CorrectionForm({
   secondary?: boolean;
   className?: string;
 }) {
+  const noteHintId = useId();
   const copy = t(lang).fixes;
   const [error, submit] = useActionState(addOverride, null);
   return (
@@ -32,7 +33,14 @@ export function CorrectionForm({
       {children}
       <details className="correction-note">
         <summary>{copy.addNote}</summary>
-        <textarea aria-label={copy.note} name="note" rows={3} maxLength={overrideNoteMaxLength} />
+        <p id={noteHintId}>{copy.noteSharing}</p>
+        <textarea
+          aria-label={copy.note}
+          aria-describedby={noteHintId}
+          name="note"
+          rows={3}
+          maxLength={overrideNoteMaxLength}
+        />
       </details>
       <SubmitButton secondary={secondary ?? false}>{submitLabel}</SubmitButton>
       {error && (

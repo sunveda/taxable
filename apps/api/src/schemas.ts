@@ -602,6 +602,13 @@ export const CalculationSchema = z
         reason: z.string().optional(),
       }),
     ),
+    correctionHistory: z
+      .array(
+        z
+          .object({ ...OverrideSchema.shape, note: z.string().optional() })
+          .openapi('ReportCorrection'),
+      )
+      .optional(),
     transferMatches: z.array(
       z.object({ withdrawalId: z.string(), depositId: z.string(), transferId: z.string() }),
     ),

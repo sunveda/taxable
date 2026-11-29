@@ -107,6 +107,24 @@ export function accountantPackage(
   worksheetStatements?: readonly Statement[],
 ): Promise<Uint8Array<ArrayBuffer>> {
   const calc: Calculation = JSON.parse(json);
+  const corrections = new Map(calc.correctionHistory?.map((entry) => [entry.id, entry]));
+  const correctionRows = calc.overrides.map((outcome) => {
+    const entry = corrections.get(outcome.overrideId);
+    return {
+      ...outcome,
+      evidenceStatus: entry
+        ? 'recorded'
+        : calc.correctionHistory
+          ? 'outside_report_scope'
+          : 'unrecorded',
+      actionType: entry?.action.type,
+      actionDetails: entry?.action,
+      revokesOverrideId: entry?.action.type === 'revoke' ? entry.action.overrideId : undefined,
+      author: entry?.author,
+      createdAt: entry?.createdAt,
+      note: entry?.note,
+    };
+  });
   const comparison = calc.reconciliation;
   if (
     statement &&
@@ -173,6 +191,12 @@ export function accountantPackage(
         ]
       : []),
     'calculation.json contains the complete report. Use its report ID for offline verification.',
+    ...(correctionRows.length
+      ? [
+          'overrides.csv includes correction actions, authors, timestamps and optional notes. revokesOverrideId identifies the correction withdrawn. outside_report_scope means the target transaction could not be dated to this report year. unrecorded means a historical report saved only the outcome.',
+          'overrides.csv には修正内容、入力者、日時、任意のメモが含まれます。revokesOverrideId は取り消した修正の ID です。outside_report_scope は対象取引をこの年に特定できない場合、unrecorded は過去のレポートに処理結果のみが保存された場合を示します。',
+        ]
+      : []),
     'summary.csv uses the field names in the calculation summary. Amounts use the report currency.',
     'disposals.csv shows gross proceeds and selling costs separately. issues.csv lists items to review.',
     'valuations.csv links each disposal and income row to its recorded valuation, quote or correction. An unrecorded source means the report supplied no evidence for that field.',
@@ -307,7 +331,19 @@ export function accountantPackage(
         'impactMax',
       ],
     ),
-    'overrides.csv': table(calc.overrides, ['overrideId', 'eventId', 'status', 'reason']),
+    'overrides.csv': table(correctionRows, [
+      'overrideId',
+      'eventId',
+      'status',
+      'reason',
+      'evidenceStatus',
+      'actionType',
+      'actionDetails',
+      'revokesOverrideId',
+      'author',
+      'createdAt',
+      'note',
+    ]),
     'transfer-matches.csv': table(calc.transferMatches, [
       'transferId',
       'withdrawalId',

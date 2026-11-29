@@ -2,6 +2,8 @@ import { z } from '@hono/zod-openapi';
 import { LedgerExport } from '../src/ledger-export';
 import { parseCsvRecords } from '@svdt/importers';
 import {
+  CalculationSchema,
+  OverrideSchema,
   ImportSchema,
   OpeningBalanceMeta,
   OpeningBalancePage,
@@ -10,7 +12,7 @@ import {
 } from '../src/schemas';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { verifyReport } from '../src/report-provenance';
+import { digest, verifyReport } from '../src/report-provenance';
 import { compareReports } from '../src/report-comparison';
 import {
   createApiKey,
@@ -1415,6 +1417,49 @@ describe('open ledger export', () => {
 });
 
 describe('saved calculation history', () => {
+  it('seals correction evidence and keeps the saved version after a revocation', async () => {
+    const user = await newUser();
+    await importCsv(user);
+    const root = '/v1/users/' + user;
+    const eventId = 'canonical:coinbase:t3';
+    const settings = { jurisdiction: 'us', taxYear: 2025 };
+    const first = OverrideSchema.parse(
+      await (
+        await call('POST', root + '/overrides', {
+          json: {
+            eventId,
+            action: { type: 'classify_withdrawal', as: 'own_wallet' },
+            note: '自分のウォレット',
+          },
+        })
+      ).json(),
+    );
+    const path = root + '/calculations';
+    const original = await (await call('POST', path, { json: settings })).text();
+    const report = CalculationSchema.parse(JSON.parse(original));
+    const provenance = verifyReport(JSON.parse(original)).provenance;
+    expect(report.correctionHistory).toEqual([first]);
+    expect(digest(report.correctionHistory)).toBe(provenance.inputs.overrides);
+    expect(
+      (await call('POST', path, { json: { ...settings, archiveReportId: provenance.reportId } }))
+        .status,
+    ).toBe(200);
+    const action = { type: 'revoke', overrideId: first.id };
+    expect((await call('POST', root + '/overrides', { json: { eventId, action } })).status).toBe(
+      201,
+    );
+    const next = CalculationSchema.parse(
+      await (await call('POST', path, { json: settings })).json(),
+    );
+    expect(next.correctionHistory).toHaveLength(2);
+    expect(next.correctionHistory?.[1]).toMatchObject({ action });
+    expect(next.correctionHistory?.[1]).not.toHaveProperty('note');
+    expect(digest(next.correctionHistory)).toBe(next.provenance.inputs.overrides);
+    expect(await (await call('GET', path + '/' + provenance.reportId + '?verify=1')).text()).toBe(
+      original,
+    );
+  });
+
   it('pins the viewed calculation, preserves its exact bytes across corrections and deduplicates saves', async () => {
     const user = await newUser();
     const path = '/v1/users/' + user + '/calculations';

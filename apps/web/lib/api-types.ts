@@ -1,5 +1,5 @@
 import type { Reconciliation, UnreportedRequest, UnreportedWorksheet } from './broker-statements';
-import type { AverageBasis, ValuationSource } from '@svdt/tax-engine';
+import type { AverageBasis, Override, ValuationSource } from '@svdt/tax-engine';
 import type { LedgerEvent } from '@svdt/domain';
 import type { CalculationProvenance } from '@svdt/tax-engine/report-provenance';
 
@@ -220,6 +220,7 @@ export interface Calculation {
   lots: Lot[];
   holdings: Holding[];
   issues: Issue[];
+  correctionHistory?: Override[];
   overrides: { overrideId: string; eventId: string; status: string; reason?: string }[];
   transferMatches: { withdrawalId: string; depositId: string; transferId: string }[];
   summary: Summary;
