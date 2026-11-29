@@ -13,6 +13,7 @@ export type OverrideAction =
   | { type: 'set_cost_basis'; costBasis: string; acquiredAt?: string }
   | { type: 'classify_withdrawal'; as: 'own_wallet' | 'spent'; proceeds?: string }
   | { type: 'classify_deposit_income'; incomeType: IncomeType }
+  | { type: 'exclude_spam_receipt'; asset: string }
   | { type: 'revoke'; overrideId: string };
 
 export interface AssetAmount {
@@ -235,6 +236,7 @@ export interface Calculation {
     status: string;
     reason?: string;
     appliedIncomeType?: IncomeType;
+    excludedAsSpam?: true;
   }[];
   transferMatches: { withdrawalId: string; depositId: string; transferId: string }[];
   summary: Summary;

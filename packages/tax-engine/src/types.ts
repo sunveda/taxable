@@ -49,6 +49,7 @@ export type OverrideAction =
   | { type: 'classify_withdrawal'; as: 'own_wallet' | 'spent'; proceeds?: DecimalString }
   /** Identifies an entire external crypto deposit as an income receipt. */
   | { type: 'classify_deposit_income'; incomeType: IncomeType }
+  | { type: 'exclude_spam_receipt'; asset: AssetId }
   /** Withdraws an earlier override on the same event. */
   | { type: 'revoke'; overrideId: string };
 
@@ -72,6 +73,7 @@ export interface OverrideOutcome {
   status: 'applied' | 'superseded' | 'revoked' | 'event_not_found' | 'not_applicable';
   /** Effective income classification for a corrected source deposit, including receipts outside the report year. */
   appliedIncomeType?: IncomeType;
+  excludedAsSpam?: true;
   reason?: string;
 }
 

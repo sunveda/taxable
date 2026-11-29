@@ -1,7 +1,7 @@
 import { incomeTypes, type LedgerEvent } from '@svdt/domain';
 import { jp, us } from '@svdt/rule-packs';
 import { describe, expect, it } from 'vitest';
-import { calculateWithTransfers, type Override, type OverrideAction } from '../src';
+import { calculate, calculateWithTransfers, type Override, type OverrideAction } from '../src';
 import { amt, buy, sell, usd } from './helpers';
 
 const events: LedgerEvent[] = [
@@ -204,5 +204,111 @@ describe('classifying a source deposit as income', () => {
       'not_applicable',
       'not_applicable',
     ]);
+  });
+});
+
+describe('reviewing an unsolicited receipt', () => {
+  const spam = correction('spam', 'd', { type: 'exclude_spam_receipt', asset: 'BTC' });
+  const undo = correction('undo', 'd', { type: 'revoke', overrideId: spam.id });
+
+  it('excludes the reviewed leg before automatic transfer matching and restores the original match', () => {
+    const marked = run([spam]);
+    expect(marked.transferMatches).toEqual([]);
+    expect(marked.issues.some((i) => i.eventIds.includes('d'))).toBe(false);
+    expect(marked.overrides).toMatchObject([{ status: 'applied', excludedAsSpam: true }]);
+    expect(run([spam, undo]).transferMatches).toEqual(run([]).transferMatches);
+  });
+
+  it.each([us, jp])(
+    'keeps the raw receipt and restores prior treatment and price in $id',
+    (pack) => {
+      const source = events[2]!;
+      const opts = { rulePack: pack, taxYear: 2025, events: [source] };
+      const income = correction('income', 'd', {
+        type: 'classify_deposit_income',
+        incomeType: 'airdrop',
+      });
+      const price = correction('price', 'd', {
+        type: 'set_unit_price',
+        asset: 'BTC',
+        unitPrice: '100',
+      });
+      const baseline = calculate({ ...opts, overrides: [income, price] });
+      expect(baseline.income).toHaveLength(1);
+      for (const history of [
+        [income, price, spam],
+        [income, spam, price],
+      ]) {
+        const marked = calculate({ ...opts, overrides: history });
+        expect(marked.lots).toEqual([]);
+        expect(marked.holdings).toEqual([]);
+        expect(marked.income).toEqual([]);
+        expect(marked.issues).toEqual([]);
+        expect(marked.overrides.filter((o) => o.status === 'applied')).toMatchObject([
+          { overrideId: 'spam', excludedAsSpam: true },
+        ]);
+        const restored = calculate({ ...opts, overrides: [...history, undo] });
+        expect(restored.income).toEqual(baseline.income);
+        expect(restored.lots).toEqual(baseline.lots);
+      }
+      expect(calculate({ ...opts, overrides: [spam, income, price] }).income).toEqual(
+        baseline.income,
+      );
+      expect(source.kind).toBe('external_deposit');
+    },
+  );
+
+  it('keeps another receipt of the same token in the report', () => {
+    const receipt = {
+      kind: 'income' as const,
+      id: 'd',
+      accountId: 'wallet',
+      timestamp: '2025-04-01T10:00:00Z',
+      incomeType: 'airdrop' as const,
+      received: amt('1', 'BTC', ['100', 'USD']),
+    };
+    const other = { ...receipt, id: 'other' };
+    const opts = { rulePack: us, taxYear: 2025 };
+    const expected = calculate({ ...opts, events: [other] });
+    const marked = calculate({ ...opts, events: [receipt, other], overrides: [spam] });
+    expect(marked.income).toEqual(expected.income);
+    expect(marked.lots).toEqual(expected.lots);
+    expect(marked.holdings).toEqual(expected.holdings);
+  });
+
+  it('refuses a changed asset, a fiat receipt and an outgoing event without hiding them', () => {
+    const price = correction('price', 'd', {
+      type: 'set_unit_price',
+      asset: 'BTC',
+      unitPrice: '100',
+    });
+    const changed = run([
+      price,
+      correction('oldSpam', 'd', { type: 'exclude_spam_receipt', asset: 'ETH' }),
+      { ...spam, id: 'withdrawal', eventId: 'w' },
+    ]);
+    expect(changed.overrides.map((o) => o.status)).toEqual([
+      'applied',
+      'not_applicable',
+      'not_applicable',
+    ]);
+    expect(changed.transferMatches).toHaveLength(1);
+    const fiat = {
+      kind: 'income' as const,
+      id: 'd',
+      accountId: 'wallet',
+      timestamp: '2025-04-01T10:00:00Z',
+      incomeType: 'airdrop' as const,
+      received: usd('100'),
+    };
+    const result = calculate({
+      rulePack: us,
+      taxYear: 2025,
+      events: [fiat],
+      overrides: [
+        correction('bad', 'd', { type: 'exclude_spam_receipt', asset: fiat.received.asset }),
+      ],
+    });
+    expect(result.overrides).toMatchObject([{ status: 'not_applicable' }]);
   });
 });

@@ -6,6 +6,8 @@ import { getBackend } from '../../lib/backend';
 import { getCalculation } from '../../lib/data';
 import { asset, dateTime, qty } from '../../lib/format';
 import { t, type Lang } from '../../lib/i18n';
+import { addOverride } from '../actions';
+import { SubmitButton } from '../submit-button';
 import { DepositIncomeForm } from '../deposit-income-form';
 
 export const metadata: Metadata = { title: 'Transactions' };
@@ -27,7 +29,9 @@ export default async function Transactions({
     ...(eventId ? { eventId } : cursor ? { cursor } : {}),
   });
   const incomeByEvent = new Map<string, IncomeType>();
+  const spamByEvent = new Map<string, string>();
   for (const correction of calc?.overrides ?? []) {
+    if (correction.excludedAsSpam) spamByEvent.set(correction.eventId, correction.overrideId);
     if (correction.appliedIncomeType)
       incomeByEvent.set(correction.eventId, correction.appliedIncomeType);
   }
@@ -69,13 +73,25 @@ export default async function Transactions({
                       {r.event.kind === 'external_deposit' && r.event.bitcoinCoinbase && (
                         <div className="small">{t(session.lang).importPage.blockReward}</div>
                       )}
-                      {r.event.kind === 'external_deposit' && !isFiat(r.event.received.asset) && (
-                        <DepositIncomeForm
-                          eventId={r.id}
-                          lang={session.lang}
-                          current={incomeByEvent.get(r.id)}
-                        />
-                      )}
+                      {r.event.kind === 'external_deposit' &&
+                        !isFiat(r.event.received.asset) &&
+                        !spamByEvent.has(r.id) && (
+                          <DepositIncomeForm
+                            eventId={r.id}
+                            lang={session.lang}
+                            current={incomeByEvent.get(r.id)}
+                          />
+                        )}
+                      {(r.event.kind === 'external_deposit' || r.event.kind === 'income') &&
+                        !isFiat(r.event.received.asset) &&
+                        calc && (
+                          <SpamReceipt
+                            eventId={r.id}
+                            assetId={r.event.received.asset}
+                            overrideId={spamByEvent.get(r.id)}
+                            lang={session.lang}
+                          />
+                        )}
                     </td>
                     <td>
                       {r.filename && <div>{r.filename}</div>}
@@ -102,6 +118,44 @@ export default async function Transactions({
         ) : null}
       </section>
     </>
+  );
+}
+
+function SpamReceipt({
+  eventId,
+  overrideId,
+  lang,
+  assetId,
+}: {
+  eventId: string;
+  assetId: string;
+  overrideId: string | undefined;
+  lang: Lang;
+}) {
+  const tr = t(lang).fixes;
+  if (overrideId)
+    return (
+      <form action={addOverride}>
+        <span className="badge warn">
+          {tr.action({ type: 'exclude_spam_receipt', asset: assetId }, '')}
+        </span>
+        <input type="hidden" name="eventId" value={eventId} />
+        <input type="hidden" name="type" value="revoke" />
+        <input type="hidden" name="overrideId" value={overrideId} />
+        <SubmitButton secondary>{tr.restoreReceipt}</SubmitButton>
+      </form>
+    );
+  return (
+    <details className="manual">
+      <summary>{tr.markSpam}</summary>
+      <p className="small">{tr.spamEffect}</p>
+      <form action={addOverride}>
+        <input type="hidden" name="eventId" value={eventId} />
+        <input type="hidden" name="type" value="exclude_spam_receipt" />
+        <input type="hidden" name="asset" value={assetId} />
+        <SubmitButton secondary>{tr.excludeReceipt}</SubmitButton>
+      </form>
+    </details>
   );
 }
 
