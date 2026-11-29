@@ -97,7 +97,8 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 | bitFlyer | JP | CSV (取引履歴) | 🟡 implemented, unverified |
 | Coincheck 暗号資産報酬履歴 (staking) | JP | CSV | ⏳ format needed |
 | Gemini, Robinhood Crypto, Crypto.com, Binance.US | US | CSV, then API | ⏳ |
-| bitbank, GMO Coin, SBI VC Trade, bitTrade | JP | CSV (several may offer 業界標準フォーマット) | ⏳ |
+| GMO Coin 明細 CSV | JP | JPY spot exchange and dealer trades | 🟡 implemented, unverified |
+| bitbank, SBI VC Trade, bitTrade | JP | CSV (several may offer 業界標準フォーマット) | ⏳ |
 | Exchange API sync (Coinbase, Kraken, bitFlyer) | US/JP | Read-only API keys (ADR-0014) | ⏳ |
 | BTC, EVM (Ethereum, Base, Arbitrum, Optimism, Polygon), Solana | all | Address import via indexer | ⏳ |
 
@@ -110,4 +111,5 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 - **Time:** exports use JST without an offset. Importers attach `+09:00`; Japan has no DST.
 - **Labels:** 取引種別 values vary by exchange. Importers decide what happened from structure (増加/減少 columns, signed quantities). Labels are used only to recognise income (ステーキング, 貸暗号資産, エアドロップ, 報酬 …). Anything else crypto-in-only becomes a deposit with unknown basis, for the user to review.
 - **Values:** bitFlyer's 通貨1の対円レート gives a JPY value for received coins, used for income and deposits.
+- **GMO Coin:** Extract the statement CSV from the downloaded ZIP and select the account it belongs to. The importer checks each spot purchase or sale against the signed yen settlement. A charged order fee is recorded separately. A maker rebate reduces the yen paid on a buy or increases the yen received on a sale. Pure JPY deposits and withdrawals are skipped. Other settlement categories and inconsistent rows produce line-specific warnings. This format has been tested with synthetic statements and a published worked example. [GMO Coin export instructions](https://support.coin.z.com/hc/ja/articles/115007387148) · [Worked statement](https://cryptolinc.com/blog/gmo-coin-pl-calculation)
 - **Industry standard format:** Coincheck's 業界標準フォーマット follows the JCBA reference format (2021). Other Japanese exchanges adopting it should be covered by the same importer once verified.
