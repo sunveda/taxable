@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createApiKey, createDatabase, createTenant, migrate, type Database } from '@svdt/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
@@ -298,5 +299,88 @@ describe('deletion', () => {
     expect((await call('GET', `/v1/users/${userId}`)).status).toBe(404);
     expect((await call('GET', `/v1/users/${userId}/events`)).status).toBe(404);
     expect((await call('DELETE', `/v1/users/${userId}`)).status).toBe(404);
+  });
+});
+
+describe('reported broker statements', () => {
+  const header = 'kind,asset,quantity,date_sold,proceeds_usd,basis_usd,coverage';
+  const csv = header + '\r\nsale,BTC,0.125,2025-02-02,125.10,,noncovered';
+  it('replays identical bytes, keeps corrected snapshots and isolates users and tenants', async () => {
+    const user = await newUser();
+    const other = await newUser();
+    const route = (id: string) => `/v1/users/${id}/broker-statements`;
+    const query = '?account=broker&taxYear=2025';
+    const upload = (content: string) => call('POST', route(user) + query, { body: content });
+    const [a, b] = await Promise.all([upload(csv), upload(csv)]);
+    expect([a.status, b.status].sort()).toEqual([200, 201]);
+    const first = (await a.json()) as { id: string; sha256: string };
+    expect(await b.json()).toMatchObject(first);
+    expect(first.sha256).toBe(createHash('sha256').update(csv).digest('hex'));
+    const corrected = await upload(csv.replace('125.10', '125.12'));
+    expect(corrected.status).toBe(201);
+    const revised = (await corrected.json()) as { id: string };
+    expect(revised.id).not.toBe(first.id);
+    const read = (id: string, statement: string, key: string | null = keyA) =>
+      call('GET', route(id) + '/' + statement, { key });
+    expect(await (await read(user, first.id)).json()).toMatchObject({
+      lines: [{ sourceLine: 2, proceeds: '125.10', costBasis: null }],
+    });
+    expect(await (await read(user, revised.id)).json()).toMatchObject({
+      lines: [{ proceeds: '125.12' }],
+    });
+    expect((await read(other, first.id)).status).toBe(404);
+    expect((await read(user, first.id, keyB)).status).toBe(404);
+    expect((await read(user, first.id, null)).status).toBe(401);
+    expect((await call('POST', route(user) + query, { body: csv, key: keyB })).status).toBe(404);
+    const bad = await upload(csv + '\ninvalid');
+    expect(bad.status).toBe(422);
+    expect(await bad.json()).toMatchObject({ error: { code: 'invalid_statement', line: 3 } });
+    const list = (await (await call('GET', route(user) + query)).json()) as {
+      data: { id: string }[];
+    };
+    expect(list.data.map((s) => s.id).sort()).toEqual([first.id, revised.id].sort());
+    for (const path of [
+      route(user) + '?account=other&taxYear=2025',
+      route(user) + '?account=broker&taxYear=2026',
+      '/v1/users/' + user + '/events',
+      '/v1/users/' + user + '/imports',
+    ]) {
+      expect(await (await call('GET', path)).json()).toMatchObject({ data: [] });
+    }
+    expect((await call('DELETE', '/v1/users/' + user)).status).toBe(204);
+    expect((await read(user, first.id)).status).toBe(404);
+  });
+  it('pages statement metadata without duplicating or skipping snapshots', async () => {
+    const user = await newUser();
+    const path = '/v1/users/' + user + '/broker-statements?account=active&taxYear=2025';
+    const ids: string[] = [];
+    for (let n = 0; n < 51; n++) {
+      const res = await call('POST', path, { body: csv.replace('125.10', String(n)) });
+      expect(res.status).toBe(201);
+      ids.push(((await res.json()) as { id: string }).id);
+    }
+    const first = await call('GET', path);
+    expect(first.headers.get('cache-control')).toContain('no-store');
+    const page = (await first.json()) as { data: { id: string }[]; nextCursor: string };
+    expect(page.data).toHaveLength(50);
+    const next = (await (
+      await call('GET', path + '&cursor=' + page.nextCursor)
+    ).json()) as typeof page;
+    expect(next.nextCursor).toBeNull();
+    expect([...page.data, ...next.data].map((s) => s.id)).toEqual(ids.sort());
+  });
+  it('enforces the media type, size and account and year parameters', async () => {
+    const user = await newUser();
+    const base = '/v1/users/' + user + '/broker-statements';
+    const url = base + '?account=broker&taxYear=2025';
+    expect((await call('POST', url, { body: csv, type: 'text/plain' })).status).toBe(415);
+    expect((await call('POST', url, { body: 'a'.repeat(1024 * 1024 + 1) })).status).toBe(413);
+    expect((await call('POST', base, { body: csv })).status).toBe(400);
+    const res = await app.request(url, {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + keyA, 'content-type': 'text/csv' },
+      body: new Uint8Array([255]),
+    });
+    expect(res.status).toBe(422);
   });
 });

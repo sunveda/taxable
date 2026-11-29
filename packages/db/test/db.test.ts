@@ -14,6 +14,7 @@ import {
   migrate,
   purgeUser,
   saveImport,
+  saveBrokerStatement,
   withoutTenant,
   withTenant,
   type Database,
@@ -359,5 +360,53 @@ describe('hosted-platform roles (e.g. Supabase anon/authenticated/service_role)'
     };
     // RLS with no policy: any non-owner role sees zero rows.
     expect(r.rows[0]!.rls).toBe(true);
+  });
+});
+
+describe('broker snapshot storage', () => {
+  it('restricts raw bytes with RLS and removes them on user deletion', async () => {
+    const userId = await newUser(tenantA);
+    const content = file('synthetic,source\r\n');
+    const saved = await withTenant(database, tenantA, (tx) =>
+      saveBrokerStatement(tx, {
+        tenantId: tenantA,
+        userId,
+        accountName: 'a',
+        taxYear: 2026,
+        content,
+        lines: [
+          {
+            kind: 'sale',
+            sourceLine: 2,
+            asset: 'BTC',
+            quantity: '1',
+            dateSold: '2026-09-14',
+            dateAcquired: null,
+            proceeds: '100',
+            costBasis: null,
+            coverage: 'unknown',
+            basisReported: null,
+          },
+        ],
+      }),
+    );
+    const id = saved!.statement.id;
+    // These queries deliberately omit the tenant predicate to exercise the database policy itself.
+    const query = sql`select encode(content,'hex') as bytes from svdt.broker_statements where id=${id}`;
+    expect(await withTenant(database, tenantA, (tx) => tx.execute(query))).toMatchObject({
+      rows: [{ bytes: Buffer.from(content).toString('hex') }],
+    });
+    expect(await withTenant(database, tenantB, (tx) => tx.execute(query))).toMatchObject({
+      rows: [],
+    });
+    expect(
+      await pgError(
+        withTenant(database, tenantA, (tx) =>
+          tx.execute(sql`update svdt.broker_statements set lines='[]' where id=${id}`),
+        ),
+      ),
+    ).toMatch(/permission denied/);
+    await withTenant(database, tenantA, (tx) => purgeUser(tx, userId));
+    expect(await database.db.execute(query)).toMatchObject({ rows: [] });
   });
 });

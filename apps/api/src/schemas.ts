@@ -254,3 +254,43 @@ export const CalculationSchema = z
     summary: json,
   })
   .openapi('Calculation');
+
+export const BrokerStatementQuery = ImportQuery.pick({ account: true }).extend({
+  taxYear: z.coerce.number().int().min(2025).max(9999).openapi({ example: 2025 }),
+});
+export const BrokerStatementParams = UserIdParams.extend({ statementId: z.uuid() });
+export const BrokerStatementMeta = z
+  .object({
+    id: z.uuid(),
+    accountName: z.string(),
+    taxYear: z.number().int(),
+    sha256: z.string(),
+    lineCount: z.number().int(),
+    createdAt: z.string(),
+  })
+  .openapi('BrokerStatementMetadata');
+export const BrokerStatementSchema = BrokerStatementMeta.extend({
+  lines: z.array(
+    z.object({
+      sourceLine: z.number().int(),
+      kind: z.enum(['sale', 'aggregate']),
+      asset: z.string(),
+      quantity: decimal,
+      dateAcquired: z.iso.date().nullable(),
+      basisReported: z.boolean().nullable(),
+      dateSold: z.iso.date().nullable(),
+      proceeds: z.string().regex(/^-?\d+(?:\.\d+)?$/),
+      costBasis: decimal.nullable(),
+      coverage: z.enum(['covered', 'noncovered', 'unknown']),
+    }),
+  ),
+}).openapi('BrokerStatement');
+export const BrokerStatementPage = z
+  .object({
+    data: z.array(BrokerStatementMeta),
+    nextCursor: z.uuid().nullable(),
+  })
+  .openapi('BrokerStatementPage');
+export const BrokerStatementListQuery = BrokerStatementQuery.extend({
+  cursor: z.uuid().optional(),
+});

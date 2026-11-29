@@ -1,0 +1,37 @@
+# Import US broker-reported figures
+
+Use the tenant API to keep a snapshot of the figures on a broker statement. The exchange imports endpoint takes transactions. Sending a statement to the broker endpoint creates an independent record for comparison. Each snapshot retains the uploaded bytes, their SHA-256 digest and the source line of each figure. A corrected upload has its own ID and can be compared with the earlier version.
+
+## Prepare a CSV
+
+Start with the [synthetic example](../examples/broker-statement-1099-da.csv). Create one UTF-8 CSV per ledger account and statement year. Use the ledger account alias. Omit taxpayer IDs, names, addresses and broker account numbers. Include the seven required headers in any order. Each file can contain up to 1,000 rows and 1 MiB.
+
+| Column | What to enter |
+| --- | --- |
+| `kind` | Use `sale` for an individual sale and `aggregate` for a broker-reported aggregate. Keep the aggregate on one row. |
+| `asset` | The corresponding ledger asset identifier. |
+| `quantity` | The positive quantity as a decimal, retaining the precision on the statement. |
+| `date_sold` | The reported calendar date as YYYY-MM-DD. An aggregate with no reported date may leave this blank. |
+| `proceeds_usd` | The proceeds from box 1f, as a USD decimal. Represent a parenthesized negative amount with a leading minus. Rows whose only proceeds appear in a different box are outside this format. |
+| `basis_usd` | The USD basis shown in box 1g. A blank cell means no amount was supplied. A reported zero is `0`. |
+| `coverage` | `covered`, `noncovered` or `unknown`, according to the broker's statement. |
+| `date_acquired` (optional) | A specific acquisition date as YYYY-MM-DD. Leave blank when multiple or unknown. |
+| `basis_reported` (optional) | Whether the broker reports basis to the IRS, taken from the statement. Use `yes`, `no`, or blank for unknown. Coverage and the presence of a dollar amount are recorded independently. |
+
+The import accepts this normalized format. Broker-specific exports and PDFs require conversion. The API validates every row before saving the snapshot. For the source fields and aggregate reporting conventions, see the [IRS instructions for Form 1099-DA](https://www.irs.gov/instructions/i1099da).
+
+## Upload and read back
+
+Use the base URL, API key and user ID for your tenant. The following commands import the example, read its rows and list the other snapshots for the same account and year.
+
+```sh
+statements="$SVDT_API_URL/v1/users/$SVDT_USER_ID/broker-statements"
+scope='account=demo-broker&taxYear=2026'
+statement_id=$(curl --fail-with-body --silent --show-error \
+  -H "Authorization: Bearer $SVDT_API_KEY" -H 'Content-Type: text/csv' \
+  --data-binary @docs/examples/broker-statement-1099-da.csv "$statements?$scope" | jq -er .id)
+curl --fail-with-body -H "Authorization: Bearer $SVDT_API_KEY" "$statements/$statement_id"
+curl --fail-with-body -H "Authorization: Bearer $SVDT_API_KEY" "$statements?$scope"
+```
+
+A new snapshot returns HTTP 201. The same bytes for the same user, account and year return HTTP 200 with the original ID. A malformed row returns HTTP 422 with the record's starting line. The list returns up to 50 snapshots in ID order. Pass its `nextCursor` as `cursor` to read the next page. Deleting the user also removes their snapshots. Disposal matching and Form 8949 adjustments remain separate implementation steps.

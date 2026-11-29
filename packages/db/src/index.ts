@@ -10,3 +10,4 @@ export {
 export { migrate } from './migrate';
 export * from './repo';
 export * as schema from './schema';
+export * from './broker-statements';

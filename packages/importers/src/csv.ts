@@ -25,22 +25,36 @@ export class UnclosedCsvQuoteError extends Error {
   }
 }
 
-export function parseCsvRecords(text: string): RawRecord[] {
+export class InvalidCsvQuoteError extends Error {
+  constructor(readonly line: number) {
+    super(`Unexpected character next to a quote in the CSV record starting on line ${line}.`);
+    this.name = 'InvalidCsvQuoteError';
+  }
+}
+
+export function parseCsvRecords(
+  text: string,
+  options: { strictQuotes?: boolean } = {},
+): RawRecord[] {
   const src = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   const records: RawRecord[] = [];
   let fields: string[] = [];
   let field = '';
   let inQuotes = false;
+  let closedQuote = false;
   let line = 1;
   let recordLine = 1;
 
   const endField = (): void => {
+    closedQuote = false;
     fields.push(field);
     field = '';
   };
   const endRecord = (): void => {
+    const quoted = options.strictQuotes && closedQuote;
     endField();
-    if (!(fields.length === 1 && fields[0] === '')) records.push({ line: recordLine, fields });
+    if (quoted || !(fields.length === 1 && fields[0] === ''))
+      records.push({ line: recordLine, fields });
     fields = [];
   };
 
@@ -53,12 +67,19 @@ export function parseCsvRecords(text: string): RawRecord[] {
           i++;
         } else {
           inQuotes = false;
+          closedQuote = true;
         }
       } else {
         if (ch === '\n' || (ch === '\r' && src[i + 1] !== '\n')) line++;
         field += ch;
       }
       continue;
+    }
+    if (
+      options.strictQuotes &&
+      ((closedQuote && ch !== ',' && ch !== '\r' && ch !== '\n') || (ch === '"' && field !== ''))
+    ) {
+      throw new InvalidCsvQuoteError(recordLine);
     }
     if (ch === '"' && field === '') {
       inQuotes = true;
@@ -74,7 +95,7 @@ export function parseCsvRecords(text: string): RawRecord[] {
     }
   }
   if (inQuotes) throw new UnclosedCsvQuoteError(recordLine);
-  if (field !== '' || fields.length > 0) endRecord();
+  if (field !== '' || fields.length > 0 || (options.strictQuotes && closedQuote)) endRecord();
   return records;
 }
 
