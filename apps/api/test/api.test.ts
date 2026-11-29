@@ -1089,6 +1089,55 @@ describe('open ledger export', () => {
     expect(parseCsvRecords(await csv.text())).toHaveLength(1005);
   });
 
+  it('downloads and restores the correct contract on all three legs of a token trade', async () => {
+    const user = await newUser();
+    const path = '/v1/users/' + user + '/ledger-export';
+    const evm = 'eip155:1/erc20:0x' + 'aB'.repeat(20);
+    const feeToken = evm.replace(':1/', ':8453/');
+    const mint =
+      'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp/token:EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+    const input = [
+      'timestamp,type,id,sent_asset,sent_asset_id,sent_quantity,received_asset_id,received_quantity,fee_asset,fee_asset_id,fee_quantity',
+      [
+        '2025-01-01T12:00:00Z',
+        'trade',
+        'swap',
+        'USDC',
+        evm,
+        '2',
+        mint,
+        '1',
+        'USDC',
+        feeToken,
+        '0.01',
+      ].join(','),
+    ].join('\n');
+    expect(ImportSchema.parse(await (await importCsv(user, input, 'wallet')).json()).upserted).toBe(
+      1,
+    );
+    const archive = await (await call('GET', path + '?format=csv')).text();
+    const [header, row] = parseCsvRecords(archive);
+    for (const [leg, asset] of [
+      ['sent', evm.toLowerCase()],
+      ['received', mint],
+      ['fee', feeToken.toLowerCase()],
+    ]) {
+      expect(row!.fields[header!.fields.indexOf(leg + '_asset_id')]).toBe(asset);
+    }
+    expect(
+      ImportSchema.parse(await (await importCsv(user, archive, 'wallet')).json()).upserted,
+    ).toBe(1);
+    const ledger = LedgerExport.parse(await (await call('GET', path)).json());
+    expect(ledger.events.map((r) => r.event)).toMatchObject([
+      {
+        id: 'canonical:wallet:swap',
+        sent: { asset: evm.toLowerCase(), quantity: '2' },
+        received: { asset: mint, quantity: '1' },
+        fee: { asset: feeToken.toLowerCase(), quantity: '0.01' },
+      },
+    ]);
+  });
+
   it('handles empty ledgers, enforces ownership and keeps stable IDs on re-import', async () => {
     const user = await newUser();
     const path = '/v1/users/' + user + '/ledger-export';

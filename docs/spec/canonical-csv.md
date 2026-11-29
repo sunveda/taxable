@@ -24,12 +24,33 @@ the format the [ledger download](#downloading-the-ledger) writes.
 | `sent_asset`, `sent_quantity` | trade, transfer, withdrawal | What left the account |
 | `received_asset`, `received_quantity` | trade, income, deposit | What arrived |
 | `fee_asset`, `fee_quantity` | trade, transfer, fee, withdrawal | Fee paid (separate from `sent_quantity`) |
+| `sent_asset_id`, `received_asset_id`, `fee_asset_id` | corresponding asset leg | Optional EVM ERC-20 contract or Solana token mint. The explicit ID identifies the asset when a ticker is missing or shared. |
 | `value`, `value_currency` | trade, income, deposit, withdrawal, fee | Market value of the received (or sent/fee) amount, if known |
 | `to_account` | transfer | Destination account the user owns |
 | `income_type` | income | `staking`, `mining`, `airdrop`, `interest`, `hard_fork`, `other` |
 | `cost_basis`, `cost_basis_currency` | deposit | Original cost of coins arriving from outside, if known. Must not be negative |
 | `acquired_at` | deposit | Original acquisition time, if known. Must not be later than `timestamp` |
 | `id` | all | Stable row id (optional) |
+
+### Chain-qualified tokens
+
+When a wallet export supplies a chain and a contract or mint, put the full token identifier in the corresponding `*_asset_id` column. The ticker can be left empty. Quantities are in token units. The same contract address on two EVM chains represents two separate assets, and a qualified token is tracked separately from a bare ticker.
+
+| Token | Identifier format | Import behavior |
+|---|---|---|
+| EVM ERC-20 | `eip155:<decimal chain ID>/erc20:0x<40 hex digits>` | Use up to 32 chain ID digits with no leading zeroes. Contract hex digits are stored in lowercase. |
+| Solana fungible token | `solana:<32-character genesis hash prefix>/token:<base58 mint>` | The mint must decode to 32 bytes. The cluster prefix and mint retain their original case. |
+
+Use a stable transaction `id` when changing a ticker, contract spelling or column layout between exports. Without one, canonical v1 derives the row ID from the original CSV cells.
+
+The importer checks identifier syntax locally. An invalid or unsupported explicit ID produces a warning on its source line and skips that row. Token metadata and contract deployment require independent verification. See the [EVM asset namespace](https://namespaces.chainagnostic.org/eip155/caip19) and [Solana asset namespace](https://namespaces.chainagnostic.org/solana/caip19).
+
+For example, this deposit uses the Solana mainnet USDC mint:
+
+```csv
+timestamp,type,received_asset,received_asset_id,received_quantity,id
+2025-01-02T10:00:00Z,deposit,USDC,solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp/token:EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v,10,deposit-17
+```
 
 ## Meaning of each type
 
@@ -68,3 +89,5 @@ The CSV uses the v1 import columns plus these export fields.
 | `ledger_format`, `text_encoding` | `svdt-ledger-v1` marks normalized asset IDs. `apostrophe-v1` adds one leading apostrophe to spreadsheet-sensitive text, including literal leading apostrophes. The importer removes that escape. |
 
 Re-importing exported rows retains recognized stored event IDs. A fresh ledger can accept several transaction accounts in one file. On an existing ledger, upload under the original source account to update its rows. IDs already owned by another upload account are reported as conflicts. The new import records its own file and line references. Keep the JSON archive for the original source links and corrections.
+
+For recognized tokens, a ledger download includes both the stored asset string and the explicit token ID. A case-sensitive Solana mint keeps its spelling. The explicit ERC-20 ID uses lowercase contract hex. When restoring a marked archive, the importer retains the stored spelling of an equivalent contract. Older ledger downloads with only the stored asset columns remain readable.

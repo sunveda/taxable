@@ -1,4 +1,10 @@
-import { parseInstant, type AssetAmount, type IncomeType, type LedgerEvent } from '@svdt/domain';
+import {
+  contractAssetId,
+  parseInstant,
+  type AssetAmount,
+  type IncomeType,
+  type LedgerEvent,
+} from '@svdt/domain';
 import { ledgerExportFormat } from '../ledger-export';
 import { normalizeTicker } from '../assets';
 import type { CsvTable } from '../csv';
@@ -70,17 +76,33 @@ export const canonicalCsv: CsvImporter = {
       ): AssetAmount | null | undefined => {
         const asset = cells[assetCol];
         const qtyRaw = cells[qtyCol];
-        if (!asset && !qtyRaw) return undefined;
+        const idColumn = assetCol + '_id';
+        const explicitId = cells[idColumn];
+        const token = explicitId ? contractAssetId(explicitId) : undefined;
+        if (token === null) {
+          warn(
+            'unrecognized_row',
+            `Invalid token identifier in ${idColumn}. Use an EVM ERC-20 contract ID or a Solana token mint ID.`,
+          );
+          return null;
+        }
+        // Preserve a previously stored ID's spelling when restoring a marked archive.
+        // A partner's explicit contract takes precedence over a ticker or a different asset.
+        const archiveAsset = exported && asset && (!token || contractAssetId(asset) === token);
+        const assetId = archiveAsset
+          ? asset
+          : (token ?? (asset ? normalizeTicker(asset) : undefined));
+        if (!assetId && !qtyRaw) return undefined;
         const q = parseAmount(qtyRaw);
         if (q && zeroIsNone && q.isZero()) return undefined;
-        if (!asset || !q || !q.greaterThan(0)) {
+        if (!assetId || !q || !q.greaterThan(0)) {
           warn(
             'invalid_number',
             `Column ${assetCol}/${qtyCol} must hold an asset and a positive number.`,
           );
           return null;
         }
-        return { asset: exported ? asset : normalizeTicker(asset), quantity: q.toFixed() };
+        return { asset: assetId, quantity: q.toFixed() };
       };
       const withValue = (a: AssetAmount): AssetAmount => {
         const v = parseAmount(cells['value']);
