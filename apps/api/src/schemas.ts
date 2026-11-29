@@ -1,3 +1,4 @@
+import { canonicalTransactionTypes, maxEncodedMappingLength } from '@svdt/domain';
 import { z } from '@hono/zod-openapi';
 
 /** Request/response schemas. The OpenAPI 3.1 document is generated from these (ADR-0011). */
@@ -101,7 +102,18 @@ export const ImportListSchema = z
         accountName: z.string(),
         filename: z.string().nullable(),
         importerId: z.string(),
-        columnMapping: z.record(z.string(), z.string()).nullable(),
+        columnMapping: z
+          .union([
+            z.record(z.string(), z.string()),
+            z.object({
+              version: z.literal(2),
+              columns: z.record(z.string(), z.string()),
+              transactionTypes: z.array(
+                z.object({ source: z.string(), type: z.enum(canonicalTransactionTypes) }),
+              ),
+            }),
+          ])
+          .nullable(),
         stats: z.object({ rows: z.number(), imported: z.number(), skipped: z.number() }),
         warningCount: z.number().int(),
         createdAt: z.string(),
@@ -257,7 +269,8 @@ export const CalculationSchema = z
   .openapi('Calculation');
 
 export const ImportHeaders = z.object({
-  'x-svdt-column-mapping': z.string().max(6000).optional().openapi({
-    description: 'Percent-encoded JSON object mapping canonical fields to source header names.',
+  'x-svdt-column-mapping': z.string().max(maxEncodedMappingLength).optional().openapi({
+    description:
+      'Percent-encoded JSON column mapping. Version 2 also maps source transaction labels to canonical types.',
   }),
 });

@@ -73,7 +73,27 @@ const ja = {
     format: '形式',
     customFormat: '列を割り当てる',
     mappingHint:
-      '先頭行の列名を選んでください。種類には trade、transfer、income、fee、deposit、withdrawal、ignore を使用し、数量は正の値にします。取り込み後は同じ割り当てを再利用できます。',
+      '先頭行の列名を選んでください。数量には正の値を使用します。取り込み後は同じ割り当てを再利用できます。',
+    mappingTooLarge:
+      '割り当てが保存できるサイズを超えています。使用しない列や取引の表記を削除してください。',
+    transactionLabels: '取引の種類の割り当て',
+    transactionLabelsHint:
+      'CSV独自の表記（例：入金）がある場合は、取り込む種類を指定します。大文字と小文字は区別されます。未登録の表記はプレビューで警告されます。',
+    sourceLabel: 'CSV内の表記',
+    importAs: '取り込む種類',
+    chooseType: '種類を選択',
+    addLabel: '表記を追加',
+    removeLabel: '表記を削除',
+    invalidLabel: '標準の種類名や登録済みの表記と重複しない表記を入力してください。',
+    typeLabels: {
+      trade: '売買・交換',
+      transfer: '口座間の移動',
+      income: '所得',
+      fee: '手数料',
+      deposit: '入金',
+      withdrawal: '出金',
+      ignore: '取り込み対象外',
+    },
     reuseMapping: '以前の割り当てを使用',
     newMapping: '新しい割り当て',
     chooseColumn: '列を選択',
@@ -115,7 +135,7 @@ const ja = {
       'この形式は実際のエクスポートでの検証前です。結果を取引所の記録と照らし合わせてください。',
     errors: {
       invalidMapping:
-        '割り当てを確認してください。選択した列名は先頭行に一つ必要です。日時と種類は必須です。',
+        '列名や取引の表記を確認してください。日時と種類は必須で、選択した列名は先頭行に一つ必要です。',
       noFile: 'ファイルを選んでください。',
       badAccount: '口座名は英数字・ドット・ハイフン・下線（64文字以内）で入力してください。',
       tooLarge: 'ファイルが大きすぎます（4MBまで）。',
@@ -357,7 +377,27 @@ const en: Dict = {
     format: 'Format',
     customFormat: 'Map CSV columns',
     mappingHint:
-      'Choose source columns from the first row. Use trade, transfer, income, fee, deposit, withdrawal or ignore for the type, and positive quantities. After import you can reuse these choices.',
+      'Choose source columns from the first row. Quantities must be positive. After import you can reuse these choices.',
+    mappingTooLarge:
+      'This mapping exceeds the saved mapping size limit. Remove unused columns or transaction labels.',
+    transactionLabels: 'Transaction labels',
+    transactionLabelsHint:
+      'If your file uses labels such as Purchase or 入金, choose how to import each one. Labels are case-sensitive. Unmapped custom labels produce a preview warning.',
+    sourceLabel: 'Label in CSV',
+    importAs: 'Import as',
+    chooseType: 'Choose a type',
+    addLabel: 'Add label',
+    removeLabel: 'Remove label',
+    invalidLabel: 'Enter a unique label that is not a standard transaction type.',
+    typeLabels: {
+      trade: 'Trade',
+      transfer: 'Transfer between accounts',
+      income: 'Income',
+      fee: 'Fee',
+      deposit: 'Deposit',
+      withdrawal: 'Withdrawal',
+      ignore: 'Skip row',
+    },
     reuseMapping: 'Reuse a previous mapping',
     newMapping: 'New mapping',
     chooseColumn: 'Choose a column',
@@ -400,7 +440,7 @@ const en: Dict = {
     errors: {
       noFile: 'Choose a file.',
       invalidMapping:
-        'Check the mapping. Each selected header must occur once in the first row. Timestamp and transaction type are required.',
+        'Check the columns and transaction labels. Each selected header must occur once in the first row. Timestamp and transaction type are required.',
       badAccount: 'Use letters, digits, dots, hyphens or underscores (up to 64).',
       tooLarge: 'The file is too large (4 MB maximum).',
       unknownFormat: 'Unrecognized format. Choose Map CSV columns to map this file.',

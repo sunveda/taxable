@@ -8,6 +8,7 @@ import {
 export {
   mappedCsvId,
   canonicalColumns,
+  splitColumnMapping,
   validateColumnMapping,
   ColumnMappingError,
   type ColumnMapping,

@@ -1,4 +1,5 @@
 import 'server-only';
+import type { ColumnMapping } from '@svdt/domain';
 import {
   ApiError,
   type Calculation,
@@ -28,7 +29,7 @@ export interface Backend {
       account: string;
       filename: string | null;
       importerId?: string;
-      columnMapping?: Record<string, string>;
+      columnMapping?: ColumnMapping;
       content: Uint8Array;
     },
   ): Promise<ImportResult>;
@@ -58,9 +59,7 @@ function httpBackend(base: string, key: string): Backend {
   const call = async <T>(
     method: string,
     path: string,
-    body?:
-      | { json: unknown }
-      | { bytes: Uint8Array; type: string; columnMapping?: Record<string, string> },
+    body?: { json: unknown } | { bytes: Uint8Array; type: string; columnMapping?: ColumnMapping },
   ): Promise<T> => {
     const headers: Record<string, string> = { authorization: `Bearer ${key}` };
     let payload: BodyInit | undefined;

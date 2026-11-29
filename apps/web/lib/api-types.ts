@@ -1,3 +1,4 @@
+import type { ColumnMapping } from '@svdt/domain';
 /**
  * JSON shapes of the svdt API (`apps/api`, OpenAPI at /v1/openapi.json). Decimals are exact
  * strings. Hand-written until `packages/api-client` is generated from the OpenAPI document.
@@ -71,7 +72,7 @@ export interface ImportResult {
 }
 
 export interface ImportSummary {
-  columnMapping?: Record<string, string> | null;
+  columnMapping?: ColumnMapping | null;
   id: string;
   accountName: string;
   filename: string | null;

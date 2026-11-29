@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import type { LedgerEvent } from '@svdt/domain';
+import type { ColumnMapping, LedgerEvent } from '@svdt/domain';
 import { and, asc, desc, eq, gt, or, sql } from 'drizzle-orm';
 import type { Database, Tx } from './client';
 import { accounts, events, imports, overrides, rawBlobs, tenants, users } from './schema';
@@ -108,7 +108,7 @@ export interface SaveImportInput {
   content: Uint8Array;
   filename: string | null;
   encoding: string;
-  columnMapping?: Record<string, string>;
+  columnMapping?: ColumnMapping;
   importerId: string;
   stats: unknown;
   warnings: unknown;
@@ -296,7 +296,7 @@ export async function overrideTargetExists(
 const TRANSFER_PREFIX = 'transfer:';
 
 export interface ImportRow {
-  columnMapping: Record<string, string> | null;
+  columnMapping: ColumnMapping | null;
   id: string;
   accountName: string;
   filename: string | null;
