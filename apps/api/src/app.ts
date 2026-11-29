@@ -1,7 +1,7 @@
 import { ledgerExportRoute, exportLedger } from './ledger-export';
 import { normalizeOpeningBalances } from './opening-balances';
 import { normalizeQuotes } from './price-snapshots';
-import { compareSavedReportPage } from './report-comparison';
+import { compareSavedReports } from './report-comparison';
 import { digest, sealReport } from './report-provenance';
 import { unreportedSalesWorksheet, WorksheetInputError } from './unreported-sales';
 import { createRoute, OpenAPIHono, type z } from '@hono/zod-openapi';
@@ -1109,7 +1109,7 @@ export function createApp(database: Database) {
         );
       try {
         return c.json(
-          compareSavedReportPage(
+          compareSavedReports(
             JSON.parse(saved.reportJson),
             computed.report,
             { before: reportId, after: current },
@@ -1190,10 +1190,10 @@ export function createApp(database: Database) {
       path: '/v1/users/{userId}/calculations/{reportId}/compare',
       security,
       description:
-        'Verify two saved reports and compare their input fingerprints and output values. Changes are paged in JSON Pointer traversal order.',
+        'Verify two saved reports and compare their input fingerprints and output values. Changes are paged in JSON Pointer traversal order. Pass download=1 without an offset to download every change in one JSON attachment.',
       request: { params: SavedCalculationParams, query: CompareReportsQuery },
       responses: {
-        200: ok(ReportComparison, 'Verified comparison with up to 50 changes'),
+        200: ok(ReportComparison, 'Verified comparison page or complete JSON attachment'),
         400: err('Invalid report ID or offset'),
         401: err('Authentication required'),
         404: err('No such saved report'),
@@ -1203,7 +1203,7 @@ export function createApp(database: Database) {
     async (c) => {
       c.header('Cache-Control', 'private, no-store');
       const { userId, reportId } = c.req.valid('param');
-      const { after, offset } = c.req.valid('query');
+      const { after, offset, download } = c.req.valid('query');
       const tenantId = c.var.caller.tenantId;
       const pair = await tenant(c, async (tx) => {
         const before = await getSavedCalculation(tx, tenantId, userId, reportId);
@@ -1213,12 +1213,17 @@ export function createApp(database: Database) {
       });
       if (!pair) return c.json(errorBody('not_found', 'No such saved report'), 404);
       try {
-        const result = compareSavedReportPage(
+        const result = compareSavedReports(
           JSON.parse(pair[0].reportJson),
           JSON.parse(pair[1].reportJson),
           { before: reportId, after },
-          Number(offset ?? 0),
+          download ? null : Number(offset ?? 0),
         );
+        if (download)
+          c.header(
+            'Content-Disposition',
+            `attachment; filename="svdt-comparison-${reportId}-${after}.json"`,
+          );
         return c.json(result, 200);
       } catch {
         return c.json(

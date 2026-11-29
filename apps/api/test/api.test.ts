@@ -1464,6 +1464,21 @@ describe('saved calculation history', () => {
       totalChanges: expected.changes.length,
       nextOffset: 50,
     });
+    const downloadPath = compare + '&download=1';
+    const download = await call('GET', downloadPath);
+    expect(download.status).toBe(200);
+    expect(download.headers.get('Content-Disposition')).toBe(
+      `attachment; filename="svdt-comparison-${first.id}-${second.id}.json"`,
+    );
+    expect(download.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(await download.json()).toEqual({
+      ...expected,
+      totalChanges: expected.changes.length,
+      nextOffset: null,
+    });
+    expect((await call('GET', downloadPath + '&offset=50')).status).toBe(400);
+    expect((await call('GET', downloadPath, { key: null })).status).toBe(401);
+    expect((await call('GET', downloadPath, { key: keyB })).status).toBe(404);
     const next = await (await call('GET', compare + '&offset=50')).json();
     expect(next).toMatchObject({ changes: expected.changes.slice(50, 100) });
     const last = await (
@@ -1538,6 +1553,9 @@ describe('saved calculation history', () => {
       }),
     );
     expect((await call('GET', comparePath + wrongId, { key })).status).toBe(409);
+    const invalidDownload = await call('GET', comparePath + wrongId + '&download=1', { key });
+    expect(invalidDownload.status).toBe(409);
+    expect(invalidDownload.headers.get('Content-Disposition')).toBeNull();
   });
 
   it('requires authentication, isolates both tenants and users, and purges saved reports', async () => {
