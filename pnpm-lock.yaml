@@ -226,6 +226,9 @@ importers:
       fast-json-stable-stringify:
         specifier: 2.1.0
         version: 2.1.0
+      zod:
+        specifier: 4.6.6
+        version: 4.6.6
     devDependencies:
       '@svdt/config':
         specifier: workspace:*

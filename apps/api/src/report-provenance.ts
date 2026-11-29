@@ -1,8 +1,9 @@
+import { readReportEnvelope, verifyReportHashes } from '@svdt/tax-engine/report-review';
 import { hash } from 'node:crypto';
 import { canonicalJson, fingerprintReport } from '@svdt/tax-engine/report-provenance';
 import type { CalculationResult } from '@svdt/tax-engine';
 import type { z } from '@hono/zod-openapi';
-import { ReportProvenance, type CalculationSchema } from './schemas';
+import type { ReportProvenance, CalculationSchema } from './schemas';
 
 type Provenance = z.infer<typeof ReportProvenance>;
 type Report = z.infer<typeof CalculationSchema>;
@@ -21,20 +22,7 @@ export function sealReport(
 }
 
 /** Check an exported v1 envelope offline. Component hashes describe the inputs used by the server. */
-export function verifyReport(
-  value: unknown,
-  expectedId?: string,
-): { payload: Record<string, unknown>; provenance: Provenance } {
-  if (value === null || typeof value !== 'object' || Array.isArray(value))
-    throw new Error('Expected a saved calculation JSON object.');
-  const { provenance: raw, ...payload } = value as Record<string, unknown>;
-  const parsed = ReportProvenance.safeParse(raw);
-  if (!parsed.success) throw new Error('Missing or unsupported calculation provenance.');
-  const { reportId, ...base } = parsed.data;
-  if (expectedId !== undefined && expectedId !== reportId)
-    throw new Error('The report ID differs from the expected ID.');
-  if (digest(base) !== reportId) throw new Error('The provenance does not match the report ID.');
-  if (digest(payload) !== base.outputHash)
-    throw new Error('The saved calculation does not match its output hash.');
-  return { payload, provenance: parsed.data };
+export function verifyReport(value: unknown, expectedId?: string) {
+  const envelope = readReportEnvelope(value, expectedId);
+  return verifyReportHashes(envelope, digest(envelope.manifest), digest(envelope.payload));
 }

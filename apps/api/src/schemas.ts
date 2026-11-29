@@ -1,3 +1,4 @@
+import { savedReportProvenance } from '@svdt/tax-engine/report-review';
 import { z } from '@hono/zod-openapi';
 
 /** Request/response schemas. The OpenAPI 3.1 document is generated from these (ADR-0011). */
@@ -428,21 +429,7 @@ const reconciliation = z
   })
   .openapi('BrokerReconciliation');
 
-export const ReportProvenance = z
-  .strictObject({
-    format: z.literal('svdt-calculation-v1'),
-    inputs: z.strictObject({
-      ledger: sha256,
-      overrides: sha256,
-      prices: sha256,
-      openingPositions: sha256,
-      settings: sha256,
-      brokerEvidence: sha256,
-    }),
-    outputHash: sha256,
-    reportId: sha256,
-  })
-  .openapi('CalculationProvenance');
+export const ReportProvenance = savedReportProvenance.openapi('CalculationProvenance');
 
 /**
  * The engine's CalculationResult with decimals as strings. Nested records are left open
