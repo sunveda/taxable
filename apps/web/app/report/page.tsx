@@ -85,7 +85,7 @@ function ReturnFigures({ calc, lang }: { calc: Calculation; lang: Lang }) {
   const s = calc.summary;
   return (
     <section className="card">
-      <h2>{tr.report.returnFigures}</h2>
+      <h2>{tr.report.returnFigures(cur)}</h2>
       {s.model === 'jp_miscellaneous_income' ? (
         <dl className="breakdown" style={{ maxWidth: 480 }}>
           <dt>{tr.overview.revenue}</dt>

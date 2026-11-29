@@ -174,7 +174,10 @@ const ja = {
     ledgerDescription: '譲渡資産（クリックで譲渡明細へ）',
     shortPart: 'Part I（短期）',
     longPart: 'Part II（長期）',
-    returnFigures: '確定申告に記入する金額（円未満切り捨て）',
+    returnFigures: (currency: string) =>
+      currency === 'JPY'
+        ? '確定申告に記入する金額（円未満切り捨て）'
+        : `申告用の金額（${currency}）`,
     disposals: '譲渡（売却・交換・手数料支払い）',
     income: '受取（ステーキング・エアドロップ等）',
     holdings: '年末の保有',
@@ -462,7 +465,7 @@ const en: Dict = {
     ledgerDescription: 'Asset sold (link to disposal)',
     shortPart: 'Part I (short-term)',
     longPart: 'Part II (long-term)',
-    returnFigures: 'Figures for your return',
+    returnFigures: () => 'Figures for your return',
     disposals: 'Disposals (sales, swaps, fees paid in crypto)',
     income: 'Crypto received (staking, airdrops, …)',
     holdings: 'Holdings at year end',
