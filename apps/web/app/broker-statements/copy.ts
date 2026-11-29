@@ -4,6 +4,10 @@ export function brokerCopy(lang: Lang) {
   const label = (en: string, ja: string) => (lang === 'ja' ? ja : en);
   return {
     title: label('US broker statements (1099-DA)', '米国のブローカー明細（1099-DA）'),
+    unreported: label(
+      'Review sales absent from broker forms (2025)',
+      'ブローカー明細に記載のない売却を確認（2025年）',
+    ),
     intro: label(
       'Compare a broker’s reported USD figures with sales in the same ledger account and year.',
       'ブローカーが報告した米ドル建ての金額と、同じ口座・年の台帳上の売却を照合します。',

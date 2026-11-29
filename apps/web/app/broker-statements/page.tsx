@@ -45,6 +45,16 @@ export default async function Statements({
         </section>
       ) : (
         <>
+          <p>
+            <Link
+              href={{
+                pathname: '/broker-statements/unreported',
+                query: statementAccount.test(account) ? { account } : {},
+              }}
+            >
+              {tr.unreported}
+            </Link>
+          </p>
           <section className="card">
             <h2>{tr.upload}</h2>
             <p>{tr.format}</p>

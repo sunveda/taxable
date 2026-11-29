@@ -239,6 +239,31 @@ export function accountantPackage(
       ]);
     }
   }
+  const unreported = calc.unreportedSalesWorksheet;
+  if (unreported) {
+    const entries = unreported.entries.map((row) => ({
+      accountName: unreported.accountName,
+      disposalId: row.disposalId,
+      status: row.status,
+      reason: row.status === 'needs_review' ? row.reason : null,
+      ...(row.status === 'draft' ? row.columns : {}),
+    }));
+    files['unreported-sales-worksheet.csv'] = table(entries, [
+      'accountName',
+      'disposalId',
+      'status',
+      'reason',
+      'box',
+      'description',
+      'dateAcquired',
+      'dateSold',
+      'proceeds',
+      'costBasis',
+      'adjustmentCode',
+      'adjustment',
+      'gain',
+    ]);
+  }
   return new Promise((resolve, reject) => {
     zip(files, { level: 1 }, (err, bytes) => {
       if (err) reject(err);

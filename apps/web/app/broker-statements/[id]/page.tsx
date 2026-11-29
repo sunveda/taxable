@@ -60,6 +60,18 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
       >
         {tr.saved}
       </Link>
+      {!demo && statement.taxYear === 2025 && (
+        <p>
+          <Link
+            href={{
+              pathname: '/broker-statements/unreported',
+              query: { account: statement.accountName },
+            }}
+          >
+            {tr.unreported}
+          </Link>
+        </p>
+      )}
       <h1>{tr.comparison}</h1>
       <p>
         {statement.accountName} · {statement.taxYear} · {tr.rows} {statement.lineCount}
