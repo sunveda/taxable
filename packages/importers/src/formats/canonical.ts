@@ -3,6 +3,7 @@ import {
   type AssetAmount,
   type FixedUtcOffset,
   type CsvDecimalMark,
+  type CsvDateOrder,
   type IncomeType,
   type LedgerEvent,
 } from '@svdt/domain';
@@ -35,6 +36,7 @@ export const canonicalCsv = {
     ctx: ImportContext,
     defaultOffset: FixedUtcOffset = 'Z',
     decimalMark?: CsvDecimalMark,
+    dateOrder?: CsvDateOrder,
   ): ImportResult {
     const events: LedgerEvent[] = [];
     const warnings: ImportWarning[] = [];
@@ -45,7 +47,7 @@ export const canonicalCsv = {
       const warn = (code: ImportWarning['code'], message: string): void => {
         warnings.push({ line, code, message });
       };
-      const timestamp = parseTimestamp(cells['timestamp'], defaultOffset);
+      const timestamp = parseTimestamp(cells['timestamp'], defaultOffset, dateOrder);
       if (!timestamp) {
         warn('invalid_timestamp', `Unreadable timestamp "${cells['timestamp'] ?? ''}".`);
         continue;
@@ -107,7 +109,7 @@ export const canonicalCsv = {
         }
       }
       if (filled('acquired_at')) {
-        const acquired = parseTimestamp(cells['acquired_at'], defaultOffset);
+        const acquired = parseTimestamp(cells['acquired_at'], defaultOffset, dateOrder);
         if (!acquired) {
           warn('invalid_timestamp', `Unreadable acquired_at "${cells['acquired_at'] ?? ''}".`);
           continue;
@@ -191,7 +193,7 @@ export const canonicalCsv = {
           }
           const basis = parseAmount(cells['cost_basis'], decimalMark);
           const basisCurrency = cells['cost_basis_currency'];
-          const acquiredAt = parseTimestamp(cells['acquired_at'], defaultOffset);
+          const acquiredAt = parseTimestamp(cells['acquired_at'], defaultOffset, dateOrder);
           events.push({
             kind: 'external_deposit',
             id,

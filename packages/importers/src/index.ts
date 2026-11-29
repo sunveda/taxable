@@ -74,7 +74,13 @@ export function importCsv(
         name: 'Custom CSV column mapping',
         format: { status: 'unverified', sources: [] },
       },
-      ...canonicalCsv.parse(table, ctx, mapping.defaultOffset, mapping.decimalMark),
+      ...canonicalCsv.parse(
+        table,
+        ctx,
+        mapping.defaultOffset,
+        mapping.decimalMark,
+        mapping.dateOrder,
+      ),
     };
   }
   const records = parseCsvRecords(text);

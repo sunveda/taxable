@@ -127,6 +127,12 @@ API clients can post the original CSV to the existing imports endpoint with `imp
 For custom transaction labels, use the same header with a version 2 object. For example, `{"version":2,"columns":{"timestamp":"Time","type":"Action","received_asset":"Asset","received_quantity":"Units"},"transactionTypes":[{"source":"入金","type":"deposit"}]}`. The 6,000-character limit applies to the whole percent-encoded header. Column-only mappings keep the original flat shape.
 
 
+### Day-first and month-first dates in mapped files
+
+Choose **Date order** when a source puts a four-digit year last. With **Day / month / year**, `03/04/2025 09:30` means 3 April. With **Month / day / year**, it means March 4. Both the transaction timestamp and the optional acquisition timestamp use this choice. The importer accepts slash or hyphen separators and requires a time. Year-first timestamps and explicit UTC offsets keep their existing interpretation. An invalid date receives a warning on its original line.
+
+Preview the dates before importing. The reuse list shows the chosen order beside the filename. API clients can add `"dateOrder":"dmy"` or `"dateOrder":"mdy"` to the version 5 mapping fields and set `"version":6`. The default and earlier mappings accept year-first dates only.
+
 ### Timestamps without a zone in mapped files
 
 Set **UTC offset for timestamps without a zone** to the offset used by the source export. For example, an unzoned `2025-01-01 00:05` from a Japanese exchange with `+09:00` becomes `2025-01-01T00:05:00+09:00`. Preview displays the interpreted transaction timestamp before saving. The same choice applies to an unzoned acquisition time (`acquired_at`). A value with its own offset retains it. For a region that observes daylight saving, supply offsets per row if the file spans a clock change.
