@@ -81,10 +81,11 @@ export function findHeaderIndex(
   requiredColumns: readonly string[],
   scanRows = 15,
 ): number {
-  return records.slice(0, scanRows).findIndex((rec) => {
-    const header = rec.fields.map(normalizeHeader);
-    return requiredColumns.every((column) => header.includes(column));
-  });
+  for (let i = 0; i < Math.min(records.length, scanRows); i++) {
+    const header = records[i]!.fields.map(normalizeHeader);
+    if (requiredColumns.every((column) => header.includes(column))) return i;
+  }
+  return -1;
 }
 
 /**
