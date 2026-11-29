@@ -112,6 +112,9 @@ const ja = {
     type: '種類',
     detail: '内容',
     source: '取込元',
+    all: 'すべての取引',
+    missing: '取込元の取引が見つかりませんでした。',
+    sourceLines: (lines: string) => `${lines} 行目`,
     more: 'さらに表示',
     empty: '取引がありません。',
     kinds: {
@@ -367,6 +370,9 @@ const en: Dict = {
     type: 'Type',
     detail: 'Details',
     source: 'Source',
+    all: 'All transactions',
+    missing: 'This source transaction could not be found.',
+    sourceLines: (lines: string) => `Line${lines.includes(',') ? 's' : ''} ${lines}`,
     more: 'Show more',
     empty: 'No transactions.',
     kinds: {

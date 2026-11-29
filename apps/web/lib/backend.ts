@@ -27,7 +27,10 @@ export interface Backend {
     input: { account: string; filename: string | null; importerId?: string; content: Uint8Array },
   ): Promise<ImportResult>;
   listImports(userId: string): Promise<ImportSummary[]>;
-  listEvents(userId: string, opts: { limit: number; cursor?: string }): Promise<EventPage>;
+  listEvents(
+    userId: string,
+    opts: { limit: number; cursor?: string; eventId?: string },
+  ): Promise<EventPage>;
   listOverrides(userId: string): Promise<OverrideRow[]>;
   addOverride(
     userId: string,
@@ -93,10 +96,15 @@ function httpBackend(base: string, key: string): Backend {
     },
     listImports: async (userId) =>
       (await call<{ data: ImportSummary[] }>('GET', `${u(userId)}/imports`)).data,
-    listEvents: (userId, { limit, cursor }) => {
+    listEvents: async (userId, { limit, cursor, eventId }) => {
       const q = new URLSearchParams({ limit: String(limit) });
       if (cursor) q.set('cursor', cursor);
-      return call('GET', `${u(userId)}/events?${q}`);
+      if (eventId) q.set('eventId', eventId);
+      const page = await call<EventPage>('GET', `${u(userId)}/events?${q}`);
+      // Older APIs ignore the exact-ID filter; never present another event as the source.
+      return eventId
+        ? { data: page.data.filter((row) => row.id === eventId), nextCursor: null }
+        : page;
     },
     listOverrides: async (userId) =>
       (await call<{ data: OverrideRow[] }>('GET', `${u(userId)}/overrides`)).data,

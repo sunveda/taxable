@@ -266,6 +266,8 @@ describe('import → fix queue → override → recalculate', () => {
       ['t1', 't2', 't3'].map((t) => `canonical:coinbase:${t}`),
     );
 
+    expect(page.data[0]).toMatchObject({ filename: 'history.csv', event: { sourceRef: 'line 2' } });
+
     const before = await calculate(userId);
     expect(before.disposals.map((d) => d.gain)).toEqual(['397.5']);
     const issue = before.issues.find((i) => i.kind === 'unmatched_withdrawal')!;
@@ -362,6 +364,32 @@ describe('import → fix queue → override → recalculate', () => {
       income: [],
       overrides: [{ status: 'revoked' }, { status: 'applied' }],
     });
+  });
+
+  it('finds a source row beyond the first page by exact ID within its user and tenant', async () => {
+    const userId = await newUser();
+    const otherUser = await newUser();
+    const eventId = 'canonical:coinbase:t3+&/end';
+    await importCsv(userId, CSV.replace(',,,t3', ',,,t3+&/end'));
+    const query = new URLSearchParams({ limit: '1', eventId });
+    const path = (id: string) => `/v1/users/${id}/events?${query}`;
+    const response = await call('GET', path(userId));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      data: [
+        expect.objectContaining({
+          id: eventId,
+          filename: 'history.csv',
+          event: expect.objectContaining({ sourceRef: 'line 4' }),
+        }),
+      ],
+      nextCursor: null,
+    });
+    expect(await (await call('GET', path(otherUser))).json()).toEqual({
+      data: [],
+      nextCursor: null,
+    });
+    expect((await call('GET', path(userId), { key: keyB })).status).toBe(404);
   });
 
   it('matches transfers between the user’s accounts before calculating', async () => {

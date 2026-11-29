@@ -238,6 +238,7 @@ export interface EventRow {
   accountName: string;
   occurredAt: string;
   importerId: string;
+  filename: string | null;
   event: LedgerEvent;
 }
 
@@ -246,18 +247,31 @@ export async function listEvents(
   tx: Tx,
   tenantId: string,
   userId: string,
-  opts: { limit: number; after?: { occurredAt: string; id: string } },
+  opts: { limit: number; eventId?: string; after?: { occurredAt: string; id: string } },
 ): Promise<EventRow[]> {
-  const scope = and(eq(events.tenantId, tenantId), eq(events.userId, userId));
+  const scope = and(
+    eq(events.tenantId, tenantId),
+    eq(events.userId, userId),
+    opts.eventId === undefined ? undefined : eq(events.id, opts.eventId),
+  );
   const rows = await tx
     .select({
       id: events.id,
       accountName: events.accountName,
       occurredAt: events.occurredAt,
       importerId: events.importerId,
+      filename: imports.filename,
       payload: events.payload,
     })
     .from(events)
+    .leftJoin(
+      imports,
+      and(
+        eq(imports.tenantId, events.tenantId),
+        eq(imports.userId, events.userId),
+        eq(imports.id, events.importId),
+      ),
+    )
     .where(
       opts.after
         ? and(

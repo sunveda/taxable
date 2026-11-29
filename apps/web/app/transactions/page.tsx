@@ -15,14 +15,16 @@ const PAGE = 100;
 export default async function Transactions({
   searchParams,
 }: {
-  searchParams: Promise<{ cursor?: string }>;
+  searchParams: Promise<{ cursor?: string; eventId?: string | string[] }>;
 }) {
   const { session, calc } = await getCalculation();
   const tr = t(session.lang).tx;
-  const { cursor } = await searchParams;
+  const params = await searchParams;
+  const eventId = Array.isArray(params.eventId) ? params.eventId[0] : params.eventId;
+  const cursor = params.cursor;
   const page = await getBackend().listEvents(session.userId, {
     limit: PAGE,
-    ...(cursor ? { cursor } : {}),
+    ...(eventId ? { eventId } : cursor ? { cursor } : {}),
   });
   const incomeByEvent = new Map<string, IncomeType>();
   for (const correction of calc?.overrides ?? []) {
@@ -35,10 +37,11 @@ export default async function Transactions({
     <>
       <div className="page-head">
         <h1>{tr.title}</h1>
+        {eventId ? <Link href="/transactions">{tr.all}</Link> : null}
       </div>
       <section className="card">
         {page.data.length === 0 ? (
-          <p className="empty">{tr.empty}</p>
+          <p className="empty">{eventId ? tr.missing : tr.empty}</p>
         ) : (
           <div className="table-wrap">
             <table>
@@ -72,6 +75,10 @@ export default async function Transactions({
                       )}
                     </td>
                     <td>
+                      {r.filename && <div>{r.filename}</div>}
+                      {r.event.sourceRef && (
+                        <div className="small">{sourceLabel(r.event.sourceRef, session.lang)}</div>
+                      )}
                       <code>{r.id}</code>
                     </td>
                   </tr>
@@ -80,7 +87,7 @@ export default async function Transactions({
             </table>
           </div>
         )}
-        {page.nextCursor ? (
+        {!eventId && page.nextCursor ? (
           <p style={{ marginTop: 16 }}>
             <Link
               href={`/transactions?cursor=${encodeURIComponent(page.nextCursor)}`}
@@ -93,6 +100,11 @@ export default async function Transactions({
       </section>
     </>
   );
+}
+
+function sourceLabel(ref: string, lang: Lang): string {
+  const lines = /^lines? (\d+(?:,\s*\d+)*)$/.exec(ref);
+  return lines ? t(lang).tx.sourceLines(lines[1]!.split(/,\s*/).join(', ')) : ref;
 }
 
 function kindLabel(r: EventRow, lang: Lang): string {
