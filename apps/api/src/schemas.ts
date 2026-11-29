@@ -429,7 +429,9 @@ const reconciliation = z
   })
   .openapi('BrokerReconciliation');
 
-export const ReportProvenance = savedReportProvenance.openapi('CalculationProvenance');
+export const ReportProvenance = z
+  .strictObject(savedReportProvenance.shape)
+  .openapi('CalculationProvenance');
 
 /**
  * The engine's CalculationResult with decimals as strings. Nested records are left open
