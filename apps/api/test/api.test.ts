@@ -120,6 +120,35 @@ describe('import → fix queue → override → recalculate', () => {
     expect((await importCsv(userId, CSV)).status).toBe(201);
   });
 
+  it('imports overlapping Crypto.com Token Wallet CSVs and calculates from the executed fiat legs', async () => {
+    const userId = await newUser();
+    const header =
+      'Timestamp (UTC),Transaction Description,Currency,Amount,To Currency,To Amount,Native Currency,Native Amount,Native Amount (in USD),Transaction Kind';
+    const buy = '2025-01-01 12:00:00,Buy,USD,-70,BTC,0.002,USD,73,73,viban_purchase';
+    const sell = '2025-02-01 12:00:00,Sell,BTC,-0.002,USD,90,USD,92,92,crypto_viban_exchange';
+    const unknown = '2025-03-01 12:00:00,Review,CRO,1,,,USD,1,1,unmapped_credit';
+    const first = await importCsv(userId, [header, buy, sell, unknown].join('\n'), 'token-wallet');
+    expect(first.status).toBe(201);
+    expect(await first.json()).toMatchObject({
+      importer: { id: 'cryptocom.token-wallet.csv.v1', status: 'unverified' },
+      stats: { rows: 3, imported: 2, skipped: 0 },
+      warnings: [{ line: 4, code: 'unsupported_type' }],
+    });
+    const overlap = [header + ',Transaction Hash', sell + ',hash'].join('\n');
+    const second = await importCsv(userId, overlap, 'token-wallet');
+    expect(second.status).toBe(201);
+    expect(await second.json()).toMatchObject({ upserted: 1, conflicts: [] });
+    const ledger = await (await call('GET', `/v1/users/${userId}/events`)).json();
+    expect(ledger).toMatchObject({
+      data: [
+        { event: { kind: 'trade', sent: { quantity: '70' } } },
+        { event: { kind: 'trade', received: { quantity: '90' } } },
+      ],
+    });
+    const calculation = await calculate(userId);
+    expect(calculation.disposals).toMatchObject([{ gain: '20' }]);
+  });
+
   it('runs the whole loop', async () => {
     const userId = await newUser();
 

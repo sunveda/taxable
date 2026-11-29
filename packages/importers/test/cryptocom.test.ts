@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+import { importCsv } from '../src';
+
+const columns =
+  'Timestamp (UTC),Transaction Description,Currency,Amount,To Currency,To Amount,Native Currency,Native Amount,Native Amount (in USD),Transaction Kind';
+const date = '2025-02-14 01:02:03';
+const row = (legs: string, kind: string) => [date, 'wallet', legs, kind].join(',');
+const read = (rows: string[], header = columns, accountId = 'wallet') =>
+  importCsv([header, ...rows].join('\n'), { accountId });
+
+describe('Crypto.com App Token Wallet', () => {
+  it('uses actual fiat legs, values crypto swaps, and flags estimated card charges', () => {
+    const r = read([
+      row('EUR,-75,BTC,0.003,EUR,79,85', 'viban_purchase'),
+      row('DOGE,-100,EUR,10.33,EUR,11,12', 'crypto_viban_exchange'),
+      row('BTC,-0.002,ETH,0.052,EUR,78,83', 'crypto_exchange'),
+      row('ETH,0.012,,,USD,31.25,31.25', 'crypto_purchase'),
+    ]);
+    expect(r.importer).toMatchObject({
+      id: 'cryptocom.token-wallet.csv.v1',
+      format: { status: 'unverified' },
+    });
+    expect(r.stats).toEqual({ rows: 4, imported: 4, skipped: 0 });
+    expect(r.events).toMatchObject([
+      {
+        kind: 'trade',
+        sent: { asset: 'fiat:EUR', quantity: '75' },
+        received: { asset: 'BTC', quantity: '0.003' },
+      },
+      {
+        kind: 'trade',
+        sent: { asset: 'DOGE', quantity: '100' },
+        received: { asset: 'fiat:EUR', quantity: '10.33' },
+      },
+      {
+        kind: 'trade',
+        sent: { asset: 'BTC', quantity: '0.002' },
+        received: { asset: 'ETH', quantity: '0.052', value: { currency: 'EUR', amount: '78' } },
+      },
+      { kind: 'trade', sent: { asset: 'fiat:USD', quantity: '31.25' }, received: { asset: 'ETH' } },
+    ]);
+    expect(r.events[0]).toMatchObject({ sourceRef: 'line 2', timestamp: '2025-02-14T01:02:03Z' });
+    expect(r.warnings).toMatchObject([{ line: 5, code: 'assumption' }]);
+  });
+
+  it('imports movements and income with distinct, stable account-scoped IDs across header versions', () => {
+    const rows = [
+      row('CRO,1.030000001,,,JPY,8,0.06', 'mco_stake_reward'),
+      row('ETH,0.02,,,USD,12,12', 'crypto_earn_interest_paid'),
+      row('BTC,0.01,,,USD,320,320', 'exchange_to_crypto_transfer'),
+      row('CRO,-2,,,EUR,-3,-4', 'crypto_to_exchange_transfer'),
+      row('CRO,2,,,EUR,3,4', 'crypto_transfer'),
+      row('CRO,-2,,,EUR,-3,-4', 'crypto_transfer'),
+    ];
+    const r = read([...rows, rows[0]!]);
+    expect(r.warnings).toEqual([]);
+    expect(r.events).toMatchObject([
+      {
+        kind: 'income',
+        incomeType: 'staking',
+        received: { quantity: '1.030000001', value: { currency: 'JPY', amount: '8' } },
+      },
+      { kind: 'income', incomeType: 'interest' },
+      { kind: 'external_deposit' },
+      {
+        kind: 'external_withdrawal',
+        sent: { quantity: '2', value: { currency: 'EUR', amount: '3' } },
+      },
+      { kind: 'external_deposit' },
+      { kind: 'external_withdrawal' },
+      { kind: 'income' },
+    ]);
+    expect(new Set(r.events.map((e) => e.id)).size).toBe(7);
+    const overlap = read([rows[3]! + ',hash'], columns + ',Transaction Hash');
+    expect(overlap.events[0]?.id).toBe(r.events[3]?.id);
+    expect(read([rows[3]!], columns, 'other').events[0]?.id).not.toBe(r.events[3]?.id);
+  });
+
+  it('recognizes credited program bonuses and leaves purchase rebates for review', () => {
+    const r = read(
+      [
+        'referral_bonus',
+        'referral_gift',
+        'supercharger_reward_to_app_credited',
+        'card_cashback',
+      ].map((kind) => row('CRO,12,,,EUR,3,4', kind)),
+    );
+    expect(r.events).toHaveLength(3);
+    expect(r.events.every((e) => e.kind === 'income' && e.incomeType === 'other')).toBe(true);
+    expect(r.warnings).toMatchObject([{ line: 5, code: 'unsupported_type' }]);
+  });
+
+  it('counts reservations separately and reports each unsupported or inconsistent row', () => {
+    const r = read([
+      row('USD,-5,SOL,11,USD,5,5', 'trading.limit_order.cash_account.purchase_lock'),
+      row('USD,-5,SOL,10,USD,5,5', 'trading.limit_order.cash_account.purchase_commit'),
+      row('USD,5,SOL,11,USD,5,5', 'trading.limit_order.cash_account.purchase_unlock'),
+      row('ETH,-1,,,EUR,-100,-110', 'crypto_earn_program_created'),
+      row('CRO,-1,,,USD,-1,-1', 'card_cashback_reverted'),
+      row('BTC,-1,,,USD,-2,-2', 'crypto_deposit'),
+      row('BTC,-1,CRO,,USD,100,100', 'crypto_exchange'),
+      row('BTC,2,,,BTC,2,2', 'crypto_purchase'),
+      row('ETH,2,,,USD,broken,10', 'crypto_earn_interest_paid'),
+      row('ETH,1,,,USD,10,10', 'crypto_withdrawal').replace(date, 'bad'),
+    ]);
+    expect(r.stats).toEqual({ rows: 10, imported: 2, skipped: 3 });
+    expect(r.warnings.map((w) => [w.line, w.code])).toEqual([
+      [6, 'unsupported_type'],
+      [7, 'unrecognized_row'],
+      [8, 'unrecognized_row'],
+      [9, 'unrecognized_row'],
+      [10, 'assumption'],
+      [11, 'invalid_timestamp'],
+    ]);
+  });
+});

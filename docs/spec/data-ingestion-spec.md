@@ -96,7 +96,8 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 | Coincheck (業界標準フォーマット) | JP | CSV | 🟡 implemented, unverified |
 | bitFlyer | JP | CSV (取引履歴) | 🟡 implemented, unverified |
 | Coincheck 暗号資産報酬履歴 (staking) | JP | CSV | ⏳ format needed |
-| Gemini, Robinhood Crypto, Crypto.com, Binance.US | US | CSV, then API | ⏳ |
+| Crypto.com App Token Wallet | US | CSV | 🟡 implemented, unverified |
+| Gemini, Robinhood Crypto, Binance.US | US | CSV, then API | ⏳ |
 | bitbank, GMO Coin, SBI VC Trade, bitTrade | JP | CSV (several may offer 業界標準フォーマット) | ⏳ |
 | Exchange API sync (Coinbase, Kraken, bitFlyer) | US/JP | Read-only API keys (ADR-0014) | ⏳ |
 | BTC, EVM (Ethereum, Base, Arbitrum, Optimism, Polygon), Solana | all | Address import via indexer | ⏳ |
@@ -104,6 +105,12 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 ## 7a. Kraken ledger specifics
 - **Pending + credited rows.** Kraken lists a funding movement twice: pending (blank `txid`) and credited (with `txid`). A blank-`txid` deposit or withdrawal is skipped when the same `refid` has a credited row of the same type and asset. Without a credited twin it is imported, with an `assumption` warning.
 - **Spot ↔ staking.** Rows on staking assets (`DOT.S`, `ETH2.S`, …) are internal. The spot-side withdrawal or deposit is paired with the closest staking row of the same quantity (≤ 2% apart, within 14 days) and skipped too, so staking never strips basis.
+
+### Crypto.com App Token Wallet CSV
+
+Choose **Token Wallet** when exporting from the Crypto.com App. Taxable reads UTC timestamps, signed wallet movements, explicit two-leg purchases, sales and swaps, Crypto Earn interest, staking rewards and credited referral or Supercharger bonuses. Transfers between the App and Exchange import as movements for matching against the other account. Internal Earn, lockup and purchase-order reservation rows are skipped. Cash Wallet, Visa card statements and Exchange trade files are separate formats. [Crypto.com export instructions](https://help.crypto.com/en/articles/3438579-how-do-i-export-my-transaction-history-app)
+
+Explicit fiat legs supply the actual payment or proceeds. A single-leg card purchase uses the native valuation as estimated cost and raises a warning to check the card charge. Unsupported kinds, including cashback, reversals and multi-row conversions, return a source-line warning. Review them before using the report. The format has been exercised with public fixtures and still needs an anonymized customer export.
 
 ## 8. Japan-specific handling
 - **Encoding:** files may be Shift_JIS. `decodeText` tries strict UTF-8 first, then Shift_JIS. Hermes lacks Shift_JIS, so mobile uploads are decoded server-side.
