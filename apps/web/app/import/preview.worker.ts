@@ -1,15 +1,24 @@
-import { decodeText, importCsv, UnclosedCsvQuoteError, UnknownFormatError } from '@svdt/importers';
+import {
+  type ColumnMapping,
+  ColumnMappingError,
+  decodeText,
+  importCsv,
+  UnclosedCsvQuoteError,
+  UnknownFormatError,
+} from '@svdt/importers';
 
 export interface PreviewRequest {
   file: File;
   accountId: string;
   importerId?: string;
+  columnMapping?: ColumnMapping;
 }
 
-async function preview({ file, accountId, importerId }: PreviewRequest) {
+async function preview({ file, accountId, importerId, columnMapping }: PreviewRequest) {
   const { text, encoding } = decodeText(new Uint8Array(await file.arrayBuffer()));
   const { importer, stats, warnings, events } = importCsv(text, {
     accountId,
+    ...(columnMapping ? { columnMapping } : {}),
     ...(importerId ? { importerId } : {}),
   });
   return {
@@ -26,7 +35,7 @@ async function preview({ file, accountId, importerId }: PreviewRequest) {
 export type PreviewResult = Awaited<ReturnType<typeof preview>>;
 export type PreviewReply =
   | { data: PreviewResult }
-  | { error: 'unknownFormat' | 'unclosedQuote' | 'previewError'; line?: number };
+  | { error: 'unknownFormat' | 'invalidMapping' | 'unclosedQuote' | 'previewError'; line?: number };
 
 self.onmessage = async (event: MessageEvent<PreviewRequest>) => {
   let reply: PreviewReply;
@@ -35,6 +44,7 @@ self.onmessage = async (event: MessageEvent<PreviewRequest>) => {
   } catch (error) {
     if (error instanceof UnclosedCsvQuoteError)
       reply = { error: 'unclosedQuote', line: error.line };
+    else if (error instanceof ColumnMappingError) reply = { error: 'invalidMapping' };
     else if (error instanceof UnknownFormatError) reply = { error: 'unknownFormat' };
     else reply = { error: 'previewError' };
   }

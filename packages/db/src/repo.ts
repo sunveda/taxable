@@ -108,6 +108,7 @@ export interface SaveImportInput {
   content: Uint8Array;
   filename: string | null;
   encoding: string;
+  columnMapping?: Record<string, string>;
   importerId: string;
   stats: unknown;
   warnings: unknown;
@@ -148,6 +149,7 @@ export async function saveImport(tx: Tx, input: SaveImportInput): Promise<SaveIm
       filename: input.filename,
       encoding: input.encoding,
       importerId: input.importerId,
+      columnMapping: input.columnMapping ?? null,
       stats: input.stats,
       warnings: input.warnings,
     })
@@ -294,6 +296,7 @@ export async function overrideTargetExists(
 const TRANSFER_PREFIX = 'transfer:';
 
 export interface ImportRow {
+  columnMapping: Record<string, string> | null;
   id: string;
   accountName: string;
   filename: string | null;
@@ -311,6 +314,7 @@ export async function listImports(tx: Tx, tenantId: string, userId: string): Pro
       accountName: imports.accountName,
       filename: imports.filename,
       importerId: imports.importerId,
+      columnMapping: imports.columnMapping,
       stats: imports.stats,
       warnings: imports.warnings,
       createdAt: imports.createdAt,

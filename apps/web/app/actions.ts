@@ -1,5 +1,6 @@
 'use server';
 
+import { validateColumnMapping } from '@svdt/importers';
 import { MAX_BYTES, ACCOUNT } from '../lib/import-limits';
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
@@ -60,7 +61,14 @@ export type ImportState =
   | { status: 'idle' }
   | {
       status: 'error';
-      error: 'noFile' | 'badAccount' | 'tooLarge' | 'unknownFormat' | 'unclosedQuote' | 'generic';
+      error:
+        | 'noFile'
+        | 'badAccount'
+        | 'tooLarge'
+        | 'invalidMapping'
+        | 'unknownFormat'
+        | 'unclosedQuote'
+        | 'generic';
       line?: number;
       detail?: string;
     }
@@ -74,12 +82,22 @@ export async function importFile(_prev: ImportState, form: FormData): Promise<Im
   if (!(file instanceof File) || file.size === 0) return { status: 'error', error: 'noFile' };
   if (!ACCOUNT.test(account)) return { status: 'error', error: 'badAccount' };
   if (file.size > MAX_BYTES) return { status: 'error', error: 'tooLarge' };
+  let columnMapping;
+  const raw = form.get('columnMapping');
+  if (raw !== null) {
+    try {
+      columnMapping = validateColumnMapping(JSON.parse(String(raw)));
+    } catch {
+      return { status: 'error', error: 'invalidMapping' };
+    }
+  }
   try {
     const result = await getBackend().importCsv(session.userId, {
       account,
       filename: file.name || null,
       ...(importerId ? { importerId } : {}),
       content: new Uint8Array(await file.arrayBuffer()),
+      ...(columnMapping ? { columnMapping } : {}),
     });
     revalidatePath('/', 'layout');
     return { status: 'done', result };
@@ -87,6 +105,8 @@ export async function importFile(_prev: ImportState, form: FormData): Promise<Im
     if (e instanceof ApiError && e.code === 'unclosed_csv_quote') {
       return { status: 'error', error: 'unclosedQuote', ...(e.line ? { line: e.line } : {}) };
     }
+    if (e instanceof ApiError && e.code === 'invalid_mapping')
+      return { status: 'error', error: 'invalidMapping' };
     if (e instanceof ApiError && e.code === 'unknown_format') {
       return { status: 'error', error: 'unknownFormat' };
     }

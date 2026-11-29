@@ -4,6 +4,7 @@ import {
   matchTransfers,
   UnclosedCsvQuoteError,
   UnknownFormatError,
+  ColumnMappingError,
 } from '@svdt/importers';
 import type { LedgerEvent as EngineEvent } from '@svdt/domain';
 import { getRulePack } from '@svdt/rule-packs';
@@ -72,15 +73,21 @@ const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${(++seq
 export const demoBackend: Backend = {
   mode: 'demo',
 
-  async importCsv(userId, { account, filename, importerId, content }) {
+  async importCsv(userId, { account, filename, importerId, columnMapping, content }) {
     const s = store(userId);
     const { text, encoding } = decodeText(content);
     let parsed;
     try {
-      parsed = parseCsv(text, { accountId: account, ...(importerId ? { importerId } : {}) });
+      parsed = parseCsv(text, {
+        accountId: account,
+        ...(importerId ? { importerId } : {}),
+        ...(columnMapping ? { columnMapping } : {}),
+      });
     } catch (e) {
       if (e instanceof UnclosedCsvQuoteError)
         throw new ApiError(422, 'unclosed_csv_quote', e.message, e.line);
+      if (e instanceof ColumnMappingError)
+        throw new ApiError(422, 'invalid_mapping', 'Check the selected CSV columns.');
       if (e instanceof UnknownFormatError) throw new ApiError(422, 'unknown_format', e.message);
       throw e;
     }
@@ -106,6 +113,7 @@ export const demoBackend: Backend = {
       id: importId,
       accountName: account,
       filename,
+      columnMapping: columnMapping ?? null,
       importerId: parsed.importer.id,
       stats: parsed.stats,
       warningCount: parsed.warnings.length,

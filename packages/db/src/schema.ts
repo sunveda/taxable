@@ -74,6 +74,7 @@ export const imports = svdt.table(
     filename: text('filename'),
     encoding: text('encoding').notNull(),
     importerId: text('importer_id').notNull(),
+    columnMapping: jsonb('column_mapping').$type<Record<string, string>>(),
     stats: jsonb('stats').notNull(),
     warnings: jsonb('warnings').notNull(),
     createdAt: ts('created_at').notNull().defaultNow(),

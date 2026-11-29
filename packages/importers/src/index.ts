@@ -1,3 +1,18 @@
+import {
+  mappedCsvId,
+  mappedTable,
+  validateColumnMapping,
+  ColumnMappingError,
+  type ColumnMapping,
+} from './column-mapping';
+export {
+  mappedCsvId,
+  canonicalColumns,
+  validateColumnMapping,
+  ColumnMappingError,
+  type ColumnMapping,
+} from './column-mapping';
+export { normalizeHeader } from './csv';
 import { parseCsvRecords, toTable } from './csv';
 import { canonicalCsv } from './formats/canonical';
 import { coinbaseCsv } from './formats/coinbase';
@@ -38,9 +53,21 @@ export interface DetectedImport extends ImportResult {
  */
 export function importCsv(
   text: string,
-  ctx: ImportContext & { importerId?: string },
+  ctx: ImportContext & { importerId?: string; columnMapping?: ColumnMapping },
 ): DetectedImport {
   const records = parseCsvRecords(text);
+  if (ctx.columnMapping !== undefined || ctx.importerId === mappedCsvId) {
+    if (ctx.importerId && ctx.importerId !== mappedCsvId) throw new ColumnMappingError();
+    const table = mappedTable(records, validateColumnMapping(ctx.columnMapping));
+    return {
+      importer: {
+        id: mappedCsvId,
+        name: 'Custom CSV column mapping',
+        format: { status: 'unverified', sources: [] },
+      },
+      ...canonicalCsv.parse(table, ctx),
+    };
+  }
   const candidates = ctx.importerId
     ? csvImporters.filter((i) => i.id === ctx.importerId)
     : csvImporters;

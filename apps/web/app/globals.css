@@ -446,6 +446,23 @@ td.gain-neg {
 
 /* --- Forms --------------------------------------------------------------------------- */
 
+.column-mapper {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+}
+.column-mapper > label {
+  margin-bottom: 12px;
+}
+.mapping-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  gap: 12px;
+}
+.mapping-fields label {
+  min-width: 0;
+}
 form.stack {
   display: grid;
   gap: 16px;

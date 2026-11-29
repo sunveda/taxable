@@ -17,7 +17,7 @@ _Status: Draft v0.2 · Last updated: 2026-10-12 · Architecture: [ADR-0017](../a
 |---|---|---|
 | Exchange API | Read-only API key or OAuth | Incremental sync with cursors; rate-limit aware; nightly refresh |
 | Exchange CSV | Upload | Auto-detect exchange and format version by header fingerprint |
-| Generic CSV | Upload of the [svdt canonical CSV](./canonical-csv.md) (later: column-mapping UI) | Fallback for the long tail; saved mappings are reusable |
+| Generic CSV | Upload of the [svdt canonical CSV](./canonical-csv.md) or an explicit mapping of source column names | Fallback for the long tail; saved mappings are reusable |
 | Wallet address | Chain indexer (provider abstraction) | BTC (xpub/address), EVM chains, Solana in MVP |
 | Broker tax forms | 1099-DA CSV/PDF | Stored as the **reported-figures** layer, not as ledger events |
 | B2B push | Tax API batch import | Partner-provided events in the canonical schema |
@@ -113,3 +113,11 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 - **Labels:** 取引種別 values vary by exchange. Importers decide what happened from structure (増加/減少 columns, signed quantities). Labels are used only to recognise income (ステーキング, 貸暗号資産, エアドロップ, 報酬 …). Anything else crypto-in-only becomes a deposit with unknown basis, for the user to review.
 - **Values:** bitFlyer's 通貨1の対円レート gives a JPY value for received coins, used for income and deposits.
 - **Industry standard format:** Coincheck's 業界標準フォーマット follows the JCBA reference format (2021). Other Japanese exchanges adopting it should be covered by the same importer once verified.
+
+### Reuse an import column mapping
+
+On **Import**, choose a CSV, enter the account, and select **Map CSV columns**. Map the timestamp and transaction type first, then the amounts, assets and other fields used by those transaction types. Use **Preview CSV** to inspect transactions and line-specific warnings before importing. The first record must contain the headers. Values follow the [canonical CSV rules](./canonical-csv.md). This mapper renames columns and leaves transaction types, quantities and dates for the canonical parser to validate.
+
+After import, choose **Reuse a previous mapping** with the next file. Column names may appear in a different order. A missing or repeated mapped name requires a correction. Each saved import records its mapping. The API keeps the original uploaded bytes and computes the file hash from those bytes.
+
+API clients can post the original CSV to the existing imports endpoint with `importerId=svdt.mapped.v1` and the `X-SVDT-Column-Mapping` header. Percent-encode a JSON object such as `{"timestamp":"Time","type":"Action","received_asset":"Currency","received_quantity":"Units"}`. The import list returns the mapping under `columnMapping` for that user.

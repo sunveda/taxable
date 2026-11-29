@@ -300,3 +300,79 @@ describe('deletion', () => {
     expect((await call('DELETE', `/v1/users/${userId}`)).status).toBe(404);
   });
 });
+
+it('saves and reuses a scoped column mapping while hashing the original CSV bytes', async () => {
+  const user = await newUser();
+  const path = '/v1/users/' + user + '/imports';
+  const mapping = {
+    timestamp: '日付',
+    type: 'Action',
+    received_quantity: 'Units',
+    received_asset: 'Asset',
+    id: 'ID',
+  };
+  const csv = '日付,Action,Units,Asset,ID\r\n2025-02-01T00:00:00Z,deposit,2,BTC,order1\r\n';
+  const upload = (body: string, encoded: string) =>
+    app.request(path + '?account=desk&importerId=svdt.mapped.v1', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + keyA,
+        'content-type': 'text/csv',
+        'x-svdt-column-mapping': encoded,
+      },
+      body,
+    });
+  const first = await upload(csv, encodeURIComponent(JSON.stringify(mapping)));
+  expect(first.status).toBe(201);
+  const { createHash } = await import('node:crypto');
+  expect(await first.json()).toMatchObject({
+    sha256: createHash('sha256').update(csv).digest('hex'),
+    stats: { imported: 1 },
+  });
+  const history = (await (await call('GET', path)).json()) as {
+    data: { columnMapping: Record<string, string> }[];
+  };
+  expect(history.data[0]!.columnMapping).toEqual(mapping);
+  expect(
+    (await upload(csv, encodeURIComponent(JSON.stringify(history.data[0]!.columnMapping)))).status,
+  ).toBe(201);
+  expect(await (await call('GET', '/v1/users/' + user + '/events')).json()).toMatchObject({
+    data: [{ id: 'canonical:desk:order1' }],
+  });
+  expect(
+    (await upload(csv.replace('Units', 'Shares'), encodeURIComponent(JSON.stringify(mapping))))
+      .status,
+  ).toBe(422);
+  expect((await upload(csv, '%broken')).status).toBe(422);
+  expect(await (await call('GET', path)).json()).toMatchObject({
+    data: [{ columnMapping: mapping }, { columnMapping: mapping }],
+  });
+  expect((await call('GET', path, { key: keyB })).status).toBe(404);
+});
+
+it('upserts a mapped row without a transaction ID across whitespace-only re-exports', async () => {
+  const user = await newUser();
+  const path = '/v1/users/' + user;
+  const headers = {
+    authorization: 'Bearer ' + keyA,
+    'content-type': 'text/csv',
+    'x-svdt-column-mapping': encodeURIComponent(
+      JSON.stringify({
+        timestamp: 'Time',
+        type: 'Type',
+        received_quantity: 'Amount',
+        received_asset: 'Asset',
+      }),
+    ),
+  };
+  for (const row of ['BTC,1,desk', ' BTC , 1 ,desk  ']) {
+    const response = await app.request(path + '/imports?account=desk', {
+      method: 'POST',
+      headers,
+      body: 'Time,Type,Asset,Amount,Note\n2025-01-01T00:00:00Z,deposit,' + row,
+    });
+    expect(response.status).toBe(201);
+  }
+  const page = (await (await call('GET', path + '/events')).json()) as { data: unknown[] };
+  expect(page.data).toHaveLength(1);
+});

@@ -1,6 +1,8 @@
 'use client';
 
 import { useActionState, useEffect, useRef, useState } from 'react';
+import { ColumnMapper, type SavedMapping } from './column-mapper';
+import { mappedCsvId } from '@svdt/importers';
 import { MAX_BYTES } from '../../lib/import-limits';
 import { PreviewDetails } from './preview-result';
 import type { PreviewReply, PreviewRequest } from './preview.worker';
@@ -12,16 +14,23 @@ export function ImportForm({
   lang,
   formats,
   accounts,
+  savedMappings,
 }: {
   lang: Lang;
   formats: { id: string; name: string; verified: boolean }[];
   accounts: string[];
+  savedMappings: SavedMapping[];
 }) {
   const tr = t(lang).importPage;
   const [state, action, saving] = useActionState<ImportState, FormData>(importFile, {
     status: 'idle',
   });
   const [showImportResult, setShowImportResult] = useState(true);
+  const [format, setFormat] = useState('');
+  const [source, setSource] = useState<{ file: File | null; version: number }>({
+    file: null,
+    version: 0,
+  });
   const worker = useRef<Worker | null>(null);
   const [reply, setReply] = useState<PreviewReply | { error: 'noFile' | 'tooLarge' } | null>(null);
   const [reading, setReading] = useState(false);
@@ -56,6 +65,9 @@ export function ImportForm({
       file,
       accountId: String(fields.get('account')).trim(),
       importerId: String(fields.get('importerId') ?? ''),
+      ...(format === mappedCsvId
+        ? { columnMapping: JSON.parse(String(fields.get('columnMapping'))) }
+        : {}),
     };
     try {
       const task = new Worker(new URL('./preview.worker.ts', import.meta.url), { type: 'module' });
@@ -81,7 +93,11 @@ export function ImportForm({
         action={action}
         className="stack"
         onChange={inputsChanged}
-        onReset={clearPreview}
+        onReset={() => {
+          clearPreview();
+          setFormat('');
+          setSource((s) => ({ file: null, version: s.version + 1 }));
+        }}
         onSubmit={() => {
           clearPreview();
           setShowImportResult(true);
@@ -89,7 +105,16 @@ export function ImportForm({
       >
         <label>
           {tr.file}
-          <input type="file" name="file" accept=".csv,text/csv" required />
+          <input
+            type="file"
+            name="file"
+            accept=".csv,text/csv"
+            required
+            onChange={(e) => {
+              const file = e.target.files?.[0] ?? null;
+              setSource((s) => ({ file, version: s.version + 1 }));
+            }}
+          />
         </label>
         <label>
           {tr.account} <span className="hint">{tr.accountHint}</span>
@@ -108,8 +133,9 @@ export function ImportForm({
         </label>
         <label>
           {tr.format}
-          <select name="importerId" defaultValue="">
+          <select name="importerId" value={format} onChange={(e) => setFormat(e.target.value)}>
             <option value="">{tr.auto}</option>
+            <option value={mappedCsvId}>{tr.customFormat}</option>
             {formats.map((f) => (
               <option key={f.id} value={f.id}>
                 {f.name}
@@ -118,6 +144,9 @@ export function ImportForm({
             ))}
           </select>
         </label>
+        {format === mappedCsvId && (
+          <ColumnMapper key={source.version} file={source.file} saved={savedMappings} lang={lang} />
+        )}
         <p className="small muted">{tr.previewNote}</p>
         <div className="row">
           <button

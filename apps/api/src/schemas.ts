@@ -101,6 +101,7 @@ export const ImportListSchema = z
         accountName: z.string(),
         filename: z.string().nullable(),
         importerId: z.string(),
+        columnMapping: z.record(z.string(), z.string()).nullable(),
         stats: z.object({ rows: z.number(), imported: z.number(), skipped: z.number() }),
         warningCount: z.number().int(),
         createdAt: z.string(),
@@ -254,3 +255,9 @@ export const CalculationSchema = z
     summary: json,
   })
   .openapi('Calculation');
+
+export const ImportHeaders = z.object({
+  'x-svdt-column-mapping': z.string().max(6000).optional().openapi({
+    description: 'Percent-encoded JSON object mapping canonical fields to source header names.',
+  }),
+});
