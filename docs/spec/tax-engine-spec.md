@@ -260,5 +260,5 @@ interface. See [ADR-0003](../adr/0003-typescript-across-the-stack.md).
 | 1099-DA reconciliation | [Normalized statement CSV import and snapshot retrieval](./broker-statement-csv.md) implemented in the API. US calculations can compare a selected snapshot with ledger sales and lots. For 2025 the worksheet identifies G/H/J/K and previews basis corrections. Confirmed disposals absent from all received forms have a separate I/L worksheet. Other adjustment codes still require review. |
 | Specific identification (user-chosen lots) | ⏳ |
 | Japan separate taxation (2028+) | ⏳ (pack refuses those years) |
-| Recompute caching, report hashing | API report fingerprints, offline verification and saved-report comparison implemented. Server-side caching and historical engine execution remain open. |
+| Recompute caching, report hashing | Immutable user-scoped price snapshots, API report fingerprints, offline verification and saved-report comparison implemented. Server-side caching and historical engine execution remain open. |
 

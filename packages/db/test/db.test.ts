@@ -15,6 +15,7 @@ import {
   purgeUser,
   saveImport,
   saveBrokerStatement,
+  savePriceSnapshot,
   withoutTenant,
   withTenant,
   type Database,
@@ -403,6 +404,40 @@ describe('broker snapshot storage', () => {
       await pgError(
         withTenant(database, tenantA, (tx) =>
           tx.execute(sql`update svdt.broker_statements set lines='[]' where id=${id}`),
+        ),
+      ),
+    ).toMatch(/permission denied/);
+    await withTenant(database, tenantA, (tx) => purgeUser(tx, userId));
+    expect(await database.db.execute(query)).toMatchObject({ rows: [] });
+  });
+});
+
+describe('stored market prices', () => {
+  it('isolates immutable snapshots under RLS and cascades deletion with their owner', async () => {
+    const userId = await newUser(tenantA);
+    const id = 'a'.repeat(64);
+    await withTenant(database, tenantA, (tx) =>
+      savePriceSnapshot(tx, tenantA, userId, id, [
+        {
+          asset: 'ETH',
+          currency: 'USD',
+          timestamp: '2025-04-01T00:00:00.000Z',
+          source: 'fixture',
+          unitPrice: '1',
+        },
+      ]),
+    );
+    const query = sql`select id from svdt.price_snapshots where id=${id}`;
+    expect(await withTenant(database, tenantA, (tx) => tx.execute(query))).toMatchObject({
+      rows: [{ id }],
+    });
+    expect(await withTenant(database, tenantB, (tx) => tx.execute(query))).toMatchObject({
+      rows: [],
+    });
+    expect(
+      await pgError(
+        withTenant(database, tenantA, (tx) =>
+          tx.execute(sql`update svdt.price_snapshots set quotes='[]' where id=${id}`),
         ),
       ),
     ).toMatch(/permission denied/);

@@ -8,7 +8,7 @@ type Provenance = z.infer<typeof ReportProvenance>;
 type Report = z.infer<typeof CalculationSchema>;
 type Inputs = Record<keyof Provenance['inputs'], unknown>;
 const hashText = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
-const digest = (data: unknown) => hashText(stableStringify(data));
+export const digest = (data: unknown) => hashText(stableStringify(data));
 
 /** Canonical JSON keeps arrays ordered and preserves every Decimal as its exact JSON string. */
 export function sealReport(
