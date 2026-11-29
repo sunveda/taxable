@@ -1,5 +1,6 @@
 import { csvImporters } from '@svdt/importers';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { getBackend } from '../../lib/backend';
 import { dateTime } from '../../lib/format';
 import { t } from '../../lib/i18n';
@@ -14,7 +15,7 @@ export default async function ImportPage() {
   const tr = t(session.lang).importPage;
   const imports = await getBackend()
     .listImports(session.userId)
-    .catch(() => []);
+    .catch(() => null);
   // Formats for this country's users first.
   const formats = [...csvImporters]
     .sort(
@@ -37,13 +38,15 @@ export default async function ImportPage() {
         <ImportForm
           lang={session.lang}
           formats={formats}
-          accounts={[...new Set(imports.map((i) => i.accountName))]}
+          accounts={[...new Set(imports?.map((i) => i.accountName))]}
         />
       </section>
       <BitcoinForm lang={session.lang} />
       <section className="card">
-        <h2>{tr.history}</h2>
-        {imports.length === 0 ? (
+        <h2 id="history">{tr.history}</h2>
+        {imports === null ? (
+          <p className="notice error">{tr.historyUnavailable}</p>
+        ) : imports.length === 0 ? (
           <p className="empty">{tr.noHistory}</p>
         ) : (
           <div className="table-wrap">
@@ -61,7 +64,15 @@ export default async function ImportPage() {
                     </td>
                     <td className="num">{tr.imported(i.stats.imported)}</td>
                     <td className="num">
-                      {i.warningCount ? <span className="badge warn">{i.warningCount}</span> : null}
+                      {i.warningCount ? (
+                        <Link
+                          prefetch={false}
+                          href={`/import/warnings/${encodeURIComponent(i.id)}`}
+                          className="badge warn"
+                        >
+                          {tr.savedWarnings(i.warningCount)}
+                        </Link>
+                      ) : null}
                     </td>
                   </tr>
                 ))}

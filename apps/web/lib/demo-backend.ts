@@ -2,18 +2,18 @@ import {
   importCsv as parseCsv,
   decodeText,
   BitcoinSnapshotError,
-  matchTransfers,
   UnclosedCsvQuoteError,
   UnknownFormatError,
 } from '@svdt/importers';
 import type { LedgerEvent as EngineEvent } from '@svdt/domain';
 import { getRulePack } from '@svdt/rule-packs';
-import { calculate, type Override } from '@svdt/tax-engine';
+import { calculateWithTransfers, type Override } from '@svdt/tax-engine';
 import {
   ApiError,
   type Calculation,
   type EventRow,
   type ImportSummary,
+  type ImportWarning,
   type LedgerEvent,
   type OverrideRow,
 } from './api-types';
@@ -27,7 +27,7 @@ import { demoEvents } from './demo-data';
  */
 interface Store {
   events: Map<string, EventRow>;
-  imports: ImportSummary[];
+  imports: (ImportSummary & { warnings?: ImportWarning[] })[];
   overrides: OverrideRow[];
 }
 
@@ -53,6 +53,7 @@ function seed(s: Store): void {
       accountName: account,
       occurredAt: new Date(e.timestamp).toISOString(),
       importerId: 'demo.sample.v1',
+      filename: null,
       event: e,
     });
   }
@@ -114,6 +115,7 @@ export const demoBackend: Backend = {
         accountName: account,
         occurredAt: new Date(e.timestamp).toISOString(),
         importerId: parsed.importer.id,
+        filename,
         event: e as LedgerEvent,
       });
       upserted++;
@@ -125,6 +127,7 @@ export const demoBackend: Backend = {
       importerId: parsed.importer.id,
       stats: parsed.stats,
       warningCount: parsed.warnings.length,
+      warnings: parsed.warnings,
       createdAt: new Date().toISOString(),
     });
     return {
@@ -142,12 +145,26 @@ export const demoBackend: Backend = {
     };
   },
 
-  async listImports(userId) {
-    return store(userId).imports;
+  async getImportWarnings(userId, importId, offset, limit) {
+    const record = store(userId).imports.find((item) => item.id === importId);
+    if (!record) throw new ApiError(404, 'not_found', 'Import not found');
+    const warnings = record.warnings ?? [];
+    return {
+      accountName: record.accountName,
+      filename: record.filename,
+      total: warnings.length,
+      data: warnings.slice(offset, offset + limit),
+    };
   },
 
-  async listEvents(userId, { limit, cursor }) {
-    const rows = sortedEvents(store(userId));
+  async listImports(userId) {
+    return store(userId).imports.map(({ warnings: _warnings, ...summary }) => summary);
+  },
+
+  async listEvents(userId, { limit, cursor, eventId }) {
+    const s = store(userId);
+    const match = eventId ? s.events.get(eventId) : undefined;
+    const rows = eventId ? (match ? [match] : []) : sortedEvents(s);
     const start = cursor ? Number(cursor) : 0;
     const data = rows.slice(start, start + limit);
     const next = start + limit < rows.length ? String(start + limit) : null;
@@ -178,7 +195,7 @@ export const demoBackend: Backend = {
   async calculate(userId, req) {
     const s = store(userId);
     const ledger = sortedEvents(s).map((r) => r.event as unknown as EngineEvent);
-    const matched = matchTransfers(ledger);
+
     const overrides: Override[] = s.overrides.map((o) => ({
       id: o.id,
       eventId: o.eventId,
@@ -187,16 +204,15 @@ export const demoBackend: Backend = {
       action: o.action,
     }));
     try {
-      const result = calculate({
+      const result = calculateWithTransfers({
         rulePack: getRulePack(req.jurisdiction),
         taxYear: req.taxYear,
-        events: matched.events,
+        events: ledger,
         overrides,
         ...(req.methods?.default ? { methods: { default: req.methods.default } } : {}),
         ...(req.timeZone ? { timeZone: req.timeZone } : {}),
       });
-      const plain = JSON.parse(JSON.stringify(result)) as Omit<Calculation, 'transferMatches'>;
-      return { ...plain, transferMatches: matched.matches };
+      return JSON.parse(JSON.stringify(result)) as Calculation;
     } catch (e) {
       if (e instanceof Error && e.name === 'UnsupportedTaxYearError') {
         throw new ApiError(422, 'unsupported_tax_year', e.message);

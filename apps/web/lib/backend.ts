@@ -6,6 +6,7 @@ import {
   type EventPage,
   type ImportResult,
   type ImportSummary,
+  type ImportWarningPage,
   type OverrideAction,
   type OverrideRow,
 } from './api-types';
@@ -26,8 +27,17 @@ export interface Backend {
     userId: string,
     input: { account: string; filename: string | null; importerId?: string; content: Uint8Array },
   ): Promise<ImportResult>;
+  getImportWarnings(
+    userId: string,
+    importId: string,
+    offset: number,
+    limit: number,
+  ): Promise<ImportWarningPage>;
   listImports(userId: string): Promise<ImportSummary[]>;
-  listEvents(userId: string, opts: { limit: number; cursor?: string }): Promise<EventPage>;
+  listEvents(
+    userId: string,
+    opts: { limit: number; cursor?: string; eventId?: string },
+  ): Promise<EventPage>;
   listOverrides(userId: string): Promise<OverrideRow[]>;
   addOverride(
     userId: string,
@@ -91,12 +101,22 @@ function httpBackend(base: string, key: string): Backend {
       if (importerId) q.set('importerId', importerId);
       return call('POST', `${u(userId)}/imports?${q}`, { bytes: content, type: 'text/csv' });
     },
+    getImportWarnings: (userId, importId, offset, limit) =>
+      call(
+        'GET',
+        `${u(userId)}/imports/${encodeURIComponent(importId)}/warnings?offset=${offset}&limit=${limit}`,
+      ),
     listImports: async (userId) =>
       (await call<{ data: ImportSummary[] }>('GET', `${u(userId)}/imports`)).data,
-    listEvents: (userId, { limit, cursor }) => {
+    listEvents: async (userId, { limit, cursor, eventId }) => {
       const q = new URLSearchParams({ limit: String(limit) });
       if (cursor) q.set('cursor', cursor);
-      return call('GET', `${u(userId)}/events?${q}`);
+      if (eventId) q.set('eventId', eventId);
+      const page = await call<EventPage>('GET', `${u(userId)}/events?${q}`);
+      // Older APIs ignore the exact-ID filter; never present another event as the source.
+      return eventId
+        ? { data: page.data.filter((row) => row.id === eventId), nextCursor: null }
+        : page;
     },
     listOverrides: async (userId) =>
       (await call<{ data: OverrideRow[] }>('GET', `${u(userId)}/overrides`)).data,

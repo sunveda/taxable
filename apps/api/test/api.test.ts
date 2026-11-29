@@ -62,6 +62,7 @@ const importCsv = (userId: string, csv = CSV, account = 'coinbase', key = keyA) 
   });
 
 interface Calc {
+  transferMatches: { withdrawalId: string; depositId: string; transferId: string }[];
   disposals: { gain: string }[];
   issues: { kind: string; eventIds: string[]; suggestedResolution?: { override: unknown } }[];
   overrides: { status: string }[];
@@ -265,6 +266,8 @@ describe('import → fix queue → override → recalculate', () => {
       ['t1', 't2', 't3'].map((t) => `canonical:coinbase:${t}`),
     );
 
+    expect(page.data[0]).toMatchObject({ filename: 'history.csv', event: { sourceRef: 'line 2' } });
+
     const before = await calculate(userId);
     expect(before.disposals.map((d) => d.gain)).toEqual(['397.5']);
     const issue = before.issues.find((i) => i.kind === 'unmatched_withdrawal')!;
@@ -300,6 +303,93 @@ describe('import → fix queue → override → recalculate', () => {
       data: unknown[];
     };
     expect(list.data).toHaveLength(2);
+  });
+
+  it('preserves a classified spend when a later deposit looks like the same transfer', async () => {
+    const user = await newUser();
+    await importCsv(user);
+    const path = `/v1/users/${user}/overrides`;
+    const eventId = 'canonical:coinbase:t3';
+    const spent = await call('POST', path, {
+      json: { eventId, action: { type: 'classify_withdrawal', as: 'spent', proceeds: '1000' } },
+    });
+    expect(spent.status).toBe(201);
+    const { id: spentId } = (await spent.json()) as { id: string };
+    expect((await calculate(user)).summary.shortTerm.gain).toBe('895');
+    await importCsv(
+      user,
+      'timestamp,type,received_asset,received_quantity,id\n2025-07-01T11:00:00Z,deposit,BTC,0.01,d1\n',
+      'wallet',
+    );
+    const after = await calculate(user);
+    expect(after.transferMatches).toEqual([]);
+    expect(after.summary.shortTerm.gain).toBe('895');
+    expect(after.overrides).toMatchObject([{ status: 'applied' }]);
+    expect(after.issues.map((i) => i.kind)).toContain('missing_basis');
+    await call('POST', path, {
+      json: { eventId, action: { type: 'revoke', overrideId: spentId } },
+    });
+    const restored = await calculate(user);
+    expect(restored.transferMatches).toHaveLength(1);
+    expect(restored.summary.shortTerm.gain).toBe('397.5');
+    expect(restored.overrides).toMatchObject([{ status: 'revoked' }, { status: 'applied' }]);
+    expect(restored.issues.map((i) => i.kind)).not.toContain('orphaned_override');
+  });
+
+  it('retains the imported deposit and its audit history when corrected and replayed', async () => {
+    const user = await newUser();
+    const csv =
+      'timestamp,type,received_asset,received_quantity,value,value_currency,id\n2025-09-01T10:00:00Z,deposit,BTC,0.02,1100,USD,receipt';
+    const eventId = 'canonical:wallet:receipt';
+    const path = '/v1/users/' + user + '/overrides';
+    expect((await importCsv(user, csv, 'wallet')).status).toBe(201);
+    const post = (action: unknown) => call('POST', path, { json: { eventId, action } });
+    expect((await post({ type: 'classify_deposit_income', incomeType: 'unknown' })).status).toBe(
+      400,
+    );
+    const saved = await post({ type: 'classify_deposit_income', incomeType: 'staking' });
+    expect(saved.status).toBe(201);
+    const { id } = (await saved.json()) as { id: string };
+    expect((await importCsv(user, csv, 'wallet')).status).toBe(201);
+    expect(await calculate(user)).toMatchObject({
+      income: [{ eventId, incomeType: 'staking', value: '1100' }],
+      overrides: [{ status: 'applied', appliedIncomeType: 'staking' }],
+    });
+    const raw = await call('GET', '/v1/users/' + user + '/events');
+    expect(await raw.json()).toMatchObject({
+      data: [{ id: eventId, event: { kind: 'external_deposit' } }],
+    });
+    expect((await post({ type: 'revoke', overrideId: id })).status).toBe(201);
+    expect(await calculate(user)).toMatchObject({
+      income: [],
+      overrides: [{ status: 'revoked' }, { status: 'applied' }],
+    });
+  });
+
+  it('finds a source row beyond the first page by exact ID within its user and tenant', async () => {
+    const userId = await newUser();
+    const otherUser = await newUser();
+    const eventId = 'canonical:coinbase:t3+&/end';
+    await importCsv(userId, CSV.replace(',,,t3', ',,,t3+&/end'));
+    const query = new URLSearchParams({ limit: '1', eventId });
+    const path = (id: string) => `/v1/users/${id}/events?${query}`;
+    const response = await call('GET', path(userId));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      data: [
+        expect.objectContaining({
+          id: eventId,
+          filename: 'history.csv',
+          event: expect.objectContaining({ sourceRef: 'line 4' }),
+        }),
+      ],
+      nextCursor: null,
+    });
+    expect(await (await call('GET', path(otherUser))).json()).toEqual({
+      data: [],
+      nextCursor: null,
+    });
+    expect((await call('GET', path(userId), { key: keyB })).status).toBe(404);
   });
 
   it('matches transfers between the user’s accounts before calculating', async () => {
@@ -356,6 +446,49 @@ describe('import → fix queue → override → recalculate', () => {
       ['ledger', 1],
       ['coinbase', 2],
     ]);
+  });
+});
+
+describe('saved import warnings', () => {
+  it('returns original rows in bounded pages and scopes details to the owner', async () => {
+    const userId = await newUser();
+    const other = await newUser();
+    const csv =
+      CSV.trimEnd() +
+      '\n' +
+      Array.from({ length: 53 }, (_, i) => `bad-${i},trade,USD,1,BTC,1,,,bad${i}`).join('\n');
+    const uploaded = await importCsv(userId, csv);
+    expect(uploaded.status).toBe(201);
+    const { importId, warnings } = (await uploaded.json()) as {
+      importId: string;
+      warnings: unknown[];
+    };
+    expect(warnings).toHaveLength(53);
+    const path = (id: string) => `/v1/users/${id}/imports/${importId}/warnings`;
+    const first = await call('GET', path(userId));
+    expect(first.status).toBe(200);
+    expect(await first.json()).toEqual({
+      accountName: 'coinbase',
+      filename: 'history.csv',
+      total: 53,
+      data: warnings.slice(0, 50),
+    });
+    expect(await (await call('GET', path(userId) + '?offset=50&limit=2')).json()).toMatchObject({
+      total: 53,
+      data: warnings.slice(50, 52),
+    });
+    expect(await (await call('GET', path(userId) + '?offset=100')).json()).toMatchObject({
+      total: 53,
+      data: [],
+    });
+    expect((await call('GET', path(userId) + '?limit=101')).status).toBe(400);
+    expect((await call('GET', path(other))).status).toBe(404);
+    expect((await call('GET', path(userId), { key: keyB })).status).toBe(404);
+    const summary = (await (await call('GET', `/v1/users/${userId}/imports`)).json()) as {
+      data: Record<string, unknown>[];
+    };
+    expect(summary.data[0]).toMatchObject({ id: importId, warningCount: 53 });
+    expect(summary.data[0]).not.toHaveProperty('warnings');
   });
 });
 
@@ -470,5 +603,103 @@ describe('Bitcoin snapshot ledger consistency', () => {
       { event: { kind: 'external_withdrawal', sent: { asset: 'BTC', quantity: '40.42' } } },
       { event: { kind: 'external_withdrawal', sent: { asset: 'BTC', quantity: '15.44' } } },
     ]);
+  });
+});
+
+describe('mining receipt review', () => {
+  it('identifies each paid output, retains it for review, and reverses only the chosen reward correction', async () => {
+    const user = await newUser();
+    const address = '1FhNPRh1TxVidoKkWFEpdmK5RXw9vG1KUb';
+    const hash = 'e'.repeat(64);
+    const summary = {
+      address,
+      chain_stats: {
+        tx_count: 1,
+        funded_txo_count: 3,
+        funded_txo_sum: 150000000,
+        spent_txo_count: 0,
+        spent_txo_sum: 0,
+      },
+    };
+    const tx = {
+      txid: hash,
+      fee: 0,
+      vin: [{ is_coinbase: true, prevout: null }],
+      vout: [100000000, 0, 50000000].map((value) => ({ value, scriptpubkey_address: address })),
+      status: {
+        confirmed: true,
+        block_hash: 'b'.repeat(64),
+        block_height: 895000,
+        block_time: Date.parse('2025-05-03T10:00:00Z') / 1000,
+      },
+    };
+    const snapshot = await captureBitcoinAddress(address, async (path) =>
+      path === 'blocks/tip/hash'
+        ? 'a'.repeat(64)
+        : JSON.stringify(path.endsWith('/chain') ? [tx] : summary),
+    );
+    const withdrawals =
+      'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,id\n2025-05-01T10:00:00Z,trade,USD,25000,BTC,1,buy\n2025-05-03T09:00:00Z,withdrawal,BTC,1,,,same-amount';
+    expect((await importCsv(user, withdrawals, 'exchange')).status).toBe(201);
+    const response = await importCsv(user, snapshot, 'miner');
+    expect(response.status).toBe(201);
+    const { importId, warnings } = (await response.json()) as {
+      importId: string;
+      warnings: { eventId: string; message: string; messageJa: string }[];
+    };
+    const ids = [0, 2].map((index) => 'bitcoin:' + address + ':in:' + hash + ':' + index);
+    expect(warnings.map((w) => w.eventId)).toEqual(ids);
+    const saved = await call(
+      'GET',
+      '/v1/users/' + user + '/imports/' + importId + '/warnings?offset=1&limit=1',
+    );
+    expect(await saved.json()).toMatchObject({
+      total: 2,
+      data: [{ eventId: ids[1], messageJa: expect.stringContaining('0.5 BTC') }],
+    });
+    const eventId = warnings[1]!.eventId;
+    const target = await call(
+      'GET',
+      '/v1/users/' + user + '/events?' + new URLSearchParams({ eventId }),
+    );
+    expect(await target.json()).toMatchObject({
+      data: [
+        {
+          id: eventId,
+          event: { kind: 'external_deposit', bitcoinCoinbase: true, received: { quantity: '0.5' } },
+        },
+      ],
+    });
+    const before = await calculate(user);
+    expect(before.transferMatches).toEqual([]);
+    expect(
+      before.issues
+        .filter((i) => i.kind === 'missing_basis')
+        .flatMap((i) => i.eventIds)
+        .sort(),
+    ).toEqual(ids);
+    const post = (action: unknown) =>
+      call('POST', '/v1/users/' + user + '/overrides', { json: { eventId, action } });
+    expect((await post({ type: 'set_unit_price', asset: 'BTC', unitPrice: '20000' })).status).toBe(
+      201,
+    );
+    const decision = await post({ type: 'classify_deposit_income', incomeType: 'mining' });
+    expect(decision.status).toBe(201);
+    const { id } = (await decision.json()) as { id: string };
+    expect((await importCsv(user, snapshot, 'miner')).status).toBe(201);
+    const after = await calculate(user);
+    expect(after).toMatchObject({ income: [{ eventId, incomeType: 'mining', value: '10000' }] });
+    expect(
+      after.issues.filter((i) => i.kind === 'missing_basis').flatMap((i) => i.eventIds),
+    ).toEqual([ids[0]]);
+    expect((await post({ type: 'revoke', overrideId: id })).status).toBe(201);
+    const undone = await calculate(user);
+    expect(undone).toMatchObject({ income: [], transferMatches: [] });
+    expect(
+      undone.issues
+        .filter((i) => i.kind === 'missing_basis')
+        .flatMap((i) => i.eventIds)
+        .sort(),
+    ).toEqual(ids);
   });
 });

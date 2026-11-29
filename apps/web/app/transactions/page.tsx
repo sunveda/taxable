@@ -1,10 +1,12 @@
+import { isFiat, type IncomeType } from '@svdt/domain';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { AssetAmount, EventRow } from '../../lib/api-types';
 import { getBackend } from '../../lib/backend';
+import { getCalculation } from '../../lib/data';
 import { asset, dateTime, qty } from '../../lib/format';
 import { t, type Lang } from '../../lib/i18n';
-import { getSession } from '../../lib/session';
+import { DepositIncomeForm } from '../deposit-income-form';
 
 export const metadata: Metadata = { title: 'Transactions' };
 
@@ -13,25 +15,33 @@ const PAGE = 100;
 export default async function Transactions({
   searchParams,
 }: {
-  searchParams: Promise<{ cursor?: string }>;
+  searchParams: Promise<{ cursor?: string; eventId?: string | string[] }>;
 }) {
-  const session = await getSession();
+  const { session, calc } = await getCalculation();
   const tr = t(session.lang).tx;
-  const { cursor } = await searchParams;
+  const params = await searchParams;
+  const eventId = Array.isArray(params.eventId) ? params.eventId[0] : params.eventId;
+  const cursor = params.cursor;
   const page = await getBackend().listEvents(session.userId, {
     limit: PAGE,
-    ...(cursor ? { cursor } : {}),
+    ...(eventId ? { eventId } : cursor ? { cursor } : {}),
   });
+  const incomeByEvent = new Map<string, IncomeType>();
+  for (const correction of calc?.overrides ?? []) {
+    if (correction.appliedIncomeType)
+      incomeByEvent.set(correction.eventId, correction.appliedIncomeType);
+  }
   const tz = session.jurisdiction === 'jp' ? 'Asia/Tokyo' : 'America/New_York';
 
   return (
     <>
       <div className="page-head">
         <h1>{tr.title}</h1>
+        {eventId ? <Link href="/transactions">{tr.all}</Link> : null}
       </div>
       <section className="card">
         {page.data.length === 0 ? (
-          <p className="empty">{tr.empty}</p>
+          <p className="empty">{eventId ? tr.missing : tr.empty}</p>
         ) : (
           <div className="table-wrap">
             <table>
@@ -54,8 +64,24 @@ export default async function Transactions({
                     <td>
                       <span className="badge">{kindLabel(r, session.lang)}</span>
                     </td>
-                    <td>{describe(r, session.lang)}</td>
                     <td>
+                      {describe(r, session.lang)}
+                      {r.event.kind === 'external_deposit' && r.event.bitcoinCoinbase && (
+                        <div className="small">{t(session.lang).importPage.blockReward}</div>
+                      )}
+                      {r.event.kind === 'external_deposit' && !isFiat(r.event.received.asset) && (
+                        <DepositIncomeForm
+                          eventId={r.id}
+                          lang={session.lang}
+                          current={incomeByEvent.get(r.id)}
+                        />
+                      )}
+                    </td>
+                    <td>
+                      {r.filename && <div>{r.filename}</div>}
+                      {r.event.sourceRef && (
+                        <div className="small">{sourceLabel(r.event.sourceRef, session.lang)}</div>
+                      )}
                       <code>{r.id}</code>
                     </td>
                   </tr>
@@ -64,7 +90,7 @@ export default async function Transactions({
             </table>
           </div>
         )}
-        {page.nextCursor ? (
+        {!eventId && page.nextCursor ? (
           <p style={{ marginTop: 16 }}>
             <Link
               href={`/transactions?cursor=${encodeURIComponent(page.nextCursor)}`}
@@ -77,6 +103,11 @@ export default async function Transactions({
       </section>
     </>
   );
+}
+
+function sourceLabel(ref: string, lang: Lang): string {
+  const lines = /^lines? (\d+(?:,\s*\d+)*)$/.exec(ref);
+  return lines ? t(lang).tx.sourceLines(lines[1]!.split(/,\s*/).join(', ')) : ref;
 }
 
 function kindLabel(r: EventRow, lang: Lang): string {

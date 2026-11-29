@@ -154,6 +154,21 @@ it('reserves a Bitcoin output for its recipient ahead of heuristic exchange matc
   expect(result.issues).toEqual([]);
   expect(result.holdings).toEqual(baseline.holdings);
   expect(result.lots).toEqual(baseline.lots);
+  // Exact chain evidence still applies to the remaining leg after an explicit correction.
+  const exchangeWithdrawal = { ...withdrawal, id: 'exchange-out', accountId: 'exchange' };
+  const exchangeDeposit = { ...deposit, id: 'exchange-in', accountId: 'exchange' };
+  expect(
+    matchTransfers([withdrawal, deposit, exchangeWithdrawal], {
+      spentWithdrawalIds: new Set([withdrawal.id]),
+    }).matches,
+  ).toEqual([]);
+  expect(
+    matchTransfers([
+      withdrawal,
+      { ...deposit, kind: 'income', incomeType: 'mining' },
+      exchangeDeposit,
+    ]).matches,
+  ).toEqual([]);
   expect(matchTransfers([withdrawal, unrelated]).matches).toEqual([]);
   expect(
     matchTransfers([{ ...withdrawal, id: 'a-exchange' }, deposit, withdrawal]).matches,

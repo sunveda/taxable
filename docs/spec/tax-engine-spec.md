@@ -182,10 +182,13 @@ type Issue = {
 |---|---|---|
 | `set_unit_price { asset, unitPrice }` | any event holding that asset | Values every amount of that asset in the event (incl. fees). Resolves `missing_price`. |
 | `set_cost_basis { costBasis, acquiredAt? }` | `external_deposit` | Sets basis and, optionally, the original acquisition date (holding period). Resolves `missing_basis`. |
+| `classify_deposit_income { incomeType }` | Entire external crypto deposit | Applies the rule pack’s income treatment to the receipt before transfer matching. Its original event ID, account, timestamp and valuation carry through to the report. |
 | `classify_withdrawal { as: own_wallet }` | `external_withdrawal` | Confirms a move to the user's own wallet: not taxable; clears `unmatched_withdrawal`. |
 | `classify_withdrawal { as: spent, proceeds? }` | `external_withdrawal` | A disposal (`kind: 'spend'`) at `proceeds` or market value; `missing_price` if neither. |
 | `revoke { overrideId }` | same event as the target | Withdraws an earlier override. |
 
+- For normalized imports, `calculateWithTransfers` resolves source corrections before automatic matching. A correction on a generated transfer (for example, its network fee price) takes effect after matching. The report retains the status of corrections on both source and generated event IDs.
+- An income classification and a manually stated deposit basis are alternative treatments for the same receipt. The latest valid active choice wins. Undo restores the earlier treatment. A unit price can be corrected independently.
 - **Latest active override wins** per target (event + action type, + asset for prices), ordered by `createdAt`; when timestamps tie, by position in the input list (the API passes insertion order). Earlier ones are `superseded`.
 - An override that doesn't fit its event (wrong kind, negative amount, acquisition after receipt, …) is ignored, never takes the slot from a valid earlier one, and raises `invalid_override` (zero impact; the original issue still shows its own).
 - An override whose event is gone (e.g. after re-import) raises `orphaned_override` with unknown impact; it is never silently dropped.

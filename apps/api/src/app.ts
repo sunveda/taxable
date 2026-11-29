@@ -5,6 +5,7 @@ import {
   createUser,
   checkBitcoinSnapshot,
   getUser,
+  getImportWarnings,
   listEvents,
   listImports,
   listOverrides,
@@ -22,12 +23,11 @@ import {
   BitcoinSnapshotError,
   decodeText,
   importCsv,
-  matchTransfers,
   UnknownFormatError,
   UnclosedCsvQuoteError,
 } from '@svdt/importers';
 import { getRulePack, UnsupportedTaxYearError } from '@svdt/rule-packs';
-import { calculate, type Override } from '@svdt/tax-engine';
+import { calculateWithTransfers, type Override } from '@svdt/tax-engine';
 import { bodyLimit } from 'hono/body-limit';
 import type { Context } from 'hono';
 import {
@@ -39,6 +39,9 @@ import {
   EventPageSchema,
   EventsQuery,
   ImportQuery,
+  ImportIdParams,
+  WarningPageQuery,
+  WarningPageSchema,
   ImportListSchema,
   ImportSchema,
   OkSchema,
@@ -316,6 +319,31 @@ export function createApp(database: Database) {
   app.openapi(
     createRoute({
       method: 'get',
+      path: '/v1/users/{userId}/imports/{importId}/warnings',
+      security,
+      description: 'Saved warnings for one import, in original order.',
+      request: { params: ImportIdParams, query: WarningPageQuery },
+      responses: {
+        200: ok(WarningPageSchema, 'A page of import warnings'),
+        400: err('Invalid request'),
+        401: err('Missing or invalid API key'),
+        404: err('Import not found'),
+      },
+    }),
+    async (c) => {
+      const { userId, importId } = c.req.valid('param');
+      const { offset, limit } = c.req.valid('query');
+      const page = await tenant(c, (tx) =>
+        getImportWarnings(tx, c.var.caller.tenantId, userId, importId, offset, limit),
+      );
+      if (!page) return c.json(errorBody('not_found', 'Import not found'), 404);
+      return c.json(page, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'get',
       path: '/v1/users/{userId}/events',
       security,
       description: 'Normalized ledger events, oldest first.',
@@ -329,16 +357,20 @@ export function createApp(database: Database) {
     }),
     async (c) => {
       const { userId } = c.req.valid('param');
-      const { limit, cursor } = c.req.valid('query');
+      const { limit, cursor, eventId } = c.req.valid('query');
       const after = cursor ? decodeCursor(cursor) : undefined;
       if (cursor && !after) return c.json(errorBody('invalid_request', 'Bad cursor'), 400);
       const { tenantId } = c.var.caller;
       const rows = await tenant(c, async (tx) => {
         if (!(await getUser(tx, tenantId, userId))) return null;
-        return listEvents(tx, tenantId, userId, { limit, ...(after ? { after } : {}) });
+        return listEvents(tx, tenantId, userId, {
+          limit,
+          ...(eventId ? { eventId } : {}),
+          ...(after ? { after } : {}),
+        });
       });
       if (!rows) return c.json(noUser, 404);
-      const last = rows.length === limit ? rows[rows.length - 1] : undefined;
+      const last = !eventId && rows.length === limit ? rows[rows.length - 1] : undefined;
       return c.json(
         {
           data: rows.map((r) => ({ ...r, event: r.event as unknown as Record<string, unknown> })),
@@ -429,8 +461,7 @@ export function createApp(database: Database) {
       path: '/v1/users/{userId}/calculations',
       security,
       description:
-        'Computes a tax year from the stored ledger and overrides: transfers are matched, then ' +
-        'the engine runs. Derived data is recomputed on every call, never stored (ADR-0009).',
+        'Applies source corrections before matching transfers, then applies corrections to the matched transfers and calculates the tax year. Derived data is recomputed on every call (ADR-0009).',
       request: {
         params: UserIdParams,
         body: { content: { 'application/json': { schema: CalculateBody } } },
@@ -456,7 +487,6 @@ export function createApp(database: Database) {
       });
       if (!data) return c.json(noUser, 404);
 
-      const matched = matchTransfers(data.ledger);
       const overrides: Override[] = data.overrides.map((o) => ({
         id: o.id,
         eventId: o.eventId,
@@ -466,17 +496,17 @@ export function createApp(database: Database) {
         action: o.action as Override['action'],
       }));
       try {
-        const result = calculate({
+        const result = calculateWithTransfers({
           rulePack: getRulePack(body.jurisdiction),
           taxYear: body.taxYear,
-          events: matched.events,
+          events: data.ledger,
           overrides,
           ...(body.methods ? { methods: compact(body.methods) } : {}),
           ...(body.timeZone ? { timeZone: body.timeZone } : {}),
         });
         // Decimals serialize as exact strings (ADR-0008).
         const plain = JSON.parse(JSON.stringify(result)) as z.infer<typeof CalculationSchema>;
-        return c.json({ ...plain, transferMatches: matched.matches }, 200);
+        return c.json(plain, 200);
       } catch (e) {
         if (e instanceof UnsupportedTaxYearError) {
           return c.json(errorBody('unsupported_tax_year', e.message), 422);

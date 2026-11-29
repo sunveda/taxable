@@ -1,3 +1,4 @@
+import { incomeTypes } from '@svdt/domain';
 import { z } from '@hono/zod-openapi';
 
 /** Request/response schemas. The OpenAPI 3.1 document is generated from these (ADR-0011). */
@@ -73,7 +74,24 @@ const WarningSchema = z.object({
   code: z.string(),
   message: z.string(),
   messageJa: z.string().optional(),
+  eventId: z.string().optional(),
 });
+
+export const ImportIdParams = UserIdParams.extend({
+  importId: z.uuid().openapi({ param: { name: 'importId', in: 'path' } }),
+});
+export const WarningPageQuery = z.object({
+  offset: z.coerce.number().int().min(0).max(1_000_000_000).default(0),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+export const WarningPageSchema = z
+  .object({
+    accountName: z.string(),
+    filename: z.string().nullable(),
+    total: z.number().int(),
+    data: z.array(WarningSchema),
+  })
+  .openapi('ImportWarningPage');
 
 export const ImportSchema = z
   .object({
@@ -111,6 +129,7 @@ export const ImportListSchema = z
   .openapi('ImportList');
 
 export const EventsQuery = z.object({
+  eventId: z.string().min(1).optional().openapi({ description: 'Exact stored ledger event ID.' }),
   limit: z.coerce
     .number()
     .int()
@@ -132,6 +151,7 @@ export const EventPageSchema = z
         accountName: z.string(),
         occurredAt: z.string(),
         importerId: z.string(),
+        filename: z.string().nullable(),
         event: z.record(z.string(), z.unknown()).openapi({ description: 'A LedgerEvent.' }),
       }),
     ),
@@ -153,6 +173,7 @@ export const OverrideActionSchema = z
       as: z.enum(['own_wallet', 'spent']),
       proceeds: decimal.optional(),
     }),
+    z.object({ type: z.literal('classify_deposit_income'), incomeType: z.enum(incomeTypes) }),
     z.object({ type: z.literal('revoke'), overrideId: z.uuid() }),
   ])
   .openapi('OverrideAction');
@@ -247,6 +268,7 @@ export const CalculationSchema = z
         eventId: z.string(),
         status: z.string(),
         reason: z.string().optional(),
+        appliedIncomeType: z.enum(incomeTypes).optional(),
       }),
     ),
     transferMatches: z.array(

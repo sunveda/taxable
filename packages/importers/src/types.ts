@@ -17,6 +17,8 @@ export interface ImportWarning {
   message: string;
   /** Japanese explanation when supplied by the importer. */
   messageJa?: string;
+  /** The specific ledger event the user can inspect after saving this import. */
+  eventId?: string;
 }
 
 export interface ImportContext {
