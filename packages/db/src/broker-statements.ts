@@ -85,3 +85,18 @@ export function listBrokerStatements(
     .orderBy(asc(s.id))
     .limit(51);
 }
+
+/** Load normalized evidence only, including snapshots beyond the first UI page. */
+export function brokerStatementsForWorksheet(
+  tx: Tx,
+  tenantId: string,
+  userId: string,
+  account: string,
+  year: number,
+) {
+  return tx
+    .select({ id: s.id, lines: s.lines })
+    .from(s)
+    .where(and(owner(tenantId, userId), eq(s.accountName, account), eq(s.taxYear, year)))
+    .orderBy(asc(s.id));
+}

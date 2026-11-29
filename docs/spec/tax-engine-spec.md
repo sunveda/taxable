@@ -205,7 +205,7 @@ type Issue = {
   - `not_in_engine`;
   - `not_on_form`.
 - Output: Form 8949 rows in the correct digital-asset box, with adjustment codes and amounts.
-  The 2025 statement worksheet supports G/H/J/K and conditional code B proposals. I/L and other adjustment codes remain open.
+  The 2025 statement worksheet supports G/H/J/K and conditional code B proposals. Account-wide review assigns I/L after cross-statement matching and explicit confirmation for each lot. Other adjustment codes remain open.
 
 ## 10. Determinism and reproducibility
 
@@ -257,7 +257,7 @@ interface. See [ADR-0003](../adr/0003-typescript-across-the-stack.md).
 | Transfer matching | ✅ `packages/importers` (`matchTransfers`, ADR-0017) |
 | CSV importers: canonical, Coinbase, Kraken, Coincheck (業界標準), bitFlyer | ✅ `packages/importers` (all but canonical `unverified`) |
 | Classifier and protocol registry (on-chain) | ⏳ |
-| 1099-DA reconciliation | [Normalized statement CSV import and snapshot retrieval](./broker-statement-csv.md) implemented in the API. US calculations can compare a selected snapshot with ledger sales and lots. For 2025 the worksheet identifies G/H/J/K and previews basis corrections. Unreported sales and other adjustment codes require further review. |
+| 1099-DA reconciliation | [Normalized statement CSV import and snapshot retrieval](./broker-statement-csv.md) implemented in the API. US calculations can compare a selected snapshot with ledger sales and lots. For 2025 the worksheet identifies G/H/J/K and previews basis corrections. Confirmed disposals absent from all received forms have a separate I/L worksheet. Other adjustment codes still require review. |
 | Specific identification (user-chosen lots) | ⏳ |
 | Japan separate taxation (2028+) | ⏳ (pack refuses those years) |
 | Recompute caching, report hashing | ⏳ |
