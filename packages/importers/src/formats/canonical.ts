@@ -11,6 +11,30 @@ import type { CsvTable } from '../csv';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from '../types';
 import { parseAmount, parseTimestamp, RowIds } from '../values';
 
+const archiveEventId = /^(canonical|coinbase|kraken|jpstd|bitflyer|bitbank|cryptocom|demo):.+/s;
+
+/** Archives can carry a separate valuation of the sent trade leg and the fee. */
+function restoreArchiveLegValues(
+  cells: Record<string, string>,
+  kind: string,
+  sent: AssetAmount | undefined,
+  fee: AssetAmount | undefined,
+): string | undefined {
+  for (const [column, leg] of [
+    ['sent_value', sent],
+    ['fee_value', fee],
+  ] as const) {
+    const currency = cells[column + '_currency'];
+    if (!cells[column] && !currency) continue;
+    const amount = parseAmount(cells[column]);
+    const supported = kind === 'trade' || (kind === 'transfer' && column === 'fee_value');
+    if (!supported || !leg || !currency || !amount || amount.isNegative()) {
+      return `${column} needs a leg, non-negative amount and currency.`;
+    }
+    leg.value = { amount: amount.toFixed(), currency: currency.toUpperCase() };
+  }
+}
+
 /**
  * svdt canonical CSV: our own documented format (docs/spec/canonical-csv.md). Users and
  * partners can convert any export into it, so it's the fallback for every exchange.
@@ -27,7 +51,17 @@ export const canonicalCsv: CsvImporter = {
     const ids = new RowIds(`canonical:${ctx.accountId}`);
     let skipped = 0;
 
-    for (const { line, cells } of table.rows) {
+    for (const { line, cells: raw } of table.rows) {
+      const archived = raw['ledger_format'] === 'svdt-ledger-v1';
+      const cells =
+        archived && raw['text_encoding'] === 'apostrophe-v1'
+          ? Object.fromEntries(
+              Object.entries(raw).map(([key, value]) => [
+                key,
+                value.startsWith("'") ? value.slice(1) : value,
+              ]),
+            )
+          : raw;
       const warn = (code: ImportWarning['code'], message: string): void => {
         warnings.push({ line, code, message });
       };
@@ -36,7 +70,22 @@ export const canonicalCsv: CsvImporter = {
         warn('invalid_timestamp', `Unreadable timestamp "${cells['timestamp'] ?? ''}".`);
         continue;
       }
-      const id = cells['id'] ? `canonical:${ctx.accountId}:${cells['id']}` : ids.next(cells);
+      const suppliedId = cells['id'];
+      // The v1 archive stores importer event IDs. Derived IDs do not identify source rows.
+      if (archived && (!suppliedId || !archiveEventId.test(suppliedId))) {
+        warnings.push({
+          line,
+          code: 'unrecognized_row',
+          message: 'The ledger archive needs a supported original importer event ID.',
+          messageJa: '台帳アーカイブには、対応するインポーターの元の取引 ID が必要です。',
+        });
+        continue;
+      }
+      const id = suppliedId
+        ? archived
+          ? suppliedId
+          : `canonical:${ctx.accountId}:${suppliedId}`
+        : ids.next(cells);
       const accountId = cells['account'] || ctx.accountId;
       // Quantities are positive; the column gives the direction (docs/spec/canonical-csv.md).
       // A sign is an error, not something to flip. A zero fee means no fee.
@@ -59,7 +108,10 @@ export const canonicalCsv: CsvImporter = {
           });
           return null;
         }
-        const assetId = token ?? (asset ? normalizeTicker(asset) : undefined);
+        const archiveAsset = archived && asset && (!token || contractAssetId(asset) === token);
+        const assetId = archiveAsset
+          ? asset
+          : (token ?? (asset ? normalizeTicker(asset) : undefined));
         if (!assetId && !qtyRaw) return undefined;
         const q = parseAmount(qtyRaw);
         if (q && zeroIsNone && q.isZero()) return undefined;
@@ -115,10 +167,18 @@ export const canonicalCsv: CsvImporter = {
           continue;
         }
       }
+      const kind = (cells['type'] ?? '').toLowerCase();
+      if (archived) {
+        const invalidValue = restoreArchiveLegValues(cells, kind, sent, fee);
+        if (invalidValue) {
+          warn('invalid_number', invalidValue);
+          continue;
+        }
+      }
       const feePart = fee ? { fee } : {};
       const sourceRef = `line ${line}`;
 
-      switch ((cells['type'] ?? '').toLowerCase()) {
+      switch (kind) {
         case 'trade':
           if (!sent || !received) {
             warn('unrecognized_row', 'A trade needs both sent_* and received_* columns.');

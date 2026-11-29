@@ -511,6 +511,15 @@ describe('import → fix queue → override → recalculate', () => {
     expect(saved.status).toBe(201);
     const { id } = (await saved.json()) as { id: string };
     expect((await importCsv(user, csv, 'wallet')).status).toBe(201);
+    const archive =
+      'timestamp,type,received_asset,received_quantity,value,value_currency,id,income_type,ledger_format\n' +
+      '2025-09-01T10:00:00Z,income,XYZ,3,120,USD,' +
+      eventId +
+      ',airdrop,svdt-ledger-v1';
+    const wrongAccount = await importCsv(user, archive, 'second-wallet');
+    expect(await wrongAccount.json()).toMatchObject({ upserted: 0, conflicts: [eventId] });
+    const restored = await importCsv(user, archive, 'wallet');
+    expect(await restored.json()).toMatchObject({ upserted: 1, conflicts: [] });
     expect(await calculate(user)).toMatchObject({
       income: [],
       holdings: [],

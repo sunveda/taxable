@@ -72,3 +72,11 @@ timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,fee_ass
 2025-01-03T10:00:00Z,transfer,BTC,0.005,,,BTC,0.0001,,,ledger,,t2
 2025-01-04T10:00:00Z,income,,,ETH,0.1,,,300,USD,,staking,t3
 ```
+
+## Reimporting a Taxable ledger download
+
+Rows marked `ledger_format=svdt-ledger-v1` carry Taxable's original importer event IDs. Select the original import account to update existing records and keep their saved corrections. If another account already owns an ID, the import reports a conflict. Standard canonical CSV rows continue to receive IDs in the account's canonical namespace.
+
+For a marked archive, the reader restores the stored asset string, including case-sensitive Solana mints in older downloads. Explicit token-ID columns can also identify each leg. The reader decodes the archive's `apostrophe-v1` spreadsheet text and restores separate `sent_value` and `fee_value` valuations with their currencies. Source line numbers refer to the uploaded archive. The CSV restores source events. Corrections already attached to those events remain in the ledger.
+
+A missing or unsupported source event ID produces a row warning. Use the original Bitcoin address snapshot for Bitcoin outpoint and coinbase metadata. Reconstructed transfer and tax-lot IDs are derived results.
