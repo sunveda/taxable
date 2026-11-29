@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { reviewCopy } from './compare/copy';
 import { CalculationInputLinks } from '../calculation-input-links';
 import { brokerCopy } from '../broker-statements/copy';
 import { dec } from '@svdt/domain';
@@ -35,6 +36,9 @@ export default async function Report() {
         </div>
         <YearSwitcher session={session} />
       </div>
+      <p>
+        <Link href="/report/compare">{reviewCopy(session.lang).title}</Link>
+      </p>
       {getBackend().mode === 'api' && (
         <CalculationInputLinks
           session={session}
