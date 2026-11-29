@@ -254,7 +254,12 @@ function BitcoinPreview({ preview, lang }: { preview: Preview; lang: Lang }) {
       )}
       {state.status === 'error' && (
         <p className="notice error" role="alert">
-          {tr.errors[state.error]}
+          {tr.errors[state.error]}{' '}
+          {state.error === 'bitcoinConflict' && (
+            <a href="#bitcoin-comparison">
+              {lang === 'ja' ? 'スナップショットを比較' : 'Compare snapshots'}
+            </a>
+          )}
         </p>
       )}
     </div>

@@ -5,6 +5,7 @@ import { getBackend } from '../../lib/backend';
 import { dateTime } from '../../lib/format';
 import { t } from '../../lib/i18n';
 import { getSession } from '../../lib/session';
+import { BitcoinComparison } from './bitcoin-comparison';
 import { BitcoinForm } from './bitcoin-form';
 import { ImportForm } from './import-form';
 
@@ -42,6 +43,7 @@ export default async function ImportPage() {
         />
       </section>
       <BitcoinForm lang={session.lang} />
+      <BitcoinComparison lang={session.lang} />
       <section className="card">
         <h2 id="history">{tr.history}</h2>
         {imports === null ? (

@@ -1,5 +1,6 @@
 import type { LedgerEvent } from '@svdt/domain';
 import { z } from 'zod';
+import { parseCsvRecords, toTable } from '../csv';
 import type { CsvImporter, ImportWarning } from '../types';
 
 export const bitcoinImporterId = 'bitcoin.esplora.address.v1';
@@ -38,6 +39,7 @@ const pageSchema = z
   .max(25);
 
 export class BitcoinSnapshotError extends Error {}
+export class BitcoinAddressMismatchError extends BitcoinSnapshotError {}
 function requireSnapshot(condition: unknown, message: string): asserts condition {
   if (!condition) throw new BitcoinSnapshotError(message);
 }
@@ -52,6 +54,14 @@ export function bitcoinAddress(raw: string) {
   )
     return lower;
   throw new BitcoinSnapshotError('Enter a public Bitcoin mainnet address.');
+}
+
+function utf8Length(text: string) {
+  const { TextEncoder } = globalThis as {
+    TextEncoder?: new () => { encode(text: string): Uint8Array };
+  };
+  requireSnapshot(TextEncoder, 'UTF-8 encoding is unavailable in this runtime.');
+  return new TextEncoder().encode(text).byteLength;
 }
 
 function parse<T>(schema: z.ZodType<T>, raw: string): T {
@@ -75,7 +85,7 @@ export async function captureBitcoinAddress(raw: string, read: (path: string) =>
   const readRow = async (resource: string, path: string) => {
     const body = await read(path);
     const row = asCsv([address, resource, body]);
-    length += 1 + row.length;
+    length += 1 + utf8Length(row);
     requireSnapshot(
       length <= bitcoinSnapshotLimit,
       'Bitcoin snapshot exceeds the 4 MiB import limit.',
@@ -113,7 +123,9 @@ const amount = (sats: bigint) => ({
       : ''),
 });
 
-export const bitcoinSnapshotCsv: CsvImporter = {
+type Transaction = z.infer<typeof pageSchema>[number];
+
+export const bitcoinSnapshotCsv = {
   id: bitcoinImporterId,
   name: 'Bitcoin mainnet address (Esplora snapshot)',
   markets: ['us', 'jp'],
@@ -125,7 +137,7 @@ export const bitcoinSnapshotCsv: CsvImporter = {
     ],
     notes: 'Taxable snapshot format, checked against public mainnet transactions.',
   },
-  parse(table, { accountId }) {
+  parse(table, { accountId }, observe?: (tx: Transaction) => void) {
     const rows = table.rows;
     requireSnapshot(
       table.headerLine === 1 && table.header.length === columns.length && rows.length >= 3,
@@ -206,6 +218,7 @@ export const bitcoinSnapshotCsv: CsvImporter = {
           coinbase || inputs === outputs + BigInt(tx.fee),
           'Bitcoin inputs, outputs and miner fee disagree.',
         );
+        observe?.(tx);
         const warn = (en: string, ja: string, eventId?: string) =>
           warnings.push({
             line,
@@ -281,4 +294,130 @@ export const bitcoinSnapshotCsv: CsvImporter = {
       stats: { rows: seen.size, imported, skipped },
     };
   },
-};
+} satisfies CsvImporter;
+
+interface BitcoinObservation {
+  blockHash: string;
+  blockHeight: number;
+  confirmedAt: string;
+  receivedSats: string;
+  spentSats: string;
+  transactionFeeSats: string;
+}
+
+type Leg = Transaction['vout'][number] | 'coinbase';
+
+interface LegChange {
+  kind: 'input' | 'output';
+  index: number;
+  previous?: Leg;
+  current?: Leg;
+}
+
+export interface BitcoinSnapshotChange {
+  txid: string;
+  previous?: BitcoinObservation;
+  current?: BitcoinObservation;
+  confirmationChanged: boolean;
+  transactionChanged: boolean;
+  legs: LegChange[];
+}
+
+function snapshotEvidence(text: string) {
+  requireSnapshot(
+    text.length <= bitcoinSnapshotLimit && utf8Length(text) <= bitcoinSnapshotLimit,
+    'Bitcoin snapshot exceeds the 4 MiB import limit.',
+  );
+  const table = toTable(parseCsvRecords(text), columns);
+  requireSnapshot(table, 'Expected a Bitcoin address snapshot.');
+  const address = bitcoinAddress(table.rows[0]?.cells.bitcoin_mainnet_address ?? '');
+  const transactions = new Map<string, { observation: BitcoinObservation; tx: Transaction }>();
+  bitcoinSnapshotCsv.parse(table, { accountId: address }, (tx) => {
+    let received = 0n,
+      spent = 0n;
+    for (const out of tx.vout)
+      if (out.scriptpubkey_address === address) received += BigInt(out.value);
+    for (const { prevout } of tx.vin)
+      if (prevout?.scriptpubkey_address === address) spent += BigInt(prevout.value);
+    transactions.set(tx.txid, {
+      observation: {
+        blockHash: tx.status.block_hash,
+        blockHeight: tx.status.block_height,
+        confirmedAt: new Date(tx.status.block_time * 1000).toISOString(),
+        receivedSats: received.toString(),
+        spentSats: spent.toString(),
+        transactionFeeSats: String(tx.fee),
+      },
+      tx,
+    });
+  });
+  return { address, tip: table.rows[0]!.cells.esplora_response!, transactions };
+}
+
+function changedLegs(a: Transaction, b: Transaction) {
+  const changes: LegChange[] = [];
+  function compare(kind: LegChange['kind'], before: Leg[], after: Leg[]) {
+    for (let i = 0; i < Math.max(before.length, after.length); i++) {
+      const previous = before[i],
+        current = after[i];
+      if (previous === current) continue;
+      if (
+        previous &&
+        current &&
+        previous !== 'coinbase' &&
+        current !== 'coinbase' &&
+        previous.value === current.value &&
+        previous.scriptpubkey_address === current.scriptpubkey_address
+      )
+        continue;
+      changes.push({ kind, index: i, ...(previous && { previous }), ...(current && { current }) });
+    }
+  }
+  const inputLeg = (v: Transaction['vin'][number]): Leg => v.prevout ?? 'coinbase';
+  compare('input', a.vin.map(inputLeg), b.vin.map(inputLeg));
+  compare('output', a.vout, b.vout);
+  return changes;
+}
+
+/** Compare complete validated address histories, including transactions without ledger events. */
+export function compareBitcoinSnapshots(previousText: string, currentText: string) {
+  const previous = snapshotEvidence(previousText),
+    current = snapshotEvidence(currentText);
+  if (previous.address !== current.address)
+    throw new BitcoinAddressMismatchError('Choose two snapshots for the same Bitcoin address.');
+  const changes: BitcoinSnapshotChange[] = [];
+  let unchanged = 0;
+  for (const txid of [
+    ...new Set([...previous.transactions.keys(), ...current.transactions.keys()]),
+  ].sort()) {
+    const a = previous.transactions.get(txid),
+      b = current.transactions.get(txid);
+    const confirmationChanged =
+      !!a &&
+      !!b &&
+      (a.observation.blockHash !== b.observation.blockHash ||
+        a.observation.blockHeight !== b.observation.blockHeight ||
+        a.observation.confirmedAt !== b.observation.confirmedAt);
+    const legs = a && b ? changedLegs(a.tx, b.tx) : [];
+    const transactionChanged = !!a && !!b && (a.tx.fee !== b.tx.fee || legs.length > 0);
+    if (a && b && !confirmationChanged && !transactionChanged) unchanged++;
+    else
+      changes.push({
+        txid,
+        ...(a && { previous: a.observation }),
+        ...(b && { current: b.observation }),
+        confirmationChanged,
+        transactionChanged,
+        legs,
+      });
+  }
+  return {
+    address: previous.address,
+    previousTip: previous.tip,
+    currentTip: current.tip,
+    previousCount: previous.transactions.size,
+    currentCount: current.transactions.size,
+    unchanged,
+    changes,
+  };
+}
