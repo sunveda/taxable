@@ -2,6 +2,14 @@
 
 Use the tenant API to keep a snapshot of the figures on a broker statement. The exchange imports endpoint takes transactions. Sending a statement to the broker endpoint creates an independent record for comparison. Each snapshot retains the uploaded bytes, their SHA-256 digest and the source line of each figure. A corrected upload has its own ID and can be compared with the earlier version.
 
+## Compare a statement in the web app
+
+Open **Import → US broker statements (1099-DA)**. With a configured API, select a normalized CSV, enter the ledger account alias and statement year, and choose **Save and compare**. To reopen a snapshot, search by the same account and year. The snapshot ID and source digest identify the imported version. The shared demo provides a fixed synthetic statement.
+
+The comparison runs a US calculation for the statement year and account evidence. It uses the US method and time zone from Settings when the active jurisdiction is US, or FIFO and the US rule pack's default zone otherwise. Check each source row's reported figures, ledger values and differences. Unpaired disposals refer to this statement only. Saved source rows are still visible if calculation fails.
+
+The comparison download includes the selected statement ID and calculation provenance. The accountant ZIP includes the normalized broker statement, its original upload digest, and CSVs for the reported source lines, the comparison, unpaired ledger disposals, and the draft worksheet when available. Rows that require review include their reason and leave worksheet amounts blank.
+
 ## Prepare a CSV
 
 Start with the [synthetic example](../examples/broker-statement-1099-da.csv). Create one UTF-8 CSV per ledger account and statement year. Use the ledger account alias. Omit taxpayer IDs, names, addresses and broker account numbers. Include the seven required headers in any order. Each file can contain up to 1,000 rows and 1 MiB.

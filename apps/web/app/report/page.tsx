@@ -1,3 +1,5 @@
+import Link from 'next/link';
+import { brokerCopy } from '../broker-statements/copy';
 import { dec } from '@svdt/domain';
 import { rulePacks } from '@svdt/rule-packs';
 import type { Metadata } from 'next';
@@ -107,6 +109,11 @@ function ReturnFigures({ calc, lang }: { calc: Calculation; lang: Lang }) {
             </tbody>
           </table>
         </div>
+      )}
+      {s.model === 'us_capital_gains' && (
+        <p>
+          <Link href="/broker-statements">{brokerCopy(lang).title}</Link>
+        </p>
       )}
     </section>
   );

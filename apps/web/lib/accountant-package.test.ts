@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { parseCsvRecords } from '@svdt/importers';
 import { unzipSync, strFromU8 } from 'fflate';
 import { describe, expect, it } from 'vitest';
+import { sampleStatementId, type Statement } from './broker-statements';
 import { demoBackend } from './demo-backend';
 import { accountantPackage } from './accountant-package';
 import type { Calculation } from './api-types';
@@ -10,12 +11,11 @@ const fixture = readFileSync(
   new URL('../../api/test/fixtures/us-2025-calculation.json', import.meta.url),
   'utf8',
 );
-const unpack = async (json: string, demo = false) =>
+const unpack = async (json: string, demo = false, statement?: Statement) =>
   Object.fromEntries(
-    Object.entries(unzipSync(await accountantPackage(json, demo))).map(([name, data]) => [
-      name,
-      strFromU8(data),
-    ]),
+    Object.entries(unzipSync(await accountantPackage(json, demo, statement))).map(
+      ([name, data]) => [name, strFromU8(data)],
+    ),
   );
 function rows(csv: string) {
   const [header, ...records] = parseCsvRecords(csv, { strictQuotes: true });
@@ -50,6 +50,49 @@ describe('accountant package', () => {
     expect(files['income.csv']).toContain('receivedAt');
     expect(rows(files['income.csv']!)).toEqual([]);
     expect(Object.keys(files)).toHaveLength(11);
+  });
+  it('packages only the selected statement, including review reasons and missing ledger sales', async () => {
+    const calc = await demoBackend.calculate('broker-review', {
+      jurisdiction: 'us',
+      taxYear: 2025,
+      brokerStatementId: sampleStatementId,
+    });
+    const comparison = calc.reconciliation!;
+    expect(comparison.statementId).toBe(sampleStatementId);
+    const statement = await demoBackend.getStatement('broker-review', sampleStatementId);
+    const archive = await unpack(JSON.stringify(calc), true, statement);
+    expect(JSON.parse(archive['broker-statement.json']!)).toEqual(statement);
+    expect(rows(archive['broker-source-lines.csv']!)[0]).toMatchObject({
+      sourceLine: '2',
+      proceeds: '5500',
+      costBasis: '4700',
+    });
+    expect(() =>
+      accountantPackage(JSON.stringify(calc), true, { ...statement, id: 'unrelated' }),
+    ).toThrow(/does not match/);
+    expect(rows(archive['broker-comparison.csv']!)).toHaveLength(comparison.lines.length);
+    expect(
+      rows(archive['broker-comparison.csv']!).some((row) =>
+        JSON.parse(row.statuses!).includes('not_in_engine'),
+      ),
+    ).toBe(true);
+    const entries = rows(archive['draft-8949-worksheet.csv']!);
+    expect(entries).toContainEqual(
+      expect.objectContaining({
+        sourceLine: '3',
+        status: 'needs_review',
+        reason: 'unresolved_match',
+        proceeds: '',
+        gain: '',
+      }),
+    );
+    expect(rows(archive['unpaired-disposals.csv']!)).toHaveLength(
+      comparison.unpairedDisposals.length,
+    );
+    delete comparison.form8949Worksheet;
+    const older = await unpack(JSON.stringify(calc));
+    expect(older['draft-8949-worksheet.csv']).toBeUndefined();
+    expect(older['broker-comparison.csv']).toBe(archive['broker-comparison.csv']);
   });
   it('exports Japanese reported totals, staking income and pooled holdings from the engine', async () => {
     const calc = await demoBackend.calculate('accountant-package-test', {

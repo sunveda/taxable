@@ -1,5 +1,6 @@
 import { csvCell } from '@svdt/importers/csv-cell';
 import { strToU8, zip } from 'fflate';
+import type { Statement } from './broker-statements';
 import type { Calculation } from './api-types';
 
 const amounts = new Set([
@@ -12,6 +13,11 @@ const amounts = new Set([
   'value',
   'impactMin',
   'impactMax',
+  'engineProceeds',
+  'engineBasis',
+  'proceedsDifference',
+  'basisDifference',
+  'adjustment',
 ]);
 
 function table<T>(rows: readonly T[], columns: (keyof T & string)[]) {
@@ -43,8 +49,21 @@ function summaryAmounts(value: object, prefix = ''): { field: string; amount: st
 }
 
 /** Build exclusively from the JSON rendered on the open report page. */
-export function accountantPackage(json: string, demo: boolean): Promise<Uint8Array<ArrayBuffer>> {
+export function accountantPackage(
+  json: string,
+  demo: boolean,
+  statement?: Statement,
+): Promise<Uint8Array<ArrayBuffer>> {
   const calc: Calculation = JSON.parse(json);
+  const comparison = calc.reconciliation;
+  if (
+    statement &&
+    (statement.id !== comparison?.statementId ||
+      statement.accountName !== comparison.accountName ||
+      statement.taxYear !== calc.taxYear)
+  ) {
+    throw new Error('Broker snapshot does not match the selected calculation.');
+  }
   const readme = [
     'svdt accountant package v1 / 税理士向け資料',
     demo ? 'Demo / サンプルデータ' : 'Account report / アカウントのレポート',
@@ -56,6 +75,15 @@ export function accountantPackage(json: string, demo: boolean): Promise<Uint8Arr
     `Report ID: ${calc.provenance?.reportId ?? 'unavailable / 旧形式'}`,
     `Open issues / 要確認事項: ${calc.issues.length}`,
     '',
+    ...(statement
+      ? [
+          `Broker statement / ブローカー明細: ${statement.id}`,
+          `Original upload SHA-256 / アップロード原本のSHA-256: ${statement.sha256}`,
+          'broker-statement.json and broker-source-lines.csv contain the saved normalized statement figures.',
+          'broker-statement.json と broker-source-lines.csv には保存済みの明細の正規化済みの値が含まれます。',
+          '',
+        ]
+      : []),
     'calculation.json contains the complete report. Use its report ID for offline verification.',
     'summary.csv uses the field names in the calculation summary. Amounts use the report currency.',
     'disposals.csv shows gross proceeds and selling costs separately. issues.csv lists items to review.',
@@ -67,7 +95,7 @@ export function accountantPackage(json: string, demo: boolean): Promise<Uint8Arr
     '表計算ソフトでは識別子と高精度の数値を文字列として読み込んでください。',
     '元のインポートファイルと取引台帳は別途ダウンロードできます。',
   ].join('\n');
-  const files = {
+  const files: Record<string, Uint8Array> = {
     'README.txt': strToU8(readme + '\n'),
     'calculation.json': strToU8(json),
     'summary.csv': table(summaryAmounts(calc.summary), ['field', 'amount']),
@@ -149,6 +177,68 @@ export function accountantPackage(json: string, demo: boolean): Promise<Uint8Arr
       'depositId',
     ]),
   };
+  if (statement) {
+    files['broker-statement.json'] = strToU8(JSON.stringify(statement));
+    files['broker-source-lines.csv'] = table(statement.lines, [
+      'sourceLine',
+      'kind',
+      'asset',
+      'quantity',
+      'dateSold',
+      'proceeds',
+      'costBasis',
+      'coverage',
+      'dateAcquired',
+      'saleTransactionId',
+      'basisReported',
+    ]);
+  }
+  if (comparison) {
+    files['broker-comparison.csv'] = table(comparison.lines, [
+      'sourceLine',
+      'statuses',
+      'disposalIds',
+      'engineProceeds',
+      'engineBasis',
+      'proceedsDifference',
+      'basisDifference',
+    ]);
+    files['unpaired-disposals.csv'] = table(comparison.unpairedDisposals, ['disposalId', 'status']);
+    const worksheet = comparison.form8949Worksheet;
+    if (worksheet?.status === 'available') {
+      const entries = worksheet.entries.map((row) => {
+        const columns = row.status === 'needs_review' ? undefined : row.columns;
+        return {
+          sourceLine: row.sourceLine,
+          status: row.status,
+          reason: row.status === 'needs_review' ? row.reason : null,
+          box: columns?.box,
+          description: columns?.description,
+          dateAcquired: columns?.dateAcquired,
+          dateSold: columns?.dateSold,
+          proceeds: columns?.proceeds,
+          costBasis: columns?.costBasis,
+          adjustmentCode: columns?.adjustmentCode,
+          adjustment: columns?.adjustment,
+          gain: columns?.gain,
+        };
+      });
+      files['draft-8949-worksheet.csv'] = table(entries, [
+        'sourceLine',
+        'status',
+        'reason',
+        'box',
+        'description',
+        'dateAcquired',
+        'dateSold',
+        'proceeds',
+        'costBasis',
+        'adjustmentCode',
+        'adjustment',
+        'gain',
+      ]);
+    }
+  }
   return new Promise((resolve, reject) => {
     zip(files, { level: 1 }, (err, bytes) => {
       if (err) reject(err);

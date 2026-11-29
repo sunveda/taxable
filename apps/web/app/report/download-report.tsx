@@ -1,5 +1,6 @@
 'use client';
 
+import type { Statement } from '../../lib/broker-statements';
 import { useEffect, useRef, useState } from 'react';
 
 function save(url: string, filename: string) {
@@ -17,6 +18,7 @@ export function DownloadReport({
   label,
   packageLabel,
   packageError,
+  statement,
 }: {
   json: string;
   filename: string;
@@ -24,6 +26,7 @@ export function DownloadReport({
   label: string;
   packageLabel: string;
   packageError: string;
+  statement?: Statement;
 }) {
   const files = useRef(new Map<string, string>());
   const [busy, setBusy] = useState(false);
@@ -38,7 +41,7 @@ export function DownloadReport({
       current.clear();
       files.current = new Map();
     };
-  }, [json, demo]);
+  }, [json, demo, statement]);
 
   function downloadJson() {
     let url = files.current.get('json');
@@ -58,7 +61,7 @@ export function DownloadReport({
     setFailed(false);
     try {
       const { accountantPackage } = await import('../../lib/accountant-package');
-      const bytes = await accountantPackage(json, demo);
+      const bytes = await accountantPackage(json, demo, statement);
       if (files.current !== current) return;
       const url = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }));
       current.set('zip', url);

@@ -9,6 +9,7 @@ import {
   type OverrideAction,
   type OverrideRow,
 } from './api-types';
+import type { Statement, StatementMeta } from './broker-statements';
 import { demoBackend } from './demo-backend';
 
 /**
@@ -26,6 +27,19 @@ export interface Backend {
     userId: string,
     input: { account: string; filename: string | null; importerId?: string; content: Uint8Array },
   ): Promise<ImportResult>;
+  importStatement(
+    userId: string,
+    account: string,
+    taxYear: number,
+    content: Uint8Array,
+  ): Promise<StatementMeta>;
+  listStatements(
+    userId: string,
+    account: string,
+    taxYear: number,
+    cursor?: string,
+  ): Promise<{ data: StatementMeta[]; nextCursor: string | null }>;
+  getStatement(userId: string, id: string): Promise<Statement>;
   exportLedger(userId: string, format: 'json' | 'csv'): Promise<Response>;
   listImports(userId: string): Promise<ImportSummary[]>;
   listEvents(userId: string, opts: { limit: number; cursor?: string }): Promise<EventPage>;
@@ -90,6 +104,20 @@ function httpBackend(base: string, key: string): Backend {
   const u = (userId: string) => `/v1/users/${encodeURIComponent(userId)}`;
   return {
     mode: 'api',
+    importStatement: (userId, account, taxYear, content) => {
+      const query = new URLSearchParams({ account, taxYear: String(taxYear) });
+      return call('POST', `${u(userId)}/broker-statements?${query}`, {
+        bytes: content,
+        type: 'text/csv',
+      });
+    },
+    listStatements: (userId, account, taxYear, cursor) => {
+      const query = new URLSearchParams({ account, taxYear: String(taxYear) });
+      if (cursor) query.set('cursor', cursor);
+      return call('GET', `${u(userId)}/broker-statements?${query}`);
+    },
+    getStatement: (userId, id) =>
+      call('GET', `${u(userId)}/broker-statements/${encodeURIComponent(id)}`),
     exportLedger: (userId, format) => request('GET', `${u(userId)}/ledger-export?format=${format}`),
     importCsv: (userId, { account, filename, importerId, content }) => {
       const q = new URLSearchParams({ account });

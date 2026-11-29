@@ -1,3 +1,5 @@
+import Link from 'next/link';
+import { brokerCopy } from '../broker-statements/copy';
 import { csvImporters } from '@svdt/importers';
 import type { Metadata } from 'next';
 import { getBackend } from '../../lib/backend';
@@ -30,6 +32,7 @@ export default async function ImportPage() {
         <div>
           <h1>{tr.title}</h1>
           <p className="muted">{tr.intro}</p>
+          <Link href="/broker-statements">{brokerCopy(session.lang).title}</Link>
         </div>
       </div>
       <section className="card">

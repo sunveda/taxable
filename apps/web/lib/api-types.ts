@@ -1,3 +1,4 @@
+import type { Reconciliation } from './broker-statements';
 import type { LedgerEvent } from '@svdt/domain';
 import type { CalculationProvenance } from '@svdt/tax-engine/report-provenance';
 
@@ -177,6 +178,7 @@ export type Summary =
 export interface Calculation {
   /** Older API responses predate the v1 manifest. Preserve their original payload on download. */
   provenance?: CalculationProvenance;
+  reconciliation?: Reconciliation;
   engineVersion: string;
   rulePack: { id: Jurisdiction; version: string; status: string };
   taxYear: number;
@@ -204,6 +206,7 @@ export interface Calculation {
 }
 
 export interface CalculateRequest {
+  brokerStatementId?: string;
   jurisdiction: Jurisdiction;
   taxYear: number;
   methods?: { default?: Method };
