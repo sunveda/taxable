@@ -59,6 +59,7 @@ export default async function Overview() {
             </div>
             <IssueList
               issues={calc.issues}
+              transferMatches={calc.transferMatches}
               currency={calc.reportingCurrency}
               lang={session.lang}
               limit={3}
