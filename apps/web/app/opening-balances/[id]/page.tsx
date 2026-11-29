@@ -1,9 +1,9 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ApiError } from '../../../lib/api-types';
+import { ApiError, snapshotIdPattern } from '../../../lib/api-types';
 import { getBackend } from '../../../lib/backend';
 import { getSession } from '../../../lib/session';
-import { balanceIdPattern, openingCopy, type OpeningBalance } from '../../../lib/opening-balances';
+import { openingCopy, type OpeningBalance } from '../../../lib/opening-balances';
 import { SelectOpening } from '../forms';
 
 export default async function OpeningDetail({
@@ -14,7 +14,7 @@ export default async function OpeningDetail({
   searchParams: Promise<{ page?: string }>;
 }) {
   const { id } = await params;
-  if (!balanceIdPattern.test(id)) notFound();
+  if (!snapshotIdPattern.test(id)) notFound();
   const session = await getSession();
   const tr = openingCopy(session.lang);
   let balance: OpeningBalance;

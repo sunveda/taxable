@@ -12,6 +12,7 @@ const sample: Calculation = JSON.parse(
 );
 const session: Session = {
   userId: 'current',
+  priceId: null,
   lang: 'en',
   jurisdiction: 'jp',
   method: 'TOTAL_AVERAGE',
@@ -47,5 +48,23 @@ describe('selected opening declaration', () => {
       taxYear: 2025,
     });
     expect(calculate).toHaveBeenCalledWith('current', { jurisdiction: 'jp', taxYear: 2025 });
+  });
+});
+
+it('verifies the selected prices alongside opening positions and detects silently ignored quotes', async () => {
+  const priceId = 'b'.repeat(64);
+  const report = structuredClone(sample);
+  report.provenance!.inputs.openingPositions = session.openingIds.USD!;
+  const calculate = vi.fn(async () => report);
+  const backend = { mode: 'api' as const, calculate };
+  await expect(calculateForSession(backend, { ...session, priceId }, req)).rejects.toThrow(
+    'selected price snapshot',
+  );
+  report.provenance!.inputs.prices = priceId;
+  expect(await calculateForSession(backend, { ...session, priceId }, req)).toBe(report);
+  expect(calculate).toHaveBeenLastCalledWith('current', {
+    ...req,
+    priceSnapshotId: priceId,
+    openingBalanceId: session.openingIds.USD,
   });
 });

@@ -784,6 +784,27 @@ describe('saved price snapshots', () => {
 
   const readMeta = async (response: Response) => PriceSnapshotMeta.parse(await response.json());
 
+  it('pages saved quote metadata within the authenticated owner', async () => {
+    const owner = await newUser();
+    const ids: string[] = [];
+    for (let i = 0; i < 51; i++)
+      ids.push((await readMeta(await save(owner, [{ ...usd, source: 'desk-' + i }, jpy]))).id);
+    await save(await newUser(), [usd]);
+    const path = '/v1/users/' + owner + '/price-snapshots';
+    const first = await call('GET', path);
+    expect(first.headers.get('Cache-Control')).toContain('no-store');
+    ids.sort();
+    expect(await first.json()).toEqual({
+      data: ids.slice(0, 50).map((id) => ({ id, quoteCount: 2 })),
+      nextCursor: ids[49],
+    });
+    expect(await (await call('GET', path + '?cursor=' + ids[49])).json()).toEqual({
+      data: [{ id: ids[50], quoteCount: 2 }],
+      nextCursor: null,
+    });
+    expect((await call('GET', path + '?cursor=invalid')).status).toBe(400);
+    expect((await call('GET', path, { key: keyB })).status).toBe(404);
+  });
   it('replays original USD and JPY valuations after a correction with a distinct fingerprint', async () => {
     const user = await newUser();
     const imported = await importCsv(

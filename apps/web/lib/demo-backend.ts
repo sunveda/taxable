@@ -91,6 +91,15 @@ const sampleStatement: Statement = { ...sampleMeta, lines: parseBrokerStatement(
 
 export const demoBackend: Backend = {
   mode: 'demo',
+  async savePrices() {
+    throw new ApiError(403, 'demo_prices', 'Connect the API to save price snapshots.');
+  },
+  async listPrices() {
+    return { data: [], nextCursor: null };
+  },
+  async getPrices() {
+    throw new ApiError(404, 'not_found', 'No such price snapshot');
+  },
   async saveOpening() {
     throw new ApiError(403, 'demo_opening', 'Connect the API to save declarations.');
   },

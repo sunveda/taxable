@@ -12,6 +12,7 @@ import type { Lang } from './i18n';
  */
 export interface Session {
   userId: string;
+  priceId: string | null;
   openingIds: Record<BasisCurrency, string | null>;
   lang: Lang;
   jurisdiction: Jurisdiction;
@@ -66,6 +67,9 @@ export function openingCookie(userId: string, currency: BasisCurrency) {
   return 'svdt_opening_' + currency + '_' + encodeURIComponent(userId);
 }
 
+export function priceCookie(userId: string) {
+  return 'svdt_prices_' + encodeURIComponent(userId);
+}
 export async function getSession(): Promise<Session> {
   const c = await cookies();
   const userId = configuredUserId();
@@ -78,6 +82,7 @@ export async function getSession(): Promise<Session> {
   const tz = c.get('svdt_tz')?.value;
   return {
     userId,
+    priceId: c.get(priceCookie(userId))?.value ?? null,
     openingIds: {
       USD: c.get(openingCookie(userId, 'USD'))?.value ?? null,
       JPY: c.get(openingCookie(userId, 'JPY'))?.value ?? null,

@@ -1,4 +1,4 @@
-import { OpeningLink } from '../../opening-balances/link';
+import { CalculationInputLinks } from '../../calculation-input-links';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { Statement, Reconciliation } from '../../../lib/broker-statements';
@@ -74,9 +74,7 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
           </Link>
         </p>
       )}
-      {!demo && session.openingIds.USD && (
-        <OpeningLink lang={session.lang} id={session.openingIds.USD} />
-      )}
+      {!demo && <CalculationInputLinks session={session} currency="USD" selectedOnly />}
       <h1>{tr.comparison}</h1>
       <p>
         {statement.accountName} · {statement.taxYear} · {tr.rows} {statement.lineCount}

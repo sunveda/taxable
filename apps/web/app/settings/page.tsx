@@ -1,5 +1,4 @@
-import Link from 'next/link';
-import { openingCopy } from '../../lib/opening-balances';
+import { CalculationInputLinks } from '../calculation-input-links';
 import { rulePacks } from '@svdt/rule-packs';
 import type { Metadata } from 'next';
 import { getBackend } from '../../lib/backend';
@@ -86,9 +85,10 @@ export default async function Settings() {
         </form>
       </section>
       {getBackend().mode === 'api' && (
-        <p>
-          <Link href="/opening-balances">{openingCopy(session.lang).title}</Link>
-        </p>
+        <CalculationInputLinks
+          session={session}
+          currency={session.jurisdiction === 'us' ? 'USD' : 'JPY'}
+        />
       )}
       <section className="card">
         <div className="stat-label">{tr.settings.backend}</div>

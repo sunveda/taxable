@@ -1,9 +1,9 @@
 'use server';
 import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
-import { ApiError } from '../../lib/api-types';
+import { ApiError, snapshotIdPattern } from '../../lib/api-types';
 import { getBackend } from '../../lib/backend';
-import { balanceIdPattern, openingCopy, type OpeningDeclaration } from '../../lib/opening-balances';
+import { openingCopy, type OpeningDeclaration } from '../../lib/opening-balances';
 import { getSession, openingCookie } from '../../lib/session';
 
 const limit = 4 * 1024 * 1024;
@@ -45,7 +45,7 @@ export async function saveDeclaration(form: FormData): Promise<FormResult> {
       if (content.length > limit) return { error: tr.badFile };
     }
     const saved = await backend.saveOpening(session.userId, content);
-    if (!balanceIdPattern.test(saved.id)) return { error: tr.unavailable };
+    if (!snapshotIdPattern.test(saved.id)) return { error: tr.unavailable };
     revalidatePath('/opening-balances');
     return { href: '/opening-balances/' + saved.id };
   } catch (err) {
@@ -71,7 +71,7 @@ export async function selectDeclaration(form: FormData): Promise<FormResult> {
   const jar = await cookies();
   if (id === null) jar.delete(openingCookie(session.userId, currency));
   else {
-    if (typeof id !== 'string' || !balanceIdPattern.test(id)) return { error: tr.invalid };
+    if (typeof id !== 'string' || !snapshotIdPattern.test(id)) return { error: tr.invalid };
     try {
       const declaration = await backend.getOpening(session.userId, id);
       if (declaration.currency !== currency || declaration.id !== id) return { error: tr.invalid };

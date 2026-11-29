@@ -1,0 +1,24 @@
+import { ApiError, snapshotIdPattern } from '../../../../lib/api-types';
+import { getBackend } from '../../../../lib/backend';
+import { getSession } from '../../../../lib/session';
+
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const headers = { 'Cache-Control': 'private, no-store' };
+  if (!snapshotIdPattern.test(id)) return new Response(null, { status: 400, headers });
+  const session = await getSession();
+  try {
+    const { quotes } = await getBackend().getPrices(session.userId, id);
+    return Response.json(
+      { quotes },
+      {
+        headers: {
+          ...headers,
+          'Content-Disposition': 'attachment; filename="prices-' + id + '.json"',
+        },
+      },
+    );
+  } catch (err) {
+    return new Response(null, { status: err instanceof ApiError ? err.status : 502, headers });
+  }
+}
