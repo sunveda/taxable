@@ -1,4 +1,10 @@
-import { parseInstant, type AssetAmount, type IncomeType, type LedgerEvent } from '@svdt/domain';
+import {
+  parseInstant,
+  type AssetAmount,
+  type FixedUtcOffset,
+  type IncomeType,
+  type LedgerEvent,
+} from '@svdt/domain';
 import { normalizeTicker } from '../assets';
 import type { CsvTable } from '../csv';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from '../types';
@@ -17,13 +23,13 @@ const INCOME_TYPES: readonly IncomeType[] = [
   'other',
 ];
 
-export const canonicalCsv: CsvImporter = {
+export const canonicalCsv = {
   id: 'svdt.canonical.v1',
   name: 'svdt canonical CSV (v1)',
   markets: ['us', 'jp'],
   format: { status: 'verified', sources: ['docs/spec/canonical-csv.md'] },
   requiredColumns: ['timestamp', 'type'],
-  parse(table: CsvTable, ctx: ImportContext): ImportResult {
+  parse(table: CsvTable, ctx: ImportContext, defaultOffset: FixedUtcOffset = 'Z'): ImportResult {
     const events: LedgerEvent[] = [];
     const warnings: ImportWarning[] = [];
     const ids = new RowIds(`canonical:${ctx.accountId}`);
@@ -33,7 +39,7 @@ export const canonicalCsv: CsvImporter = {
       const warn = (code: ImportWarning['code'], message: string): void => {
         warnings.push({ line, code, message });
       };
-      const timestamp = parseTimestamp(cells['timestamp'], 'Z');
+      const timestamp = parseTimestamp(cells['timestamp'], defaultOffset);
       if (!timestamp) {
         warn('invalid_timestamp', `Unreadable timestamp "${cells['timestamp'] ?? ''}".`);
         continue;
@@ -95,7 +101,7 @@ export const canonicalCsv: CsvImporter = {
         }
       }
       if (filled('acquired_at')) {
-        const acquired = parseTimestamp(cells['acquired_at'], 'Z');
+        const acquired = parseTimestamp(cells['acquired_at'], defaultOffset);
         if (!acquired) {
           warn('invalid_timestamp', `Unreadable acquired_at "${cells['acquired_at'] ?? ''}".`);
           continue;
@@ -179,7 +185,7 @@ export const canonicalCsv: CsvImporter = {
           }
           const basis = parseAmount(cells['cost_basis']);
           const basisCurrency = cells['cost_basis_currency'];
-          const acquiredAt = parseTimestamp(cells['acquired_at'], 'Z');
+          const acquiredAt = parseTimestamp(cells['acquired_at'], defaultOffset);
           events.push({
             kind: 'external_deposit',
             id,
@@ -227,7 +233,7 @@ export const canonicalCsv: CsvImporter = {
       },
     };
   },
-};
+} satisfies CsvImporter;
 
 /** Number of distinct lines that produced a warning (each such row was not imported). */
 export function countLines(warnings: readonly ImportWarning[]): number {

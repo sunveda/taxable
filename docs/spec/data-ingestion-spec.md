@@ -125,3 +125,12 @@ After import, choose **Reuse a previous mapping** with the next file. Column nam
 API clients can post the original CSV to the existing imports endpoint with `importerId=svdt.mapped.v1` and the `X-SVDT-Column-Mapping` header. Percent-encode a JSON object such as `{"timestamp":"Time","type":"Action","received_asset":"Currency","received_quantity":"Units"}`. The import list returns the mapping under `columnMapping` for that user.
 
 For custom transaction labels, use the same header with a version 2 object. For example, `{"version":2,"columns":{"timestamp":"Time","type":"Action","received_asset":"Asset","received_quantity":"Units"},"transactionTypes":[{"source":"入金","type":"deposit"}]}`. The 6,000-character limit applies to the whole percent-encoded header. Column-only mappings keep the original flat shape.
+
+
+### Timestamps without a zone in mapped files
+
+Set **UTC offset for timestamps without a zone** to the offset used by the source export. For example, an unzoned `2025-01-01 00:05` from a Japanese exchange with `+09:00` becomes `2025-01-01T00:05:00+09:00`. Preview displays the interpreted transaction timestamp before saving. The same choice applies to an unzoned acquisition time (`acquired_at`). A value with its own offset retains it. For a region that observes daylight saving, supply offsets per row if the file spans a clock change.
+
+The mapping defaults to UTC (`Z`). Previous mappings also reopen with UTC. A saved fixed offset appears beside the filename in the reuse list. Re-importing the same source rows into the same account with a corrected offset updates their times under the original event IDs.
+
+API clients can send a version 3 definition in the same percent-encoded mapping header, for example `{"version":3,"columns":{"timestamp":"Time","type":"Action","received_asset":"Asset","received_quantity":"Amount"},"transactionTypes":[],"defaultOffset":"+09:00"}`. Supply `Z` or a signed `HH:MM` from `-14:00` through `+14:00`. The unknown offset `-00:00` is invalid as a default. Standard canonical CSV and exchange-specific importers keep their documented timestamp conventions.

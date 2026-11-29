@@ -76,6 +76,11 @@ const ja = {
       '先頭行の列名を選んでください。数量には正の値を使用します。取り込み後は同じ割り当てを再利用できます。',
     mappingTooLarge:
       '割り当てが保存できるサイズを超えています。使用しない列や取引の表記を削除してください。',
+    sourceOffset: '時差表記がない日時のUTCオフセット',
+    offsetHint:
+      'UTCなら Z、日本時間なら +09:00 を入力してください。取引日時と取得日時に適用します。ファイルに記載された時差を優先します。夏時間をまたぐ場合は各行に時差を記載してください。',
+    invalidOffset:
+      'Z または −14:00 から +14:00 の範囲で +09:00 のように入力してください。負の値は半角の - を使います。',
     transactionLabels: '取引の種類の割り当て',
     transactionLabelsHint:
       'CSV独自の表記（例：入金）がある場合は、取り込む種類を指定します。大文字と小文字は区別されます。未登録の表記はプレビューで警告されます。',
@@ -380,6 +385,10 @@ const en: Dict = {
       'Choose source columns from the first row. Quantities must be positive. After import you can reuse these choices.',
     mappingTooLarge:
       'This mapping exceeds the saved mapping size limit. Remove unused columns or transaction labels.',
+    sourceOffset: 'UTC offset for timestamps without a zone',
+    offsetHint:
+      'Enter Z for UTC or a fixed offset such as +09:00 for Japan. Applies to transaction and acquisition times. An offset in the file takes precedence. For times spanning a daylight-saving change, include the offset on each row.',
+    invalidOffset: 'Enter Z or a fixed offset from -14:00 to +14:00, such as +09:00.',
     transactionLabels: 'Transaction labels',
     transactionLabelsHint:
       'If your file uses labels such as Purchase or 入金, choose how to import each one. Labels are case-sensitive. Unmapped custom labels produce a preview warning.',

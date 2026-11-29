@@ -399,6 +399,53 @@ it('round trips a transaction-label mapping, preserves raw bytes and reuses it o
   expect((await call('GET', path + '/imports', { key: keyB })).status).toBe(404);
 });
 
+it('reuses the source time offset from import history without duplicating the event', async () => {
+  const path = '/v1/users/' + (await newUser());
+  const csv = 'Time,Action,Coin,Qty,Acquired\r\n2025-01-01 00:05,deposit,BTC,3,2024-12-31 23:00';
+  const mapping = {
+    version: 3,
+    columns: {
+      timestamp: 'Time',
+      type: 'Action',
+      received_asset: 'Coin',
+      received_quantity: 'Qty',
+      acquired_at: 'Acquired',
+    },
+    transactionTypes: [],
+    defaultOffset: '+09:00',
+  };
+  const upload = (definition: unknown) =>
+    app.request(path + '/imports?account=desk&importerId=svdt.mapped.v1', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + keyA,
+        'content-type': 'text/csv',
+        'x-svdt-column-mapping': encodeURIComponent(JSON.stringify(definition)),
+      },
+      body: csv,
+    });
+  expect((await upload({ ...mapping, defaultOffset: '+24:00' })).status).toBe(422);
+  expect((await upload(mapping)).status).toBe(201);
+  const { data } = (await (await call('GET', path + '/imports')).json()) as {
+    data: { columnMapping: unknown }[];
+  };
+  expect(data).toHaveLength(1);
+  expect(data[0]?.columnMapping).toEqual(mapping);
+  expect((await upload(data[0]?.columnMapping)).status).toBe(201);
+  const events = (await (await call('GET', path + '/events')).json()) as { data: unknown[] };
+  expect(events.data).toHaveLength(1);
+  expect(events.data[0]).toMatchObject({
+    event: { timestamp: '2025-01-01T00:05:00+09:00', acquiredAt: '2024-12-31T23:00:00+09:00' },
+  });
+  expect((await upload({ ...mapping, defaultOffset: '-03:30' })).status).toBe(201);
+  const corrected = (await (await call('GET', path + '/events')).json()) as { data: unknown[] };
+  expect(corrected.data).toHaveLength(1);
+  expect(corrected.data[0]).toMatchObject({
+    occurredAt: '2025-01-01T03:35:00.000Z',
+    event: { timestamp: '2025-01-01T00:05:00-03:30', acquiredAt: '2024-12-31T23:00:00-03:30' },
+  });
+});
+
 it('upserts a mapped row without a transaction ID across whitespace-only re-exports', async () => {
   const user = await newUser();
   const path = '/v1/users/' + user;

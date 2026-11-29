@@ -12,6 +12,7 @@ import {
 import {
   canonicalTransactionTypes,
   maxEncodedMappingLength,
+  isFixedUtcOffset,
   type CanonicalTransactionType,
 } from '@svdt/domain';
 import { t, type Lang } from '../../lib/i18n';
@@ -49,6 +50,7 @@ export function ColumnMapper({
     { key: number; source: string; type: CanonicalTransactionType | '' }[]
   >([]);
   const [preset, setPreset] = useState('');
+  const [offset, setOffset] = useState('Z');
 
   useEffect(() => {
     let current = true;
@@ -109,7 +111,12 @@ export function ColumnMapper({
     ),
   ];
   const transactionTypes = labels.map(({ source, type }) => ({ source: source.trim(), type }));
-  const definition = labels.length ? { version: 2, columns: mapping, transactionTypes } : mapping;
+  const definition =
+    offset !== 'Z'
+      ? { version: 3, columns: mapping, transactionTypes, defaultOffset: offset }
+      : labels.length
+        ? { version: 2, columns: mapping, transactionTypes }
+        : mapping;
   const serialized = JSON.stringify(definition);
   const tooLarge = encodeURIComponent(serialized).length > maxEncodedMappingLength;
   return (
@@ -126,10 +133,11 @@ export function ColumnMapper({
             disabled={!headers.length}
             onChange={(e) => {
               setPreset(e.target.value);
-              const { columns, transactionTypes } = splitColumnMapping(
+              const { columns, transactionTypes, defaultOffset } = splitColumnMapping(
                 saved.find((item) => item.id === e.target.value)?.mapping ?? {},
               );
               setMapping(columns);
+              setOffset(defaultOffset);
               setLabels(transactionTypes.map((label) => ({ ...label, key: nextKey.current++ })));
             }}
           >
@@ -142,6 +150,31 @@ export function ColumnMapper({
           </select>
         </label>
       )}
+      <label>
+        <span id="csv-offset-label">{tr.sourceOffset}</span>
+        <input
+          value={offset}
+          required
+          aria-labelledby="csv-offset-label"
+          list="csv-offsets"
+          aria-describedby="csv-offset-hint"
+          aria-invalid={!isFixedUtcOffset(offset)}
+          ref={(input) =>
+            input?.setCustomValidity(isFixedUtcOffset(offset) ? '' : tr.invalidOffset)
+          }
+          onChange={(event) => {
+            setOffset(event.target.value);
+            setPreset('');
+          }}
+        />
+        <span className="hint" id="csv-offset-hint">
+          {tr.offsetHint}
+        </span>
+      </label>
+      <datalist id="csv-offsets">
+        <option value="Z">UTC</option>
+        <option value="+09:00">JST</option>
+      </datalist>
       <datalist id="csv-source-columns">
         {headers.slice(0, 256).map((name) => (
           <option key={name} value={name} />
