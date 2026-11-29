@@ -206,10 +206,11 @@ export const bitcoinSnapshotCsv: CsvImporter = {
           coinbase || inputs === outputs + BigInt(tx.fee),
           'Bitcoin inputs, outputs and miner fee disagree.',
         );
-        const warn = (en: string, ja: string) =>
+        const warn = (en: string, ja: string, eventId?: string) =>
           warnings.push({
             line,
             code: 'assumption',
+            ...(eventId ? { eventId } : {}),
             message: tx.txid + ': ' + en,
             messageJa: tx.txid + ': ' + ja,
           });
@@ -229,13 +230,23 @@ export const bitcoinSnapshotCsv: CsvImporter = {
         const id = 'bitcoin:' + address + ':';
         tx.vout.forEach((v, index) => {
           if (!v.value) return;
-          if (!ownInputs && v.scriptpubkey_address === address)
+          if (!ownInputs && v.scriptpubkey_address === address) {
+            const eventId = id + 'in:' + tx.txid + ':' + index;
+            const received = amount(BigInt(v.value));
             events.push({
               ...base,
               kind: 'external_deposit',
-              id: id + 'in:' + tx.txid + ':' + index,
-              received: amount(BigInt(v.value)),
+              id: eventId,
+              received,
+              ...(coinbase ? { bitcoinCoinbase: true } : {}),
             });
+            if (coinbase)
+              warn(
+                `Output ${index} paid ${received.quantity} BTC from a block reward. Review whether this deposit was mining income.`,
+                `出力 ${index} でブロック報酬から ${received.quantity} BTC を受け取りました。この入庫がマイニング収入に該当するか確認してください。`,
+                eventId,
+              );
+          }
           if (ownInputs && v.scriptpubkey_address !== address)
             events.push({
               ...base,
@@ -251,11 +262,6 @@ export const bitcoinSnapshotCsv: CsvImporter = {
             id: id + 'fee:' + tx.txid,
             fee: amount(BigInt(tx.fee)),
           });
-        if (coinbase)
-          warn(
-            'Coinbase output recorded as a deposit. Review whether this was mining income.',
-            'コインベース出力を入金として記録しました。マイニング収入に該当するか確認してください。',
-          );
         if (events.length > before) imported++;
         else skipped++;
       }

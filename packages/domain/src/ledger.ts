@@ -108,6 +108,8 @@ export interface ExternalDepositEvent extends EventBase {
   kind: 'external_deposit';
   accountId: AccountId;
   received: AssetAmount;
+  /** A Bitcoin block reward output cannot be the return of a previous withdrawal. */
+  bitcoinCoinbase?: true;
   /** User-supplied original cost basis in the report currency, if known. */
   costBasis?: ValueInput;
   /** User-supplied original acquisition time, if known. */

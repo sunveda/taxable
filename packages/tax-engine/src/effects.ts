@@ -483,7 +483,7 @@ export function effectsOfEvent(ctx: EffectContext, e: LedgerEvent): Effect[] {
         acquiredAt: e.acquiredAt ?? at,
         origin: 'external_deposit',
         ruleRefs: [],
-        ...(e.costBasis || e.acquiredAt ? {} : { returnable: true }),
+        ...(e.costBasis || e.acquiredAt || e.bitcoinCoinbase ? {} : { returnable: true }),
       });
       return out;
     }

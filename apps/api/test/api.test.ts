@@ -605,3 +605,101 @@ describe('Bitcoin snapshot ledger consistency', () => {
     ]);
   });
 });
+
+describe('mining receipt review', () => {
+  it('identifies each paid output, retains it for review, and reverses only the chosen reward correction', async () => {
+    const user = await newUser();
+    const address = '1FhNPRh1TxVidoKkWFEpdmK5RXw9vG1KUb';
+    const hash = 'e'.repeat(64);
+    const summary = {
+      address,
+      chain_stats: {
+        tx_count: 1,
+        funded_txo_count: 3,
+        funded_txo_sum: 150000000,
+        spent_txo_count: 0,
+        spent_txo_sum: 0,
+      },
+    };
+    const tx = {
+      txid: hash,
+      fee: 0,
+      vin: [{ is_coinbase: true, prevout: null }],
+      vout: [100000000, 0, 50000000].map((value) => ({ value, scriptpubkey_address: address })),
+      status: {
+        confirmed: true,
+        block_hash: 'b'.repeat(64),
+        block_height: 895000,
+        block_time: Date.parse('2025-05-03T10:00:00Z') / 1000,
+      },
+    };
+    const snapshot = await captureBitcoinAddress(address, async (path) =>
+      path === 'blocks/tip/hash'
+        ? 'a'.repeat(64)
+        : JSON.stringify(path.endsWith('/chain') ? [tx] : summary),
+    );
+    const withdrawals =
+      'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,id\n2025-05-01T10:00:00Z,trade,USD,25000,BTC,1,buy\n2025-05-03T09:00:00Z,withdrawal,BTC,1,,,same-amount';
+    expect((await importCsv(user, withdrawals, 'exchange')).status).toBe(201);
+    const response = await importCsv(user, snapshot, 'miner');
+    expect(response.status).toBe(201);
+    const { importId, warnings } = (await response.json()) as {
+      importId: string;
+      warnings: { eventId: string; message: string; messageJa: string }[];
+    };
+    const ids = [0, 2].map((index) => 'bitcoin:' + address + ':in:' + hash + ':' + index);
+    expect(warnings.map((w) => w.eventId)).toEqual(ids);
+    const saved = await call(
+      'GET',
+      '/v1/users/' + user + '/imports/' + importId + '/warnings?offset=1&limit=1',
+    );
+    expect(await saved.json()).toMatchObject({
+      total: 2,
+      data: [{ eventId: ids[1], messageJa: expect.stringContaining('0.5 BTC') }],
+    });
+    const eventId = warnings[1]!.eventId;
+    const target = await call(
+      'GET',
+      '/v1/users/' + user + '/events?' + new URLSearchParams({ eventId }),
+    );
+    expect(await target.json()).toMatchObject({
+      data: [
+        {
+          id: eventId,
+          event: { kind: 'external_deposit', bitcoinCoinbase: true, received: { quantity: '0.5' } },
+        },
+      ],
+    });
+    const before = await calculate(user);
+    expect(before.transferMatches).toEqual([]);
+    expect(
+      before.issues
+        .filter((i) => i.kind === 'missing_basis')
+        .flatMap((i) => i.eventIds)
+        .sort(),
+    ).toEqual(ids);
+    const post = (action: unknown) =>
+      call('POST', '/v1/users/' + user + '/overrides', { json: { eventId, action } });
+    expect((await post({ type: 'set_unit_price', asset: 'BTC', unitPrice: '20000' })).status).toBe(
+      201,
+    );
+    const decision = await post({ type: 'classify_deposit_income', incomeType: 'mining' });
+    expect(decision.status).toBe(201);
+    const { id } = (await decision.json()) as { id: string };
+    expect((await importCsv(user, snapshot, 'miner')).status).toBe(201);
+    const after = await calculate(user);
+    expect(after).toMatchObject({ income: [{ eventId, incomeType: 'mining', value: '10000' }] });
+    expect(
+      after.issues.filter((i) => i.kind === 'missing_basis').flatMap((i) => i.eventIds),
+    ).toEqual([ids[0]]);
+    expect((await post({ type: 'revoke', overrideId: id })).status).toBe(201);
+    const undone = await calculate(user);
+    expect(undone).toMatchObject({ income: [], transferMatches: [] });
+    expect(
+      undone.issues
+        .filter((i) => i.kind === 'missing_basis')
+        .flatMap((i) => i.eventIds)
+        .sort(),
+    ).toEqual(ids);
+  });
+});

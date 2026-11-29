@@ -9,6 +9,7 @@ import {
   captureBitcoinAddress,
 } from '@svdt/importers/bitcoin';
 import { t, type Lang } from '../../lib/i18n';
+import { WarningRows } from './warning-rows';
 import { importFile, type ImportState } from '../actions';
 
 const labels = {
@@ -186,11 +187,11 @@ function BitcoinPreview({ preview, lang }: { preview: Preview; lang: Lang }) {
           <summary>
             {tr.warnings} ({result.warnings.length})
           </summary>
-          <ul>
-            {result.warnings.map((w, i) => (
-              <li key={i}>{lang === 'ja' ? (w.messageJa ?? w.message) : w.message}</li>
-            ))}
-          </ul>
+          <WarningRows
+            warnings={state.status === 'done' ? state.result.warnings : result.warnings}
+            lang={lang}
+            saved={state.status === 'done'}
+          />
         </details>
       )}
       {result.events.length > 0 && (

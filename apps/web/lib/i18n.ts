@@ -70,6 +70,8 @@ const ja = {
     noData: 'まだ取引がありません。取引所の履歴CSVを取り込んでください。',
   },
   importPage: {
+    reviewDeposit: '台帳でこの入庫を確認',
+    blockReward: 'Bitcoinのブロック報酬',
     title: '取引履歴の取り込み',
     intro:
       '取引所からダウンロードしたCSVファイルを選んでください。形式は自動で判別します。同じファイルを再度取り込んでも重複しません。',
@@ -333,6 +335,8 @@ const en: Dict = {
     noData: 'No transactions yet. Import a CSV export from your exchange.',
   },
   importPage: {
+    reviewDeposit: 'Review this deposit in the ledger',
+    blockReward: 'Bitcoin block reward',
     title: 'Import history',
     intro:
       'Choose a CSV file exported from your exchange. The format is detected automatically, and importing the same file again never creates duplicates.',

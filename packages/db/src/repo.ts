@@ -364,7 +364,13 @@ export async function getImportWarnings(
       filename: imports.filename,
       total: warningCount,
       data: sql<
-        { line: number | null; code: string; message: string }[]
+        {
+          line: number | null;
+          code: string;
+          message: string;
+          messageJa?: string;
+          eventId?: string;
+        }[]
       >`jsonb_path_query_array(${warningArray}, ${range}::jsonpath)`,
     })
     .from(imports)

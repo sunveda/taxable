@@ -40,7 +40,13 @@ export type LedgerEvent = { id: string; timestamp: string; sourceRef?: string } 
     }
   | { kind: 'income'; accountId: string; incomeType: IncomeType; received: AssetAmount }
   | { kind: 'fee'; accountId: string; fee: AssetAmount }
-  | { kind: 'external_deposit'; accountId: string; received: AssetAmount; costBasis?: unknown }
+  | {
+      kind: 'external_deposit';
+      accountId: string;
+      received: AssetAmount;
+      costBasis?: unknown;
+      bitcoinCoinbase?: true;
+    }
   | { kind: 'external_withdrawal'; accountId: string; sent: AssetAmount }
 );
 
@@ -63,6 +69,7 @@ export interface ImportWarning {
   code: string;
   message: string;
   messageJa?: string;
+  eventId?: string;
 }
 
 export interface ImportWarningPage {

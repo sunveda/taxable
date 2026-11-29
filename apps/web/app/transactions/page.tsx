@@ -66,6 +66,9 @@ export default async function Transactions({
                     </td>
                     <td>
                       {describe(r, session.lang)}
+                      {r.event.kind === 'external_deposit' && r.event.bitcoinCoinbase && (
+                        <div className="small">{t(session.lang).importPage.blockReward}</div>
+                      )}
                       {r.event.kind === 'external_deposit' && !isFiat(r.event.received.asset) && (
                         <DepositIncomeForm
                           eventId={r.id}
