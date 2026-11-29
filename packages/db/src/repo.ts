@@ -335,6 +335,8 @@ export async function getImportWarnings(
     .select({
       accountName: imports.accountName,
       filename: imports.filename,
+      sha256: imports.sha256,
+      importerId: imports.importerId,
       total: warningCount,
       data: sql<
         { line: number | null; code: string; message: string }[]

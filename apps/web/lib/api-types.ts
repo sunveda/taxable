@@ -61,6 +61,8 @@ export interface ImportWarning {
 }
 
 export interface ImportWarningPage {
+  sha256?: string;
+  importerId?: string;
   accountName: string;
   filename: string | null;
   total: number;

@@ -83,6 +83,8 @@ export const WarningPageSchema = z
   .object({
     accountName: z.string(),
     filename: z.string().nullable(),
+    sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    importerId: z.string(),
     total: z.number().int(),
     data: z.array(WarningSchema),
   })

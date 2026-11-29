@@ -5,7 +5,8 @@ import { ApiError } from '../../../../lib/api-types';
 import { getBackend } from '../../../../lib/backend';
 import { t } from '../../../../lib/i18n';
 import { getSession } from '../../../../lib/session';
-import { WARNINGS_PER_PAGE, WarningRows } from '../../warning-rows';
+import { SavedWarningRows } from '../../saved-warning-rows';
+import { WARNINGS_PER_PAGE } from '../../warning-rows';
 
 export const metadata: Metadata = { title: 'Import warnings' };
 
@@ -58,7 +59,7 @@ export default async function SavedWarnings({
               <span>{tr.warningRange(offset + 1, offset + result.data.length, result.total)}</span>
               {page < last && <Link href={href(page + 1)}>{tr.nextWarnings}</Link>}
             </div>
-            <WarningRows warnings={result.data} lang={session.lang} />
+            <SavedWarningRows key={importId} page={page} result={result} lang={session.lang} />
           </>
         ) : (
           <p className="empty">{tr.noWarnings}</p>

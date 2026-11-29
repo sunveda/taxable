@@ -1,3 +1,4 @@
+import { hash } from 'node:crypto';
 import { importCsv as parseCsv, decodeText, matchTransfers } from '@svdt/importers';
 import type { LedgerEvent as EngineEvent } from '@svdt/domain';
 import { getRulePack } from '@svdt/rule-packs';
@@ -21,7 +22,7 @@ import { demoEvents } from './demo-data';
  */
 interface Store {
   events: Map<string, EventRow>;
-  imports: (ImportSummary & { warnings?: ImportWarning[] })[];
+  imports: (ImportSummary & { warnings?: ImportWarning[]; sha256?: string })[];
   overrides: OverrideRow[];
 }
 
@@ -102,6 +103,7 @@ export const demoBackend: Backend = {
       stats: parsed.stats,
       warningCount: parsed.warnings.length,
       warnings: parsed.warnings,
+      sha256: hash('sha256', content),
       createdAt: new Date().toISOString(),
     });
     return {
@@ -126,13 +128,17 @@ export const demoBackend: Backend = {
     return {
       accountName: record.accountName,
       filename: record.filename,
+      ...(record.sha256 ? { sha256: record.sha256 } : {}),
+      importerId: record.importerId,
       total: warnings.length,
       data: warnings.slice(offset, offset + limit),
     };
   },
 
   async listImports(userId) {
-    return store(userId).imports.map(({ warnings: _warnings, ...summary }) => summary);
+    return store(userId).imports.map(
+      ({ warnings: _warnings, sha256: _sha256, ...summary }) => summary,
+    );
   },
 
   async listEvents(userId, { limit, cursor }) {
