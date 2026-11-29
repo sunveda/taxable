@@ -41,7 +41,7 @@ import type {
 } from './types';
 import { Valuer } from './valuation';
 
-export const ENGINE_VERSION = '0.6.0';
+export const ENGINE_VERSION = '0.7.0';
 
 // Colons delimit opening lot IDs. Escape percent first to keep literal escape sequences distinct.
 const openingIdPart = (value: string) => value.replaceAll('%', '%25').replaceAll(':', '%3A');
@@ -496,6 +496,7 @@ export function calculate(input: CalculationInput): CalculationResult {
             term,
             lotId: part.lotId,
             basisShortfall: part.shortfall,
+            ...(part.averageBasis && { averageBasis: part.averageBasis }),
             ruleRefs: dedupe([
               ...eff.ruleRefs,
               ...lotRules(part.lotId),

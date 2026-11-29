@@ -104,7 +104,20 @@ export interface Lot {
   ruleRefs: RuleId[];
 }
 
+/** Inputs actually used by the pool, before a disposal reduced its balance. */
+export type AverageBasis<T = Decimal> =
+  | { method: 'MOVING_AVERAGE'; poolQuantity: T; poolCost: T }
+  | {
+      method: 'TOTAL_AVERAGE';
+      openingQuantity: T;
+      openingCost: T;
+      acquiredQuantity: T;
+      acquiredCost: T;
+      unitCost: T;
+    };
+
 export interface ConsumedPart {
+  averageBasis?: AverageBasis;
   /** `null` for average-cost pools, which have no individual lots. */
   lotId: string | null;
   quantity: Decimal;
@@ -151,6 +164,7 @@ export interface Disposal {
   lotId: string | null;
   /** True when part of the quantity had no basis available (negative balance). */
   basisShortfall: boolean;
+  averageBasis?: AverageBasis;
   ruleRefs: RuleId[];
 }
 

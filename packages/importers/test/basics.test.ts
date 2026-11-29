@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { decodeText, importCsv, parseCsvRecords, UnknownFormatError } from '../src';
+import {
+  decodeText,
+  importCsv,
+  parseCsvRecords,
+  readSourceRows,
+  toTable,
+  UnknownFormatError,
+} from '../src';
 import { parseAmount, parseTimestamp } from '../src/values';
 
 describe('CSV parsing', () => {
@@ -25,6 +32,26 @@ describe('CSV parsing', () => {
       'Unclosed quoted field in the CSV record starting on line 4.',
     );
     expect(() => parseCsvRecords('"')).toThrow('starting on line 1.');
+  });
+
+  it('respects the caller’s header scan limit', () => {
+    const records = parseCsvRecords('preamble\ntimestamp,type\n1,fee\n2,fee');
+    for (const limit of [-1, 0, 1]) expect(toTable(records, ['timestamp'], limit)).toBeNull();
+    expect(toTable(records, ['timestamp'], 2)?.headerLine).toBe(2);
+  });
+
+  it('preserves positional source fields and returns no evidence for unresolved references', () => {
+    const csv = 'preamble\r\n timestamp ,type,memo,memo,\r\n1,fee,"two\nlines",tail,,extra';
+    const bytes = Uint8Array.from(csv, (ch) => ch.charCodeAt(0));
+    const read = (ref: string) => readSourceRows(bytes, 'svdt.canonical.v1', ref);
+    expect(read('line 3')).toEqual({
+      header: [' timestamp ', 'type', 'memo', 'memo', ''],
+      rows: [{ line: 3, fields: ['1', 'fee', 'two\nlines', 'tail', '', 'extra'] }],
+    });
+    for (const ref of ['line 1', 'line 2', 'line 4', 'lines 3,4', 'unresolved']) {
+      expect(read(ref)).toBeNull();
+    }
+    expect(readSourceRows(bytes, 'unknown-importer', 'line 3')).toBeNull();
   });
 
   it('rejects files no importer recognizes', () => {

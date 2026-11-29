@@ -1,9 +1,8 @@
-import Link from 'next/link';
 import { CalculationInputLinks } from '../calculation-input-links';
 import { brokerCopy } from '../broker-statements/copy';
 import { dec } from '@svdt/domain';
-import { rulePacks } from '@svdt/rule-packs';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import type { Calculation, Disposal, Lot } from '../../lib/api-types';
 import { getBackend } from '../../lib/backend';
 import { DownloadReport } from './download-report';
@@ -11,6 +10,9 @@ import { getCalculation } from '../../lib/data';
 import { asset, date, money, qty } from '../../lib/format';
 import { describeValuation } from '../../lib/describe-valuation';
 import { t, type Lang } from '../../lib/i18n';
+import { SourceLinks } from '../source-links';
+import { basisKey } from './basis-key';
+import { RuleCitations } from './rule-citations';
 import { YearSwitcher } from '../year-switcher';
 
 export const metadata: Metadata = { title: 'Report' };
@@ -131,6 +133,7 @@ function Disposals({ calc, lang }: { calc: Calculation; lang: Lang }) {
   const tr = t(lang).report;
   const cur = calc.reportingCurrency;
   const lots = new Map(calc.lots.map((l) => [l.id, l]));
+  const matches = new Map(calc.transferMatches.map((m) => [m.transferId, m]));
   const us = calc.summary.model === 'us_capital_gains';
   return (
     <section className="card">
@@ -173,6 +176,7 @@ function Disposals({ calc, lang }: { calc: Calculation; lang: Lang }) {
                   <td>
                     <Explain
                       d={d}
+                      matches={matches}
                       lot={d.lotId ? lots.get(d.lotId) : undefined}
                       calc={calc}
                       lang={lang}
@@ -192,27 +196,59 @@ function Disposals({ calc, lang }: { calc: Calculation; lang: Lang }) {
 function Explain({
   d,
   lot,
+  matches,
   calc,
   lang,
 }: {
   d: Disposal;
   lot: Lot | undefined;
+  matches: Map<string, Calculation['transferMatches'][number]>;
   calc: Calculation;
   lang: Lang;
 }) {
   const tr = t(lang).report;
-  const pack = rulePacks[calc.rulePack.id];
   const basis = d.basisShortfall
     ? tr.shortfall
     : lot
-      ? tr.lotFrom(tr.origins[lot.origin] ?? lot.origin, date(lot.acquiredAt, lang, calc.timeZone))
+      ? lot.origin === 'transfer'
+        ? tr.transferredLot(date(lot.acquiredAt, lang, calc.timeZone))
+        : tr.lotFrom(
+            tr.origins[lot.origin] ?? lot.origin,
+            date(lot.acquiredAt, lang, calc.timeZone),
+          )
       : tr.averageCost(t(lang).method[calc.methods[d.asset] ?? 'TOTAL_AVERAGE']);
+  const average = d.averageBasis;
+  const unitsAndCost = (units: string, cost: string) =>
+    `${qty(units)} ${asset(d.asset)} · ${qty(cost)} ${calc.reportingCurrency}`;
   return (
     <details className="explain">
       <summary>{basis}</summary>
+      {average && (
+        <dl className="breakdown">
+          {average.method === 'MOVING_AVERAGE' ? (
+            <>
+              <dt>{tr.poolBeforeSale}</dt>
+              <dd>{unitsAndCost(average.poolQuantity, average.poolCost)}</dd>
+            </>
+          ) : (
+            <>
+              <dt>{tr.openingPool}</dt>
+              <dd>{unitsAndCost(average.openingQuantity, average.openingCost)}</dd>
+              <dt>{tr.acquiredInYear}</dt>
+              <dd>{unitsAndCost(average.acquiredQuantity, average.acquiredCost)}</dd>
+              <dt>{tr.annualUnitCost}</dt>
+              <dd>
+                {qty(average.unitCost)} {calc.reportingCurrency} / {asset(d.asset)}
+              </dd>
+            </>
+          )}
+          <dt>{tr.allocatedBasis}</dt>
+          <dd>{unitsAndCost(d.quantity, d.costBasis)}</dd>
+        </dl>
+      )}
       <ul>
         <li>
-          <code>{d.eventId}</code>
+          <SourceLinks id={d.eventId} match={matches.get(d.eventId)} />
         </li>
         {d.proceedsSource && (
           <li>
@@ -227,30 +263,23 @@ function Explain({
         )}
         {lot?.eventId && lot.eventId !== d.eventId ? (
           <li>
-            ← <code>{lot.eventId}</code>
+            ← <SourceLinks id={lot.eventId} match={matches.get(lot.eventId)} />
           </li>
         ) : null}
-        {d.ruleRefs.map((r) => {
-          const rule = pack.rules[r];
-          return (
-            <li key={r}>
-              {rule ? (
-                <>
-                  {rule.summary}{' '}
-                  {rule.url ? (
-                    <a href={rule.url} target="_blank" rel="noreferrer">
-                      {rule.source}
-                    </a>
-                  ) : (
-                    rule.source
-                  )}
-                </>
-              ) : (
-                <code>{r}</code>
-              )}
-            </li>
-          );
-        })}
+        {d.lotId && (
+          <li>
+            <Link
+              href={{
+                pathname: '/report/basis',
+                query: { disposalId: d.id, basis: basisKey(calc, d) },
+              }}
+              prefetch={false}
+            >
+              {tr.lotHistory}
+            </Link>
+          </li>
+        )}
+        <RuleCitations pack={calc.rulePack} ids={d.ruleRefs} />
       </ul>
     </details>
   );
@@ -274,6 +303,7 @@ function Income({ calc, lang }: { calc: Calculation; lang: Lang }) {
                 <th>{tr.receivedAt}</th>
                 <th className="num">{tr.value}</th>
                 <th>{tr.taxable}</th>
+                <th>{t(lang).tx.source}</th>
               </tr>
             </thead>
             <tbody>
@@ -294,6 +324,9 @@ function Income({ calc, lang }: { calc: Calculation; lang: Lang }) {
                     )}
                   </td>
                   <td>{i.taxable ? '✓' : '—'}</td>
+                  <td>
+                    <SourceLinks id={i.eventId} />
+                  </td>
                 </tr>
               ))}
             </tbody>

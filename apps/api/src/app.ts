@@ -18,6 +18,7 @@ import {
   savePriceSnapshot,
   listBrokerStatements,
   saveBrokerStatement,
+  getImportSource,
   getUser,
   listEvents,
   listImports,
@@ -39,6 +40,7 @@ import {
   decodeText,
   importCsv,
   matchTransfers,
+  readSourceRows,
   UnknownFormatError,
   UnclosedCsvQuoteError,
 } from '@svdt/importers';
@@ -486,19 +488,45 @@ export function createApp(database: Database) {
     }),
     async (c) => {
       const { userId } = c.req.valid('param');
-      const { limit, cursor } = c.req.valid('query');
+      const { limit, cursor, eventId, includeSourceRows } = c.req.valid('query');
+      const withSource = includeSourceRows === 'true';
+      if (withSource && (!eventId || cursor))
+        return c.json(
+          errorBody('invalid_request', 'Source rows require one eventId without a cursor'),
+          400,
+        );
       const after = cursor ? decodeCursor(cursor) : undefined;
       if (cursor && !after) return c.json(errorBody('invalid_request', 'Bad cursor'), 400);
       const { tenantId } = c.var.caller;
-      const rows = await tenant(c, async (tx) => {
+      const result = await tenant(c, async (tx) => {
         if (!(await getUser(tx, tenantId, userId))) return null;
-        return listEvents(tx, tenantId, userId, { limit, ...(after ? { after } : {}) });
+        const rows = await listEvents(tx, tenantId, userId, {
+          limit,
+          ...(eventId ? { eventId } : {}),
+          ...(after ? { after } : {}),
+        });
+        const row = rows[0];
+        const source =
+          withSource && row?.event.sourceRef
+            ? await getImportSource(tx, tenantId, userId, row.importId)
+            : undefined;
+        return { rows, source };
       });
-      if (!rows) return c.json(noUser, 404);
-      const last = rows.length === limit ? rows[rows.length - 1] : undefined;
+      if (!result) return c.json(noUser, 404);
+      const { rows, source } = result;
+      const last = !eventId && rows.length === limit ? rows[rows.length - 1] : undefined;
+      if (withSource) c.header('Cache-Control', 'private, no-store');
       return c.json(
         {
-          data: rows.map((r) => ({ ...r, event: r.event as unknown as Record<string, unknown> })),
+          data: rows.map((r) => ({
+            ...r,
+            event: r.event as unknown as Record<string, unknown>,
+            ...(withSource && {
+              sourceRows: source
+                ? readSourceRows(source.content, r.importerId, r.event.sourceRef)
+                : null,
+            }),
+          })),
           nextCursor: last ? encodeCursor(last) : null,
         },
         200,

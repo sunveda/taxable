@@ -155,6 +155,8 @@ describe('import → fix queue → override → recalculate', () => {
       ['t1', 't2', 't3'].map((t) => `canonical:coinbase:${t}`),
     );
 
+    expect(page.data[0]).toMatchObject({ filename: 'history.csv', event: { sourceRef: 'line 2' } });
+
     const before = await calculate(userId);
     expect(before.disposals.map((d) => d.gain)).toEqual(['397.5']);
     const issue = before.issues.find((i) => i.kind === 'unmatched_withdrawal')!;
@@ -190,6 +192,113 @@ describe('import → fix queue → override → recalculate', () => {
       data: unknown[];
     };
     expect(list.data).toHaveLength(2);
+  });
+
+  it('finds a source row beyond the first page by exact ID within its user and tenant', async () => {
+    const userId = await newUser();
+    const otherUser = await newUser();
+    const eventId = 'canonical:coinbase:t3+&/end';
+    await importCsv(userId, CSV.replace(',,,t3', ',,,t3+&/end'));
+    const query = new URLSearchParams({ limit: '1', eventId });
+    const path = (id: string) => `/v1/users/${id}/events?${query}`;
+    const response = await call('GET', path(userId));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      data: [
+        expect.objectContaining({
+          id: eventId,
+          filename: 'history.csv',
+          event: expect.objectContaining({ sourceRef: 'line 4' }),
+        }),
+      ],
+      nextCursor: null,
+    });
+    expect(await (await call('GET', path(otherUser))).json()).toEqual({
+      data: [],
+      nextCursor: null,
+    });
+    expect((await call('GET', path(userId), { key: keyB })).status).toBe(404);
+  });
+
+  it('returns only the selected event’s original cells when explicitly requested', async () => {
+    const user = await newUser();
+    const other = await newUser();
+    const header = 'txid,refid,time,type,subtype,aclass,asset,wallet,amount,fee,balance,note';
+    const fixture = (note: string) =>
+      [
+        'Export preamble',
+        header,
+        'L1,D1,2024-06-01 17:40:00,deposit,,currency,XXBT,spot,1,0,1,unrelated',
+        'L2,T1,2025-03-01 12:00:00,trade,,currency,XXBT,spot,-1,0,0,"first, leg\ncontinued"',
+        'L3,T1,2025-03-01 12:00:00,trade,,currency,ZUSD,spot,90000,90,89910,' + note,
+      ].join('\n');
+    expect((await importCsv(user, fixture('old'), 'exchange')).status).toBe(201);
+    expect((await importCsv(other, fixture('private'), 'exchange')).status).toBe(201);
+    const updatedImport = await importCsv(user, fixture(' updated '), 'exchange');
+    expect(updatedImport.status).toBe(201);
+    const updatedId = ImportSchema.parse(await updatedImport.json()).importId;
+    const path = `/v1/users/${user}/events`;
+    const exact = path + '?eventId=kraken:exchange:T1';
+    for (const url of [path, exact]) {
+      const body = (await (await call('GET', url)).json()) as { data: object[] };
+      expect(body.data.length).toBeGreaterThan(0);
+      for (const row of body.data) {
+        expect(row).not.toHaveProperty('sourceRows');
+        expect(row).toHaveProperty('importId', updatedId);
+      }
+    }
+    const url = exact + '&includeSourceRows=true';
+    const response = await call('GET', url);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(await response.json()).toEqual({
+      data: [
+        expect.objectContaining({
+          sourceRows: {
+            header: header.split(','),
+            rows: [
+              {
+                line: 4,
+                fields: [
+                  'L2',
+                  'T1',
+                  '2025-03-01 12:00:00',
+                  'trade',
+                  '',
+                  'currency',
+                  'XXBT',
+                  'spot',
+                  '-1',
+                  '0',
+                  '0',
+                  'first, leg\ncontinued',
+                ],
+              },
+              {
+                line: 6,
+                fields: [
+                  'L3',
+                  'T1',
+                  '2025-03-01 12:00:00',
+                  'trade',
+                  '',
+                  'currency',
+                  'ZUSD',
+                  'spot',
+                  '90000',
+                  '90',
+                  '89910',
+                  ' updated ',
+                ],
+              },
+            ],
+          },
+        }),
+      ],
+      nextCursor: null,
+    });
+    expect((await call('GET', url, { key: keyB })).status).toBe(404);
+    expect((await call('GET', path + '?includeSourceRows=true')).status).toBe(400);
+    expect((await call('GET', url + '&cursor=anything')).status).toBe(400);
   });
 
   it('matches transfers between the user’s accounts before calculating', async () => {
