@@ -13,6 +13,10 @@
       "kind": "sale",
       "lotId": "canonical:coinbase:t1#0",
       "proceeds": "900",
+      "proceedsSource": {
+        "asset": "fiat:USD",
+        "kind": "report_currency"
+      },
       "quantity": "0.01",
       "ruleRefs": ["us.trade_fee", "us.basis.methods", "us.basis.per_wallet", "us.holding_period"],
       "sellingCosts": "0",
@@ -20,7 +24,7 @@
       "term": "short"
     }
   ],
-  "engineVersion": "0.4.1",
+  "engineVersion": "0.6.0",
   "expenses": [],
   "holdings": [
     {
@@ -150,10 +154,10 @@
       "overrides": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "prices": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "openingPositions": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "settings": "e2c7d239950da47fcbcf8ee7515e2592c985e74fc88f0bea9aad95c71c6ba2bf",
+      "settings": "cb8f28ef8e9ac8a28645e9e8e9d80b3052243dc319755b939bd78fff1855d376",
       "brokerEvidence": "f56b39a67ab2aab44bc59632a7e5831c5d6fec2e4daf17d1b29ffd343a259902"
     },
-    "outputHash": "12c62810c060430873bc40472f7af2da79f885aba324094bec3aa9cc333adc12",
-    "reportId": "df403016412d633c1b3c307f59ab1745bc388985394391e53c8d1ff0028d0a83"
+    "outputHash": "b2b320bb343f0666b634ee7bfa267e676918ca1176c8f1ecd242bfaaba498a69",
+    "reportId": "62fa91ba951f30f233a244bffc6a37e6217970e158d9c1528ca02a4747ebbe0f"
   }
 }

@@ -122,6 +122,7 @@ Each event gets a **taxable meaning** from a closed set:
   2. exchange trade price at the timestamp;
   3. aggregator daily/minute candles.
 - Every price used is recorded (source, timestamp, value) in provenance.
+- Each disposal identifies the source of gross proceeds and, when a fee was charged, the source of selling costs. Each income row identifies its reported valuation source. Quote evidence includes the exact unit price, currency pair, source and timestamp. Corrections retain their override ID. An implied fee points to the trade valuation from which it was derived. Missing prices and rule-based zero income have separate explanations.
 - Missing prices raise an issue whose impact is estimated from neighbouring prices.
 
 ## 7. Tax calculation

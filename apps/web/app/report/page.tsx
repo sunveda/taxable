@@ -9,6 +9,7 @@ import { getBackend } from '../../lib/backend';
 import { DownloadReport } from './download-report';
 import { getCalculation } from '../../lib/data';
 import { asset, date, money, qty } from '../../lib/format';
+import { describeValuation } from '../../lib/describe-valuation';
 import { t, type Lang } from '../../lib/i18n';
 import { YearSwitcher } from '../year-switcher';
 
@@ -213,6 +214,17 @@ function Explain({
         <li>
           <code>{d.eventId}</code>
         </li>
+        {d.proceedsSource && (
+          <li>
+            {tr.proceeds} · {describeValuation(d.proceedsSource, lang, calc.reportingCurrency)}
+          </li>
+        )}
+        {d.sellingCostsSource && (
+          <li>
+            {tr.sellingCosts} ·{' '}
+            {describeValuation(d.sellingCostsSource, lang, calc.reportingCurrency)}
+          </li>
+        )}
         {lot?.eventId && lot.eventId !== d.eventId ? (
           <li>
             ← <code>{lot.eventId}</code>
@@ -272,7 +284,15 @@ function Income({ calc, lang }: { calc: Calculation; lang: Lang }) {
                   </td>
                   <td>{i.accountId}</td>
                   <td>{date(i.receivedAt, lang, calc.timeZone)}</td>
-                  <td className="num">{money(i.value, cur)}</td>
+                  <td className="num">
+                    {money(i.value, cur)}
+                    {i.valueSource && (
+                      <details className="explain">
+                        <summary>{tr.priceSource}</summary>
+                        {describeValuation(i.valueSource, lang, cur)}
+                      </details>
+                    )}
+                  </td>
                   <td>{i.taxable ? '✓' : '—'}</td>
                 </tr>
               ))}

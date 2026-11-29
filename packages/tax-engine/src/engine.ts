@@ -41,7 +41,7 @@ import type {
 } from './types';
 import { Valuer } from './valuation';
 
-export const ENGINE_VERSION = '0.4.1';
+export const ENGINE_VERSION = '0.6.0';
 
 // Colons delimit opening lot IDs. Escape percent first to keep literal escape sequences distinct.
 const openingIdPart = (value: string) => value.replaceAll('%', '%25').replaceAll(':', '%3A');
@@ -71,7 +71,6 @@ export function calculate(input: CalculationInput): CalculationResult {
   const timeZone = pack.timeZoneFromUser && input.timeZone ? input.timeZone : pack.defaultTimeZone;
   const targetRules = pack.yearRules(input.taxYear);
   const scope = targetRules.basisScope;
-  const valuer = new Valuer(pack.reportingCurrency, input.prices ?? []);
   const yearOf = (ts: Timestamp): number => localDate(ts, timeZone).year;
 
   const issues: Issue[] = [];
@@ -85,6 +84,7 @@ export function calculate(input: CalculationInput): CalculationResult {
 
   // --- Override layer (ADR-0009) ----------------------------------------------------------
   const resolved = resolveOverrides(input.events, input.overrides ?? [], pack.reportingCurrency);
+  const valuer = new Valuer(pack.reportingCurrency, input.prices ?? [], resolved.priceOverrides);
   const eventsById = new Map(resolved.events.map((e) => [e.id, e]));
   for (const o of resolved.outcomes) {
     if (o.status === 'event_not_found') {
@@ -488,6 +488,8 @@ export function calculate(input: CalculationInput): CalculationResult {
             acquiredAt: part.acquiredAt,
             taxYear: item.year,
             proceeds: p,
+            proceedsSource: eff.proceedsSource,
+            ...(eff.sellingCostsSource ? { sellingCostsSource: eff.sellingCostsSource } : {}),
             sellingCosts: c,
             costBasis: part.costBasis,
             gain: p.minus(c).minus(part.costBasis),
@@ -629,6 +631,7 @@ export function calculate(input: CalculationInput): CalculationResult {
           receivedAt: item.timestamp,
           taxYear: item.year,
           value: eff.value,
+          valueSource: eff.valueSource,
           taxable: eff.taxable,
           ruleRefs: eff.ruleRefs,
         });

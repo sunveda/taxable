@@ -1,4 +1,5 @@
 import type { Reconciliation, UnreportedRequest, UnreportedWorksheet } from './broker-statements';
+import type { ValuationSource } from '@svdt/tax-engine';
 import type { LedgerEvent } from '@svdt/domain';
 import type { CalculationProvenance } from '@svdt/tax-engine/report-provenance';
 
@@ -99,6 +100,8 @@ export interface Disposal {
   disposedAt: string;
   acquiredAt: string | null;
   proceeds: string;
+  proceedsSource?: ValuationSource;
+  sellingCostsSource?: ValuationSource;
   sellingCosts: string;
   costBasis: string;
   gain: string;
@@ -118,6 +121,7 @@ export interface IncomeRecord {
   receivedAt: string;
   value: string;
   taxable: boolean;
+  valueSource?: ValuationSource;
   ruleRefs: string[];
 }
 
