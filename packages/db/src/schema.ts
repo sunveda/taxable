@@ -159,3 +159,17 @@ export const openingBalances = svdt.table(
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.userId, t.id] })],
 );
+
+export const savedCalculations = svdt.table(
+  'saved_calculations',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    id: text('id').notNull(),
+    jurisdiction: text('jurisdiction').$type<'us' | 'jp'>().notNull(),
+    taxYear: integer('tax_year').notNull(),
+    savedAt: ts('saved_at').notNull().defaultNow(),
+    reportJson: text('report_json').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.userId, t.id] })],
+);

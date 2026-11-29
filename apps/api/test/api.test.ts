@@ -11,7 +11,15 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { verifyReport } from '../src/report-provenance';
 import { compareReports } from '../src/report-comparison';
-import { createApiKey, createDatabase, createTenant, migrate, type Database } from '@svdt/db';
+import {
+  createApiKey,
+  createDatabase,
+  createTenant,
+  migrate,
+  saveCalculation,
+  withTenant,
+  type Database,
+} from '@svdt/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 
@@ -1291,5 +1299,91 @@ describe('open ledger export', () => {
     expect(after.events.map((r) => r.event)).toEqual(before.events.map((r) => r.event));
     expect((await call('DELETE', '/v1/users/' + user)).status).toBe(204);
     expect((await call('GET', path)).status).toBe(404);
+  });
+});
+
+describe('saved calculation history', () => {
+  it('pins the viewed calculation, preserves its exact bytes across corrections and deduplicates saves', async () => {
+    const user = await newUser();
+    const path = '/v1/users/' + user + '/calculations';
+    const calculate = (archiveReportId?: string) =>
+      call('POST', path, { json: { jurisdiction: 'us', taxYear: 2025, archiveReportId } });
+    const original = await (await calculate()).text();
+    const first = verifyReport(JSON.parse(original)).provenance.reportId;
+    expect(await (await call('GET', path)).json()).toEqual({ data: [], nextCursor: null });
+    const saved = await calculate(first);
+    expect(saved.headers.get('Content-Location')).toBe(path + '/' + first);
+    expect(await saved.text()).toBe(original);
+    const metadata = await (await call('GET', path)).json();
+    expect(metadata).toEqual({
+      data: [{ id: first, jurisdiction: 'us', taxYear: 2025, savedAt: expect.any(String) }],
+      nextCursor: null,
+    });
+    expect((await calculate(first)).status).toBe(200);
+    expect(await (await call('GET', path)).json()).toEqual(metadata);
+    await importCsv(user);
+    expect((await calculate(first)).status).toBe(409);
+    expect(await (await call('GET', path)).json()).toEqual(metadata);
+    const changed = await (await calculate()).text();
+    const second = verifyReport(JSON.parse(changed)).provenance.reportId;
+    expect(second).not.toBe(first);
+    expect((await calculate(second)).status).toBe(200);
+    const read = await call('GET', path + '/' + first);
+    expect(read.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(await read.text()).toBe(original);
+    expect(await (await call('GET', path + '/' + second)).text()).toBe(changed);
+    const ids = [first, second].sort();
+    expect(await (await call('GET', path + '?cursor=' + ids[0])).json()).toMatchObject({
+      data: [{ id: ids[1] }],
+      nextCursor: null,
+    });
+  });
+
+  it('serves the original bytes of a historical engine envelope', async () => {
+    const name = 'archive-legacy';
+    const tenantId = await createTenant(database, name, 'Historical archive');
+    const { key } = await createApiKey(database, name, 'replay');
+    const userId = await newUser(key);
+    const original = await readFile(
+      new URL('./fixtures/us-2025-calculation-v0.4.0.json', import.meta.url),
+      'utf8',
+    );
+    const reportJson = JSON.stringify(JSON.parse(original), null, 2) + '\n';
+    const id = verifyReport(JSON.parse(reportJson)).provenance.reportId;
+    await withTenant(database, tenantId, (tx) =>
+      saveCalculation(tx, {
+        tenantId,
+        userId,
+        jurisdiction: 'us',
+        taxYear: 2025,
+        id,
+        reportJson,
+      }),
+    );
+    const response = await call('GET', `/v1/users/${userId}/calculations/${id}`, { key });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toContain('application/json');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(await response.text()).toBe(reportJson);
+  });
+
+  it('requires authentication, isolates both tenants and users, and purges saved reports', async () => {
+    const owner = await newUser();
+    const other = await newUser();
+    const path = '/v1/users/' + owner + '/calculations';
+    const settings = { jurisdiction: 'jp', taxYear: 2025 };
+    const response = await call('POST', path, { json: settings });
+    const id = verifyReport(await response.json()).provenance.reportId;
+    expect((await call('POST', path, { json: { ...settings, archiveReportId: id } })).status).toBe(
+      200,
+    );
+    expect((await call('GET', path + '/' + id, { key: null })).status).toBe(401);
+    expect((await call('GET', path + '/' + id, { key: keyB })).status).toBe(404);
+    expect((await call('GET', path, { key: keyB })).status).toBe(404);
+    expect((await call('GET', '/v1/users/' + other + '/calculations/' + id)).status).toBe(404);
+    expect((await call('GET', path + '/invalid')).status).toBe(400);
+    expect((await call('GET', path + '?cursor=invalid')).status).toBe(400);
+    await call('DELETE', '/v1/users/' + owner);
+    expect((await call('GET', path + '/' + id)).status).toBe(404);
   });
 });

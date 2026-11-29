@@ -88,4 +88,12 @@ The format is `svdt-calculation-v1`. Each hash is lowercase hexadecimal SHA-256 
 | `settings` | Year, resolved time zone, reporting currency, requested method elections, engine version and rule-pack identity, version and status. |
 | `brokerEvidence` | Selected statement ID and source-byte digest, scoped snapshots read for an unreported-sales review, and any statement replacements or lot confirmations. Calculations without a broker review exclude unrelated snapshots. |
 
-`outputHash` covers all response fields except `provenance`. The final `reportId` hashes the format, input hashes and output hash together. To check the origin of a file, compare its ID with a separately trusted record. The verifier confirms content integrity and does not authenticate who created a file. Store a copy of the report itself for historical review. Server-side archival, cached results and execution of historical engine versions remain open.
+`outputHash` covers all response fields except `provenance`. The final `reportId` hashes the format, input hashes and output hash together. To check the origin of a file, compare its ID with a separately trusted record. The verifier confirms content integrity and does not authenticate who created a file. Store a copy of the report itself for historical review. The API can retain the exact calculation JSON for later retrieval. Cached recomputation and execution of historical engine versions remain open.
+
+## Saved reports
+
+In an API-connected workspace, open **Report → Save this report**. **Saved reports** lists the jurisdiction, tax year, first save time in UTC, and report ID. Download the original JSON from that list after an import, correction or engine upgrade. Ordinary report views and the standalone demo do not create archive entries.
+
+For the partner API, first compute the report with `POST /v1/users/{userId}/calculations`. To save it, repeat the request with the same inputs and add `archiveReportId` set to the reviewed report's `provenance.reportId`. The server recalculates from the user's ledger and compares IDs. A match returns the calculation and a `Content-Location` header pointing to the saved copy. A change returns HTTP 409 and saves nothing. Saving the same ID again preserves its original timestamp.
+
+List entries with `GET /v1/users/{userId}/calculations`. Pages contain up to 50 entries sorted by report ID. Pass `nextCursor` as the next request's `cursor`. Retrieve the original JSON with `GET /v1/users/{userId}/calculations/{reportId}` using the same tenant credentials. User deletion removes all of the user's saved calculations. The current implementation stores the original response text in PostgreSQL alongside its owner and version ID.

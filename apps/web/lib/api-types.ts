@@ -225,7 +225,15 @@ export interface Calculation {
   summary: Summary;
 }
 
+export interface SavedCalculation {
+  id: string;
+  jurisdiction: Jurisdiction;
+  taxYear: number;
+  savedAt: string;
+}
+
 export interface CalculateRequest {
+  archiveReportId?: string;
   brokerStatementId?: string;
   openingBalanceId?: string;
   priceSnapshotId?: string;

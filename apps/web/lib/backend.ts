@@ -3,6 +3,7 @@ import {
   ApiError,
   type Calculation,
   type CalculateRequest,
+  type SavedCalculation,
   type EventPage,
   type ImportResult,
   type ImportSummary,
@@ -65,6 +66,11 @@ export interface Backend {
     userId: string,
     input: { eventId: string; action: OverrideAction; note?: string },
   ): Promise<OverrideRow>;
+  listSavedCalculations(
+    userId: string,
+    cursor?: string,
+  ): Promise<{ data: SavedCalculation[]; nextCursor: string | null }>;
+  downloadSavedCalculation(userId: string, reportId: string): Promise<Response>;
   calculate(userId: string, req: CalculateRequest): Promise<Calculation>;
 }
 
@@ -178,6 +184,22 @@ function httpBackend(base: string, key: string): Backend {
     listOverrides: async (userId) =>
       (await call<{ data: OverrideRow[] }>('GET', `${u(userId)}/overrides`)).data,
     addOverride: (userId, input) => call('POST', `${u(userId)}/overrides`, { json: input }),
-    calculate: (userId, req) => call('POST', `${u(userId)}/calculations`, { json: req }),
+    listSavedCalculations: (userId, cursor) =>
+      call(
+        'GET',
+        u(userId) + '/calculations' + (cursor ? '?' + new URLSearchParams({ cursor }) : ''),
+      ),
+    downloadSavedCalculation: (userId, reportId) =>
+      request('GET', u(userId) + '/calculations/' + encodeURIComponent(reportId)),
+    calculate: async (userId, req) => {
+      const path = u(userId) + '/calculations';
+      const res = await request('POST', path, { json: req });
+      if (
+        req.archiveReportId &&
+        res.headers.get('Content-Location') !== path + '/' + req.archiveReportId
+      )
+        throw new ApiError(502, 'archive_unconfirmed', 'The API did not confirm the saved report.');
+      return (await res.json()) as Calculation;
+    },
   };
 }
