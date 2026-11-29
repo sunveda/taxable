@@ -37,13 +37,13 @@ function rowToEvents(args: {
   id: string;
   timestamp: string;
   accountId: string;
-  label: string;
+  incomeType: IncomeType | null;
   increase: Side | null;
   decrease: Side | null;
   fee: Side | null;
   sourceRef: string;
 }): { events: LedgerEvent[]; skipped: boolean; assumption?: string } {
-  const { id, timestamp, accountId, label, increase, decrease, fee, sourceRef } = args;
+  const { id, timestamp, accountId, incomeType, increase, decrease, fee, sourceRef } = args;
   const amt = (s: Side): AssetAmount => ({
     asset: normalizeTicker(s.asset),
     quantity: s.quantity.abs().toFixed(),
@@ -75,7 +75,6 @@ function rowToEvents(args: {
   const events: LedgerEvent[] = [];
   if (increase) {
     if (isFiatTicker(increase.asset)) return { events: feeEvents(), skipped: true };
-    const incomeType = incomeTypeFromLabel(label);
     if (incomeType) {
       events.push({
         kind: 'income',
@@ -120,6 +119,21 @@ function rowToEvents(args: {
   }
 }
 
+function industryReceiptIncome(
+  cells: Record<string, string>,
+  increase: Side | null,
+): IncomeType | null {
+  const type = cells['取引種別'] ?? '';
+  if (cells['社名'] === 'コインチェック株式会社' && increase?.quantity.gt(0)) {
+    // Coincheck marks rewards in 備考. Match the entire marker so free text
+    // about a previous reward cannot reclassify an ordinary receipt.
+    const remark = cells['備考'];
+    if (type === '受取' && remark === 'エアドロップ') return 'airdrop';
+    if ((type === '受取' || type === 'その他') && remark === 'ステーキング報酬') return 'staking';
+  }
+  return incomeTypeFromLabel(type);
+}
+
 /**
  * 業界標準フォーマット: the industry-standard trade history CSV offered by Coincheck,
  * based on the JCBA reference format. Columns describe each row as an increase, a
@@ -133,10 +147,13 @@ export const jpIndustryStandardCsv: CsvImporter = {
     status: 'unverified',
     sources: [
       'Coincheck FAQ: 業界標準フォーマットでの取引履歴（CSV）の仕様 (JST timestamps, confirmed trades only)',
-      'Column list per third-party guides (e.g. Cryptact, CryptoLinC), 2025–2026',
+      'Coincheck CSV fields: https://faq.coincheck.com/answer/6886c199cdb5e873b74c73df/',
+      'Staking receipts: https://faq.coincheck.com/answer/6875ea449cb3d9ba8e3572c6/',
+      'Airdrop receipts: https://faq.coincheck.com/answer/6880b55cf8887fd2d09b45a7/',
       'JCBA 暗号資産取引履歴の参考フォーマット (2021-11-12), not yet reviewed directly',
     ],
-    notes: 'Coincheck staking rewards are in a separate 暗号資産報酬履歴 file, not this one.',
+    notes:
+      'Coincheck includes trading-account staking rewards here. Lending-account staking rewards use a separate CSV.',
   },
   requiredColumns: ['取引日時', '取引種別', '増加通貨名', '増加数量', '減少通貨名', '減少数量'],
   parse(table: CsvTable, ctx: ImportContext): ImportResult {
@@ -177,7 +194,7 @@ export const jpIndustryStandardCsv: CsvImporter = {
         id: ids.next(cells),
         timestamp,
         accountId: ctx.accountId,
-        label: cells['取引種別'] ?? '',
+        incomeType: industryReceiptIncome(cells, increase),
         increase,
         decrease,
         fee,
@@ -292,7 +309,7 @@ export const bitflyerCsv: CsvImporter = {
         id: ids.next(cells),
         timestamp,
         accountId: ctx.accountId,
-        label: cells['取引種別'] ?? '',
+        incomeType: incomeTypeFromLabel(cells['取引種別'] ?? ''),
         increase: inc,
         decrease: withRate(decrease[0]),
         fee,
