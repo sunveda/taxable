@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it, vi } from 'vitest';
 import { GET } from './route';
+import { ApiError } from '../../../../../lib/api-types';
 
 const { downloadSavedCalculation, getStatement } = vi.hoisted(() => ({
   downloadSavedCalculation: vi.fn(),
@@ -52,6 +53,18 @@ describe('archived accountant package', () => {
     expect(
       JSON.parse(strFromU8(files['worksheet-statements.json']!)).map((s: { id: string }) => s.id),
     ).toEqual(ids);
+  });
+
+  it('explains an integrity failure without recommending the unverified archive', async () => {
+    downloadSavedCalculation.mockRejectedValueOnce(
+      new ApiError(409, 'invalid_saved_calculation', 'verification failed'),
+    );
+    const response = await download();
+    expect(response.status).toBe(409);
+    expect(response.headers.has('Content-Disposition')).toBe(false);
+    const text = await response.text();
+    expect(text).toContain('could not be verified');
+    expect(text).not.toContain('download the original JSON');
   });
 
   it('rejects a partial statement without serving a ZIP', async () => {

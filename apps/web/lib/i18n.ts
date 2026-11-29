@@ -172,7 +172,12 @@ const ja = {
     savedAt: '保存日時',
     downloadSaved: 'ダウンロード（JSON）',
     savedPackageError:
-      'この保存済みレポートの税理士向け資料を作成できませんでした。保存済みレポートに戻り、再試行するか、元のJSONをダウンロードしてください。',
+      '税理士向け資料を作成できませんでした。保存済みレポートに戻り、利用状況を確認してください。',
+    savedPackageVerificationError:
+      '保存済みレポートのIDと内容を検証できなかったため、税理士向け資料を作成できませんでした。',
+    savedPackageSourceError:
+      'この保存済みレポートで使用した証券会社の明細を確認できませんでした。保存済みレポートに戻ると、元のJSONをダウンロードできます。',
+
     preview: '現在の計算と比較',
     previewTitle: '保存前に再計算の差分を確認',
     previewAfter: '現在の計算',
@@ -512,7 +517,12 @@ const en: Dict = {
     savedAt: 'Saved at',
     downloadSaved: 'Download JSON',
     savedPackageError:
-      'Could not create the accountant package for this saved report. Return to Saved reports to retry or download the original JSON.',
+      'Could not create the accountant package. Return to Saved reports to check availability.',
+    savedPackageVerificationError:
+      'The saved report could not be verified against its ID and contents. An accountant package could not be created.',
+    savedPackageSourceError:
+      'A broker statement named by this saved report could not be confirmed. Return to Saved reports to download the original JSON.',
+
     preview: 'Compare with current calculation',
     previewTitle: 'Review a recalculation before saving',
     previewAfter: 'Current calculation',

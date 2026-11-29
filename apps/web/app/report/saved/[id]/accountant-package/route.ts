@@ -9,8 +9,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const { id } = await params;
   const session = await getSession();
   const headers = { 'Cache-Control': 'private, no-store' };
-  const errorText = t(session.lang).report.savedPackageError;
-  if (!snapshotIdPattern.test(id)) return new Response(errorText, { status: 400, headers });
+  const messages = t(session.lang).report;
+  if (!snapshotIdPattern.test(id))
+    return new Response(messages.savedPackageError, { status: 400, headers });
 
   try {
     const backend = getBackend();
@@ -66,7 +67,13 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       },
     });
   } catch (error) {
-    return new Response(errorText, {
+    let message = messages.savedPackageError;
+    if (error instanceof ApiError) {
+      if (error.code === 'invalid_saved_calculation' || error.code === 'verification_unconfirmed')
+        message = messages.savedPackageVerificationError;
+      if (error.code === 'statement_mismatch') message = messages.savedPackageSourceError;
+    }
+    return new Response(message, {
       status: error instanceof ApiError ? error.status : 502,
       headers,
     });
