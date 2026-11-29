@@ -21,6 +21,7 @@ export function ImportForm({
   const [state, action, saving] = useActionState<ImportState, FormData>(importFile, {
     status: 'idle',
   });
+  const [showImportResult, setShowImportResult] = useState(true);
   const worker = useRef<Worker | null>(null);
   const [reply, setReply] = useState<PreviewReply | { error: 'noFile' | 'tooLarge' } | null>(null);
   const [reading, setReading] = useState(false);
@@ -34,9 +35,13 @@ export function ImportForm({
     setReply(null);
     setReading(false);
   };
+  function inputsChanged() {
+    clearPreview();
+    setShowImportResult(false);
+  }
   function showPreview(form: HTMLFormElement | null) {
     if (!form || !form.reportValidity()) return;
-    clearPreview();
+    inputsChanged();
     const fields = new FormData(form);
     const file = fields.get('file');
     if (!(file instanceof File) || !file.size) {
@@ -75,9 +80,12 @@ export function ImportForm({
       <form
         action={action}
         className="stack"
-        onChange={clearPreview}
+        onChange={inputsChanged}
         onReset={clearPreview}
-        onSubmit={clearPreview}
+        onSubmit={() => {
+          clearPreview();
+          setShowImportResult(true);
+        }}
       >
         <label>
           {tr.file}
@@ -138,7 +146,7 @@ export function ImportForm({
           </p>
         ))}
 
-      {!reading && !reply && state.status === 'error' ? (
+      {showImportResult && !saving && state.status === 'error' ? (
         <p className="notice error" role="alert" style={{ marginTop: 16 }}>
           {state.line ? <strong>{tr.line(state.line)} · </strong> : null}
           {tr.errors[state.error]}
@@ -146,7 +154,7 @@ export function ImportForm({
         </p>
       ) : null}
 
-      {!reading && !reply && state.status === 'done' ? (
+      {showImportResult && !saving && state.status === 'done' ? (
         <div style={{ marginTop: 20 }} role="status">
           <h2>{tr.result}</h2>
           <p>
