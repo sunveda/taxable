@@ -77,6 +77,7 @@ matchTransfers(events, { windowHours?, maxFeeRatio? })
 - Canonical `AssetId`:
   - on-chain assets: `chain:contract`;
   - exchange-native listings: `exchange:symbol`, mapped to a canonical asset where known.
+- The canonical CSV accepts EVM ERC-20 contract IDs and Solana mint IDs on individual asset legs. See the [column definitions and example](./canonical-csv.md#chain-qualified-tokens).
 - An asset map service resolves symbols such as `ETH`, `WETH`, and `ETH.ARB` to the
   canonical asset, keeping the relationships needed for wrap/bridge rules.
 

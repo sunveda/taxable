@@ -366,6 +366,40 @@ describe('import → fix queue → override → recalculate', () => {
     });
   });
 
+  it('separates same-symbol contracts across imports, holdings and spam review', async () => {
+    const user = await newUser();
+    const first = 'eip155:1/erc20:0x' + 'aB'.repeat(20);
+    const second = first.replace(':1/', ':8453/');
+    const csv = [
+      'timestamp,type,received_asset,received_asset_id,received_quantity,value,value_currency,id',
+      `2025-09-01T10:00:00Z,income,USD,${first},3,120,USD,a`,
+      `2025-09-01T10:00:00Z,income,USD,${second},4,80,USD,b`,
+    ].join('\n');
+    for (const upload of [csv, csv.replaceAll('aB', 'ab')]) {
+      const response = await importCsv(user, upload, 'wallet');
+      expect(response.status).toBe(201);
+      expect(await response.json()).toMatchObject({ stats: { imported: 2 }, conflicts: [] });
+    }
+    const baseline = await calculate(user);
+    expect(baseline).toMatchObject({
+      holdings: expect.arrayContaining([
+        expect.objectContaining({ asset: first.toLowerCase(), quantity: '3', costBasis: '120' }),
+        expect.objectContaining({ asset: second.toLowerCase(), quantity: '4', costBasis: '80' }),
+      ]),
+    });
+    const mark = await call('POST', `/v1/users/${user}/overrides`, {
+      json: {
+        eventId: 'canonical:wallet:a',
+        action: { type: 'exclude_spam_receipt', asset: first.toLowerCase() },
+      },
+    });
+    expect(mark.status).toBe(201);
+    expect(await calculate(user)).toMatchObject({
+      income: [{ asset: second.toLowerCase(), value: '80' }],
+      holdings: [{ asset: second.toLowerCase(), quantity: '4' }],
+    });
+  });
+
   it('keeps a spam receipt visible and reversible through re-import and the calculation API', async () => {
     const user = await newUser();
     const csv =

@@ -6,6 +6,7 @@ import {
   type LedgerEvent,
 } from '@svdt/domain';
 import { normalizeTicker } from '../assets';
+import { contractAssetId } from '../contract-asset';
 import type { CsvTable } from '../csv';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from '../types';
 import { parseAmount, parseTimestamp, RowIds } from '../values';
@@ -24,17 +25,46 @@ export const canonicalCsv: CsvImporter = {
     const events: LedgerEvent[] = [];
     const warnings: ImportWarning[] = [];
     const ids = new RowIds(`canonical:${ctx.accountId}`);
+    const qualifiedColumns = ['sent_asset', 'received_asset', 'fee_asset'].filter((column) =>
+      table.header.includes(column + '_id'),
+    );
     let skipped = 0;
 
-    for (const { line, cells } of table.rows) {
+    for (const { line, cells: source } of table.rows) {
       const warn = (code: ImportWarning['code'], message: string): void => {
         warnings.push({ line, code, message });
       };
-      const timestamp = parseTimestamp(cells['timestamp'], 'Z');
+      const timestamp = parseTimestamp(source['timestamp'], 'Z');
       if (!timestamp) {
-        warn('invalid_timestamp', `Unreadable timestamp "${cells['timestamp'] ?? ''}".`);
+        warn('invalid_timestamp', `Unreadable timestamp "${source['timestamp'] ?? ''}".`);
         continue;
       }
+      const cells = qualifiedColumns.length ? { ...source } : source;
+      let invalidAsset = false;
+      for (const column of qualifiedColumns) {
+        const idColumn = column + '_id';
+        const rawId = source[idColumn];
+        if (!rawId) {
+          // Extending a ticker-only template with empty ID columns must preserve its row IDs.
+          delete cells[idColumn];
+          continue;
+        }
+        const token = contractAssetId(rawId);
+        if (!token) {
+          warnings.push({
+            line,
+            code: 'unrecognized_row',
+            message: `Invalid token identifier in ${idColumn}. Use an EVM ERC-20 contract ID or a Solana token mint ID.`,
+            messageJa: `${idColumn} のトークン識別子が無効です。EVM の ERC-20 コントラクト ID または Solana のトークンミント ID を指定してください。`,
+          });
+          invalidAsset = true;
+          continue;
+        }
+        // Hash the canonical token identity independently of its optional display symbol.
+        cells[idColumn] = token;
+        delete cells[column];
+      }
+      if (invalidAsset) continue;
       const id = cells['id'] ? `canonical:${ctx.accountId}:${cells['id']}` : ids.next(cells);
       const accountId = cells['account'] || ctx.accountId;
       // Quantities are positive; the column gives the direction (docs/spec/canonical-csv.md).
@@ -46,17 +76,18 @@ export const canonicalCsv: CsvImporter = {
       ): AssetAmount | null | undefined => {
         const asset = cells[assetCol];
         const qtyRaw = cells[qtyCol];
-        if (!asset && !qtyRaw) return undefined;
+        const assetId = cells[assetCol + '_id'] ?? (asset ? normalizeTicker(asset) : undefined);
+        if (!assetId && !qtyRaw) return undefined;
         const q = parseAmount(qtyRaw);
         if (q && zeroIsNone && q.isZero()) return undefined;
-        if (!asset || !q || !q.greaterThan(0)) {
+        if (!assetId || !q || !q.greaterThan(0)) {
           warn(
             'invalid_number',
             `Column ${assetCol}/${qtyCol} must hold an asset and a positive number.`,
           );
           return null;
         }
-        return { asset: normalizeTicker(asset), quantity: q.toFixed() };
+        return { asset: assetId, quantity: q.toFixed() };
       };
       const withValue = (a: AssetAmount): AssetAmount => {
         const v = parseAmount(cells['value']);
