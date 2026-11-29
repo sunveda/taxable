@@ -236,8 +236,8 @@ export interface UsSummary {
   longTerm: Bucket;
   ordinaryIncome: Decimal;
   /**
-   * Rounded to the rule pack's reporting precision. Checkbox (box G–L / A–F) assignment
-   * waits on 1099-DA reconciliation and is not produced yet.
+   * Ledger lines rounded to the rule pack's reporting precision. Broker-specific boxes
+   * and proposed adjustments appear in the selected statement's worksheet.
    */
   form8949: Form8949Line[];
   /**

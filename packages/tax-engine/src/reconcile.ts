@@ -6,6 +6,7 @@ import {
   type BrokerStatementLine,
   type Decimal,
 } from '@svdt/domain';
+import { brokerWorksheetEntry } from './broker-worksheet';
 import type { CalculationResult, Disposal } from './types';
 
 /** Inclusive comparison tolerance in USD, applied after adding the unrounded lot amounts. */
@@ -20,7 +21,7 @@ export type BrokerLineStatus =
   | 'needs_review'
   | 'aggregate_review'
   | 'engine_issue';
-interface Comparison {
+export interface Comparison {
   sourceLine: number;
   statuses: BrokerLineStatus[];
   disposalIds: string[];
@@ -272,6 +273,15 @@ export function reconcileBrokerStatement(
     accountName: account,
     toleranceUsd: CENT.toFixed(),
     lines: comparisons,
+    form8949Worksheet:
+      result.taxYear === 2025
+        ? {
+            status: 'available' as const,
+            entries: lines.map((line, i) =>
+              brokerWorksheetEntry(line, comparisons[i]!, proposals[i]?.parts ?? [], localDay),
+            ),
+          }
+        : { status: 'unsupported_year' as const, entries: [] },
     unpairedDisposals: disposals
       .filter((d) => !paired.has(d.id))
       .map((d) => ({

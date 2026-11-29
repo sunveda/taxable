@@ -392,7 +392,7 @@ describe('broker statement reconciliation through calculations', () => {
     await importCsv(user);
     const base = '/v1/users/' + user;
     const brokerCsv =
-      'kind,asset,quantity,date_sold,proceeds_usd,basis_usd,coverage\nsale,BTC,0.010,2025-06-01,905,500,covered';
+      'kind,asset,quantity,date_sold,proceeds_usd,basis_usd,coverage,basis_reported,sale_transaction_id\nsale,BTC,0.010,2025-06-01,905,500,covered,yes,0000008';
     const imported = await call('POST', base + '/broker-statements?account=coinbase&taxYear=2025', {
       body: brokerCsv,
     });
@@ -413,6 +413,10 @@ describe('broker statement reconciliation through calculations', () => {
       reconciliation: {
         statementId: id,
         accountName: 'coinbase',
+        form8949Worksheet: {
+          status: 'available',
+          entries: [{ sourceLine: 2, status: 'needs_review', reason: 'proceeds_difference' }],
+        },
         lines: [
           {
             sourceLine: 2,
@@ -428,6 +432,22 @@ describe('broker statement reconciliation through calculations', () => {
     await importCsv(user, CSV.replace('USD,900,,,t2', 'USD,905,,,t2'));
     expect(await (await run(user, asked)).json()).toMatchObject({
       reconciliation: {
+        form8949Worksheet: {
+          entries: [
+            {
+              sourceLine: 2,
+              status: 'verify_basis_correction',
+              columns: {
+                box: 'G',
+                description: '0.01 BTC 0000008',
+                costBasis: '500.00',
+                adjustmentCode: 'B',
+                adjustment: '-2.50',
+                gain: '402.50',
+              },
+            },
+          ],
+        },
         lines: [{ sourceLine: 2, engineProceeds: '905', statuses: ['basis_mismatch'] }],
       },
     });
