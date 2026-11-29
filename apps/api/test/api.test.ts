@@ -1,3 +1,4 @@
+import { PriceSnapshotMeta } from '../src/schemas';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { verifyReport } from '../src/report-provenance';
@@ -751,5 +752,130 @@ describe('calculation provenance', () => {
     expect(() => verifyReport({ summary: original.summary })).toThrow(
       /unsupported calculation provenance/,
     );
+  });
+});
+
+describe('saved price snapshots', () => {
+  const usd = {
+    asset: 'ETH',
+    currency: 'USD',
+    timestamp: '2025-04-01T10:00:00Z',
+    source: 'demo',
+    unitPrice: '3000.25',
+  };
+  const jpy = { ...usd, currency: 'JPY', unitPrice: '400000' };
+  const save = (user: string, quotes: unknown[], key = keyA) =>
+    call('POST', '/v1/users/' + user + '/price-snapshots', { key, json: { quotes } });
+  const read = (user: string, id: string, key = keyA) =>
+    call('GET', '/v1/users/' + user + '/price-snapshots/' + id, { key });
+  const run = (user: string, priceSnapshotId?: string, jurisdiction = 'us', key = keyA) =>
+    call('POST', '/v1/users/' + user + '/calculations', {
+      key,
+      json: { jurisdiction, taxYear: 2025, priceSnapshotId },
+    });
+
+  const readMeta = async (response: Response) => PriceSnapshotMeta.parse(await response.json());
+
+  it('replays original USD and JPY valuations after a correction with a distinct fingerprint', async () => {
+    const user = await newUser();
+    const imported = await importCsv(
+      user,
+      'timestamp,type,received_asset,received_quantity,income_type,id\n2025-04-02T10:00:00Z,income,ETH,0.1,staking,reward\n',
+    );
+    expect(imported.status).toBe(201);
+    const created = await save(user, [usd, jpy]);
+    expect(created.status).toBe(201);
+    const metadata = await readMeta(created);
+    const retry = await save(user, [
+      jpy,
+      { ...usd, source: ' demo ', timestamp: '2025-04-01T19:00:00+09:00', unitPrice: '03000.2500' },
+      usd,
+    ]);
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toEqual(metadata);
+    const saved = await read(user, metadata.id);
+    expect(saved.headers.get('Cache-Control')).toContain('no-store');
+    expect(await saved.json()).toMatchObject({
+      ...metadata,
+      quoteCount: 2,
+      quotes: [
+        { ...jpy, timestamp: '2025-04-01T10:00:00.000Z' },
+        { ...usd, timestamp: '2025-04-01T10:00:00.000Z' },
+      ],
+    });
+    const original = await (await run(user, metadata.id)).json();
+    expect(original).toMatchObject({ summary: { ordinaryIncome: '300.025' } });
+    expect(verifyReport(original).provenance.inputs.prices).toBe(metadata.id);
+    const jp = await (await run(user, metadata.id, 'jp')).json();
+    expect(jp).toMatchObject({ income: [{ value: '40000' }] });
+    const noQuotes = await (await run(user)).json();
+    expect(noQuotes).toMatchObject({ summary: { ordinaryIncome: '0' } });
+    const { id: changedId } = await readMeta(
+      await save(user, [{ ...usd, unitPrice: '4200' }, jpy]),
+    );
+    const revised = await (await run(user, changedId)).json();
+    expect(revised).toMatchObject({ summary: { ordinaryIncome: '420' } });
+    expect(compareReports(original, revised).changedInputs).toEqual(['prices']);
+    expect(await (await run(user, metadata.id)).text()).toBe(JSON.stringify(original));
+  });
+
+  it('rejects ambiguous and malformed snapshots and honors the price freshness window', async () => {
+    const user = await newUser();
+    await importCsv(
+      user,
+      'timestamp,type,received_asset,received_quantity,income_type,id\n2025-04-02T10:00:00Z,income,ETH,1,staking,reward\n',
+    );
+    expect((await save(user, [usd, { ...usd, unitPrice: '1' }])).status).toBe(422);
+    for (const changes of [
+      { unitPrice: 123 },
+      { unitPrice: '-1' },
+      { currency: 'usd' },
+      { source: ' ' },
+      { source: 'a\u0000b' },
+      { timestamp: '2025-03-04' },
+      { timestamp: '2025-03-04T00:00:00.0001Z' },
+    ])
+      expect((await save(user, [{ ...usd, ...changes }])).status).toBe(400);
+    expect((await save(user, [])).status).toBe(400);
+    expect((await save(user, [{ ...usd, source: 'x'.repeat(4 * 1024 * 1024) }])).status).toBe(413);
+    const staleAndFuture = await readMeta(
+      await save(user, [
+        { ...usd, timestamp: '2025-04-01T09:59:59.999Z' },
+        { ...usd, timestamp: '2025-04-02T10:00:00.001Z' },
+      ]),
+    );
+    const report = await (await run(user, staleAndFuture.id)).json();
+    expect(report).toMatchObject({ summary: { ordinaryIncome: '0' } });
+    expect(report).toMatchObject({
+      issues: expect.arrayContaining([expect.objectContaining({ kind: 'missing_price' })]),
+    });
+  });
+
+  it('makes concurrent retries converge on one snapshot', async () => {
+    const user = await newUser();
+    const results = await Promise.all([save(user, [usd]), save(user, [usd])]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 201]);
+    const [a, b] = await Promise.all(results.map((r) => r.json()));
+    expect(a).toEqual(b);
+  });
+
+  it('scopes create, retrieval and calculation lookup to the owner, and purges the snapshot', async () => {
+    const user = await newUser(),
+      otherUser = await newUser(),
+      otherTenant = await newUser(keyB);
+    const { id } = await readMeta(await save(user, [usd]));
+    for (const [subject, key] of [
+      [otherUser, keyA],
+      [user, keyB],
+      [otherTenant, keyB],
+    ] as const) {
+      expect((await read(subject, id, key)).status).toBe(404);
+      expect((await run(subject, id, 'us', key)).status).toBe(404);
+    }
+    expect((await save(user, [usd], keyB)).status).toBe(404);
+    expect((await save(otherTenant, [usd], keyB)).status).toBe(201);
+    expect((await call('DELETE', '/v1/users/' + user)).status).toBe(204);
+    expect((await read(user, id)).status).toBe(404);
+    expect((await read(otherTenant, id, keyB)).status).toBe(200);
   });
 });

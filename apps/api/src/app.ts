@@ -1,4 +1,5 @@
-import { sealReport } from './report-provenance';
+import { normalizeQuotes } from './price-snapshots';
+import { digest, sealReport } from './report-provenance';
 import { unreportedSalesWorksheet, WorksheetInputError } from './unreported-sales';
 import { createRoute, OpenAPIHono, type z } from '@hono/zod-openapi';
 import {
@@ -7,6 +8,8 @@ import {
   authenticate,
   createUser,
   getBrokerStatement,
+  getPriceSnapshot,
+  savePriceSnapshot,
   listBrokerStatements,
   saveBrokerStatement,
   getUser,
@@ -50,6 +53,10 @@ import {
   BrokerStatementQuery,
   BrokerStatementSchema,
   CalculateBody,
+  PriceSnapshotBody,
+  PriceSnapshotMeta,
+  PriceSnapshotParams,
+  PriceSnapshot,
   CalculationSchema,
   CreateOverrideBody,
   CreateUserBody,
@@ -559,6 +566,79 @@ export function createApp(database: Database) {
     },
   );
 
+  app.openapi(
+    createRoute({
+      method: 'post',
+      path: '/v1/users/{userId}/price-snapshots',
+      security,
+      description:
+        'Save an immutable set of sourced unit prices. Equivalent quote sets return the same ID.',
+      middleware: [
+        bodyLimit({
+          maxSize: MAX_IMPORT_BYTES,
+          onError: (c) => c.json(errorBody('too_large', 'Price snapshot exceeds 4 MiB'), 413),
+        }),
+      ] as const,
+      request: {
+        params: UserIdParams,
+        body: { required: true, content: { 'application/json': { schema: PriceSnapshotBody } } },
+      },
+      responses: {
+        200: ok(PriceSnapshotMeta, 'Already saved'),
+        201: ok(PriceSnapshotMeta, 'Created'),
+        400: err('Invalid quotes'),
+        401: err('Authentication required'),
+        404: err('No such user'),
+        413: err('Snapshot too large'),
+        422: err('Conflicting quotes'),
+      },
+    }),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      const { userId } = c.req.valid('param');
+      const quotes = normalizeQuotes(c.req.valid('json').quotes);
+      if (!quotes)
+        return c.json(
+          errorBody(
+            'conflicting_quotes',
+            'The same source supplied different prices for the same asset, currency and instant.',
+          ),
+          422,
+        );
+      const id = digest(quotes);
+      const saved = await tenant(c, (tx) =>
+        savePriceSnapshot(tx, c.var.caller.tenantId, userId, id, quotes),
+      );
+      if (!saved) return c.json(noUser, 404);
+      return c.json(saved.snapshot, saved.created ? 201 : 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/v1/users/{userId}/price-snapshots/{snapshotId}',
+      security,
+      description: 'Retrieve the normalized prices used by a calculation.',
+      request: { params: PriceSnapshotParams },
+      responses: {
+        200: ok(PriceSnapshot, 'Saved quotes'),
+        400: err('Invalid ID'),
+        401: err('Authentication required'),
+        404: err('No such snapshot'),
+      },
+    }),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      const { userId, snapshotId } = c.req.valid('param');
+      const snapshot = await tenant(c, (tx) =>
+        getPriceSnapshot(tx, c.var.caller.tenantId, userId, snapshotId),
+      );
+      if (!snapshot) return c.json(errorBody('not_found', 'No such price snapshot'), 404);
+      return c.json({ ...snapshot, quoteCount: snapshot.quotes.length }, 200);
+    },
+  );
+
   // --- Calculations -----------------------------------------------------------------------
   app.openapi(
     createRoute({
@@ -567,7 +647,7 @@ export function createApp(database: Database) {
       security,
       description:
         'Computes a tax year from the stored ledger and overrides: transfers are matched, then ' +
-        'the engine runs. Supply brokerStatementId to compare a saved statement to this US calculation. Supply unreportedSales to review disposals for 2025 boxes I and L across saved account statements. Derived data is recomputed on every call, never stored (ADR-0009).',
+        'the engine runs. Supply priceSnapshotId to use a saved price snapshot. Supply brokerStatementId to compare a saved statement to this US calculation. Supply unreportedSales to review disposals for 2025 boxes I and L across saved account statements. Derived data is recomputed on every call, never stored (ADR-0009).',
       request: {
         params: UserIdParams,
         body: { content: { 'application/json': { schema: CalculateBody } } },
@@ -576,7 +656,7 @@ export function createApp(database: Database) {
         200: ok(CalculationSchema, 'The calculation'),
         400: err('Invalid request'),
         401: err('Missing or invalid API key'),
-        404: err('No such user or statement'),
+        404: err('No such user, statement or price snapshot'),
         422: err('Unsupported year or incompatible broker statement scope'),
       },
     }),
@@ -608,7 +688,12 @@ export function createApp(database: Database) {
           if (body.brokerStatementId && !statement) return { error: 'missing_statement' } as const;
           if (statement && statement.taxYear !== body.taxYear)
             return { error: 'statement_year' } as const;
+          const priceSnapshot = body.priceSnapshotId
+            ? await getPriceSnapshot(tx, tenantId, userId, body.priceSnapshotId)
+            : undefined;
+          if (body.priceSnapshotId && !priceSnapshot) return { error: 'missing_prices' } as const;
           return {
+            prices: priceSnapshot?.quotes ?? [],
             statement,
             snapshots: body.unreportedSales
               ? await brokerStatementsForWorksheet(
@@ -627,6 +712,8 @@ export function createApp(database: Database) {
       );
       if (!data) return c.json(noUser, 404);
 
+      if (data.error === 'missing_prices')
+        return c.json(errorBody('not_found', 'No such price snapshot'), 404);
       if (data.error === 'missing_statement')
         return c.json(errorBody('not_found', 'No such statement'), 404);
       if (data.error === 'statement_year')
@@ -648,6 +735,7 @@ export function createApp(database: Database) {
           rulePack: getRulePack(body.jurisdiction),
           taxYear: body.taxYear,
           events: matched.events,
+          prices: data.prices,
           overrides,
           ...(body.methods ? { methods: compact(body.methods) } : {}),
           ...(body.timeZone ? { timeZone: body.timeZone } : {}),

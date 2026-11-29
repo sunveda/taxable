@@ -1,4 +1,4 @@
-import type { BrokerStatementLine } from '@svdt/domain';
+import type { BrokerStatementLine, PriceQuote } from '@svdt/domain';
 import {
   bigint,
   customType,
@@ -134,6 +134,17 @@ export const brokerStatements = svdt.table(
     lines: jsonb('lines').$type<BrokerStatementLine[]>().notNull(),
     lineCount: integer('line_count').notNull(),
     createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.userId, t.id] })],
+);
+
+export const priceSnapshots = svdt.table(
+  'price_snapshots',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    id: text('id').notNull(),
+    quotes: jsonb('quotes').$type<PriceQuote[]>().notNull(),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.userId, t.id] })],
 );

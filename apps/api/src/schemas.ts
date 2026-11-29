@@ -254,9 +254,47 @@ export const UnreportedWorksheet = z
   })
   .openapi('UnreportedSalesWorksheet');
 
+const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
+const quoteLabel = z
+  .string()
+  .trim()
+  .min(1)
+  .max(256)
+  .regex(/^[^\p{Cc}\p{Cs}]+$/u, 'Use printable text');
+const quote = z
+  .strictObject({
+    asset: quoteLabel,
+    currency: z.string().regex(/^[A-Z]{3}$/, 'Expected a three-letter uppercase currency code'),
+    timestamp: instant.refine(
+      (value) =>
+        Number.isFinite(Date.parse(value)) &&
+        !/\.\d{3}0*[1-9]/.test(value) &&
+        new Date(value).toISOString().length === 24,
+      'Expected an ISO instant within four-digit UTC years at millisecond precision',
+    ),
+    unitPrice: decimal.max(128),
+    source: quoteLabel,
+  })
+  .openapi('PriceQuote');
+export const PriceSnapshotBody = z
+  .strictObject({
+    quotes: z.array(quote).min(1).max(10_000),
+  })
+  .openapi('PriceSnapshotRequest');
+export const PriceSnapshotParams = UserIdParams.extend({ snapshotId: sha256 });
+export const PriceSnapshotMeta = z
+  .object({ id: sha256, quoteCount: z.number().int() })
+  .openapi('PriceSnapshotMetadata');
+export const PriceSnapshot = PriceSnapshotMeta.extend({ quotes: z.array(quote) }).openapi(
+  'PriceSnapshot',
+);
+
 export const CalculateBody = z
   .object({
     jurisdiction: z.enum(['us', 'jp']),
+    priceSnapshotId: sha256
+      .optional()
+      .describe('Apply the saved quote snapshot belonging to this user.'),
     unreportedSales: UnreportedRequest.optional(),
     brokerStatementId: z
       .uuid()
@@ -342,7 +380,6 @@ const reconciliation = z
   })
   .openapi('BrokerReconciliation');
 
-const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 export const ReportProvenance = z
   .strictObject({
     format: z.literal('svdt-calculation-v1'),
