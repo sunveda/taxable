@@ -6,6 +6,8 @@ On the web Report page, choose **Download calculation (JSON)** to save the displ
 
 The Report page also offers **Download accountant package (ZIP)** in English and Japanese. It includes the same `calculation.json`, a bilingual guide with the rule pack status, and CSV tables for summary amounts, disposals, income, expenses, holdings, lots, unresolved issues, correction outcomes and matched transfers. Use the source event and lot IDs to trace individual rows. Unknown issue impacts have empty amount cells. Demo archives carry a demo filename and an internal label. Import exact decimal and ID columns as text in spreadsheet software. Source documents and the full ledger are separate downloads.
 
+In `valuations.csv`, use `recordId` to find a disposal or income row. Each disposal has separate proceeds and selling-cost entries, including zero costs. Each income row has one value entry. For a trade-implied amount, `impliedFromKind` and `valuedAsset` identify how the other leg was valued. An FX conversion includes the quoted currency pair, rate, provider and timestamp. Manual corrections carry their override ID. A source of `unrecorded` means the report supplied no source for that field, including older reports and zero selling costs without a fee. The engine’s explicit `missing_price` and `non_taxable` outcomes retain their own labels.
+
 ## Check a saved file
 
 From the repository root, run the offline report command. Give it the report ID you retained separately when you want to check that the file belongs to that specific calculation.

@@ -49,7 +49,101 @@ describe('accountant package', () => {
     });
     expect(files['income.csv']).toContain('receivedAt');
     expect(rows(files['income.csv']!)).toEqual([]);
-    expect(Object.keys(files)).toHaveLength(11);
+    expect(Object.keys(files)).toHaveLength(12);
+  });
+  it('links exact valuation evidence to the reported field and lot-level row', async () => {
+    const calc: Calculation = JSON.parse(fixture);
+    const sale = calc.disposals[0]!;
+    const quote = {
+      asset: 'fiat:JPY',
+      currency: 'USD',
+      timestamp: '2025-06-01T19:00:00+09:00',
+      unitPrice: '0.006912345678900',
+      source: '=rate,"東京"',
+    };
+    sale.proceedsSource = {
+      kind: 'trade_implied',
+      from: { kind: 'converted_event_value', asset: 'ETH', quote },
+    };
+    sale.sellingCostsSource = {
+      kind: 'unit_price_override',
+      asset: 'BTC',
+      unitPrice: '0.0000043210',
+      overrideId: 'edit-42',
+    };
+    calc.disposals.push({
+      ...sale,
+      id: sale.id + 'b',
+      proceeds: '0',
+      proceedsSource: { kind: 'stated_proceeds', overrideId: 'sale-edit' },
+    });
+    const files = await unpack(JSON.stringify(calc));
+    const schedule = rows(files['valuations.csv']!);
+    expect(schedule).toHaveLength(4);
+    expect(schedule[0]).toMatchObject({
+      recordId: sale.id,
+      eventId: sale.eventId,
+      field: 'proceeds',
+      asset: sale.asset,
+      amount: sale.proceeds,
+      currency: 'USD',
+      sourceKind: 'trade_implied',
+      impliedFromKind: 'converted_event_value',
+      valuedAsset: 'ETH',
+      quoteAsset: 'fiat:JPY',
+      provider: "'" + quote.source,
+      quotedAt: quote.timestamp,
+      unitPrice: quote.unitPrice,
+      unitPriceCurrency: 'USD',
+      overrideId: '',
+    });
+    expect(schedule[1]).toMatchObject({
+      field: 'sellingCosts',
+      sourceKind: 'unit_price_override',
+      overrideId: 'edit-42',
+      unitPrice: '0.0000043210',
+      unitPriceCurrency: 'USD',
+      provider: '',
+      quotedAt: '',
+    });
+    expect(schedule[2]).toMatchObject({
+      recordId: sale.id + 'b',
+      eventId: sale.eventId,
+      sourceKind: 'stated_proceeds',
+      overrideId: 'sale-edit',
+      amount: '0',
+      unitPrice: '',
+    });
+    expect(files['calculation.json']).toBe(JSON.stringify(calc));
+  });
+
+  it('distinguishes absent legacy evidence from an explicit zero valuation', async () => {
+    const calc: Calculation = JSON.parse(fixture);
+    const sale = calc.disposals[0]!;
+    delete sale.proceedsSource;
+    const income = {
+      id: 'reward',
+      eventId: 'deposit',
+      accountId: 'broker',
+      asset: 'BTC',
+      incomeType: 'staking',
+      quantity: '1',
+      receivedAt: sale.disposedAt,
+      value: '0',
+      taxable: true,
+      ruleRefs: [],
+    };
+    calc.income = [
+      { ...income, valueSource: { kind: 'missing_price' } },
+      { ...income, id: 'receipt', taxable: false, valueSource: { kind: 'non_taxable' } },
+    ];
+    const schedule = rows((await unpack(JSON.stringify(calc)))['valuations.csv']!);
+    expect(schedule.map((r) => [r.recordId, r.field, r.sourceKind, r.amount])).toEqual([
+      [sale.id, 'proceeds', 'unrecorded', sale.proceeds],
+      [sale.id, 'sellingCosts', 'unrecorded', '0'],
+      ['reward', 'incomeValue', 'missing_price', '0'],
+      ['receipt', 'incomeValue', 'non_taxable', '0'],
+    ]);
   });
   it('packages only the selected statement, including review reasons and missing ledger sales', async () => {
     const calc = await demoBackend.calculate('broker-review', {
@@ -152,6 +246,15 @@ describe('accountant package', () => {
     );
     expect(rows(files['holdings.csv']!)).toContainEqual(
       expect.objectContaining({ accountId: '', method: 'TOTAL_AVERAGE' }),
+    );
+    expect(rows(files['valuations.csv']!)).toContainEqual(
+      expect.objectContaining({
+        eventId: 'demo:coincheck:2',
+        field: 'incomeValue',
+        currency: 'JPY',
+        amount: '25000',
+        sourceKind: 'event_value',
+      }),
     );
     expect(files['README.txt']).toContain('JPY');
   });
