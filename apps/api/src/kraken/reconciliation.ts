@@ -83,7 +83,7 @@ export async function reconcileKraken(
       'The file does not match the snapshot SHA-256.',
     );
   return withTenant(database, tenantId, async (tx) => {
-    if (!(await lockKrakenUser(tx, tenantId, userId)))
+    if (!(await lockKrakenUser(tx, tenantId, userId, reviewId ? 'update' : 'share')))
       throw new ReconciliationError(404, 'not_found', 'User not found.');
     if (reviewId) {
       const receipt = await findKrakenReceipt(tx, tenantId, userId, account, reviewId, sha256);

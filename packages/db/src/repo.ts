@@ -138,12 +138,17 @@ export interface ReconciliationCounts {
 }
 
 /** Serializes Kraken imports with reconciliation, including the first import for an account. */
-export async function lockKrakenUser(tx: Tx, tenantId: string, userId: string) {
+export async function lockKrakenUser(
+  tx: Tx,
+  tenantId: string,
+  userId: string,
+  mode: 'share' | 'update' = 'update',
+) {
   const [user] = await tx
     .select({ id: users.id })
     .from(users)
     .where(and(eq(users.tenantId, tenantId), eq(users.id, userId)))
-    .for('update');
+    .for(mode);
   return user;
 }
 
@@ -314,7 +319,7 @@ export async function saveImport(tx: Tx, input: SaveImportInput): Promise<SaveIm
         },
         setWhere: input.reviewed
           ? sql`${events.accountName} = excluded.account_name AND ${events.importerId} = excluded.importer_id`
-          : sql`${events.accountName} = excluded.account_name`,
+          : sql`${events.accountName} = excluded.account_name AND (${events.retiredByImportId} IS NULL OR ${events.importerId} = excluded.importer_id)`,
       })
       .returning({ id: events.id });
     upserted += written.length;

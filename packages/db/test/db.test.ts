@@ -8,11 +8,13 @@ import {
   createDatabase,
   createTenant,
   createUser,
+  krakenImporterId,
   listEvents,
   listOverrides,
   loadLedger,
   migrate,
   purgeUser,
+  retireKrakenEvents,
   saveImport,
   withoutTenant,
   withTenant,
@@ -63,6 +65,7 @@ async function importEvents(
   accountName: string,
   evs: LedgerEvent[],
   content = 'csv',
+  importerId = 'test.v1',
 ) {
   return withTenant(database, tenantId, (tx) =>
     saveImport(tx, {
@@ -72,7 +75,7 @@ async function importEvents(
       content: file(content),
       filename: 'x.csv',
       encoding: 'utf-8',
-      importerId: 'test.v1',
+      importerId,
       stats: {},
       warnings: [],
       events: evs,
@@ -133,6 +136,21 @@ describe('imports and events', () => {
         ['k1', 'kraken', undefined],
       ],
     );
+  });
+
+  it('only lets the owning importer reactivate a retired event', async () => {
+    const user = await newUser(tenantA);
+    const ev = buy('shared', '2025-01-01T00:00:00Z', 'spot');
+    const original = await importEvents(tenantA, user, 'spot', [ev], 'ledger', krakenImporterId);
+    await withTenant(database, tenantA, (tx) =>
+      retireKrakenEvents(tx, tenantA, user, 'spot', original.importId, [ev.id]),
+    );
+
+    const collision = await importEvents(tenantA, user, 'spot', [ev], 'other adapter');
+    expect(collision).toMatchObject({ upserted: 0, conflicts: [ev.id] });
+    expect(await withTenant(database, tenantA, (tx) => loadLedger(tx, tenantA, user))).toEqual([]);
+    const restored = await importEvents(tenantA, user, 'spot', [ev], 'ledger', krakenImporterId);
+    expect(restored).toMatchObject({ upserted: 1, conflicts: [] });
   });
 
   it('pages events by time, then id', async () => {
