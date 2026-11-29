@@ -67,8 +67,8 @@ const ALIASES: Record<string, string> = {
 
 /**
  * Maps a ticker as written in an export to a canonical `AssetId`.
- * Fiat → `fiat:XXX`; crypto → upper-case ticker. Chain-qualified ids come from on-chain
- * importers, not CSVs (data-ingestion-spec §5).
+ * Fiat → `fiat:XXX`; crypto → upper-case ticker. The canonical CSV parser handles explicit
+ * chain-qualified IDs separately from these ticker columns.
  */
 export function normalizeTicker(raw: string): AssetId {
   const t = raw.trim().toUpperCase();

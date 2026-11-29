@@ -6,6 +6,7 @@ import {
   type LedgerEvent,
 } from '@svdt/domain';
 import { normalizeTicker } from '../assets';
+import { contractAssetId } from '../contract-asset';
 import type { CsvTable } from '../csv';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from '../types';
 import { parseAmount, parseTimestamp, RowIds } from '../values';
@@ -46,17 +47,30 @@ export const canonicalCsv: CsvImporter = {
       ): AssetAmount | null | undefined => {
         const asset = cells[assetCol];
         const qtyRaw = cells[qtyCol];
-        if (!asset && !qtyRaw) return undefined;
+        const idColumn = assetCol + '_id';
+        const explicitId = cells[idColumn];
+        const token = explicitId ? contractAssetId(explicitId) : undefined;
+        if (token === null) {
+          warnings.push({
+            line,
+            code: 'unrecognized_row',
+            message: `Invalid token identifier in ${idColumn}. Use an EVM ERC-20 contract ID or a Solana token mint ID.`,
+            messageJa: `${idColumn} のトークン識別子が無効です。EVM の ERC-20 コントラクト ID または Solana のトークンミント ID を指定してください。`,
+          });
+          return null;
+        }
+        const assetId = token ?? (asset ? normalizeTicker(asset) : undefined);
+        if (!assetId && !qtyRaw) return undefined;
         const q = parseAmount(qtyRaw);
         if (q && zeroIsNone && q.isZero()) return undefined;
-        if (!asset || !q || !q.greaterThan(0)) {
+        if (!assetId || !q || !q.greaterThan(0)) {
           warn(
             'invalid_number',
             `Column ${assetCol}/${qtyCol} must hold an asset and a positive number.`,
           );
           return null;
         }
-        return { asset: normalizeTicker(asset), quantity: q.toFixed() };
+        return { asset: assetId, quantity: q.toFixed() };
       };
       const withValue = (a: AssetAmount): AssetAmount => {
         const v = parseAmount(cells['value']);
