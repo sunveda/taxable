@@ -56,6 +56,23 @@ const ja = {
     intro:
       '取引所からダウンロードしたCSVファイルを選んでください。形式は自動で判別します。同じファイルを再度取り込んでも重複しません。',
     file: 'CSVファイル',
+    templateGuide: '未対応の取引所のCSVを取り込む',
+    downloadTemplate: '標準CSVテンプレートをダウンロード',
+    templateInstructions:
+      '見出しはそのままにして、取引を1行ずつ入力し、UTF-8のCSVとして保存してください。timestamp にはタイムゾーン付きの日時を入力します（例 2025-01-02T19:00:00+09:00）。数量は正の数で入力し、type には次のいずれかを指定してください。',
+    templateTypes: {
+      trade:
+        '売買・交換。sent_asset と sent_quantity に支払った通貨と数量、received_asset と received_quantity に受け取った通貨と数量を入力します。',
+      transfer:
+        '自分の口座間の移動。送った通貨と数量を sent_asset と sent_quantity に、移動先の口座名を to_account に入力します。',
+      income:
+        '報酬などの受取。received_asset と received_quantity を入力します。ステーキング報酬の場合は income_type に staking と入力します。',
+      deposit:
+        '外部からの入庫。received_asset と received_quantity を入力します。取得原価がわかる場合は cost_basis と cost_basis_currency に入力します。',
+      withdrawal: '外部への出庫。sent_asset と sent_quantity を入力します。',
+      fee: '手数料のみの取引。fee_asset と fee_quantity を入力します。',
+      ignore: '取り込み対象から除外する行。timestamp は必要です。',
+    },
     account: '口座名',
     accountHint: '例: bitflyer, coincheck, wallet',
     format: '形式',
@@ -79,7 +96,7 @@ const ja = {
       badAccount: '口座名は英数字・ドット・ハイフン・下線（64文字以内）で入力してください。',
       tooLarge: 'ファイルが大きすぎます（4MBまで）。',
       unknownFormat:
-        '対応していない形式です。svdt標準CSV形式に変換してから取り込んでください（docs/spec/canonical-csv.md）。',
+        '対応していない形式です。下のテンプレートに取引を入力して、もう一度取り込んでください。',
       generic: '取り込みに失敗しました。',
     },
   },
@@ -299,6 +316,23 @@ const en: Dict = {
     intro:
       'Choose a CSV file exported from your exchange. The format is detected automatically, and importing the same file again never creates duplicates.',
     file: 'CSV file',
+    templateGuide: 'Import a CSV from another exchange',
+    downloadTemplate: 'Download the blank canonical CSV',
+    templateInstructions:
+      'Keep the column headers, add one transaction per row, and save as UTF-8 CSV. Include the time zone in timestamp (for example, 2025-01-02T10:00:00Z). Enter positive quantities and use one of the following values for type.',
+    templateTypes: {
+      trade:
+        'For a purchase, sale or swap, enter what you paid in sent_asset and sent_quantity and what you received in received_asset and received_quantity.',
+      transfer:
+        'For a move between your own accounts, enter sent_asset, sent_quantity and the destination account name in to_account.',
+      income:
+        'Enter received_asset and received_quantity. For staking rewards, enter staking in income_type.',
+      deposit:
+        'For coins arriving from outside, enter received_asset and received_quantity. If known, enter the original cost in cost_basis and cost_basis_currency.',
+      withdrawal: 'For coins sent outside your accounts, enter sent_asset and sent_quantity.',
+      fee: 'For a standalone fee, enter fee_asset and fee_quantity.',
+      ignore: 'Skip this row. A timestamp is still required.',
+    },
     account: 'Account name',
     accountHint: 'e.g. bitflyer, coincheck, wallet',
     format: 'Format',
@@ -322,7 +356,7 @@ const en: Dict = {
       badAccount: 'Use letters, digits, dots, hyphens or underscores (up to 64).',
       tooLarge: 'The file is too large (4 MB maximum).',
       unknownFormat:
-        'Unrecognized format. Convert it to the svdt canonical CSV first (docs/spec/canonical-csv.md).',
+        'Unrecognized format. Copy your transactions into the template below and import the completed CSV.',
       generic: 'The import failed.',
     },
   },

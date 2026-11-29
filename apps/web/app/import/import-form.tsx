@@ -62,6 +62,30 @@ export function ImportForm({
         </p>
       ) : null}
 
+      <details
+        className="explain"
+        key={state.status === 'error' ? state.error : 'guide'}
+        open={state.status === 'error' && state.error === 'unknownFormat'}
+      >
+        <summary>{tr.templateGuide}</summary>
+        <p>
+          <a href="/templates/svdt-canonical-v1.csv" download>
+            {tr.downloadTemplate}
+          </a>
+        </p>
+        <p>{tr.templateInstructions}</p>
+        <dl>
+          {Object.entries(tr.templateTypes).map(([type, description]) => (
+            <div key={type}>
+              <dt>
+                <code>{type}</code>
+              </dt>
+              <dd>{description}</dd>
+            </div>
+          ))}
+        </dl>
+      </details>
+
       {state.status === 'done' ? (
         <div style={{ marginTop: 20 }} role="status">
           <h2>{tr.result}</h2>

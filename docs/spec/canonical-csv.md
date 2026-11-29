@@ -6,6 +6,8 @@ A documented, exchange-neutral CSV that any history can be converted into. It's 
 fallback for exchanges we don't support yet, the target for partner exports (B2B), and
 the format our own "export ledger" feature will write (gap G7: data ownership).
 
+The web import screen provides a [blank template](../../apps/web/public/templates/svdt-canonical-v1.csv) and a Japanese or English guide to the supported row types.
+
 ## Rules
 - UTF-8, comma-separated, RFC 4180 quoting, first row is the header. Column order doesn't matter; unknown columns are ignored.
 - `timestamp`: ISO-8601. An offset is recommended (`2025-01-02T10:00:00Z`, `2025-01-02T19:00:00+09:00`); if it's missing, UTC is assumed.
