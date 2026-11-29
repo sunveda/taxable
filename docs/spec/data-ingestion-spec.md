@@ -98,7 +98,8 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 | Coincheck 暗号資産報酬履歴 (staking) | JP | CSV | ⏳ format needed |
 | Crypto.com App Token Wallet | US | CSV | 🟡 implemented, unverified |
 | Gemini, Robinhood Crypto, Binance.US | US | CSV, then API | ⏳ |
-| bitbank, GMO Coin, SBI VC Trade, bitTrade | JP | CSV (several may offer 業界標準フォーマット) | ⏳ |
+| bitbank brokerage (販売所 売買履歴) | JP | CSV | 🟡 implemented, unverified |
+| bitbank exchange, GMO Coin, SBI VC Trade, bitTrade | JP | CSV (several may offer 業界標準フォーマット) | ⏳ |
 | Exchange API sync (Coinbase, Kraken, bitFlyer) | US/JP | Read-only API keys (ADR-0014) | ⏳ |
 | BTC, EVM (Ethereum, Base, Arbitrum, Optimism, Polygon), Solana | all | Address import via indexer | ⏳ |
 
@@ -113,6 +114,12 @@ Choose **Token Wallet** when exporting from the Crypto.com App. Taxable reads UT
 Explicit fiat legs supply the actual payment or proceeds. Other valued legs use the native amount when available and fall back to a reported USD equivalent with a warning. A single-leg card purchase uses the native valuation as estimated cost and raises a warning to check the card charge. Unsupported kinds, including cashback, reversals and token migrations, return a source-line warning. Review them before using the report. The format has been exercised with public fixtures and still needs an anonymized customer export.
 
 For an intact Token Wallet export, the importer groups dust entries by UTC timestamp. One CRO credit and up to five distinct asset debits become one swap per debit. For several debits, the importer splits the received CRO and its stated value in proportion to the debits’ reported USD amounts, falling back to a shared native currency. The credit line carries an allocation warning and each swap links all contributing lines. Ambiguous or unallocatable groups return a warning for each row. Use complete exports for each selected date range. If someone removes a debit from a multi-asset conversion, the remaining rows can look like a valid smaller conversion because the credit carries no constituent count. A single debit needs no estimated allocation and can retain exact quantities even when the statement rounds its fiat value to zero. [Crypto.com dust conversions](https://help.crypto.com/en/articles/3701820-how-to-convert-crypto-dust-into-cro)
+
+### bitbank brokerage CSV
+
+In bitbank’s データ screen, download 販売所 → 売買履歴 → 売買. Each order records a buy or sale for yen. The importer reads the order time in Japan time and uses the account and order ID to recognize overlapping downloads. The spread is included in the price. Each imported row carries a warning because the file omits the settled yen amount. Taxable multiplies the displayed quantity by the unit price, which can differ from the account statement when the displayed quantity was rounded. [Download instructions](https://support.bitbank.cc/hc/ja/articles/360038712134) · [bitbank's column definitions](https://github.com/bitbankinc/bitbank-lab-cli/blob/288c6bcfa46a6bb1fb737cecfb5d2e2903ae0ac5/cli/tax/import-csv/brokerage-columns.ts)
+
+An identical repeated order in one file counts once. If rows disagree for the same order ID, each conflicting line receives a warning and the order is withheld from that import. Recurring purchases (定期購入) and exchange executions (取引所 約定履歴) use separate formats. Verification against a customer export is pending.
 
 ## 8. Japan-specific handling
 - **Encoding:** files may be Shift_JIS. `decodeText` tries strict UTF-8 first, then Shift_JIS. Hermes lacks Shift_JIS, so mobile uploads are decoded server-side.
