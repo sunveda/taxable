@@ -157,6 +157,46 @@ describe('read-only Kraken ledger sync', () => {
     expect(request.mock.calls).toEqual([['GetApiKeyInfo']]);
     expect(() => exportKrakenArchive(dir)).toThrow('No completed sync');
   });
+  it('retries a temporary failure on the same page with a new nonce and respects Retry-After', async () => {
+    let now = Date.now();
+    const waits: number[] = [];
+    const last = reply(page({ credit: row('XXBT', '1') }));
+    const send = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ error: [], result: info }))
+      .mockResolvedValueOnce(
+        Response.json({ error: [], result: page({ debit: row('ZUSD', '-5') }, 'next') }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 503, headers: { 'retry-after': '20' } }))
+      .mockResolvedValueOnce(new Response(new Uint8Array(last.raw)));
+    const client = krakenClient(key, secret, {
+      send,
+      now: () => now,
+      wait: async (ms) => {
+        waits.push(ms);
+        now += ms;
+      },
+    });
+    const result = await syncKraken(dir, key, client);
+    expect(result.rows).toBe(2);
+    const bodies = send.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+    expect(bodies.map((b) => b.cursor)).toEqual([undefined, undefined, 'next', 'next']);
+    expect(bodies[3].nonce - bodies[2].nonce).toBe(20_000);
+    expect(waits).toEqual([6500, 6500, 20_000]);
+  });
+  it('bounds retries on a persistent outage and fails immediately on authentication errors', async () => {
+    for (const [status, calls] of [
+      [503, 4],
+      [401, 1],
+    ] as const) {
+      const send = vi
+        .fn<typeof fetch>()
+        .mockImplementation(async () => new Response(null, { status }));
+      const client = krakenClient(key, secret, { send, wait: async () => {} });
+      await expect(client('GetApiKeyInfo')).rejects.toThrow();
+      expect(send).toHaveBeenCalledTimes(calls);
+    }
+  });
   it('signs the exact POST bytes, honors throttling and never follows redirects', async () => {
     let now = 1700000000000;
     const send = vi

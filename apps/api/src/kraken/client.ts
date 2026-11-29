@@ -3,6 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { z } from 'zod';
 
 type Endpoint = 'GetApiKeyInfo' | 'Ledgers';
+const retryableStatuses = new Set([408, 429, 500, 502, 503, 504]);
 const envelope = z.object({ error: z.array(z.string()), result: z.unknown().optional() });
 
 /** Credentials are used only by this local process. Never log the key information response. */
@@ -41,7 +42,7 @@ export function krakenClient(
         headers: { 'content-type': 'application/json', 'API-Key': key, 'API-Sign': signature },
       });
       let retryAt = 0;
-      if (response.status === 429) {
+      if (retryableStatuses.has(response.status)) {
         await response.body?.cancel();
         const header = response.headers.get('retry-after');
         if (header)
@@ -64,7 +65,7 @@ export function krakenClient(
         }
       }
       if (attempt >= 3 || retryAt - now() > 120_000)
-        throw new Error('Kraken rate limit reached. Retry the sync later.');
+        throw new Error('Kraken is temporarily unavailable or throttled. Retry the sync later.');
       nextRequestAt = Math.max(nextRequestAt, retryAt || 0, now() + 8000 * 2 ** attempt);
     }
   };
