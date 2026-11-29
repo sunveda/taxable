@@ -1,6 +1,7 @@
 import {
   mappedCsvId,
   mappedTable,
+  splitColumnMapping,
   validateColumnMapping,
   ColumnMappingError,
   type ColumnMapping,
@@ -59,14 +60,15 @@ export function importCsv(
   const records = parseCsvRecords(text);
   if (ctx.columnMapping !== undefined || ctx.importerId === mappedCsvId) {
     if (ctx.importerId && ctx.importerId !== mappedCsvId) throw new ColumnMappingError();
-    const table = mappedTable(records, validateColumnMapping(ctx.columnMapping));
+    const mapping = splitColumnMapping(validateColumnMapping(ctx.columnMapping));
+    const table = mappedTable(records, mapping);
     return {
       importer: {
         id: mappedCsvId,
         name: 'Custom CSV column mapping',
         format: { status: 'unverified', sources: [] },
       },
-      ...canonicalCsv.parse(table, ctx),
+      ...canonicalCsv.parse(table, ctx, mapping.defaultOffset),
     };
   }
   const candidates = ctx.importerId

@@ -13,6 +13,25 @@ export interface TransactionLabel {
   source: string;
   type: CanonicalTransactionType;
 }
+export type FixedUtcOffset = 'Z' | `${'+' | '-'}${string}`;
+
+/** Civil offsets from UTC−14:00 to UTC+14:00. An unknown offset (-00:00) cannot anchor local time. */
+export function isFixedUtcOffset(value: unknown): value is FixedUtcOffset {
+  return (
+    value === 'Z' ||
+    (typeof value === 'string' &&
+      value !== '-00:00' &&
+      /^[+-](?:(?:0[0-9]|1[0-3]):[0-5][0-9]|14:00)$/.test(value) &&
+      value.length === 6)
+  );
+}
+
+interface MappedColumns {
+  columns: Record<string, string>;
+  transactionTypes: TransactionLabel[];
+}
+
 export type ColumnMapping =
   | Record<string, string>
-  | { version: 2; columns: Record<string, string>; transactionTypes: TransactionLabel[] };
+  | (MappedColumns & { version: 2 })
+  | (MappedColumns & { version: 3; defaultOffset: FixedUtcOffset });

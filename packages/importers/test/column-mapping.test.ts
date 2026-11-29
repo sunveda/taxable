@@ -142,3 +142,74 @@ describe('mapped transaction labels', () => {
     );
   });
 });
+
+describe('mapped source time offsets', () => {
+  const columns = {
+    timestamp: 'Time',
+    type: 'Action',
+    received_asset: 'Asset',
+    received_quantity: 'Amount',
+    acquired_at: 'Acquired',
+  };
+  const definition = {
+    version: 3 as const,
+    columns,
+    defaultOffset: '+09:00' as const,
+    transactionTypes: [{ source: '入金', type: 'deposit' as const }],
+  };
+  const source =
+    'Time,Action,Asset,Amount,Acquired\r\n2025/01/01 00:05,入金,BTC,1,2024/12/31 23:55\r\n2024-12-31T20:00:00-05:00,入金,ETH,2,2025-01-01T00:00:00Z';
+  it('uses the chosen offset for naive times and retains explicit offsets on either field', () => {
+    const result = importCsv(source, { accountId: 'desk', columnMapping: definition });
+    expect(result.warnings).toEqual([]);
+    expect(result.events).toMatchObject([
+      { timestamp: '2025-01-01T00:05:00+09:00', acquiredAt: '2024-12-31T23:55:00+09:00' },
+      { timestamp: '2024-12-31T20:00:00-05:00', acquiredAt: '2025-01-01T00:00:00Z' },
+    ]);
+    const changed = importCsv(source, {
+      accountId: 'desk',
+      columnMapping: { ...definition, defaultOffset: '-03:30' },
+    });
+    expect(changed.events[0]?.id).toBe(result.events[0]?.id);
+    expect(changed.events[0]?.timestamp).toBe('2025-01-01T00:05:00-03:30');
+  });
+  it('compares acquisition and transaction instants after applying the offset and reports the original line', () => {
+    const invalid = importCsv(source.replace('2024/12/31 23:55', '2024-12-31T16:00:00Z'), {
+      accountId: 'desk',
+      columnMapping: definition,
+    });
+    expect(invalid.warnings).toMatchObject([{ line: 2, code: 'invalid_timestamp' }]);
+    expect(invalid.events).toHaveLength(1);
+    for (const mapping of [columns, { version: 2 as const, columns, transactionTypes: [] }]) {
+      const legacy = importCsv(source.replaceAll('入金', 'deposit'), {
+        accountId: 'desk',
+        columnMapping: mapping,
+      });
+      expect(legacy.events[0]?.timestamp).toBe('2025-01-01T00:05:00Z');
+    }
+  });
+  it('checks exact signed offsets and the versioned mapping shape', () => {
+    for (const defaultOffset of ['Z', '+00:00', '-14:00', '+14:00', '+05:45']) {
+      expect(validateColumnMapping({ ...definition, defaultOffset })).toEqual({
+        ...definition,
+        defaultOffset,
+      });
+    }
+    for (const defaultOffset of [
+      undefined,
+      null,
+      '+9:00',
+      '+14:01',
+      '-15:00',
+      '-00:00',
+      '+08:60',
+      '-02:20\n',
+      'Asia/Tokyo',
+    ]) {
+      expect(() => validateColumnMapping({ ...definition, defaultOffset })).toThrow(
+        ColumnMappingError,
+      );
+    }
+    expect(() => validateColumnMapping({ ...definition, version: 2 })).toThrow(ColumnMappingError);
+  });
+});

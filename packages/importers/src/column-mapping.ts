@@ -1,6 +1,8 @@
 import {
   canonicalTransactionTypes,
   maxEncodedMappingLength,
+  isFixedUtcOffset,
+  type FixedUtcOffset,
   type ColumnMapping,
   type TransactionLabel,
 } from '@svdt/domain';
@@ -47,24 +49,31 @@ function isMappingText(value: unknown): value is string {
 }
 const types = new Set<string>(canonicalTransactionTypes);
 
-function hasTransactionLabels(
+function isVersionedMapping(
   mapping: ColumnMapping,
-): mapping is Extract<ColumnMapping, { version: 2 }> {
-  return mapping.version === 2;
+): mapping is Extract<ColumnMapping, { version: number }> {
+  return mapping.version === 2 || mapping.version === 3;
 }
 
 export function splitColumnMapping(mapping: ColumnMapping): {
   columns: Record<string, string>;
   transactionTypes: TransactionLabel[];
+  defaultOffset: FixedUtcOffset;
 } {
-  return hasTransactionLabels(mapping) ? mapping : { columns: mapping, transactionTypes: [] };
+  if (!isVersionedMapping(mapping))
+    return { columns: mapping, transactionTypes: [], defaultOffset: 'Z' };
+  return {
+    columns: mapping.columns,
+    transactionTypes: mapping.transactionTypes,
+    defaultOffset: mapping.version === 3 ? mapping.defaultOffset : 'Z',
+  };
 }
 
 export function validateColumnMapping(value: unknown): ColumnMapping {
   if (!isRecord(value)) throw new ColumnMappingError();
   if (encodeURIComponent(JSON.stringify(value)).length > maxEncodedMappingLength)
     throw new ColumnMappingError();
-  const expanded = value.version === 2;
+  const expanded = value.version === 2 || value.version === 3;
   const rawColumns = expanded ? value.columns : value;
   if (!isRecord(rawColumns)) throw new ColumnMappingError();
   const columns: Record<string, string> = {};
@@ -75,7 +84,10 @@ export function validateColumnMapping(value: unknown): ColumnMapping {
   }
   if (!columns.timestamp || !columns.type) throw new ColumnMappingError();
   if (!expanded) return columns;
-  if (Object.keys(value).length !== 3 || !Array.isArray(value.transactionTypes))
+  if (
+    Object.keys(value).length !== (value.version === 3 ? 4 : 3) ||
+    !Array.isArray(value.transactionTypes)
+  )
     throw new ColumnMappingError();
   const seen = new Set<string>();
   const transactionTypes: TransactionLabel[] = [];
@@ -93,15 +105,21 @@ export function validateColumnMapping(value: unknown): ColumnMapping {
     seen.add(entry.source);
     transactionTypes.push({ source: entry.source, type: entry.type as TransactionLabel['type'] });
   }
+  if (value.version === 3) {
+    if (!isFixedUtcOffset(value.defaultOffset)) throw new ColumnMappingError();
+    return { version: 3, columns, transactionTypes, defaultOffset: value.defaultOffset };
+  }
   return { version: 2, columns, transactionTypes };
 }
 
 /** A mapped export starts with its header. Keep physical source line numbers for warnings and evidence. */
-export function mappedTable(records: RawRecord[], mapping: ColumnMapping): CsvTable {
+export function mappedTable(
+  records: RawRecord[],
+  { columns, transactionTypes }: ReturnType<typeof splitColumnMapping>,
+): CsvTable {
   const header = records[0];
   if (!header) throw new ColumnMappingError();
   const source = header.fields.map(normalizeHeader);
-  const { columns, transactionTypes } = splitColumnMapping(mapping);
   const aliases = new Map(transactionTypes.map(({ source, type }) => [source, type]));
   const fields = Object.entries(columns).map(([field, name]) => {
     const index = source.indexOf(name);
