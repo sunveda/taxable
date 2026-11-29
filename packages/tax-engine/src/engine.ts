@@ -25,7 +25,7 @@ import {
   type EffectContext,
 } from './effects';
 import { sortIssues } from './issues';
-import { resolveOverrides } from './overrides';
+import { resolveOverrides, type ResolvedOverrides } from './overrides';
 import { createPool, TotalAveragePool, type Pool } from './pools';
 import { summarize } from './summary';
 import type {
@@ -41,7 +41,7 @@ import type {
 } from './types';
 import { Valuer } from './valuation';
 
-export const ENGINE_VERSION = '0.4.0';
+export const ENGINE_VERSION = '0.7.0';
 
 /** One thing that happens at a point in time: a ledger event or a declared opening position. */
 interface Item {
@@ -64,6 +64,19 @@ interface Item {
  * the same input always yields the same output.
  */
 export function calculate(input: CalculationInput): CalculationResult {
+  const resolved = resolveOverrides(
+    input.events,
+    input.overrides ?? [],
+    input.rulePack.reportingCurrency,
+  );
+  return calculateResolved(input, resolved);
+}
+
+/** Runs the engine on effective events and retains the audit outcomes for their sources. */
+export function calculateResolved(
+  input: CalculationInput,
+  resolved: ResolvedOverrides,
+): CalculationResult {
   const pack = input.rulePack;
   const timeZone = pack.timeZoneFromUser && input.timeZone ? input.timeZone : pack.defaultTimeZone;
   const targetRules = pack.yearRules(input.taxYear);
@@ -81,8 +94,9 @@ export function calculate(input: CalculationInput): CalculationResult {
   };
 
   // --- Override layer (ADR-0009) ----------------------------------------------------------
-  const resolved = resolveOverrides(input.events, input.overrides ?? [], pack.reportingCurrency);
-  const eventsById = new Map(resolved.events.map((e) => [e.id, e]));
+  // An invalid correction can target a source leg consumed by a match, or the transfer itself.
+  const eventsById = new Map(input.events.map((e) => [e.id, e]));
+  for (const e of resolved.events) if (e.kind === 'transfer') eventsById.set(e.id, e);
   for (const o of resolved.outcomes) {
     if (o.status === 'event_not_found') {
       addIssue(

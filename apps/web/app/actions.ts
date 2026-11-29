@@ -1,5 +1,7 @@
 'use server';
 
+import { incomeTypes } from '@svdt/domain';
+import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { ApiError, type ImportResult, type OverrideAction } from '../lib/api-types';
@@ -120,6 +122,7 @@ export async function addOverride(form: FormData): Promise<void> {
   if (!eventId || !action) return;
   await getBackend().addOverride(session.userId, { eventId, action });
   revalidatePath('/', 'layout');
+  if (action.type === 'classify_deposit_income') redirect('/fixes#corrections');
 }
 
 /** `YYYY-MM-DD` of an instant in a time zone. */
@@ -178,6 +181,11 @@ function parseAction(
       const proceeds = num('proceeds');
       if (proceeds !== undefined && (!DECIMAL.test(proceeds) || as !== 'spent')) return null;
       return { type, as, ...(proceeds ? { proceeds } : {}) };
+    }
+    case 'classify_deposit_income': {
+      const selected = form.get('incomeType');
+      const incomeType = incomeTypes.find((choice) => choice === selected);
+      return incomeType ? { type, incomeType } : null;
     }
     case 'revoke': {
       const overrideId = String(form.get('overrideId') ?? '');

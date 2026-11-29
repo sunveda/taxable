@@ -3,6 +3,8 @@
  * strings. Hand-written until `packages/api-client` is generated from the OpenAPI document.
  */
 
+import type { IncomeType } from '@svdt/domain';
+
 export type Jurisdiction = 'us' | 'jp';
 export type Method = 'FIFO' | 'LIFO' | 'HIFO' | 'MOVING_AVERAGE' | 'TOTAL_AVERAGE';
 
@@ -10,6 +12,7 @@ export type OverrideAction =
   | { type: 'set_unit_price'; asset: string; unitPrice: string }
   | { type: 'set_cost_basis'; costBasis: string; acquiredAt?: string }
   | { type: 'classify_withdrawal'; as: 'own_wallet' | 'spent'; proceeds?: string }
+  | { type: 'classify_deposit_income'; incomeType: IncomeType }
   | { type: 'revoke'; overrideId: string };
 
 export interface AssetAmount {
@@ -35,7 +38,7 @@ export type LedgerEvent = { id: string; timestamp: string; sourceRef?: string } 
       quantity: string;
       fee?: AssetAmount;
     }
-  | { kind: 'income'; accountId: string; incomeType: string; received: AssetAmount }
+  | { kind: 'income'; accountId: string; incomeType: IncomeType; received: AssetAmount }
   | { kind: 'fee'; accountId: string; fee: AssetAmount }
   | { kind: 'external_deposit'; accountId: string; received: AssetAmount; costBasis?: unknown }
   | { kind: 'external_withdrawal'; accountId: string; sent: AssetAmount }
@@ -134,7 +137,7 @@ export interface IncomeRecord {
   eventId: string;
   accountId: string;
   asset: string;
-  incomeType: string;
+  incomeType: IncomeType;
   quantity: string;
   receivedAt: string;
   value: string;
@@ -211,7 +214,13 @@ export interface Calculation {
   lots: Lot[];
   holdings: Holding[];
   issues: Issue[];
-  overrides: { overrideId: string; eventId: string; status: string; reason?: string }[];
+  overrides: {
+    overrideId: string;
+    eventId: string;
+    status: string;
+    reason?: string;
+    appliedIncomeType?: IncomeType;
+  }[];
   transferMatches: { withdrawalId: string; depositId: string; transferId: string }[];
   summary: Summary;
 }

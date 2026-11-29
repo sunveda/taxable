@@ -1,6 +1,8 @@
 import {
   dec,
   fiatAsset,
+  incomeTypes,
+  isFiat,
   parseInstant,
   type AssetAmount,
   type CurrencyCode,
@@ -50,6 +52,9 @@ export function resolveOverrides(
       overrideId: o.id,
       eventId: o.eventId,
       status: s,
+      ...(s === 'applied' && o.action.type === 'classify_deposit_income'
+        ? { appliedIncomeType: o.action.incomeType }
+        : {}),
       ...(reason ? { reason } : {}),
     });
   };
@@ -121,6 +126,20 @@ export function resolveOverrides(
         });
         break;
       }
+      case 'classify_deposit_income': {
+        if (event.kind !== 'external_deposit') break;
+        const { id, accountId, timestamp, received, sourceRef } = event;
+        patched.set(id, {
+          kind: 'income',
+          id,
+          accountId,
+          timestamp,
+          received,
+          incomeType: action.incomeType,
+          ...(sourceRef !== undefined ? { sourceRef } : {}),
+        });
+        break;
+      }
       case 'classify_withdrawal':
         withdrawals.set(o.eventId, {
           as: action.as,
@@ -144,6 +163,7 @@ function slotOf(o: Override): string {
   switch (a.type) {
     case 'set_unit_price':
       return `${o.eventId}\u0000price\u0000${a.asset}`;
+    case 'classify_deposit_income':
     case 'set_cost_basis':
       return `${o.eventId}\u0000basis`;
     case 'classify_withdrawal':
@@ -166,6 +186,10 @@ function checkOverride(
       if (a.asset === fiatAsset(reportingCurrency)) return 'report_currency_has_no_price';
       if (!amountsOf(event).some((x) => x.asset === a.asset)) return 'asset_not_in_event';
       return nonNegative(a.unitPrice) ? null : 'invalid_amount';
+    case 'classify_deposit_income':
+      if (event.kind !== 'external_deposit' || isFiat(event.received.asset))
+        return 'event_kind_mismatch';
+      return incomeTypes.includes(a.incomeType) ? null : 'invalid_income_type';
     case 'set_cost_basis':
       if (event.kind !== 'external_deposit') return 'event_kind_mismatch';
       if (!nonNegative(a.costBasis)) return 'invalid_amount';

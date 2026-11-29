@@ -234,7 +234,10 @@ function Income({ calc, lang }: { calc: Calculation; lang: Lang }) {
               {calc.income.map((i) => (
                 <tr key={i.id}>
                   <td>
-                    {qty(i.quantity)} {asset(i.asset)} <span className="badge">{i.incomeType}</span>
+                    {qty(i.quantity)} {asset(i.asset)}{' '}
+                    <span className="badge">
+                      {t(lang).incomeLabels[i.incomeType] ?? i.incomeType}
+                    </span>
                   </td>
                   <td>{i.accountId}</td>
                   <td>{date(i.receivedAt, lang, calc.timeZone)}</td>

@@ -1,4 +1,10 @@
-import { parseInstant, type AssetAmount, type IncomeType, type LedgerEvent } from '@svdt/domain';
+import {
+  incomeTypes,
+  parseInstant,
+  type AssetAmount,
+  type IncomeType,
+  type LedgerEvent,
+} from '@svdt/domain';
 import { normalizeTicker } from '../assets';
 import type { CsvTable } from '../csv';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from '../types';
@@ -8,15 +14,6 @@ import { parseAmount, parseTimestamp, RowIds } from '../values';
  * svdt canonical CSV: our own documented format (docs/spec/canonical-csv.md). Users and
  * partners can convert any export into it, so it's the fallback for every exchange.
  */
-const INCOME_TYPES: readonly IncomeType[] = [
-  'staking',
-  'mining',
-  'airdrop',
-  'interest',
-  'hard_fork',
-  'other',
-];
-
 export const canonicalCsv: CsvImporter = {
   id: 'svdt.canonical.v1',
   name: 'svdt canonical CSV (v1)',
@@ -145,10 +142,10 @@ export const canonicalCsv: CsvImporter = {
         }
         case 'income': {
           const incomeType = (cells['income_type'] || 'other').toLowerCase() as IncomeType;
-          if (!received || !INCOME_TYPES.includes(incomeType)) {
+          if (!received || !incomeTypes.includes(incomeType)) {
             warn(
               'unrecognized_row',
-              `Income needs received_* and income_type in ${INCOME_TYPES.join(', ')}.`,
+              `Income needs received_* and income_type in ${incomeTypes.join(', ')}.`,
             );
             continue;
           }

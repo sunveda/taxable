@@ -47,6 +47,8 @@ export type OverrideAction =
    * the user owns, or crypto sold or spent (a disposal, at `proceeds` or market value).
    */
   | { type: 'classify_withdrawal'; as: 'own_wallet' | 'spent'; proceeds?: DecimalString }
+  /** Identifies an entire external crypto deposit as an income receipt. */
+  | { type: 'classify_deposit_income'; incomeType: IncomeType }
   /** Withdraws an earlier override on the same event. */
   | { type: 'revoke'; overrideId: string };
 
@@ -68,6 +70,8 @@ export interface OverrideOutcome {
    * doesn't fit its event (see `reason`). The last two also raise an issue.
    */
   status: 'applied' | 'superseded' | 'revoked' | 'event_not_found' | 'not_applicable';
+  /** Effective income classification for a corrected source deposit, including receipts outside the report year. */
+  appliedIncomeType?: IncomeType;
   reason?: string;
 }
 

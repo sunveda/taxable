@@ -1,12 +1,11 @@
-import {
-  dec,
-  parseInstant,
-  type Decimal,
-  type ExternalDepositEvent,
-  type ExternalWithdrawalEvent,
-  type LedgerEvent,
-  type TransferEvent,
-} from '@svdt/domain';
+import { dec, type Decimal } from './decimal';
+import type {
+  ExternalDepositEvent,
+  ExternalWithdrawalEvent,
+  LedgerEvent,
+  TransferEvent,
+} from './ledger';
+import { parseInstant } from './time';
 
 export interface TransferMatch {
   withdrawalId: string;
@@ -15,6 +14,8 @@ export interface TransferMatch {
 }
 
 export interface MatchOptions {
+  /** Withdrawals the user has classified as sales or payments. */
+  spentWithdrawalIds?: ReadonlySet<string>;
   /** How long after the withdrawal the deposit may arrive. Default 72 h. */
   windowHours?: number;
   /**
@@ -60,6 +61,7 @@ export function matchTransfers(
   const withdrawals: Timed<ExternalWithdrawalEvent>[] = [];
   const depositsByAsset = new Map<string, Timed<ExternalDepositEvent>[]>();
   for (const e of events) {
+    if (e.kind === 'external_withdrawal' && options.spentWithdrawalIds?.has(e.id)) continue;
     if (e.kind === 'external_withdrawal' || (e.kind === 'external_deposit' && !e.costBasis)) {
       const point = /^bitcoin:[^:]+:(in|out):([a-f0-9]{64}:[0-9]+)$/.exec(e.id);
       if (point && (e.kind === 'external_withdrawal' ? point[1] === 'out' : point[1] === 'in')) {
