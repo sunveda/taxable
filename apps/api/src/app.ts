@@ -1,3 +1,4 @@
+import { normalizeOpeningBalances } from './opening-balances';
 import { normalizeQuotes } from './price-snapshots';
 import { digest, sealReport } from './report-provenance';
 import { unreportedSalesWorksheet, WorksheetInputError } from './unreported-sales';
@@ -9,6 +10,8 @@ import {
   createUser,
   getBrokerStatement,
   getPriceSnapshot,
+  getOpeningBalance,
+  saveOpeningBalance,
   savePriceSnapshot,
   listBrokerStatements,
   saveBrokerStatement,
@@ -53,6 +56,10 @@ import {
   BrokerStatementQuery,
   BrokerStatementSchema,
   CalculateBody,
+  OpeningBalanceBody,
+  OpeningBalanceMeta,
+  OpeningBalanceParams,
+  OpeningBalance,
   PriceSnapshotBody,
   PriceSnapshotMeta,
   PriceSnapshotParams,
@@ -639,6 +646,74 @@ export function createApp(database: Database) {
     },
   );
 
+  app.openapi(
+    createRoute({
+      method: 'post',
+      path: '/v1/users/{userId}/opening-balances',
+      security,
+      description:
+        'Save an immutable declaration of opening lots for incomplete history. Lot cost basis is the total for the lot in the declared currency.',
+      middleware: [
+        bodyLimit({
+          maxSize: MAX_IMPORT_BYTES,
+          onError: (c) => c.json(errorBody('too_large', 'Opening balance exceeds 4 MiB'), 413),
+        }),
+      ] as const,
+      request: {
+        params: UserIdParams,
+        body: { required: true, content: { 'application/json': { schema: OpeningBalanceBody } } },
+      },
+      responses: {
+        200: ok(OpeningBalanceMeta, 'Already saved'),
+        201: ok(OpeningBalanceMeta, 'Created'),
+        400: err('Invalid opening balances'),
+        401: err('Authentication required'),
+        404: err('No such user'),
+        413: err('Snapshot too large'),
+        422: err('Invalid declaration'),
+      },
+    }),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      const { userId } = c.req.valid('param');
+      const { currency, positions } = c.req.valid('json');
+      const normalized = normalizeOpeningBalances(positions);
+      if ('error' in normalized)
+        return c.json(errorBody('invalid_opening_balance', normalized.error), 422);
+      const id = digest({ currency, positions: normalized.positions });
+      const saved = await tenant(c, (tx) =>
+        saveOpeningBalance(tx, c.var.caller.tenantId, userId, id, currency, normalized.positions),
+      );
+      if (!saved) return c.json(noUser, 404);
+      return c.json(saved.snapshot, saved.created ? 201 : 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/v1/users/{userId}/opening-balances/{balanceId}',
+      security,
+      description: 'Retrieve the declared opening lots and basis currency.',
+      request: { params: OpeningBalanceParams },
+      responses: {
+        200: ok(OpeningBalance, 'Saved opening lots'),
+        400: err('Invalid ID'),
+        401: err('Authentication required'),
+        404: err('No such snapshot'),
+      },
+    }),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      const { userId, balanceId } = c.req.valid('param');
+      const snapshot = await tenant(c, (tx) =>
+        getOpeningBalance(tx, c.var.caller.tenantId, userId, balanceId),
+      );
+      if (!snapshot) return c.json(errorBody('not_found', 'No such opening balance'), 404);
+      return c.json({ ...snapshot, positionCount: snapshot.positions.length }, 200);
+    },
+  );
+
   // --- Calculations -----------------------------------------------------------------------
   app.openapi(
     createRoute({
@@ -647,7 +722,7 @@ export function createApp(database: Database) {
       security,
       description:
         'Computes a tax year from the stored ledger and overrides: transfers are matched, then ' +
-        'the engine runs. Supply priceSnapshotId to use a saved price snapshot. Supply brokerStatementId to compare a saved statement to this US calculation. Supply unreportedSales to review disposals for 2025 boxes I and L across saved account statements. Derived data is recomputed on every call, never stored (ADR-0009).',
+        'the engine runs. Supply openingBalanceId for declared opening lots and priceSnapshotId for saved quotes. Supply brokerStatementId to compare a saved statement to this US calculation. Supply unreportedSales to review disposals for 2025 boxes I and L across saved account statements. Derived data is recomputed on every call, never stored (ADR-0009).',
       request: {
         params: UserIdParams,
         body: { content: { 'application/json': { schema: CalculateBody } } },
@@ -656,8 +731,10 @@ export function createApp(database: Database) {
         200: ok(CalculationSchema, 'The calculation'),
         400: err('Invalid request'),
         401: err('Missing or invalid API key'),
-        404: err('No such user, statement or price snapshot'),
-        422: err('Unsupported year or incompatible broker statement scope'),
+        404: err('No such user, statement, price snapshot or opening balance'),
+        422: err(
+          'Unsupported year, incompatible opening balance currency or broker statement scope',
+        ),
       },
     }),
     async (c) => {
@@ -688,11 +765,22 @@ export function createApp(database: Database) {
           if (body.brokerStatementId && !statement) return { error: 'missing_statement' } as const;
           if (statement && statement.taxYear !== body.taxYear)
             return { error: 'statement_year' } as const;
+          const openingBalance = body.openingBalanceId
+            ? await getOpeningBalance(tx, tenantId, userId, body.openingBalanceId)
+            : undefined;
+          if (body.openingBalanceId && !openingBalance)
+            return { error: 'missing_opening_balance' } as const;
+          if (
+            openingBalance &&
+            openingBalance.currency !== getRulePack(body.jurisdiction).reportingCurrency
+          )
+            return { error: 'basis_currency' } as const;
           const priceSnapshot = body.priceSnapshotId
             ? await getPriceSnapshot(tx, tenantId, userId, body.priceSnapshotId)
             : undefined;
           if (body.priceSnapshotId && !priceSnapshot) return { error: 'missing_prices' } as const;
           return {
+            openingBalance,
             prices: priceSnapshot?.quotes ?? [],
             statement,
             snapshots: body.unreportedSales
@@ -712,6 +800,13 @@ export function createApp(database: Database) {
       );
       if (!data) return c.json(noUser, 404);
 
+      if (data.error === 'missing_opening_balance')
+        return c.json(errorBody('not_found', 'No such opening balance'), 404);
+      if (data.error === 'basis_currency')
+        return c.json(
+          errorBody('basis_currency', 'Use opening lots declared in the report currency.'),
+          422,
+        );
       if (data.error === 'missing_prices')
         return c.json(errorBody('not_found', 'No such price snapshot'), 404);
       if (data.error === 'missing_statement')
@@ -736,6 +831,11 @@ export function createApp(database: Database) {
           taxYear: body.taxYear,
           events: matched.events,
           prices: data.prices,
+          openingPositions:
+            data.openingBalance?.positions.map((p) => ({
+              ...p,
+              reason: 'opening_balance' as const,
+            })) ?? [],
           overrides,
           ...(body.methods ? { methods: compact(body.methods) } : {}),
           ...(body.timeZone ? { timeZone: body.timeZone } : {}),
@@ -792,7 +892,9 @@ export function createApp(database: Database) {
           ledger: data.ledger,
           overrides,
           prices: input.prices ?? [],
-          openingPositions: input.openingPositions ?? [],
+          openingPositions: data.openingBalance
+            ? { currency: data.openingBalance.currency, positions: data.openingBalance.positions }
+            : [],
           settings: {
             engineVersion: result.engineVersion,
             rulePack: result.rulePack,

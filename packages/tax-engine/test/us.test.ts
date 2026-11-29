@@ -337,3 +337,41 @@ describe('US: Rev. Proc. 2024-28 safe-harbor allocation', () => {
     expect(r.issues.map((i) => i.kind)).toContain('opening_position_mismatch');
   });
 });
+
+describe('opening position inventory and lot references', () => {
+  it('initializes physical holdings for subsequent reconciliation against opening history', () => {
+    const position = {
+      accountId: 'a',
+      asset: 'BTC',
+      lots: [{ acquiredAt: '2023-01-01T12:00:00Z', quantity: '2', costBasis: '50' }],
+    };
+    const r = calculate({
+      rulePack: us,
+      taxYear: 2025,
+      events: [],
+      openingPositions: [
+        { ...position, asOf: '2024-12-20T12:00:00Z', reason: 'opening_balance' },
+        { ...position, asOf: '2025-01-01T05:00:00Z', reason: 'us_safe_harbor_2024_28' },
+      ],
+    });
+    expect(r.issues).toEqual([]);
+    expect(s(r.holdings[0]!.quantity)).toBe('2');
+  });
+  it('keeps distinct opening lots when account and asset identifiers contain separators', () => {
+    const common = {
+      asOf: '2025-01-01T12:00:00Z',
+      reason: 'opening_balance' as const,
+      lots: [{ acquiredAt: '2024-01-01T12:00:00Z', quantity: '1', costBasis: '20' }],
+    };
+    const r = calculate({
+      rulePack: us,
+      taxYear: 2025,
+      events: [],
+      openingPositions: [
+        { ...common, accountId: 'a:b', asset: 'c' },
+        { ...common, accountId: 'a', asset: 'b:c' },
+      ],
+    });
+    expect(new Set(r.lots.map((l) => l.id)).size).toBe(2);
+  });
+});

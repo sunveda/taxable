@@ -81,6 +81,16 @@ export async function createUser(
   return row ? { ...row, createdAt: row.createdAt.toISOString() } : null;
 }
 
+/** Keep the owner present until a user-scoped immutable record has been written. */
+export async function lockSnapshotOwner(tx: Tx, tenantId: string, userId: string) {
+  const [owner] = await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.tenantId, tenantId), eq(users.id, userId)))
+    .for('key share');
+  return Boolean(owner);
+}
+
 export async function getUser(tx: Tx, tenantId: string, userId: string): Promise<UserRow | null> {
   const [row] = await tx
     .select({ id: users.id, externalRef: users.externalRef, createdAt: users.createdAt })

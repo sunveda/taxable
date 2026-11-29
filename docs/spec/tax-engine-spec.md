@@ -248,7 +248,7 @@ interface. See [ADR-0003](../adr/0003-typescript-across-the-stack.md).
 | Trade fees (basis / selling costs), crypto fees as disposals, deductible-expense flag | ✅ |
 | Income at fair-market value or zero basis per rule pack | ✅ |
 | Valuation: report-currency side → event value → price quote (≤ 24 h old) → FX-converted value | ✅ |
-| Opening positions, incl. US Rev. Proc. 2024-28 safe-harbor allocation with mismatch check | ✅ |
+| Opening positions | The partner API supports [immutable ordinary opening balances](calculation-provenance.md#declare-lots-from-before-imported-history). The engine supports the US safe-harbor allocation with a mismatch check. The user-signed allocation workflow remains open. |
 | Fix queue: missing price/basis, negative balance, unmatched withdrawal, invalid method, opening-position problems; ordered by impact | ✅ |
 | Suggested resolutions (missing price, unmatched withdrawal) and override layer: price, basis, withdrawal classification, revoke; latest wins; orphaned/invalid overrides become issues | ✅ (overrides are engine input; storing them needs `apps/api`) |
 | US summary (short/long buckets, ordinary income, Form 8949 lines) | ✅ (the selected-statement worksheet adds 2025 box assignments) |

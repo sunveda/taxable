@@ -255,25 +255,26 @@ export const UnreportedWorksheet = z
   .openapi('UnreportedSalesWorksheet');
 
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
-const quoteLabel = z
+const inputLabel = z
   .string()
   .trim()
   .min(1)
   .max(256)
   .regex(/^[^\p{Cc}\p{Cs}]+$/u, 'Use printable text');
+const preciseInstant = instant.refine(
+  (value) =>
+    Number.isFinite(Date.parse(value)) &&
+    !/\.\d{3}0*[1-9]/.test(value) &&
+    new Date(value).toISOString().length === 24,
+  'Expected an ISO instant within four-digit UTC years at millisecond precision',
+);
 const quote = z
   .strictObject({
-    asset: quoteLabel,
+    asset: inputLabel,
     currency: z.string().regex(/^[A-Z]{3}$/, 'Expected a three-letter uppercase currency code'),
-    timestamp: instant.refine(
-      (value) =>
-        Number.isFinite(Date.parse(value)) &&
-        !/\.\d{3}0*[1-9]/.test(value) &&
-        new Date(value).toISOString().length === 24,
-      'Expected an ISO instant within four-digit UTC years at millisecond precision',
-    ),
+    timestamp: preciseInstant,
     unitPrice: decimal.max(128),
-    source: quoteLabel,
+    source: inputLabel,
   })
   .openapi('PriceQuote');
 export const PriceSnapshotBody = z
@@ -289,9 +290,46 @@ export const PriceSnapshot = PriceSnapshotMeta.extend({ quotes: z.array(quote) }
   'PriceSnapshot',
 );
 
+const basisCurrency = z.enum(['USD', 'JPY']);
+const openingPosition = z.strictObject({
+  accountId: inputLabel,
+  asset: inputLabel,
+  asOf: preciseInstant,
+  lots: z
+    .array(
+      z.strictObject({
+        acquiredAt: preciseInstant,
+        quantity: decimal.max(128).refine((s) => /[1-9]/.test(s), 'Lot quantity must be positive'),
+        costBasis: decimal.max(128),
+      }),
+    )
+    .min(1)
+    .max(10000),
+});
+export const OpeningBalanceBody = z
+  .strictObject({
+    currency: basisCurrency,
+    positions: z.array(openingPosition).min(1).max(1000),
+  })
+  .openapi('OpeningBalanceDeclaration');
+export const OpeningBalanceMeta = z
+  .object({
+    id: sha256,
+    currency: basisCurrency,
+    positionCount: z.number().int(),
+  })
+  .openapi('OpeningBalanceMetadata');
+export const OpeningBalance = OpeningBalanceMeta.extend({
+  positions: z.array(openingPosition),
+}).openapi('OpeningBalance');
+export const OpeningBalanceParams = UserIdParams.extend({ balanceId: sha256 });
+
 export const CalculateBody = z
   .object({
     jurisdiction: z.enum(['us', 'jp']),
+    openingBalanceId: sha256
+      .optional()
+      .describe('Use one saved opening-balance declaration in the reporting currency.'),
     priceSnapshotId: sha256
       .optional()
       .describe('Apply the saved quote snapshot belonging to this user.'),

@@ -1,7 +1,8 @@
 import type { PriceQuote } from '@svdt/domain';
 import { and, eq } from 'drizzle-orm';
 import type { Tx } from './client';
-import { priceSnapshots, users } from './schema';
+import { lockSnapshotOwner } from './repo';
+import { priceSnapshots } from './schema';
 
 export async function savePriceSnapshot(
   tx: Tx,
@@ -10,12 +11,7 @@ export async function savePriceSnapshot(
   id: string,
   quotes: PriceQuote[],
 ) {
-  const [owner] = await tx
-    .select({ id: users.id })
-    .from(users)
-    .where(and(eq(users.tenantId, tenantId), eq(users.id, userId)))
-    .for('key share');
-  if (!owner) return null;
+  if (!(await lockSnapshotOwner(tx, tenantId, userId))) return null;
   const inserted = await tx
     .insert(priceSnapshots)
     .values({ tenantId, userId, id, quotes })
