@@ -199,7 +199,10 @@ export function createApp(database: Database) {
         headers: ImportHeaders,
         body: {
           required: true,
-          content: { 'text/csv': { schema: { type: 'string', format: 'binary' } } },
+          content: {
+            'text/csv': { schema: { type: 'string', format: 'binary' } },
+            'text/tab-separated-values': { schema: { type: 'string', format: 'binary' } },
+          },
         },
       },
       responses: {

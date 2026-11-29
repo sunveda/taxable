@@ -1,5 +1,7 @@
 import {
   canonicalTransactionTypes,
+  csvDelimiters,
+  type CsvDelimiter,
   maxEncodedMappingLength,
   isFixedUtcOffset,
   type FixedUtcOffset,
@@ -52,20 +54,22 @@ const types = new Set<string>(canonicalTransactionTypes);
 function isVersionedMapping(
   mapping: ColumnMapping,
 ): mapping is Extract<ColumnMapping, { version: number }> {
-  return mapping.version === 2 || mapping.version === 3;
+  return mapping.version === 2 || mapping.version === 3 || mapping.version === 4;
 }
 
 export function splitColumnMapping(mapping: ColumnMapping): {
   columns: Record<string, string>;
   transactionTypes: TransactionLabel[];
   defaultOffset: FixedUtcOffset;
+  delimiter: CsvDelimiter;
 } {
   if (!isVersionedMapping(mapping))
-    return { columns: mapping, transactionTypes: [], defaultOffset: 'Z' };
+    return { columns: mapping, transactionTypes: [], defaultOffset: 'Z', delimiter: ',' };
   return {
     columns: mapping.columns,
     transactionTypes: mapping.transactionTypes,
-    defaultOffset: mapping.version === 3 ? mapping.defaultOffset : 'Z',
+    defaultOffset: mapping.version === 2 ? 'Z' : mapping.defaultOffset,
+    delimiter: mapping.version === 4 ? mapping.delimiter : ',',
   };
 }
 
@@ -73,7 +77,7 @@ export function validateColumnMapping(value: unknown): ColumnMapping {
   if (!isRecord(value)) throw new ColumnMappingError();
   if (encodeURIComponent(JSON.stringify(value)).length > maxEncodedMappingLength)
     throw new ColumnMappingError();
-  const expanded = value.version === 2 || value.version === 3;
+  const expanded = value.version === 2 || value.version === 3 || value.version === 4;
   const rawColumns = expanded ? value.columns : value;
   if (!isRecord(rawColumns)) throw new ColumnMappingError();
   const columns: Record<string, string> = {};
@@ -84,11 +88,8 @@ export function validateColumnMapping(value: unknown): ColumnMapping {
   }
   if (!columns.timestamp || !columns.type) throw new ColumnMappingError();
   if (!expanded) return columns;
-  if (
-    Object.keys(value).length !== (value.version === 3 ? 4 : 3) ||
-    !Array.isArray(value.transactionTypes)
-  )
-    throw new ColumnMappingError();
+  if (!Array.isArray(value.transactionTypes)) throw new ColumnMappingError();
+  const fieldCount = Object.keys(value).length;
   const seen = new Set<string>();
   const transactionTypes: TransactionLabel[] = [];
   for (const entry of value.transactionTypes) {
@@ -105,10 +106,17 @@ export function validateColumnMapping(value: unknown): ColumnMapping {
     seen.add(entry.source);
     transactionTypes.push({ source: entry.source, type: entry.type as TransactionLabel['type'] });
   }
+  if (value.version === 4) {
+    const delimiter = csvDelimiters.find((item) => item === value.delimiter);
+    if (fieldCount !== 5 || !delimiter || !isFixedUtcOffset(value.defaultOffset))
+      throw new ColumnMappingError();
+    return { version: 4, columns, transactionTypes, defaultOffset: value.defaultOffset, delimiter };
+  }
   if (value.version === 3) {
-    if (!isFixedUtcOffset(value.defaultOffset)) throw new ColumnMappingError();
+    if (fieldCount !== 4 || !isFixedUtcOffset(value.defaultOffset)) throw new ColumnMappingError();
     return { version: 3, columns, transactionTypes, defaultOffset: value.defaultOffset };
   }
+  if (fieldCount !== 3) throw new ColumnMappingError();
   return { version: 2, columns, transactionTypes };
 }
 

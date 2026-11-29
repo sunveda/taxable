@@ -76,6 +76,8 @@ const ja = {
       '先頭行の列名を選んでください。数量には正の値を使用します。取り込み後は同じ割り当てを再利用できます。',
     mappingTooLarge:
       '割り当てが保存できるサイズを超えています。使用しない列や取引の表記を削除してください。',
+    delimiter: '列の区切り文字',
+    delimiterNames: { ',': 'カンマ', ';': 'セミコロン', '\t': 'タブ' },
     sourceOffset: '時差表記がない日時のUTCオフセット',
     offsetHint:
       'UTCなら Z、日本時間なら +09:00 を入力してください。取引日時と取得日時に適用します。ファイルに記載された時差を優先します。夏時間をまたぐ場合は各行に時差を記載してください。',
@@ -385,6 +387,8 @@ const en: Dict = {
       'Choose source columns from the first row. Quantities must be positive. After import you can reuse these choices.',
     mappingTooLarge:
       'This mapping exceeds the saved mapping size limit. Remove unused columns or transaction labels.',
+    delimiter: 'Column separator',
+    delimiterNames: { ',': 'Comma', ';': 'Semicolon', '\t': 'Tab' },
     sourceOffset: 'UTC offset for timestamps without a zone',
     offsetHint:
       'Enter Z for UTC or a fixed offset such as +09:00 for Japan. Applies to transaction and acquisition times. An offset in the file takes precedence. For times spanning a daylight-saving change, include the offset on each row.',

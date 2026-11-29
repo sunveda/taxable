@@ -213,3 +213,64 @@ describe('mapped source time offsets', () => {
     expect(() => validateColumnMapping({ ...definition, version: 2 })).toThrow(ColumnMappingError);
   });
 });
+
+describe('mapped field delimiters', () => {
+  const columns = {
+    timestamp: 'Time',
+    type: 'Action',
+    received_asset: 'Coin',
+    received_quantity: 'Qty',
+  };
+  const base = {
+    version: 4 as const,
+    columns,
+    transactionTypes: [],
+    defaultOffset: '+09:00' as const,
+  };
+  it.each([';', '\t'] as const)(
+    'parses quoted %j files and keeps original lines and IDs',
+    (delimiter) => {
+      const records = [
+        ['Time', 'Action', 'Coin', 'Qty', 'Notes'],
+        ['2025-01-01 00:05', 'deposit', 'BTC', '2', 'memo, here;\t"quoted"\r\ncontinued'],
+        ['2025-01-02 00:05', 'unknown', 'ETH', '3', ''],
+      ];
+      const file = (separator: string) =>
+        '\uFEFF' +
+        records
+          .map((row) => row.map((cell) => '"' + cell.replaceAll('"', '""') + '"').join(separator))
+          .join('\r\n');
+      const parse = (separator: ',' | ';' | '\t') =>
+        importCsv(file(separator), {
+          accountId: 'desk',
+          columnMapping: { ...base, delimiter: separator },
+        });
+      const result = parse(delimiter);
+      expect(result.events).toMatchObject([
+        { kind: 'external_deposit', timestamp: '2025-01-01T00:05:00+09:00' },
+      ]);
+      expect(result.events).toEqual(parse(',').events);
+      expect(result.warnings).toMatchObject([{ line: 4, code: 'unknown_type' }]);
+      expect(() =>
+        importCsv(file(delimiter), { accountId: 'desk', columnMapping: columns }),
+      ).toThrow(ColumnMappingError);
+      expect(() =>
+        importCsv(file(delimiter) + '\r\n"unfinished', {
+          accountId: 'desk',
+          columnMapping: { ...base, delimiter },
+        }),
+      ).toThrow('line 5');
+    },
+  );
+  it('requires an explicit supported separator in version 4 and rejects it in older mappings', () => {
+    for (const delimiter of [null, undefined, '', '|', 'tab', '\n', ';;']) {
+      expect(() => validateColumnMapping({ ...base, delimiter })).toThrow(ColumnMappingError);
+    }
+    expect(() => validateColumnMapping({ ...base, delimiter: ';', version: 3 })).toThrow(
+      ColumnMappingError,
+    );
+    expect(() =>
+      validateColumnMapping({ ...base, delimiter: ';', defaultOffset: '+18:00' }),
+    ).toThrow(ColumnMappingError);
+  });
+});

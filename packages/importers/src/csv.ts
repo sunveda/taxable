@@ -1,5 +1,7 @@
 /** RFC 4180 CSV parsing, plus header-row discovery for files with preamble lines. */
 
+import type { CsvDelimiter } from '@svdt/domain';
+
 export interface CsvRow {
   /** 1-based line number where the record starts. */
   line: number;
@@ -27,7 +29,11 @@ export class UnclosedCsvQuoteError extends Error {
   }
 }
 
-export function parseCsvRecords(text: string, limit = Infinity): RawRecord[] {
+export function parseCsvRecords(
+  text: string,
+  limit = Infinity,
+  delimiter: CsvDelimiter = ',',
+): RawRecord[] {
   const src = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   const records: RawRecord[] = [];
   let fields: string[] = [];
@@ -64,7 +70,7 @@ export function parseCsvRecords(text: string, limit = Infinity): RawRecord[] {
     }
     if (ch === '"' && field === '') {
       inQuotes = true;
-    } else if (ch === ',') {
+    } else if (ch === delimiter) {
       endField();
     } else if (ch === '\r' || ch === '\n') {
       if (ch === '\r' && src[i + 1] === '\n') i++;

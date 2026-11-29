@@ -134,3 +134,9 @@ Set **UTC offset for timestamps without a zone** to the offset used by the sourc
 The mapping defaults to UTC (`Z`). Previous mappings also reopen with UTC. A saved fixed offset appears beside the filename in the reuse list. Re-importing the same source rows into the same account with a corrected offset updates their times under the original event IDs.
 
 API clients can send a version 3 definition in the same percent-encoded mapping header, for example `{"version":3,"columns":{"timestamp":"Time","type":"Action","received_asset":"Asset","received_quantity":"Amount"},"transactionTypes":[],"defaultOffset":"+09:00"}`. Supply `Z` or a signed `HH:MM` from `-14:00` through `+14:00`. The unknown offset `-00:00` is invalid as a default. Standard canonical CSV and exchange-specific importers keep their documented timestamp conventions.
+
+### Semicolon and tab-separated source files
+
+For a custom export, choose **Map CSV columns** and set **Column separator** to **Comma**, **Semicolon**, or **Tab** before selecting column names. Tab-separated files may use the `.tsv` extension. The preview and import use the selected separator for both the header and the data. Quoted fields can contain a separator, a line break, or a doubled quote. Numeric values still follow the canonical decimal format.
+
+A saved mapping restores its separator, column names, transaction labels and time offset. Earlier mappings use commas. API clients can supply a version 4 mapping with the same fields as version 3 and a `delimiter` field. Its JSON value is `","`, `";"`, or `"\t"`. Upload the original bytes as `text/csv` or `text/tab-separated-values`.

@@ -1,4 +1,9 @@
-import { canonicalTransactionTypes, isFixedUtcOffset, maxEncodedMappingLength } from '@svdt/domain';
+import {
+  csvDelimiters,
+  canonicalTransactionTypes,
+  isFixedUtcOffset,
+  maxEncodedMappingLength,
+} from '@svdt/domain';
 import { z } from '@hono/zod-openapi';
 
 /** Request/response schemas. The OpenAPI 3.1 document is generated from these (ADR-0011). */
@@ -101,6 +106,12 @@ const mappedColumns = z.object({
   ),
 });
 
+const mappedUtcOffset = z.string().refine(isFixedUtcOffset).openapi({
+  example: '+09:00',
+  description:
+    'Default for unzoned timestamps and acquisition times. Z or a signed HH:MM up to 14:00, excluding -00:00.',
+});
+
 export const ImportListSchema = z
   .object({
     data: z.array(
@@ -113,13 +124,11 @@ export const ImportListSchema = z
           .union([
             z.record(z.string(), z.string()),
             mappedColumns.extend({ version: z.literal(2) }),
+            mappedColumns.extend({ version: z.literal(3), defaultOffset: mappedUtcOffset }),
             mappedColumns.extend({
-              version: z.literal(3),
-              defaultOffset: z.string().refine(isFixedUtcOffset).openapi({
-                example: '+09:00',
-                description:
-                  'Default for unzoned timestamps and acquisition times. Z or a signed HH:MM up to 14:00, excluding -00:00.',
-              }),
+              version: z.literal(4),
+              defaultOffset: mappedUtcOffset,
+              delimiter: z.enum(csvDelimiters),
             }),
           ])
           .nullable(),
@@ -280,6 +289,6 @@ export const CalculationSchema = z
 export const ImportHeaders = z.object({
   'x-svdt-column-mapping': z.string().max(maxEncodedMappingLength).optional().openapi({
     description:
-      'Percent-encoded JSON column mapping. Version 2 adds transaction labels. Version 3 also sets the default UTC offset for unzoned transaction and acquisition times.',
+      'Percent-encoded JSON column mapping. Version 2 adds transaction labels. Version 3 also sets the default UTC offset for unzoned transaction and acquisition times. Version 4 also sets the field delimiter (comma, semicolon or tab).',
   }),
 });
