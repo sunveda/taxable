@@ -81,6 +81,10 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
       </p>
       <p className="small report-download">
         SHA-256 <code>{statement.sha256}</code>
+        <br />
+        <a href={`/broker-statements/${encodeURIComponent(statement.id)}/source`} download>
+          {tr.downloadSource}
+        </a>
       </p>
       {demo && <p className="notice">{tr.demo}</p>}
       {matched && calc ? (
