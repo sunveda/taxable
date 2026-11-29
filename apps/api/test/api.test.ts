@@ -249,6 +249,49 @@ describe('import → fix queue → override → recalculate', () => {
     expect((await call('GET', path(userId), { key: keyB })).status).toBe(404);
   });
 
+  it('filters before pagination and keeps exact source lookups scoped to the selection', async () => {
+    const user = await newUser();
+    const other = await newUser();
+    for (const [id, account] of [
+      [user, 'first'],
+      [user, 'second'],
+      [other, 'first'],
+    ] as const) {
+      expect((await importCsv(id, CSV, account)).status).toBe(201);
+    }
+    const url = `/v1/users/${user}/events`;
+    const list = async (query: string) => {
+      const res = await call('GET', url + '?' + query);
+      expect(res.status).toBe(200);
+      const page = (await res.json()) as { data: { id: string }[]; nextCursor: string | null };
+      return { ids: page.data.map(({ id }) => id), cursor: page.nextCursor };
+    };
+    expect((await list('kind=external_withdrawal')).ids).toEqual([
+      'canonical:first:t3',
+      'canonical:second:t3',
+    ]);
+    expect((await list('account=second')).ids).toEqual([
+      'canonical:second:t1',
+      'canonical:second:t2',
+      'canonical:second:t3',
+    ]);
+    const filter = 'account=second&kind=trade&limit=1';
+    const page = await list(filter);
+    expect(page.ids).toEqual(['canonical:second:t1']);
+    expect(page.cursor).toEqual(expect.any(String));
+    expect(await list(filter + '&cursor=' + encodeURIComponent(page.cursor!))).toEqual({
+      ids: ['canonical:second:t2'],
+      cursor: null,
+    });
+    expect(await list('account=first&eventId=canonical:second:t2&includeSourceRows=true')).toEqual({
+      ids: [],
+      cursor: null,
+    });
+    expect(await list('account=absent&kind=trade')).toEqual({ ids: [], cursor: null });
+    expect((await call('GET', url + '?kind=typo')).status).toBe(400);
+    expect((await call('GET', url + '?' + filter, { key: keyB })).status).toBe(404);
+  });
+
   it('returns only the selected event’s original cells when explicitly requested', async () => {
     const user = await newUser();
     const other = await newUser();
