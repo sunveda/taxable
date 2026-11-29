@@ -5,7 +5,7 @@ import type { AssetAmount, EventRow } from '../../lib/api-types';
 import { getBackend } from '../../lib/backend';
 import { getCalculation } from '../../lib/data';
 import { asset, dateTime, qty } from '../../lib/format';
-import { t, type Lang } from '../../lib/i18n';
+import { sourceLabel, t, type Lang } from '../../lib/i18n';
 import { addOverride } from '../actions';
 import { SubmitButton } from '../submit-button';
 import { DepositIncomeForm } from '../deposit-income-form';
@@ -188,11 +188,6 @@ function SpamReceipt({
       </form>
     </details>
   );
-}
-
-function sourceLabel(ref: string, lang: Lang): string {
-  const lines = /^lines? (\d+(?:,\s*\d+)*)$/.exec(ref);
-  return lines ? t(lang).tx.sourceLines(lines[1]!.split(/,\s*/).join(', ')) : ref;
 }
 
 function kindLabel(r: EventRow, lang: Lang): string {

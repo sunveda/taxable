@@ -1,9 +1,9 @@
 'use client';
 
 import { useActionState, useState } from 'react';
-import type { ImportWarning } from '../../lib/api-types';
+import type { ImportResult, ImportWarning } from '../../lib/api-types';
 import { importFile, type ImportState } from '../actions';
-import { t, type Lang } from '../../lib/i18n';
+import { sourceLabel, t, type Lang } from '../../lib/i18n';
 import { SubmitButton } from '../submit-button';
 import { WARNINGS_PER_PAGE, WarningRows } from './warning-rows';
 
@@ -81,14 +81,15 @@ export function ImportForm({
           </p>
           <p className="row">
             <span className="badge">{tr.rows(state.result.stats.rows)}</span>
-            <span className="badge good">{tr.imported(state.result.stats.imported)}</span>
+            <span className="badge">{tr.imported(state.result.stats.imported)}</span>
             <span className="badge">{tr.skipped(state.result.stats.skipped)}</span>
+            <span className="badge good">{tr.ledgerSaved(state.result.upserted)}</span>
           </p>
           {state.result.importer.status === 'unverified' ? (
             <p className="notice warn small">{tr.unverifiedNote}</p>
           ) : null}
           {state.result.conflicts.length ? (
-            <p className="notice warn small">{tr.conflicts(state.result.conflicts.length)}</p>
+            <ConflictList key={state.result.importId} result={state.result} lang={lang} />
           ) : null}
           {state.result.warnings.length ? (
             <WarningList key={state.result.importId} warnings={state.result.warnings} lang={lang} />
@@ -96,6 +97,38 @@ export function ImportForm({
         </div>
       ) : null}
     </>
+  );
+}
+
+function ConflictList({ result, lang }: { result: ImportResult; lang: Lang }) {
+  const tr = t(lang).importPage;
+  const [limit, setLimit] = useState(50);
+  return (
+    <details className="notice warn small">
+      <summary>{tr.conflicts(result.conflicts.length)}</summary>
+      <ul>
+        {result.conflicts.slice(0, limit).map((id, i) => {
+          const detail = result.conflictDetails?.[i];
+          return (
+            <li key={i}>
+              <code>{id}</code>
+              {detail && (
+                <>
+                  {' '}
+                  · {tr[detail.reason]}
+                  {detail.sourceRef && <> · {sourceLabel(detail.sourceRef, lang)}</>}
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {limit < result.conflicts.length && (
+        <button type="button" className="secondary" onClick={() => setLimit(limit + 50)}>
+          {tr.moreConflicts}
+        </button>
+      )}
+    </details>
   );
 }
 

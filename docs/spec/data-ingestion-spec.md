@@ -107,6 +107,8 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 | Bitcoin mainnet address | all | Confirmed Esplora history and offline snapshot | Implemented for one address per lookup |
 | Bitcoin xpub, EVM (Ethereum, Base, Arbitrum, Optimism, Polygon), Solana | all | Address import via indexer | ⏳ |
 
+The CSV upload response reports parsed source rows in `stats.imported` and new or updated ledger events in `upserted`. These counts can differ when one row produces multiple events, several rows produce one event, or a write is skipped. For each skipped write, `conflictDetails` returns the event ID, its source reference when available, and a reason. A later occurrence of the same ID within the file receives `duplicate_in_file`. An ID held by a different account receives `other_account`. The existing `conflicts` array lists the same IDs in the same order.
+
 ## 7a. Kraken ledger specifics
 - **Pending + credited rows.** Kraken lists a funding movement twice: pending (blank `txid`) and credited (with `txid`). A blank-`txid` deposit or withdrawal is skipped when the same `refid` has a credited row of the same type and asset. Without a credited twin it is imported, with an `assumption` warning.
 - **Spot ↔ staking.** Rows on staking assets (`DOT.S`, `ETH2.S`, …) are internal. The spot-side withdrawal or deposit is paired with the closest staking row of the same quantity (≤ 2% apart, within 14 days) and skipped too, so staking never strips basis.

@@ -106,9 +106,16 @@ export const ImportSchema = z
     stats: z.object({ rows: z.number(), imported: z.number(), skipped: z.number() }),
     warnings: z.array(WarningSchema),
     upserted: z.number().int(),
-    conflicts: z
-      .array(z.string())
-      .openapi({ description: 'Event ids already used by another account; not written.' }),
+    conflicts: z.array(z.string()).openapi({
+      description: 'IDs of ledger events skipped during saving, one per rejected occurrence.',
+    }),
+    conflictDetails: z.array(
+      z.object({
+        eventId: z.string(),
+        reason: z.enum(['duplicate_in_file', 'other_account']),
+        sourceRef: z.string().optional(),
+      }),
+    ),
   })
   .openapi('Import');
 

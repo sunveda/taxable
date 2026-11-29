@@ -85,9 +85,13 @@ const ja = {
     submitting: '取り込み中…',
     result: '取り込み結果',
     rows: (n: number) => `${n}行`,
-    imported: (n: number) => `取り込み ${n}件`,
+    imported: (n: number) => `読み取り済み ${n}行`,
     skipped: (n: number) => `スキップ ${n}件`,
-    conflicts: (n: number) => `別の口座と重複したため未登録 ${n}件`,
+    conflicts: (n: number) => `未保存の取引 ${n}件`,
+    ledgerSaved: (n: number) => `台帳に保存・更新した取引 ${n}件`,
+    duplicate_in_file: 'ファイル内の先行行と同じ取引ID',
+    other_account: '別の口座に登録済みの取引ID',
+    moreConflicts: '続きを表示',
     warnings: '注意が必要な行',
     savedWarnings: (count: number) => `注意事項 ${count}件`,
     noWarnings: 'この取り込みには注意事項がありません。',
@@ -376,9 +380,13 @@ const en: Dict = {
     submitting: 'Importing…',
     result: 'Result',
     rows: (n: number) => `${n} rows`,
-    imported: (n: number) => `${n} imported`,
+    imported: (n: number) => `${n} source row${n === 1 ? '' : 's'} parsed`,
     skipped: (n: number) => `${n} skipped`,
-    conflicts: (n: number) => `${n} not saved: id already used by another account`,
+    conflicts: (n: number) => `${n} ledger event${n === 1 ? '' : 's'} could not be saved`,
+    ledgerSaved: (n: number) => `${n} ledger event${n === 1 ? '' : 's'} saved or updated`,
+    duplicate_in_file: 'ID repeated within this file',
+    other_account: 'ID already belongs to another account',
+    moreConflicts: 'Show more conflicts',
     warnings: 'Rows that need attention',
     savedWarnings: (count: number) => `${count} warning${count === 1 ? '' : 's'}`,
     noWarnings: 'This import has no warnings.',
@@ -572,4 +580,9 @@ const en: Dict = {
 
 export function t(lang: Lang): Dict {
   return lang === 'en' ? en : ja;
+}
+
+export function sourceLabel(ref: string, lang: Lang): string {
+  const lines = /^lines? (\d+(?:,\s*\d+)*)$/.exec(ref);
+  return lines ? t(lang).tx.sourceLines(lines[1]!.split(/,\s*/).join(', ')) : ref;
 }

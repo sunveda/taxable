@@ -496,6 +496,47 @@ describe('import → fix queue → override → recalculate', () => {
     expect((await call('GET', path + '/history')).status).toBe(404);
   });
 
+  it('reports the source of skipped writes and preserves the first saved event', async () => {
+    const user = await newUser();
+    const header =
+      'timestamp,type,received_asset,received_quantity,value,value_currency,id,income_type,ledger_format';
+    const row = (id: string, value: number) =>
+      `2025-09-01T10:00:00Z,income,XYZ,1,${value},USD,${id},airdrop,svdt-ledger-v1`;
+    const original = row('canonical:first:owned', 20);
+    expect((await importCsv(user, [header, original].join('\n'), 'first')).status).toBe(201);
+    const upload = [
+      header,
+      row('canonical:first:owned', 90),
+      row('canonical:second:new', 30),
+      row('canonical:second:new', 60),
+    ].join('\n');
+    const save = await importCsv(user, upload, 'second');
+    expect(save.status).toBe(201);
+    expect(await save.json()).toMatchObject({
+      stats: { rows: 3, imported: 3, skipped: 0 },
+      upserted: 1,
+      conflicts: ['canonical:second:new', 'canonical:first:owned'],
+      conflictDetails: [
+        { eventId: 'canonical:second:new', reason: 'duplicate_in_file', sourceRef: 'line 4' },
+        { eventId: 'canonical:first:owned', reason: 'other_account', sourceRef: 'line 2' },
+      ],
+    });
+    expect(await calculate(user)).toMatchObject({
+      income: expect.arrayContaining([
+        expect.objectContaining({ eventId: 'canonical:first:owned', value: '20' }),
+        expect.objectContaining({ eventId: 'canonical:second:new', value: '30' }),
+      ]),
+    });
+    const replay = await importCsv(
+      user,
+      [header, row('canonical:second:new', 35)].join('\n'),
+      'second',
+    );
+    expect(await replay.json()).toMatchObject({ upserted: 1, conflicts: [], conflictDetails: [] });
+    const ledger = await call('GET', '/v1/users/' + user + '/events');
+    expect(((await ledger.json()) as { data: unknown[] }).data).toHaveLength(2);
+  });
+
   it('keeps a spam receipt visible and reversible through re-import and the calculation API', async () => {
     const user = await newUser();
     const csv =
