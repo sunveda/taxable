@@ -78,7 +78,15 @@ export interface TransferEvent extends EventBase {
   fee?: AssetAmount;
 }
 
-export type IncomeType = 'staking' | 'mining' | 'airdrop' | 'interest' | 'hard_fork' | 'other';
+export const incomeTypes = [
+  'staking',
+  'mining',
+  'airdrop',
+  'interest',
+  'hard_fork',
+  'other',
+] as const;
+export type IncomeType = (typeof incomeTypes)[number];
 
 /** Crypto received as income (staking reward, mining, airdrop, …). */
 export interface IncomeEvent extends EventBase {

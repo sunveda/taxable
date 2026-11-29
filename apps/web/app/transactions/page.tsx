@@ -1,10 +1,12 @@
+import { isFiat, type IncomeType } from '@svdt/domain';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { AssetAmount, EventRow } from '../../lib/api-types';
 import { getBackend } from '../../lib/backend';
+import { getCalculation } from '../../lib/data';
 import { asset, dateTime, qty } from '../../lib/format';
 import { t, type Lang } from '../../lib/i18n';
-import { getSession } from '../../lib/session';
+import { DepositIncomeForm } from '../deposit-income-form';
 
 export const metadata: Metadata = { title: 'Transactions' };
 
@@ -15,13 +17,18 @@ export default async function Transactions({
 }: {
   searchParams: Promise<{ cursor?: string }>;
 }) {
-  const session = await getSession();
+  const { session, calc } = await getCalculation();
   const tr = t(session.lang).tx;
   const { cursor } = await searchParams;
   const page = await getBackend().listEvents(session.userId, {
     limit: PAGE,
     ...(cursor ? { cursor } : {}),
   });
+  const incomeByEvent = new Map<string, IncomeType>();
+  for (const correction of calc?.overrides ?? []) {
+    if (correction.appliedIncomeType)
+      incomeByEvent.set(correction.eventId, correction.appliedIncomeType);
+  }
   const tz = session.jurisdiction === 'jp' ? 'Asia/Tokyo' : 'America/New_York';
 
   return (
@@ -54,7 +61,16 @@ export default async function Transactions({
                     <td>
                       <span className="badge">{kindLabel(r, session.lang)}</span>
                     </td>
-                    <td>{describe(r, session.lang)}</td>
+                    <td>
+                      {describe(r, session.lang)}
+                      {r.event.kind === 'external_deposit' && !isFiat(r.event.received.asset) && (
+                        <DepositIncomeForm
+                          eventId={r.id}
+                          lang={session.lang}
+                          current={incomeByEvent.get(r.id)}
+                        />
+                      )}
+                    </td>
                     <td>
                       <code>{r.id}</code>
                     </td>

@@ -40,7 +40,7 @@ export default async function Fixes() {
       </section>
 
       <section className="card">
-        <h2>{tr.fixes.resolved}</h2>
+        <h2 id="corrections">{tr.fixes.resolved}</h2>
         {overrides.length === 0 ? (
           <p className="empty">{tr.fixes.noOverrides}</p>
         ) : (
