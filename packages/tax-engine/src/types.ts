@@ -116,6 +116,18 @@ export interface ConsumedPart {
 /** `spend`: crypto sent out and reclassified by the user as sold or spent. */
 export type DisposalKind = 'sale' | 'swap' | 'fee' | 'spend';
 
+/** Evidence for the amount or unit price actually selected by the valuer. */
+export type DirectValuationSource =
+  | { kind: 'report_currency' | 'event_value'; asset: AssetId }
+  | { kind: 'price_quote' | 'converted_event_value'; asset: AssetId; quote: PriceQuote }
+  | { kind: 'unit_price_override'; asset: AssetId; unitPrice: DecimalString; overrideId: string };
+
+export type ValuationSource =
+  | DirectValuationSource
+  | { kind: 'trade_implied'; from: DirectValuationSource }
+  | { kind: 'stated_proceeds'; overrideId: string }
+  | { kind: 'missing_price' | 'non_taxable' };
+
 /** One line of realized gain or loss. Lot-based methods emit one line per lot consumed. */
 export interface Disposal {
   id: string;
@@ -129,6 +141,8 @@ export interface Disposal {
   taxYear: number;
   /** Gross amount realized, in the report currency. */
   proceeds: Decimal;
+  proceedsSource: ValuationSource;
+  sellingCostsSource?: ValuationSource;
   /** Fees and other costs of the sale, deducted from proceeds. */
   sellingCosts: Decimal;
   costBasis: Decimal;
@@ -150,6 +164,7 @@ export interface IncomeRecord {
   receivedAt: Timestamp;
   taxYear: number;
   value: Decimal;
+  valueSource: ValuationSource;
   taxable: boolean;
   ruleRefs: RuleId[];
 }

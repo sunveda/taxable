@@ -15,12 +15,14 @@ export interface WithdrawalTreatment {
   as: 'own_wallet' | 'spent';
   /** Stated proceeds in the report currency; otherwise valued at market. */
   proceeds: Decimal | null;
+  overrideId: string;
 }
 
 export interface ResolvedOverrides {
   /** Input events with price and basis overrides written into them. Same ids, same order. */
   events: LedgerEvent[];
   withdrawals: Map<EventId, WithdrawalTreatment>;
+  priceOverrides: Map<AssetAmount, { overrideId: string; unitPrice: string }>;
   /** One per input override, oldest first. */
   outcomes: OverrideOutcome[];
 }
@@ -91,6 +93,7 @@ export function resolveOverrides(
     set(o, 'applied');
   }
 
+  const priceOverrides: ResolvedOverrides['priceOverrides'] = new Map();
   const patched = new Map<EventId, LedgerEvent>();
   const withdrawals = new Map<EventId, WithdrawalTreatment>();
   for (const o of winners.values()) {
@@ -99,16 +102,15 @@ export function resolveOverrides(
     switch (action.type) {
       case 'set_unit_price': {
         const price = dec(action.unitPrice);
-        const priced = (a: AssetAmount): AssetAmount =>
-          a.asset === action.asset
-            ? {
-                ...a,
-                value: {
-                  amount: dec(a.quantity).times(price).toFixed(),
-                  currency: reportingCurrency,
-                },
-              }
-            : a;
+        const priced = (a: AssetAmount): AssetAmount => {
+          if (a.asset !== action.asset) return a;
+          const corrected = {
+            ...a,
+            value: { amount: dec(a.quantity).times(price).toFixed(), currency: reportingCurrency },
+          };
+          priceOverrides.set(corrected, { overrideId: o.id, unitPrice: price.toFixed() });
+          return corrected;
+        };
         patched.set(o.eventId, mapAmounts(event, priced));
         break;
       }
@@ -124,6 +126,7 @@ export function resolveOverrides(
       case 'classify_withdrawal':
         withdrawals.set(o.eventId, {
           as: action.as,
+          overrideId: o.id,
           proceeds: action.as === 'spent' && action.proceeds ? dec(action.proceeds) : null,
         });
         break;
@@ -135,6 +138,7 @@ export function resolveOverrides(
   return {
     events: events.map((e) => patched.get(e.id) ?? e),
     withdrawals,
+    priceOverrides,
     outcomes: ordered.map((o) => status.get(o.id)!),
   };
 }

@@ -444,6 +444,27 @@ export const ReportProvenance = z
   })
   .openapi('CalculationProvenance');
 
+const directValuationSource = z
+  .union([
+    z.object({ kind: z.enum(['report_currency', 'event_value']), asset: z.string() }),
+    z.object({ kind: z.enum(['price_quote', 'converted_event_value']), asset: z.string(), quote }),
+    z.object({
+      kind: z.literal('unit_price_override'),
+      asset: z.string(),
+      unitPrice: decimal,
+      overrideId: z.string(),
+    }),
+  ])
+  .openapi('DirectValuationSource');
+const valuationSource = z
+  .union([
+    directValuationSource,
+    z.object({ kind: z.literal('trade_implied'), from: directValuationSource }),
+    z.object({ kind: z.literal('stated_proceeds'), overrideId: z.string() }),
+    z.object({ kind: z.enum(['missing_price', 'non_taxable']) }),
+  ])
+  .openapi('ValuationSource');
+
 /**
  * The engine's CalculationResult with decimals as strings. Nested records are left open
  * here; `packages/api-client` will tighten them when it is generated.
@@ -459,8 +480,13 @@ export const CalculationSchema = z
     unreportedSalesWorksheet: UnreportedWorksheet.optional(),
     timeZone: z.string(),
     methods: z.record(z.string(), z.string()),
-    disposals: z.array(json),
-    income: z.array(json),
+    disposals: z.array(
+      z.looseObject({
+        proceedsSource: valuationSource,
+        sellingCostsSource: valuationSource.optional(),
+      }),
+    ),
+    income: z.array(z.looseObject({ valueSource: valuationSource })),
     expenses: z.array(json),
     lots: z.array(json),
     holdings: z.array(json),

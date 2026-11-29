@@ -14,7 +14,13 @@ import {
 } from '@svdt/domain';
 import type { RuleId, YearRules } from '@svdt/rule-packs';
 import type { WithdrawalTreatment } from './overrides';
-import type { DisposalKind, IssueKind, LotOrigin, SuggestedResolution } from './types';
+import type {
+  DisposalKind,
+  IssueKind,
+  LotOrigin,
+  SuggestedResolution,
+  ValuationSource,
+} from './types';
 import type { Valuer } from './valuation';
 
 /**
@@ -45,6 +51,8 @@ export type Effect =
       asset: AssetId;
       quantity: Decimal;
       proceeds: Decimal;
+      proceedsSource: ValuationSource;
+      sellingCostsSource?: ValuationSource;
       sellingCosts: Decimal;
       /** False when proceeds or costs were valued at 0 for lack of a price. */
       proceedsKnown: boolean;
@@ -75,6 +83,7 @@ export type Effect =
       incomeType: IncomeType;
       quantity: Decimal;
       value: Decimal;
+      valueSource: ValuationSource;
       taxable: boolean;
       ruleRefs: RuleId[];
     }
@@ -187,6 +196,12 @@ function missingPrice(
   };
 }
 
+interface PricedAmount {
+  value: Decimal;
+  known: boolean;
+  source: ValuationSource;
+}
+
 function valueOrIssue(
   ctx: EffectContext,
   amount: AssetAmount,
@@ -194,11 +209,11 @@ function valueOrIssue(
   eventId: EventId,
   out: Effect[],
   effect: PriceEffect,
-): { value: Decimal; known: boolean } {
+): PricedAmount {
   const v = ctx.valuer.value(amount, at);
-  if (v) return { value: v.value, known: true };
+  if (v) return { value: v.value, known: true, source: v.via };
   out.push(missingPrice(ctx, amount, at, eventId, effect));
-  return { value: ZERO, known: false };
+  return { value: ZERO, known: false, source: { kind: 'missing_price' } };
 }
 
 /** A fee paid in crypto disposes of the units (per rule pack) and may be a deductible expense. */
@@ -206,7 +221,7 @@ function feeEffects(
   ctx: EffectContext,
   accountId: AccountId,
   fee: AssetAmount,
-  feeValue: { value: Decimal; known: boolean },
+  feeValue: PricedAmount,
   opts: { asExpense: boolean },
 ): Effect[] {
   const out: Effect[] = [];
@@ -222,6 +237,7 @@ function feeEffects(
         asset: fee.asset,
         quantity,
         proceeds: feeValue.value,
+        proceedsSource: feeValue.source,
         sellingCosts: ZERO,
         proceedsKnown: feeValue.known,
         ruleRefs: [rule.rule],
@@ -309,16 +325,15 @@ export function effectsOfEvent(ctx: EffectContext, e: LedgerEvent): Effect[] {
         tradeKnown = false;
       }
 
-      let fee: { value: Decimal; known: boolean } = { value: ZERO, known: true };
+      let fee: PricedAmount | undefined;
       if (e.fee && !dec(e.fee.quantity).isZero()) {
-        const implied = tradeKnown
-          ? impliedFeeValue(ctx, e.fee, at, e.sent, e.received, tradeValue)
-          : null;
-        fee = implied
-          ? { value: implied, known: true }
-          : valueOrIssue(ctx, e.fee, at, e.id, out, 'either');
+        const implied = v ? impliedFeeValue(ctx, e.fee, at, e.sent, e.received, tradeValue) : null;
+        fee =
+          implied && v
+            ? { value: implied, known: true, source: { kind: 'trade_implied', from: v.via } }
+            : valueOrIssue(ctx, e.fee, at, e.id, out, 'either');
       }
-      const feeValue = fee.value;
+      const feeValue = fee?.value ?? ZERO;
 
       if (!sentFiat) {
         out.push({
@@ -328,8 +343,10 @@ export function effectsOfEvent(ctx: EffectContext, e: LedgerEvent): Effect[] {
           asset: e.sent.asset,
           quantity: dec(e.sent.quantity),
           proceeds: tradeValue,
+          proceedsSource: v?.via ?? { kind: 'missing_price' },
+          ...(fee ? { sellingCostsSource: fee.source } : {}),
           sellingCosts: feeValue,
-          proceedsKnown: tradeKnown && fee.known,
+          proceedsKnown: tradeKnown && (fee?.known ?? true),
           ruleRefs: [
             ...(receivedFiat ? [] : [ctx.rules.swap.rule]),
             ...(feeValue.isZero() ? [] : [ctx.rules.tradeFee.rule]),
@@ -352,7 +369,7 @@ export function effectsOfEvent(ctx: EffectContext, e: LedgerEvent): Effect[] {
       // The fee comes last: when it's paid in the asset just received, those units must
       // exist before they can be spent. Trade fees are trade costs (basis/proceeds above),
       // not separate expenses.
-      if (e.fee && !dec(e.fee.quantity).isZero()) {
+      if (e.fee && fee) {
         out.push(...feeEffects(ctx, e.accountId, e.fee, fee, { asExpense: false }));
       }
       return out;
@@ -378,7 +395,7 @@ export function effectsOfEvent(ctx: EffectContext, e: LedgerEvent): Effect[] {
     case 'income': {
       const treatment = ctx.rules.income[e.incomeType];
       const needsValue = treatment.taxableAtReceipt || treatment.basis === 'fair_market_value';
-      const value = needsValue
+      const priced = needsValue
         ? valueOrIssue(
             ctx,
             e.received,
@@ -386,8 +403,9 @@ export function effectsOfEvent(ctx: EffectContext, e: LedgerEvent): Effect[] {
             e.id,
             out,
             treatment.taxableAtReceipt ? 'raises' : 'either',
-          ).value
-        : ZERO;
+          )
+        : null;
+      const value = priced?.value ?? ZERO;
       out.push({
         type: 'income',
         accountId: e.accountId,
@@ -395,6 +413,7 @@ export function effectsOfEvent(ctx: EffectContext, e: LedgerEvent): Effect[] {
         incomeType: e.incomeType,
         quantity: dec(e.received.quantity),
         value: treatment.taxableAtReceipt ? value : ZERO,
+        valueSource: treatment.taxableAtReceipt && priced ? priced.source : { kind: 'non_taxable' },
         taxable: treatment.taxableAtReceipt,
         ruleRefs: [treatment.rule],
       });
@@ -494,8 +513,12 @@ export function effectsOfEvent(ctx: EffectContext, e: LedgerEvent): Effect[] {
       if (treatment?.as === 'spent') {
         // The user says it was sold or spent: a disposal at the stated proceeds, or at
         // market value.
-        const proceeds = treatment.proceeds
-          ? { value: treatment.proceeds, known: true }
+        const proceeds: PricedAmount = treatment.proceeds
+          ? {
+              value: treatment.proceeds,
+              known: true,
+              source: { kind: 'stated_proceeds', overrideId: treatment.overrideId },
+            }
           : valueOrIssue(ctx, e.sent, at, e.id, out, 'raises');
         out.push({
           type: 'dispose',
@@ -504,6 +527,7 @@ export function effectsOfEvent(ctx: EffectContext, e: LedgerEvent): Effect[] {
           asset: e.sent.asset,
           quantity: dec(e.sent.quantity),
           proceeds: proceeds.value,
+          proceedsSource: proceeds.source,
           sellingCosts: ZERO,
           proceedsKnown: proceeds.known,
           ruleRefs: [],

@@ -833,12 +833,26 @@ describe('saved price snapshots', () => {
       ],
     });
     const original = await (await run(user, metadata.id)).json();
-    expect(original).toMatchObject({ summary: { ordinaryIncome: '300.025' } });
+    expect(original).toMatchObject({
+      income: [
+        {
+          valueSource: {
+            kind: 'price_quote',
+            asset: 'ETH',
+            quote: { ...usd, timestamp: '2025-04-01T10:00:00.000Z' },
+          },
+        },
+      ],
+      summary: { ordinaryIncome: '300.025' },
+    });
     expect(verifyReport(original).provenance.inputs.prices).toBe(metadata.id);
     const jp = await (await run(user, metadata.id, 'jp')).json();
     expect(jp).toMatchObject({ income: [{ value: '40000' }] });
     const noQuotes = await (await run(user)).json();
-    expect(noQuotes).toMatchObject({ summary: { ordinaryIncome: '0' } });
+    expect(noQuotes).toMatchObject({
+      income: [{ valueSource: { kind: 'missing_price' } }],
+      summary: { ordinaryIncome: '0' },
+    });
     const { id: changedId } = await readMeta(
       await save(user, [{ ...usd, unitPrice: '4200' }, jpy]),
     );

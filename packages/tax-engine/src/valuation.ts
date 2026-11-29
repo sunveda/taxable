@@ -11,18 +11,14 @@ import {
   type Timestamp,
 } from '@svdt/domain';
 
+import type { DirectValuationSource } from './types';
+
 /** A quote older than this is not used. */
 const MAX_QUOTE_AGE_MS = 24 * 60 * 60 * 1000;
 
-export type ValuationSource =
-  | { kind: 'report_currency' }
-  | { kind: 'event_value' }
-  | { kind: 'price_quote'; source: string; quotedAt: Timestamp }
-  | { kind: 'converted_event_value'; source: string; quotedAt: Timestamp };
-
 export interface Valuation {
   value: Decimal;
-  via: ValuationSource;
+  via: DirectValuationSource;
 }
 
 export interface Estimate {
@@ -39,6 +35,11 @@ interface IndexedQuote {
   quote: PriceQuote;
 }
 
+/** A provider row may carry additional fields outside the public quote contract. */
+function reportQuote({ asset, currency, unitPrice, source, timestamp }: PriceQuote): PriceQuote {
+  return { asset, currency, unitPrice, source, timestamp };
+}
+
 /** Values amounts in the report currency, deterministically, from event data and quotes. */
 export class Valuer {
   private readonly index = new Map<string, IndexedQuote[]>();
@@ -46,6 +47,10 @@ export class Valuer {
   constructor(
     readonly currency: CurrencyCode,
     prices: readonly PriceQuote[],
+    private readonly priceOverrides: ReadonlyMap<
+      AssetAmount,
+      { overrideId: string; unitPrice: string }
+    >,
   ) {
     for (const quote of prices) {
       if (quote.currency !== currency) continue;
@@ -66,16 +71,22 @@ export class Valuer {
   value(amount: AssetAmount, at: Timestamp): Valuation | null {
     const quantity = dec(amount.quantity);
     if (amount.asset === fiatAsset(this.currency)) {
-      return { value: quantity, via: { kind: 'report_currency' } };
+      return { value: quantity, via: { kind: 'report_currency', asset: amount.asset } };
     }
     if (amount.value && amount.value.currency === this.currency) {
-      return { value: dec(amount.value.amount), via: { kind: 'event_value' } };
+      const correction = this.priceOverrides.get(amount);
+      return {
+        value: dec(amount.value.amount),
+        via: correction
+          ? { kind: 'unit_price_override', asset: amount.asset, ...correction }
+          : { kind: 'event_value', asset: amount.asset },
+      };
     }
     const quote = this.quote(amount.asset, at);
     if (quote) {
       return {
         value: quantity.times(dec(quote.unitPrice)),
-        via: { kind: 'price_quote', source: quote.source, quotedAt: quote.timestamp },
+        via: { kind: 'price_quote', asset: amount.asset, quote: reportQuote(quote) },
       };
     }
     const otherFiat = amount.value ? amount.value.currency : fiatCurrency(amount.asset);
@@ -85,7 +96,7 @@ export class Valuer {
         const base = amount.value ? dec(amount.value.amount) : quantity;
         return {
           value: base.times(dec(fx.unitPrice)),
-          via: { kind: 'converted_event_value', source: fx.source, quotedAt: fx.timestamp },
+          via: { kind: 'converted_event_value', asset: amount.asset, quote: reportQuote(fx) },
         };
       }
     }
