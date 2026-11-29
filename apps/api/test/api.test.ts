@@ -666,6 +666,52 @@ describe('import → fix queue → override → recalculate', () => {
   });
 });
 
+describe('saved import outcomes', () => {
+  it('retains each upload’s counts and pages its original conflicts after replay', async () => {
+    const user = await newUser();
+    const other = await newUser();
+    const rows = CSV.trim().split('\n');
+    const csv = [...rows, ...Array<string>(52).fill(rows[1]!)].join('\n');
+    const uploaded = await importCsv(user, csv);
+    expect(uploaded.status).toBe(201);
+    const { importId, conflictDetails } = (await uploaded.json()) as {
+      importId: string;
+      conflictDetails: unknown[];
+    };
+    expect(conflictDetails).toHaveLength(52);
+    const replay = await importCsv(user);
+    const { importId: second } = (await replay.json()) as { importId: string };
+    const path = (owner: string, id: string) => `/v1/users/${owner}/imports/${id}/conflicts`;
+    const get = async (url: string) => {
+      const res = await call('GET', url);
+      expect(res.status).toBe(200);
+      return res.json();
+    };
+    expect(await get(path(user, importId))).toEqual({
+      accountName: 'coinbase',
+      filename: 'history.csv',
+      total: 52,
+      data: conflictDetails.slice(0, 50),
+    });
+    expect(await get(path(user, importId) + '?offset=50')).toMatchObject({
+      total: 52,
+      data: conflictDetails.slice(50),
+    });
+    expect(await get(path(user, importId) + '?offset=60')).toMatchObject({ total: 52, data: [] });
+    expect(await get(path(user, second))).toMatchObject({ total: 0, data: [] });
+    const history = (await get(`/v1/users/${user}/imports`)) as { data: unknown[] };
+    expect(history.data).toMatchObject([
+      { id: second, upserted: 3, conflictCount: 0 },
+      { id: importId, upserted: 3, conflictCount: 52 },
+    ]);
+    expect(history.data[1]).not.toHaveProperty('conflictDetails');
+    expect((await call('GET', path(other, importId))).status).toBe(404);
+    expect((await call('GET', path(user, importId), { key: keyB })).status).toBe(404);
+    expect((await call('GET', path(user, importId) + '?limit=101')).status).toBe(400);
+    expect((await call('GET', path(user, importId), { key: null })).status).toBe(401);
+  });
+});
+
 describe('saved import warnings', () => {
   it('returns original rows in bounded pages and scopes details to the owner', async () => {
     const userId = await newUser();

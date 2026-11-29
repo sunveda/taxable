@@ -6,6 +6,7 @@ import {
   checkBitcoinSnapshot,
   getUser,
   getImportWarnings,
+  getImportConflicts,
   listEvents,
   listImports,
   listOverrides,
@@ -47,7 +48,8 @@ import {
   EventsQuery,
   ImportQuery,
   ImportIdParams,
-  WarningPageQuery,
+  ImportPageQuery,
+  ConflictPageSchema,
   WarningPageSchema,
   ImportListSchema,
   ImportSchema,
@@ -329,7 +331,7 @@ export function createApp(database: Database) {
       path: '/v1/users/{userId}/imports/{importId}/warnings',
       security,
       description: 'Saved warnings for one import, in original order.',
-      request: { params: ImportIdParams, query: WarningPageQuery },
+      request: { params: ImportIdParams, query: ImportPageQuery },
       responses: {
         200: ok(WarningPageSchema, 'A page of import warnings'),
         400: err('Invalid request'),
@@ -344,6 +346,31 @@ export function createApp(database: Database) {
         getImportWarnings(tx, c.var.caller.tenantId, userId, importId, offset, limit),
       );
       if (!page) return c.json(errorBody('not_found', 'Import not found'), 404);
+      return c.json(page, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/v1/users/{userId}/imports/{importId}/conflicts',
+      security,
+      description: 'Skipped ledger writes recorded for one upload, in original result order.',
+      request: { params: ImportIdParams, query: ImportPageQuery },
+      responses: {
+        200: ok(ConflictPageSchema, 'A page of skipped ledger writes'),
+        400: err('Invalid request'),
+        401: err('Missing or invalid API key'),
+        404: err('Import outcome not found'),
+      },
+    }),
+    async (c) => {
+      const { userId, importId } = c.req.valid('param');
+      const { offset, limit } = c.req.valid('query');
+      const page = await tenant(c, (tx) =>
+        getImportConflicts(tx, c.var.caller.tenantId, userId, importId, offset, limit),
+      );
+      if (!page) return c.json(errorBody('not_found', 'Import outcome not found'), 404);
       return c.json(page, 200);
     },
   );

@@ -80,7 +80,7 @@ const WarningSchema = z.object({
 export const ImportIdParams = UserIdParams.extend({
   importId: z.uuid().openapi({ param: { name: 'importId', in: 'path' } }),
 });
-export const WarningPageQuery = z.object({
+export const ImportPageQuery = z.object({
   offset: z.coerce.number().int().min(0).max(1_000_000_000).default(0),
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
@@ -92,6 +92,21 @@ export const WarningPageSchema = z
     data: z.array(WarningSchema),
   })
   .openapi('ImportWarningPage');
+
+const ImportConflictSchema = z.object({
+  eventId: z.string(),
+  reason: z.enum(['duplicate_in_file', 'other_account']),
+  sourceRef: z.string().optional(),
+});
+
+export const ConflictPageSchema = z
+  .object({
+    accountName: z.string(),
+    filename: z.string().nullable(),
+    total: z.number().int(),
+    data: z.array(ImportConflictSchema),
+  })
+  .openapi('ImportConflictPage');
 
 export const ImportSchema = z
   .object({
@@ -109,13 +124,7 @@ export const ImportSchema = z
     conflicts: z.array(z.string()).openapi({
       description: 'IDs of ledger events skipped during saving, one per rejected occurrence.',
     }),
-    conflictDetails: z.array(
-      z.object({
-        eventId: z.string(),
-        reason: z.enum(['duplicate_in_file', 'other_account']),
-        sourceRef: z.string().optional(),
-      }),
-    ),
+    conflictDetails: z.array(ImportConflictSchema),
   })
   .openapi('Import');
 
@@ -129,6 +138,8 @@ export const ImportListSchema = z
         importerId: z.string(),
         stats: z.object({ rows: z.number(), imported: z.number(), skipped: z.number() }),
         warningCount: z.number().int(),
+        upserted: z.number().int().nullable(),
+        conflictCount: z.number().int().nullable(),
         createdAt: z.string(),
       }),
     ),

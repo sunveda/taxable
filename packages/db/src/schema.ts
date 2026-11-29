@@ -1,3 +1,5 @@
+import type { ImportConflict } from '@svdt/domain';
+import { sql } from 'drizzle-orm';
 import {
   bigint,
   customType,
@@ -79,6 +81,20 @@ export const imports = svdt.table(
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
+);
+
+export const importOutcomes = svdt.table(
+  'import_outcomes',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    importId: uuid('import_id').notNull(),
+    upserted: integer('upserted').notNull(),
+    conflicts: jsonb('conflicts').$type<ImportConflict[]>().notNull(),
+    conflictCount: integer('conflict_count')
+      .notNull()
+      .generatedAlwaysAs(sql`jsonb_array_length(conflicts)`),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.importId] })],
 );
 
 export const events = svdt.table(

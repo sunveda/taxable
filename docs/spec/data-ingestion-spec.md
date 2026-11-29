@@ -109,6 +109,8 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 
 The CSV upload response reports parsed source rows in `stats.imported` and new or updated ledger events in `upserted`. These counts can differ when one row produces multiple events, several rows produce one event, or a write is skipped. For each skipped write, `conflictDetails` returns the event ID, its source reference when available, and a reason. A later occurrence of the same ID within the file receives `duplicate_in_file`. An ID held by a different account receives `other_account`. The existing `conflicts` array lists the same IDs in the same order.
 
+Import history records the saved count and skipped writes for each new upload. Re-importing the file creates a separate history entry and preserves the earlier result. Open the skipped-event count to see the original reasons and source lines. The API exposes them in pages at `GET /v1/users/{userId}/imports/{importId}/conflicts`. Earlier uploads have null save and conflict counts and no outcome resource. Reconstructing an old result from the current ledger would lose information about subsequent updates.
+
 ## 7a. Kraken ledger specifics
 - **Pending + credited rows.** Kraken lists a funding movement twice: pending (blank `txid`) and credited (with `txid`). A blank-`txid` deposit or withdrawal is skipped when the same `refid` has a credited row of the same type and asset. Without a credited twin it is imported, with an `assumption` warning.
 - **Spot ↔ staking.** Rows on staking assets (`DOT.S`, `ETH2.S`, …) are internal. The spot-side withdrawal or deposit is paired with the closest staking row of the same quantity (≤ 2% apart, within 14 days) and skipped too, so staking never strips basis.
