@@ -1,0 +1,4 @@
+kind,asset,quantity,date_sold,proceeds_usd,basis_usd,coverage,date_acquired,basis_reported
+sale,BTC,0.012500000000000001,2026-09-05,800.00,,noncovered,,no
+sale,ETH,0.10,2026-10-15,210.50,0,covered,2025-08-01,yes
+aggregate,USDC,12000,,12000.00,,unknown,,

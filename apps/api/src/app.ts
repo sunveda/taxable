@@ -3,6 +3,9 @@ import {
   addOverride,
   authenticate,
   createUser,
+  getBrokerStatement,
+  listBrokerStatements,
+  saveBrokerStatement,
   getUser,
   listEvents,
   listImports,
@@ -17,6 +20,9 @@ import {
   type Database,
 } from '@svdt/db';
 import {
+  BrokerStatementError,
+  InvalidCsvQuoteError,
+  parseBrokerStatement,
   csvImporters,
   decodeText,
   importCsv,
@@ -29,6 +35,12 @@ import { calculate, type Override } from '@svdt/tax-engine';
 import { bodyLimit } from 'hono/body-limit';
 import type { Context } from 'hono';
 import {
+  BrokerStatementListQuery,
+  BrokerStatementMeta,
+  BrokerStatementPage,
+  BrokerStatementParams,
+  BrokerStatementQuery,
+  BrokerStatementSchema,
   CalculateBody,
   CalculationSchema,
   CreateOverrideBody,
@@ -170,6 +182,148 @@ export function createApp(database: Database) {
       const purged = await tenant(c, (tx) => purgeUser(tx, userId));
       if (!purged) return c.json(noUser, 404);
       return c.body(null, 204);
+    },
+  );
+
+  // --- Broker-reported figures -----------------------------------------------------------
+  app.openapi(
+    createRoute({
+      method: 'post',
+      path: '/v1/users/{userId}/broker-statements',
+      security,
+      description:
+        'Save a normalized 1099-DA statement CSV separately from the transaction ledger. Identical bytes for the same account and year return the existing snapshot.',
+      middleware: [
+        bodyLimit({
+          maxSize: 1024 * 1024,
+          onError: (c) => c.json(errorBody('too_large', 'Statement exceeds 1 MiB'), 413),
+        }),
+      ] as const,
+      request: {
+        params: UserIdParams,
+        query: BrokerStatementQuery,
+        body: {
+          required: true,
+          content: { 'text/csv': { schema: { type: 'string', format: 'binary' } } },
+        },
+      },
+      responses: {
+        200: ok(BrokerStatementMeta, 'Already imported'),
+        201: ok(BrokerStatementMeta, 'Statement saved'),
+        400: err('Invalid request'),
+        401: err('Authentication required'),
+        404: err('No such user'),
+        413: err('Statement too large'),
+        415: err('Expected text/csv'),
+        422: err('Invalid statement CSV'),
+      },
+    }),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      const { userId } = c.req.valid('param');
+      const { account, taxYear } = c.req.valid('query');
+      if (c.req.header('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'text/csv')
+        return c.json(errorBody('unsupported_media_type', 'Use text/csv'), 415);
+      const content = new Uint8Array(await c.req.arrayBuffer());
+      let text: string;
+      try {
+        text = new TextDecoder('utf-8', { fatal: true }).decode(content);
+      } catch {
+        return c.json(errorBody('invalid_statement', 'Use a UTF-8 statement CSV'), 422);
+      }
+      let lines;
+      try {
+        lines = parseBrokerStatement(text, taxYear);
+      } catch (e) {
+        if (
+          e instanceof BrokerStatementError ||
+          e instanceof InvalidCsvQuoteError ||
+          e instanceof UnclosedCsvQuoteError
+        )
+          return c.json(
+            { error: { code: 'invalid_statement', line: e.line, message: e.message } },
+            422,
+          );
+        throw e;
+      }
+      const { tenantId } = c.var.caller;
+      const result = await tenant(c, (tx) =>
+        saveBrokerStatement(tx, {
+          tenantId,
+          userId,
+          accountName: account,
+          taxYear,
+          content,
+          lines,
+        }),
+      );
+      if (!result) return c.json(noUser, 404);
+      const { statement, created } = result;
+      return c.json(
+        { ...statement, createdAt: statement.createdAt.toISOString() },
+        created ? 201 : 200,
+      );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/v1/users/{userId}/broker-statements',
+      security,
+      description: 'Page through saved statement snapshots for one account and tax year.',
+      request: { params: UserIdParams, query: BrokerStatementListQuery },
+      responses: {
+        200: ok(BrokerStatementPage, 'Statement snapshots'),
+        400: err('Invalid request'),
+        401: err('Authentication required'),
+        404: err('No such user'),
+      },
+    }),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      const { userId } = c.req.valid('param');
+      const { account, taxYear, cursor } = c.req.valid('query');
+      const { tenantId } = c.var.caller;
+      const rows = await tenant(c, async (tx) =>
+        (await getUser(tx, tenantId, userId))
+          ? listBrokerStatements(tx, tenantId, userId, account, taxYear, cursor)
+          : null,
+      );
+      if (!rows) return c.json(noUser, 404);
+      const page = rows.slice(0, 50);
+      return c.json(
+        {
+          data: page.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })),
+          nextCursor: rows.length > 50 ? page[49]!.id : null,
+        },
+        200,
+      );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/v1/users/{userId}/broker-statements/{statementId}',
+      security,
+      description: 'Read the broker-reported figures and their source line numbers.',
+      request: { params: BrokerStatementParams },
+      responses: {
+        200: ok(BrokerStatementSchema, 'Statement with source lines'),
+        400: err('Invalid request'),
+        401: err('Authentication required'),
+        404: err('No such statement'),
+      },
+    }),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      const { userId, statementId } = c.req.valid('param');
+      const row = await tenant(c, (tx) =>
+        getBrokerStatement(tx, c.var.caller.tenantId, userId, statementId),
+      );
+      if (!row) return c.json(errorBody('not_found', 'No such statement'), 404);
+      return c.json({ ...row, createdAt: row.createdAt.toISOString() }, 200);
     },
   );
 

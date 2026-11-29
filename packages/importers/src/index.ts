@@ -8,7 +8,13 @@ import type { CsvImporter, ImportContext, ImportResult } from './types';
 export * from './types';
 export { decodeText } from './text';
 export { matchTransfers, type MatchOptions, type TransferMatch } from './match-transfers';
-export { parseCsvRecords, toTable, UnclosedCsvQuoteError, type CsvTable } from './csv';
+export {
+  parseCsvRecords,
+  toTable,
+  InvalidCsvQuoteError,
+  UnclosedCsvQuoteError,
+  type CsvTable,
+} from './csv';
 
 /** Registered importers. Detection prefers the importer whose required columns match most. */
 export const csvImporters: readonly CsvImporter[] = [
@@ -59,3 +65,4 @@ export function importCsv(
     ...importer.parse(table, ctx),
   };
 }
+export { parseBrokerStatement, BrokerStatementError } from './broker-statement';

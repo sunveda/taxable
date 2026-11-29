@@ -1,3 +1,4 @@
+import type { BrokerStatementLine } from '@svdt/domain';
 import {
   bigint,
   customType,
@@ -118,4 +119,21 @@ export const overrides = svdt.table(
     primaryKey({ columns: [t.tenantId, t.userId, t.id] }),
     index('overrides_in_order').on(t.tenantId, t.userId, t.seq),
   ],
+);
+
+export const brokerStatements = svdt.table(
+  'broker_statements',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    id: uuid('id').notNull().defaultRandom(),
+    accountName: text('account_name').notNull(),
+    taxYear: integer('tax_year').notNull(),
+    sha256: text('sha256').notNull(),
+    content: bytea('content').notNull(),
+    lines: jsonb('lines').$type<BrokerStatementLine[]>().notNull(),
+    lineCount: integer('line_count').notNull(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.userId, t.id] })],
 );
