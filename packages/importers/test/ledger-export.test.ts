@@ -80,6 +80,45 @@ describe('portable ledger CSV', () => {
     expect(result.events[0]?.sourceRef).toBe('line 2');
   });
 
+  it('keeps stored contract spelling in old archives and emits a portable ID on re-export', () => {
+    const stored = 'eip155:137/erc20:0x' + 'aB'.repeat(20);
+    const header = 'timestamp,type,received_asset,received_quantity,id,ledger_format';
+    const body = [
+      timestamp,
+      'deposit',
+      stored,
+      '2',
+      'canonical:old:deposit',
+      'svdt-ledger-v1',
+    ].join(',');
+    const old = importCsv(header + '\n' + body, { accountId: 'old' });
+    const event = old.events[0]!;
+    expect(event).toMatchObject({ id: 'canonical:old:deposit', received: { asset: stored } });
+    const csv = writeLedgerCsv([
+      {
+        id: event.id,
+        event,
+        occurredAt: timestamp,
+        accountName: 'old',
+        importerId: 'canonical',
+        importId: 'file',
+      },
+    ]);
+    const [columns, data] = parseCsvRecords(csv);
+    expect(data!.fields[columns!.fields.indexOf('received_asset_id')]).toBe(stored.toLowerCase());
+    expect(importCsv(csv, { accountId: 'restored' }).events[0]).toMatchObject({
+      id: event.id,
+      received: { asset: stored },
+    });
+    const other = 'eip155:1/erc20:0x' + '08'.repeat(20);
+    const withId = (id: string) =>
+      importCsv(header + ',received_asset_id\n' + body + ',' + id, { accountId: 'old' });
+    expect(withId(other).events[0]).toMatchObject({ received: { asset: other } });
+    const invalid = withId('invalid');
+    expect(invalid.events).toHaveLength(0);
+    expect(invalid.warnings).toMatchObject([{ line: 2, code: 'unrecognized_row' }]);
+  });
+
   it('rejects incomplete independent valuations', () => {
     const base =
       'timestamp,type,account,sent_asset,sent_quantity,received_asset,received_quantity,fee_value,fee_value_currency\n';

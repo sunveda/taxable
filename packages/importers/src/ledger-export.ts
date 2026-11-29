@@ -1,4 +1,4 @@
-import type { AssetAmount, LedgerEvent, ValueInput } from '@svdt/domain';
+import { contractAssetId, type AssetAmount, type LedgerEvent, type ValueInput } from '@svdt/domain';
 
 export interface LedgerExportRow {
   id: string;
@@ -38,6 +38,9 @@ const columns = [
   'source_ref',
   'ledger_format',
   'text_encoding',
+  'sent_asset_id',
+  'received_asset_id',
+  'fee_asset_id',
 ] as const;
 type Row = Partial<Record<(typeof columns)[number], string>>;
 
@@ -61,6 +64,8 @@ function setValue(
 
 function setAmount(row: Row, key: 'sent' | 'received' | 'fee', amount: AssetAmount) {
   row[`${key}_asset`] = amount.asset;
+  const token = contractAssetId(amount.asset);
+  if (token) row[`${key}_asset_id`] = token;
   row[`${key}_quantity`] = amount.quantity;
 }
 
