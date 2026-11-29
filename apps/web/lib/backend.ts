@@ -41,7 +41,6 @@ export interface Backend {
     opts: { limit: number; cursor?: string; eventId?: string },
   ): Promise<EventPage>;
   listReceiptTokenDecisions(userId: string): Promise<TokenRuleDecision[]>;
-  getReceiptTokenRules(userId: string): Promise<ReceiptTokenRules>;
   setReceiptTokenRule(
     userId: string,
     asset: string,
@@ -130,7 +129,6 @@ function httpBackend(base: string, key: string): Backend {
     listReceiptTokenDecisions: async (userId) =>
       (await call<{ data: TokenRuleDecision[] }>('GET', `${u(userId)}/receipt-token-rules/history`))
         .data,
-    getReceiptTokenRules: (userId) => call('GET', `${u(userId)}/receipt-token-rules`),
     setReceiptTokenRule: (userId, asset, rule) =>
       call('PATCH', `${u(userId)}/receipt-token-rules`, { json: { asset, rule } }),
     listOverrides: async (userId) =>

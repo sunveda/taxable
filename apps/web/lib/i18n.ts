@@ -169,7 +169,8 @@ const ja = {
     removeRule: 'ルールを削除',
     tokenRule: '入庫の扱い',
     invalidToken: 'チェーンを含むEVMのコントラクトID、またはSolanaのミントIDを入力してください。',
-    rulesUnavailable: 'トークンの入庫ルールを読み込めませんでした。',
+    rulesUnavailable:
+      'トークンの入庫ルールと変更履歴を読み込めませんでした。ページを再読み込みしてください。',
     automaticallyExcluded: 'トークンのルールでスパムとして除外',
     includeReceipt: 'この入庫だけを含める',
     editTokenRule: 'このトークンの入庫ルールを設定',
@@ -461,7 +462,8 @@ const en: Dict = {
     removeRule: 'Remove rule',
     tokenRule: 'Receipt treatment',
     invalidToken: 'Enter the full EVM contract ID or Solana mint ID, including its chain.',
-    rulesUnavailable: 'Token receipt rules could not be loaded.',
+    rulesUnavailable:
+      'Token rules and their change history could not be loaded. Reload to try again.',
     automaticallyExcluded: 'Excluded as spam by token rule',
     includeReceipt: 'Include this receipt only',
     editTokenRule: 'Set rule for this token',

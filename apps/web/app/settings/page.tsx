@@ -19,11 +19,15 @@ export default async function Settings({
   const tr = t(session.lang);
   const params = await searchParams;
   const asset = typeof params.token === 'string' ? contractAssetId(params.token) : null;
-  const backend = getBackend();
-  const [rules, history] = await Promise.all([
-    backend.getReceiptTokenRules(session.userId).catch(() => null),
-    backend.listReceiptTokenDecisions(session.userId).catch(() => null),
-  ]);
+  const history = await getBackend()
+    .listReceiptTokenDecisions(session.userId)
+    .catch(() => null);
+  const rules: ReceiptTokenRules = {};
+  // Replay this same audit snapshot oldest first, including rule removals.
+  for (const { asset, rule } of [...(history ?? [])].reverse()) {
+    if (rule === null) delete rules[asset];
+    else rules[asset] = rule;
+  }
   return (
     <>
       <div className="page-head">
@@ -100,7 +104,7 @@ export default async function Settings({
         <h2>{tr.fixes.tokenRules}</h2>
         <p>{tr.fixes.tokenRulesHelp}</p>
         {params.invalidToken && <p role="alert">{tr.fixes.invalidToken}</p>}
-        {rules === null ? (
+        {history === null ? (
           <p role="alert">{tr.fixes.rulesUnavailable}</p>
         ) : (
           <>

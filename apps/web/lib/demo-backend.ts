@@ -181,9 +181,6 @@ export const demoBackend: Backend = {
   async listReceiptTokenDecisions(userId) {
     return [...(store(userId).tokenRuleHistory ?? [])].reverse();
   },
-  async getReceiptTokenRules(userId) {
-    return { ...store(userId).receiptTokenRules };
-  },
   async setReceiptTokenRule(userId, asset, rule) {
     const id = contractAssetId(asset);
     if (!id) throw new ApiError(400, 'invalid_request', 'Invalid contract asset');
