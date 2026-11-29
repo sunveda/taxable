@@ -185,7 +185,16 @@ export interface Calculation {
   methods: Record<string, Method>;
   disposals: Disposal[];
   income: IncomeRecord[];
-  expenses: { id: string; eventId: string; asset: string; quantity: string; value: string }[];
+  expenses: {
+    id: string;
+    eventId: string;
+    accountId: string;
+    asset: string;
+    quantity: string;
+    paidAt: string;
+    value: string;
+    ruleRefs: string[];
+  }[];
   lots: Lot[];
   holdings: Holding[];
   issues: Issue[];

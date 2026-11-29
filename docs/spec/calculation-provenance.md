@@ -4,6 +4,7 @@ Save the full JSON response from `POST /v1/users/{userId}/calculations` and reta
 
 On the web Report page, choose **Download calculation (JSON)** to save the displayed calculation. The download uses the response already on screen. Keep the displayed report ID separately for the offline verification command below. Demo files carry a `demo` filename prefix and use the same verifier. When connected to an older API, the download preserves the original JSON and the page indicates that its verification ID is unavailable.
 
+The Report page also offers **Download accountant package (ZIP)** in English and Japanese. It includes the same `calculation.json`, a bilingual guide with the rule pack status, and CSV tables for summary amounts, disposals, income, expenses, holdings, lots, unresolved issues, correction outcomes and matched transfers. Use the source event and lot IDs to trace individual rows. Unknown issue impacts have empty amount cells. Demo archives carry a demo filename and an internal label. Import exact decimal and ID columns as text in spreadsheet software. Source documents and the full ledger are separate downloads.
 
 ## Check a saved file
 

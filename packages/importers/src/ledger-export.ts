@@ -1,3 +1,4 @@
+import { csvCell } from './csv-cell';
 import type { AssetAmount, LedgerEvent, ValueInput } from '@svdt/domain';
 
 export interface LedgerExportRow {
@@ -40,13 +41,6 @@ const columns = [
   'text_encoding',
 ] as const;
 type Row = Partial<Record<(typeof columns)[number], string>>;
-
-/** Keep text literal when opened in a spreadsheet, including text already starting with a quote. */
-function csvCell(value: string): string {
-  const text =
-    /^[\s\uFEFF]*[=+@'＝＋－＠-]/u.test(value) || /^[\t\r\n]/u.test(value) ? "'" + value : value;
-  return /[",\r\n]/.test(text) ? '"' + text.replaceAll('"', '""') + '"' : text;
-}
 
 function setValue(
   row: Row,
