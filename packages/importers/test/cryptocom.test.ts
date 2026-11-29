@@ -112,6 +112,77 @@ describe('Crypto.com App Token Wallet', () => {
     ]);
   });
 
+  it('splits a CRO credit using comparable debit values and accounts for every input row', () => {
+    const rows = [
+      row('UNI,-0.4,,,EUR,-8,-6', 'dust_conversion_debited'),
+      row('CRO,9,,,EUR,12,13', 'dust_conversion_credited'),
+      row('DOT,-1.2,,,EUR,-2,-3', 'dust_conversion_debited'),
+    ];
+    const r = read(rows);
+    expect(r.stats).toEqual({ rows: 3, imported: 3, skipped: 0 });
+    expect(r.events).toMatchObject([
+      {
+        kind: 'trade',
+        sourceRef: 'lines 2,3,4',
+        sent: { asset: 'DOT', quantity: '1.2' },
+        received: { asset: 'CRO', quantity: '3', value: { currency: 'EUR', amount: '4' } },
+      },
+      {
+        kind: 'trade',
+        sourceRef: 'lines 2,3,4',
+        sent: { asset: 'UNI', quantity: '0.4' },
+        received: { asset: 'CRO', quantity: '6', value: { currency: 'EUR', amount: '8' } },
+      },
+    ]);
+    expect(r.warnings).toMatchObject([{ line: 3, code: 'assumption' }]);
+    expect(read([...rows].reverse()).events).toEqual(r.events);
+    const noUsd = rows.map((r) => r.replace(/,-?\d+,dust_/, ',,dust_'));
+    const native = read(noUsd).events;
+    expect(native).toMatchObject([
+      { received: { quantity: '1.8', value: { amount: '2.4' } } },
+      { received: { quantity: '7.2', value: { amount: '9.6' } } },
+    ]);
+    expect(native.map((e) => e.id)).toEqual(r.events.map((e) => e.id));
+  });
+
+  it('keeps exact quantities for a one-asset conversion even when fiat values round to zero', () => {
+    const r = read([
+      row('CRO,0.0000130001,,,EUR,0,0', 'dust_conversion_credited'),
+      row('DAI,-0.00002,,,EUR,0,0', 'dust_conversion_debited'),
+    ]);
+    expect(r.events).toMatchObject([
+      {
+        kind: 'trade',
+        sent: { asset: 'DAI', quantity: '0.00002' },
+        received: { asset: 'CRO', quantity: '0.0000130001' },
+      },
+    ]);
+    expect(r.events[0]).not.toHaveProperty('received.value');
+    expect(r.warnings).toMatchObject([{ line: 2, code: 'assumption' }]);
+  });
+
+  it('leaves incomplete, conflicting and unallocatable conversions entirely for review', () => {
+    const credit = row('CRO,1,,,EUR,8,8', 'dust_conversion_credited');
+    const debit = row('DOT,-1,,,EUR,-8,-8', 'dust_conversion_debited');
+    for (const rows of [
+      [credit],
+      [debit],
+      [credit, credit, debit],
+      [credit, debit, debit],
+      [credit, debit, row('UNI,-1,,,USD,3,', 'dust_conversion_debited')],
+      [credit, debit, row('UNI,-1,,,EUR,0,0', 'dust_conversion_debited')],
+      [credit, debit, row('USD,-1,,,EUR,3,3', 'dust_conversion_debited')],
+      [credit, debit, row('UNI,1,,,EUR,3,3', 'dust_conversion_debited')],
+      [credit, debit.replace(date, '2025-02-14 01:02:04')],
+      [credit + ',aaa', debit + ',bbb'],
+    ]) {
+      const r = read(rows, columns + ',Transaction Hash');
+      expect(r.events).toEqual([]);
+      expect(r.stats.imported).toBe(0);
+      expect(r.warnings.map((w) => w.line)).toEqual(rows.map((_, i) => i + 2));
+    }
+  });
+
   it('counts reservations separately and reports each unsupported or inconsistent row', () => {
     const r = read([
       row('USD,-5,SOL,11,USD,5,5', 'trading.limit_order.cash_account.purchase_lock'),

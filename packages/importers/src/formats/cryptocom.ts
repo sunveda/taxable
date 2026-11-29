@@ -1,4 +1,13 @@
-import type { AssetAmount, LedgerEvent } from '@svdt/domain';
+import {
+  allocateProportionally,
+  dec,
+  type AssetAmount,
+  type LedgerEvent,
+  type Decimal,
+  type TradeEvent,
+  type ValueInput,
+} from '@svdt/domain';
+import type { CsvRow } from '../csv';
 import { isFiatTicker, normalizeTicker } from '../assets';
 import type { CsvImporter, ImportWarning } from '../types';
 import { parseAmount, parseTimestamp, RowIds } from '../values';
@@ -52,6 +61,142 @@ const operations = new Map<string, Operation>([
   ['trading.limit_order.cash_account.purchase_unlock', 'internal'],
 ]);
 
+function walletValue(cells: CsvRow['cells'], usd = false): ValueInput | undefined {
+  const currency = usd ? 'USD' : (cells['Native Currency'] ?? '').toUpperCase();
+  const amount = parseAmount(cells[usd ? 'Native Amount (in USD)' : 'Native Amount']);
+  if (currency.length === 3 && isFiatTicker(currency) && amount?.isFinite() && !amount.isZero()) {
+    return { currency, amount: amount.abs().toFixed() };
+  }
+  return undefined;
+}
+
+interface DustLeg {
+  asset: string;
+  quantity: Decimal;
+  native: ValueInput | undefined;
+  usd: ValueInput | undefined;
+}
+
+function dustTrades(
+  rows: CsvRow[],
+  timestamp: string,
+  accountId: string,
+  ids: RowIds,
+  warnings: ImportWarning[],
+): TradeEvent[] {
+  const reject = (reason: string): TradeEvent[] => {
+    for (const { line } of rows) warnings.push({ line, code: 'unrecognized_row', message: reason });
+    return [];
+  };
+  const hashes = new Set(rows.map(({ cells }) => cells['Transaction Hash']).filter(Boolean));
+  if (hashes.size > 1)
+    return reject('Dust conversion rows at this timestamp have conflicting transaction hashes.');
+  let credit: DustLeg | undefined;
+  let creditLine = 0;
+  const debits: DustLeg[] = [];
+  for (const { cells, line } of rows) {
+    const asset = normalizeTicker(cells['Currency'] ?? '');
+    const amount = parseAmount(cells['Amount']);
+    const incoming = cells['Transaction Kind'] === 'dust_conversion_credited';
+    if (
+      !asset ||
+      isFiatTicker(cells['Currency'] ?? '') ||
+      cells['To Currency'] ||
+      cells['To Amount'] ||
+      !amount?.isFinite() ||
+      amount.isZero() ||
+      amount.gt(0) !== incoming ||
+      (asset === 'CRO') !== incoming
+    ) {
+      return reject(
+        'Dust conversion has an invalid CRO credit or crypto debit. Review all rows at this timestamp.',
+      );
+    }
+    const leg = {
+      asset,
+      quantity: amount.abs(),
+      native: walletValue(cells),
+      usd: walletValue(cells, true),
+    };
+    if (incoming) {
+      if (credit)
+        return reject(
+          'Multiple CRO credits at this timestamp. The conversion groups are ambiguous.',
+        );
+      credit = leg;
+      creditLine = line;
+    } else {
+      debits.push(leg);
+    }
+  }
+  if (
+    !credit ||
+    !debits.length ||
+    debits.length > 5 ||
+    new Set(debits.map((d) => d.asset)).size !== debits.length
+  ) {
+    return reject(
+      'Expected one CRO credit and one to five distinct debit assets for a dust conversion.',
+    );
+  }
+  // The final leg absorbs the division remainder. Choose it independently of CSV row order.
+  debits.sort((a, b) => (a.asset < b.asset ? -1 : a.asset > b.asset ? 1 : 0));
+  let weights = [dec('1')];
+  if (debits.length > 1) {
+    const useUsd = debits.every((d) => d.usd);
+    const quotes = debits.map((d) => (useUsd ? d.usd : d.native));
+    if (!quotes.every((q) => q && q.currency === quotes[0]?.currency)) {
+      return reject(
+        'Cannot divide a shared CRO credit without a nonzero valuation in one currency for each debit.',
+      );
+    }
+    weights = quotes.map((q) => dec(q!.amount));
+  }
+  const split = (total: Decimal) =>
+    weights.length === 1 ? [total] : allocateProportionally(total, weights);
+  const quantities = split(credit.quantity);
+  const value = credit.native ?? credit.usd;
+  const values = value && split(dec(value.amount));
+  if (quantities.some((q) => !q.gt(0)) || values?.some((v) => !v.gt(0))) {
+    return reject('Dust conversion split exceeds the available decimal precision.');
+  }
+  if (debits.length > 1) {
+    warnings.push({
+      line: creditLine,
+      code: 'assumption',
+      message:
+        'The export reports one CRO credit. Its quantity and stated value were split in proportion to the reported debit valuations.',
+    });
+  }
+  if (!value && !debits.every((d) => d.native || d.usd)) {
+    warnings.push({
+      line: creditLine,
+      code: 'assumption',
+      message:
+        'Dust conversion quantities are recorded. Check the price because a nonzero fiat valuation is missing.',
+    });
+  }
+  const sourceRef = `lines ${rows.map((r) => r.line).join(',')}`;
+  return debits.map((debit, i) => {
+    const debitValue = debit.native ?? debit.usd;
+    const quantity = debit.quantity.toFixed();
+    return {
+      kind: 'trade',
+      id: ids.next({ kind: 'dust_conversion', timestamp, asset: debit.asset, quantity }),
+      timestamp,
+      accountId,
+      sourceRef,
+      sent: { asset: debit.asset, quantity, ...(debitValue && { value: debitValue }) },
+      received: {
+        asset: 'CRO',
+        quantity: quantities[i]!.toFixed(),
+        ...(value &&
+          values && { value: { currency: value.currency, amount: values[i]!.toFixed() } }),
+      },
+    };
+  });
+}
+
 export const cryptoComCsv: CsvImporter = {
   id: 'cryptocom.token-wallet.csv.v1',
   name: 'Crypto.com App Token Wallet (CSV)',
@@ -59,6 +204,7 @@ export const cryptoComCsv: CsvImporter = {
   format: {
     status: 'unverified',
     sources: [
+      'https://help.crypto.com/en/articles/3701820-how-to-convert-crypto-dust-into-cro',
       'https://help.crypto.com/en/articles/3438579-how-do-i-export-my-transaction-history-app',
       'https://github.com/rotki/rotki/blob/b5b3f6a47430ca17af8a6ed47c950d4215a64b44/rotkehlchen/tests/data/cryptocom_trades_list.csv',
       'https://github.com/rotki/rotki/blob/b5b3f6a47430ca17af8a6ed47c950d4215a64b44/rotkehlchen/tests/data/cryptocom_special_events.csv',
@@ -71,10 +217,23 @@ export const cryptoComCsv: CsvImporter = {
     const events: LedgerEvent[] = [];
     const warnings: ImportWarning[] = [];
     let skipped = 0;
-    for (const { cells, line } of table.rows) {
+    const dustByTime = new Map<string, CsvRow[]>();
+    for (const row of table.rows) {
+      const { cells, line } = row;
       const kind = cells['Transaction Kind'] ?? '';
       const warn = (code: ImportWarning['code'], message: string) =>
         warnings.push({ line, code, message });
+      if (kind === 'dust_conversion_debited' || kind === 'dust_conversion_credited') {
+        const timestamp = parseTimestamp(cells['Timestamp (UTC)'], 'Z');
+        if (!timestamp) {
+          warn('invalid_timestamp', 'Missing or invalid UTC timestamp for dust conversion.');
+        } else {
+          const group = dustByTime.get(timestamp);
+          if (group) group.push(row);
+          else dustByTime.set(timestamp, [row]);
+        }
+        continue;
+      }
       const operation = operations.get(kind);
       if (operation === 'internal') {
         skipped++;
@@ -100,13 +259,7 @@ export const cryptoComCsv: CsvImporter = {
       }
       const nativeCurrency = (cells['Native Currency'] ?? '').toUpperCase();
       const nativeAmount = parseAmount(cells['Native Amount']);
-      const value =
-        isFiatTicker(nativeCurrency) &&
-        nativeCurrency.length === 3 &&
-        nativeAmount?.isFinite() &&
-        !nativeAmount.isZero()
-          ? { currency: nativeCurrency, amount: nativeAmount.abs().toFixed() }
-          : undefined;
+      const value = walletValue(cells);
       const asset = normalizeTicker(currency);
       const leg = { asset, quantity: amount.abs().toFixed() };
       // The same movement can be re-exported in a different display language or native currency.
@@ -126,13 +279,13 @@ export const cryptoComCsv: CsvImporter = {
       });
       const valued = (side: AssetAmount): AssetAmount => {
         if (value) return { ...side, value };
-        const usd = parseAmount(cells['Native Amount (in USD)']);
-        if (usd?.isFinite() && !usd.isZero()) {
+        const usd = walletValue(cells, true);
+        if (usd) {
           warn(
             'assumption',
             'Native valuation is unavailable. Used the USD valuation reported in the same row.',
           );
-          return { ...side, value: { currency: 'USD', amount: usd.abs().toFixed() } };
+          return { ...side, value: usd };
         }
         if (cells['Native Amount'] || nativeCurrency || cells['Native Amount (in USD)']) {
           warn(
@@ -208,10 +361,19 @@ export const cryptoComCsv: CsvImporter = {
         warn('unrecognized_row', `Unexpected amount direction for "${kind}".`);
       }
     }
+    let imported = events.length;
+    for (const [timestamp, rows] of dustByTime) {
+      const trades = dustTrades(rows, timestamp, accountId, ids, warnings);
+      if (trades.length) {
+        events.push(...trades);
+        imported += rows.length;
+      }
+    }
+    warnings.sort((a, b) => (a.line ?? 0) - (b.line ?? 0));
     return {
       events,
       warnings,
-      stats: { rows: table.rows.length, imported: events.length, skipped },
+      stats: { rows: table.rows.length, imported, skipped },
     };
   },
 };
