@@ -1,9 +1,11 @@
+import { matchesLedgerFilters } from '@svdt/domain';
 import { hash } from 'node:crypto';
 import {
   importCsv as parseCsv,
   ledgerExportFormat,
   parseBrokerStatement,
   writeLedgerCsv,
+  writeLedgerSelection,
   readSourceRows,
   decodeText,
   matchTransfers,
@@ -215,8 +217,8 @@ export const demoBackend: Backend = {
   async listEvents(userId, { limit, cursor, eventId, account, kind }) {
     const s = store(userId);
     const match = eventId ? s.events.get(eventId) : undefined;
-    const accepts = (row: EventRow) =>
-      (!account || row.accountName === account) && (!kind || row.event.kind === kind);
+    const filters = { ...(account && { account }), ...(kind && { kind }) };
+    const accepts = (row: EventRow) => matchesLedgerFilters(row, filters);
     if (match && accepts(match)) {
       const file = csvSources.get(match);
       return {
@@ -236,9 +238,15 @@ export const demoBackend: Backend = {
     return { data, nextCursor: next };
   },
 
-  async exportLedger(userId, format) {
+  async exportLedger(userId, format, filters) {
     const s = store(userId);
     const events = sortedEvents(s);
+    if (filters) {
+      const rows = events.filter((row) => matchesLedgerFilters(row, filters));
+      return new Response(
+        format === 'csv' ? writeLedgerCsv(rows) : writeLedgerSelection(rows, filters),
+      );
+    }
     const body =
       format === 'csv'
         ? writeLedgerCsv(events)

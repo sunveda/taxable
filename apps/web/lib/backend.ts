@@ -1,4 +1,5 @@
 import 'server-only';
+import { matchesLedgerFilters, type LedgerEventFilters } from '@svdt/domain';
 import {
   ApiError,
   type Calculation,
@@ -57,7 +58,11 @@ export interface Backend {
     cursor?: string,
   ): Promise<{ data: StatementMeta[]; nextCursor: string | null }>;
   getStatement(userId: string, id: string): Promise<Statement>;
-  exportLedger(userId: string, format: 'json' | 'csv'): Promise<Response>;
+  exportLedger(
+    userId: string,
+    format: 'json' | 'csv',
+    filters?: LedgerEventFilters,
+  ): Promise<Response>;
   listImports(userId: string): Promise<ImportSummary[]>;
   listEvents(
     userId: string,
@@ -181,7 +186,10 @@ function httpBackend(base: string, key: string): Backend {
     },
     getStatement: (userId, id) =>
       call('GET', `${u(userId)}/broker-statements/${encodeURIComponent(id)}`),
-    exportLedger: (userId, format) => request('GET', `${u(userId)}/ledger-export?format=${format}`),
+    exportLedger: (userId, format, filters) => {
+      const q = new URLSearchParams({ format, ...filters });
+      return request('GET', `${u(userId)}/ledger-export${filters ? '/selection' : ''}?${q}`);
+    },
     importCsv: (userId, { account, filename, importerId, content }) => {
       const q = new URLSearchParams({ account });
       if (filename) q.set('filename', filename);
@@ -203,12 +211,10 @@ function httpBackend(base: string, key: string): Backend {
       // Older servers ignore unknown query parameters. Keep their page cursor usable,
       // but never show a different account, kind, or event as a match.
       if (!eventId && !account && !kind) return page;
+      const filters = { ...(account && { account }), ...(kind && { kind }) };
       return {
         data: page.data.filter(
-          (row) =>
-            (!eventId || row.id === eventId) &&
-            (!account || row.accountName === account) &&
-            (!kind || row.event.kind === kind),
+          (row) => (!eventId || row.id === eventId) && matchesLedgerFilters(row, filters),
         ),
         nextCursor: eventId ? null : page.nextCursor,
       };

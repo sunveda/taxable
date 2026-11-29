@@ -28,6 +28,9 @@ export default async function Transactions({
   const kind = ledgerEventKinds.find((value) => value === selectedKind);
   if (selectedKind && !kind) notFound();
   const filters = { ...(account && { account }), ...(kind && { kind }) };
+  const filtered = !!(account || kind);
+  const downloadUrl = (format: 'json' | 'csv') =>
+    '/transactions/export?' + new URLSearchParams({ format, ...filters });
   const listQuery = { ...filters, ...(cursor && { cursor }) };
   const page = await getBackend().listEvents(session.userId, {
     limit: PAGE,
@@ -40,16 +43,18 @@ export default async function Transactions({
     <>
       <div className="page-head">
         <h1>{tr.title}</h1>
-        <nav className="row" aria-label={tr.exportAll}>
-          <a className="button secondary" href="/transactions/export?format=json" download>
-            {tr.downloadJson}
+        <nav className="row" aria-label={filtered ? tr.exportMatching : tr.exportAll}>
+          <a className="button secondary" href={downloadUrl('json')} download>
+            {filtered ? tr.matchingJson : tr.downloadJson}
           </a>
-          <a className="button secondary" href="/transactions/export?format=csv" download>
-            {tr.downloadCsv}
+          <a className="button secondary" href={downloadUrl('csv')} download>
+            {filtered ? tr.matchingCsv : tr.downloadCsv}
           </a>
-          <a href="/schemas/ledger-export-v1.schema.json" download>
-            {tr.schema}
-          </a>
+          {!filtered && (
+            <a href="/schemas/ledger-export-v1.schema.json" download>
+              {tr.schema}
+            </a>
+          )}
         </nav>
         {eventId ? (
           <Link href={{ pathname: '/transactions', query: listQuery }}>

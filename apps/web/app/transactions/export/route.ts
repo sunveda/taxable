@@ -1,20 +1,36 @@
+import { ledgerEventKinds } from '@svdt/domain';
 import { ApiError } from '../../../lib/api-types';
 import { getBackend } from '../../../lib/backend';
 import { getSession } from '../../../lib/session';
 
 export async function GET(request: Request) {
-  const format = new URL(request.url).searchParams.get('format') ?? 'json';
+  const params = new URL(request.url).searchParams;
+  const format = params.get('format') ?? 'json';
+  const account = params.get('account');
+  const selectedKind = params.get('kind');
+  const kind = ledgerEventKinds.find((value) => value === selectedKind);
+  const filters =
+    params.has('kind') || params.has('account')
+      ? { ...(account && { account }), ...(kind && { kind }) }
+      : undefined;
   const headers = { 'Cache-Control': 'private, no-store' };
   if (format !== 'json' && format !== 'csv') return new Response(null, { status: 400, headers });
+  if (
+    (params.has('kind') && !kind) ||
+    (params.has('account') && !account) ||
+    params.getAll('kind').length > 1 ||
+    params.getAll('account').length > 1
+  )
+    return new Response(null, { status: 400, headers });
   const session = await getSession();
   try {
     const backend = getBackend();
-    const file = await backend.exportLedger(session.userId, format);
+    const file = await backend.exportLedger(session.userId, format, filters);
     return new Response(file.body, {
       headers: {
         ...headers,
         'Content-Type': format === 'json' ? 'application/json' : 'text/csv; charset=utf-8',
-        'Content-Disposition': `attachment; filename="svdt-${backend.mode === 'demo' ? 'demo-' : ''}ledger.${format}"`,
+        'Content-Disposition': `attachment; filename="svdt-${backend.mode === 'demo' ? 'demo-' : ''}${filters ? 'transactions-selection' : 'ledger'}.${format}"`,
       },
     });
   } catch (error) {

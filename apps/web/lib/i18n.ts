@@ -87,6 +87,9 @@ const ja = {
   tx: {
     schema: 'JSONスキーマ',
     exportAll: '全期間の取引履歴を保存',
+    exportMatching: '絞り込んだ取引を保存',
+    matchingJson: '該当する取引（JSON）',
+    matchingCsv: '該当する取引（CSV）',
     downloadJson: '全取引（JSON）',
     downloadCsv: '全取引（CSV）',
     title: '取引一覧',
@@ -438,6 +441,9 @@ const en: Dict = {
   tx: {
     schema: 'JSON schema',
     exportAll: 'Download the full ledger',
+    exportMatching: 'Download matching transactions',
+    matchingJson: 'Matching transactions (JSON)',
+    matchingCsv: 'Matching transactions (CSV)',
     downloadJson: 'All transactions (JSON)',
     downloadCsv: 'All transactions (CSV)',
     title: 'Transactions',

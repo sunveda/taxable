@@ -1283,6 +1283,54 @@ describe('open ledger export', () => {
     });
   });
 
+  it('downloads the complete filtered selection without unrelated imports or corrections', async () => {
+    const user = await newUser();
+    const root = `/v1/users/${user}/ledger-export/selection`;
+    const header = 'timestamp,type,received_asset,received_quantity,id';
+    const entries = Array.from(
+      { length: 105 },
+      (_, i) => `2025-01-01T12:00:00Z,deposit,BTC,0.000000000000000001,d${i}`,
+    );
+    expect((await importCsv(user, [header, ...entries].join('\n'), 'selected')).status).toBe(201);
+    expect((await importCsv(user, CSV, 'selected')).status).toBe(201);
+    expect((await importCsv(user, [header, entries[0]].join('\n'), 'other')).status).toBe(201);
+    const query = '?account=selected&kind=external_deposit';
+    const response = await call('GET', root + query);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-disposition')).toContain('transactions-selection.json');
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    const data = (await response.json()) as {
+      format: string;
+      filters: object;
+      events: { id: string; importId: string }[];
+    };
+    expect(Object.keys(data).sort()).toEqual(['events', 'filters', 'format']);
+    expect(data.format).toBe('svdt-transaction-selection-v1');
+    expect(data.filters).toEqual({ account: 'selected', kind: 'external_deposit' });
+    const ids = entries.map((_, i) => `canonical:selected:d${i}`).sort();
+    expect(data.events.map((row) => row.id)).toEqual(ids);
+    expect(data.events.every((row) => !!row.importId)).toBe(true);
+    const csv = await call('GET', root + query + '&format=csv');
+    expect(csv.headers.get('content-disposition')).toContain('transactions-selection.csv');
+    const table = parseCsvRecords(await csv.text());
+    const idColumn = table[0]!.fields.indexOf('id');
+    expect(table.slice(1).map((row) => row.fields[idColumn])).toEqual(ids);
+    for (const [q, count] of [
+      ['?kind=external_deposit', 106],
+      ['?account=selected', 108],
+      ['?account=missing', 0],
+    ] as const) {
+      const body = (await (await call('GET', root + q)).json()) as { events: unknown[] };
+      expect(body.events).toHaveLength(count);
+    }
+    const emptyCsv = await call('GET', root + '?account=missing&format=csv');
+    expect(parseCsvRecords(await emptyCsv.text())).toHaveLength(1);
+    expect((await call('GET', root.replace('/selection', '') + query)).status).toBe(400);
+    for (const q of ['', '?kind=unknown', '?account=', '?format=csv'])
+      expect((await call('GET', root + q)).status).toBe(400);
+    expect((await call('GET', root + query, { key: keyB })).status).toBe(404);
+  });
+
   it('exports all pages and years with source links and ordered corrections', async () => {
     const user = await newUser();
     const prefix = '/v1/users/' + user;
