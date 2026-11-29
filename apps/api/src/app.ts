@@ -1,3 +1,4 @@
+import { sealReport } from './report-provenance';
 import { unreportedSalesWorksheet, WorksheetInputError } from './unreported-sales';
 import { createRoute, OpenAPIHono, type z } from '@hono/zod-openapi';
 import {
@@ -33,7 +34,12 @@ import {
   UnclosedCsvQuoteError,
 } from '@svdt/importers';
 import { getRulePack, UnsupportedTaxYearError } from '@svdt/rule-packs';
-import { calculate, reconcileBrokerStatement, type Override } from '@svdt/tax-engine';
+import {
+  calculate,
+  reconcileBrokerStatement,
+  type CalculationInput,
+  type Override,
+} from '@svdt/tax-engine';
 import { bodyLimit } from 'hono/body-limit';
 import type { Context } from 'hono';
 import {
@@ -591,29 +597,34 @@ export function createApp(database: Database) {
           errorBody('statement_scope', 'Broker statements require a US calculation'),
           422,
         );
-      const data = await tenant(c, async (tx) => {
-        if (!(await getUser(tx, tenantId, userId))) return null;
-        const statement = body.brokerStatementId
-          ? await getBrokerStatement(tx, tenantId, userId, body.brokerStatementId)
-          : undefined;
-        if (body.brokerStatementId && !statement) return { error: 'missing_statement' } as const;
-        if (statement && statement.taxYear !== body.taxYear)
-          return { error: 'statement_year' } as const;
-        return {
-          statement,
-          snapshots: body.unreportedSales
-            ? await brokerStatementsForWorksheet(
-                tx,
-                tenantId,
-                userId,
-                body.unreportedSales.accountName,
-                body.taxYear,
-              )
-            : [],
-          ledger: await loadLedger(tx, tenantId, userId),
-          overrides: await listOverrides(tx, tenantId, userId),
-        };
-      });
+      const data = await withTenant(
+        database,
+        tenantId,
+        async (tx) => {
+          if (!(await getUser(tx, tenantId, userId))) return null;
+          const statement = body.brokerStatementId
+            ? await getBrokerStatement(tx, tenantId, userId, body.brokerStatementId)
+            : undefined;
+          if (body.brokerStatementId && !statement) return { error: 'missing_statement' } as const;
+          if (statement && statement.taxYear !== body.taxYear)
+            return { error: 'statement_year' } as const;
+          return {
+            statement,
+            snapshots: body.unreportedSales
+              ? await brokerStatementsForWorksheet(
+                  tx,
+                  tenantId,
+                  userId,
+                  body.unreportedSales.accountName,
+                  body.taxYear,
+                )
+              : [],
+            ledger: await loadLedger(tx, tenantId, userId),
+            overrides: await listOverrides(tx, tenantId, userId),
+          };
+        },
+        { isolationLevel: 'repeatable read', accessMode: 'read only' },
+      );
       if (!data) return c.json(noUser, 404);
 
       if (data.error === 'missing_statement')
@@ -633,16 +644,17 @@ export function createApp(database: Database) {
         action: o.action as Override['action'],
       }));
       try {
-        const result = calculate({
+        const input: CalculationInput = {
           rulePack: getRulePack(body.jurisdiction),
           taxYear: body.taxYear,
           events: matched.events,
           overrides,
           ...(body.methods ? { methods: compact(body.methods) } : {}),
           ...(body.timeZone ? { timeZone: body.timeZone } : {}),
-        });
-        // Decimals serialize as exact strings (ADR-0008).
-        const plain = JSON.parse(JSON.stringify(result)) as z.infer<typeof CalculationSchema>;
+        };
+        const result = calculate(input);
+        const report = { ...result, transferMatches: matched.matches };
+        let unreportedSalesWorksheetResult: ReturnType<typeof unreportedSalesWorksheet> | undefined;
         if (body.unreportedSales) {
           if (
             body.unreportedSales.replacements?.some((r) => r.previousId === body.brokerStatementId)
@@ -650,30 +662,60 @@ export function createApp(database: Database) {
             throw new WorksheetInputError(
               'Select the current statement to include both worksheets.',
             );
-          plain.unreportedSalesWorksheet = unreportedSalesWorksheet(
+          unreportedSalesWorksheetResult = unreportedSalesWorksheet(
             result,
             { tenantId, userId },
             body.unreportedSales,
             data.snapshots,
           );
         }
-        if (data.statement) {
-          c.header('Cache-Control', 'private, no-store');
-          const comparison = reconcileBrokerStatement(
-            result,
-            data.statement.accountName,
-            data.statement.lines,
-          );
-          return c.json(
-            {
-              ...plain,
-              transferMatches: matched.matches,
-              reconciliation: { statementId: data.statement.id, ...comparison },
-            },
-            200,
-          );
-        }
-        return c.json({ ...plain, transferMatches: matched.matches }, 200);
+        const reconciliation = data.statement
+          ? {
+              statementId: data.statement.id,
+              ...reconcileBrokerStatement(result, data.statement.accountName, data.statement.lines),
+            }
+          : undefined;
+        c.header('Cache-Control', 'private, no-store');
+        const payload = {
+          ...report,
+          ...(reconciliation && { reconciliation }),
+          ...(unreportedSalesWorksheetResult && {
+            unreportedSalesWorksheet: unreportedSalesWorksheetResult,
+          }),
+        };
+        const brokerEvidence = {
+          selected: data.statement
+            ? { id: data.statement.id, sha256: data.statement.sha256 }
+            : null,
+          snapshots: data.snapshots.map(({ id, sha256 }) => ({ id, sha256 })),
+          review: body.unreportedSales
+            ? {
+                accountName: body.unreportedSales.accountName,
+                replacements: [...(body.unreportedSales.replacements ?? [])].sort((a, b) =>
+                  a.previousId.localeCompare(b.previousId, 'en'),
+                ),
+                confirmed: [...(body.unreportedSales.confirmed ?? [])].sort((a, b) =>
+                  a.reviewKey.localeCompare(b.reviewKey, 'en'),
+                ),
+              }
+            : null,
+        };
+        const sealed = sealReport(payload, {
+          ledger: data.ledger,
+          overrides,
+          prices: input.prices ?? [],
+          openingPositions: input.openingPositions ?? [],
+          settings: {
+            engineVersion: result.engineVersion,
+            rulePack: result.rulePack,
+            taxYear: result.taxYear,
+            timeZone: result.timeZone,
+            methods: input.methods ?? {},
+            reportingCurrency: result.reportingCurrency,
+          },
+          brokerEvidence,
+        });
+        return c.json(sealed, 200);
       } catch (e) {
         if (e instanceof WorksheetInputError)
           return c.json(errorBody('worksheet_review', e.message), 422);
