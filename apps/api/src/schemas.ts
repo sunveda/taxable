@@ -189,11 +189,78 @@ export function isTimeZone(tz: string): boolean {
   }
 }
 
+const reviewKey = z.string().regex(/^[a-f0-9]{64}$/);
+
+export const UnreportedRequest = z
+  .object({
+    accountName: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/),
+    replacements: z
+      .array(z.object({ previousId: z.uuid().toLowerCase(), currentId: z.uuid().toLowerCase() }))
+      .optional()
+      .describe('Explicit corrected-statement relationships within this account and year.'),
+    confirmed: z
+      .array(
+        z.object({
+          reviewKey,
+          saleTransactionId: z
+            .string()
+            .trim()
+            .min(1)
+            .max(256)
+            .regex(/^[^\p{Cc}]+$/u)
+            .optional(),
+        }),
+      )
+      .optional()
+      .describe(
+        'Confirm these disposals were absent from every Form 1099-DA, Form 1099-B and substitute statement received.',
+      ),
+  })
+  .openapi('UnreportedSalesReviewRequest');
+
+const worksheetColumns = z.object({
+  description: z.string(),
+  dateAcquired: z.string(),
+  dateSold: z.string(),
+  proceeds: z.string(),
+  costBasis: z.string(),
+  gain: z.string(),
+});
+
+export const UnreportedWorksheet = z
+  .object({
+    accountName: z.string(),
+    statementIds: z.array(z.uuid()),
+    entries: z.array(
+      z.discriminatedUnion('status', [
+        z.object({ disposalId: z.string(), status: z.literal('reported') }),
+        z.object({
+          disposalId: z.string(),
+          status: z.literal('needs_review'),
+          reason: z.enum(['statement_match', 'engine_issue', 'holding_period']),
+        }),
+        z.object({ disposalId: z.string(), status: z.literal('awaiting_confirmation'), reviewKey }),
+        z.object({
+          disposalId: z.string(),
+          status: z.literal('draft'),
+          columns: worksheetColumns.extend({
+            box: z.enum(['I', 'L']),
+            adjustmentCode: z.null(),
+            adjustment: z.null(),
+          }),
+        }),
+      ]),
+    ),
+  })
+  .openapi('UnreportedSalesWorksheet');
+
 export const CalculateBody = z
   .object({
     jurisdiction: z.enum(['us', 'jp']),
+    unreportedSales: UnreportedRequest.optional(),
     brokerStatementId: z
       .uuid()
+      .toLowerCase()
       .optional()
       .describe('Compare one saved broker statement with the US calculation for its tax year.'),
     taxYear: z.number().int().min(2009).max(2100),
@@ -260,16 +327,10 @@ const reconciliation = z
           z.object({
             sourceLine: z.number().int(),
             status: z.enum(['draft', 'verify_basis_correction']),
-            columns: z.object({
+            columns: worksheetColumns.extend({
               box: z.enum(['G', 'H', 'J', 'K']),
-              description: z.string(),
-              dateAcquired: z.string(),
-              dateSold: z.string(),
-              proceeds: z.string(),
-              costBasis: z.string(),
               adjustmentCode: z.literal('B').nullable(),
               adjustment: z.string().nullable(),
-              gain: z.string(),
             }),
           }),
         ]),
@@ -292,6 +353,7 @@ export const CalculationSchema = z
     taxYear: z.number().int(),
     reportingCurrency: z.string(),
     reconciliation: reconciliation.optional(),
+    unreportedSalesWorksheet: UnreportedWorksheet.optional(),
     timeZone: z.string(),
     methods: z.record(z.string(), z.string()),
     disposals: z.array(json),

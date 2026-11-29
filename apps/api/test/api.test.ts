@@ -457,3 +457,189 @@ describe('broker statement reconciliation through calculations', () => {
     expect((await run(user, { ...asked, jurisdiction: 'jp' })).status).toBe(422);
   });
 });
+
+describe('2025 digital asset sales absent from all broker forms', () => {
+  const run = (
+    user: string,
+    options: Record<string, unknown> = {},
+    extra: Record<string, unknown> = {},
+    key = keyA,
+  ) =>
+    call('POST', '/v1/users/' + user + '/calculations', {
+      key,
+      json: {
+        jurisdiction: 'us',
+        taxYear: 2025,
+        unreportedSales: { accountName: 'coinbase', ...options },
+        ...extra,
+      },
+    });
+  async function read(user: string, options: Record<string, unknown> = {}) {
+    const response = await run(user, options);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    return (
+      (await response.json()) as {
+        unreportedSalesWorksheet: {
+          entries: {
+            status: string;
+            reviewKey?: string;
+            disposalId: string;
+            columns?: { box: string };
+          }[];
+          statementIds: string[];
+        };
+      }
+    ).unreportedSalesWorksheet;
+  }
+  async function save(user: string, row: string, account = 'coinbase', year = 2025) {
+    const response = await call(
+      'POST',
+      '/v1/users/' + user + '/broker-statements?account=' + account + '&taxYear=' + year,
+      { body: 'kind,asset,quantity,date_sold,proceeds_usd,basis_usd,coverage\n' + row },
+    );
+    expect(response.status).toBe(201);
+    return ((await response.json()) as { id: string }).id;
+  }
+  it('drafts separate short- and long-term lots only after individual confirmations', async () => {
+    const user = await newUser();
+    const inputs =
+      CSV.split('\n')[0] +
+      '\n' +
+      [
+        '2023-01-02T12:00:00Z,trade,USD,40,BTC,1,,,,a1',
+        '2025-01-02T12:00:00Z,trade,USD,80,BTC,1,,,,a2',
+        '2025-06-02T01:00:00Z,trade,BTC,2,USD,202,USD,2,a3',
+      ].join('\n');
+    expect((await importCsv(user, inputs)).status).toBe(201);
+    const initial = await read(user);
+    expect(initial.statementIds).toEqual([]);
+    expect(initial.entries.map((e) => e.status)).toEqual([
+      'awaiting_confirmation',
+      'awaiting_confirmation',
+    ]);
+    expect(initial.entries.some((e) => e.columns)).toBe(false);
+    const confirmed = initial.entries.map((e) => ({
+      reviewKey: e.reviewKey,
+      saleTransactionId: '00009',
+    }));
+    const options = { confirmed };
+    const draft = await read(user, options);
+    expect(draft.entries).toMatchObject([
+      {
+        status: 'draft',
+        columns: {
+          box: 'L',
+          description: '1 BTC 00009',
+          dateAcquired: '2023-01-02',
+          proceeds: '100.00',
+          costBasis: '40.00',
+          gain: '60.00',
+          adjustmentCode: null,
+          adjustment: null,
+        },
+      },
+      {
+        status: 'draft',
+        columns: {
+          box: 'I',
+          description: '1 BTC 00009',
+          dateAcquired: '2025-01-02',
+          proceeds: '100.00',
+          costBasis: '80.00',
+          gain: '20.00',
+          adjustmentCode: null,
+          adjustment: null,
+        },
+      },
+    ]);
+    expect(await read(user, options)).toEqual(draft);
+    expect(
+      (await read(user, { confirmed: confirmed.slice(0, 1) })).entries.map((e) => e.status),
+    ).toEqual(['draft', 'awaiting_confirmation']);
+    expect((await run(user, { confirmed: [confirmed[0], confirmed[0]] })).status).toBe(422);
+    expect((await run(user, options, { timeZone: 'Asia/Tokyo' })).status).toBe(422);
+    expect((await run(user, options, {}, keyB)).status).toBe(404);
+    expect((await run(user, { ...options, accountName: 'wallet' })).status).toBe(422);
+    const other = await newUser();
+    await importCsv(other, inputs);
+    expect((await run(other, options)).status).toBe(422);
+    expect((await run(user, {}, { jurisdiction: 'jp' })).status).toBe(422);
+    expect((await run(user, {}, { taxYear: 2026 })).status).toBe(422);
+    await importCsv(user, inputs.replace('USD,202,USD,2', 'USD,302,USD,2'));
+    expect((await run(user, options)).status).toBe(422);
+  });
+
+  it('uses every current scoped statement, including a corrected version chosen by the caller', async () => {
+    const user = await newUser(),
+      other = await newUser();
+    await importCsv(user);
+    const initial = await read(user);
+    const confirmed = [{ reviewKey: initial.entries[0]!.reviewKey }];
+    const otherAccount = await save(user, 'sale,BTC,0.01,2025-06-01,900,,unknown', 'wallet');
+    const otherUser = await save(other, 'sale,BTC,0.01,2025-06-01,900,,unknown');
+    await save(user, 'sale,BTC,0.01,2026-06-01,900,,unknown', 'coinbase', 2026);
+    expect((await read(user, { confirmed })).entries[0]?.status).toBe('draft');
+    const previousId = await save(user, 'sale,BTC,0.01,2025-06-01,900,,unknown');
+    const currentId = await save(user, 'sale,ETH,1,2025-06-01,900,,unknown');
+    expect((await read(user)).entries[0]).toEqual({
+      disposalId: initial.entries[0]!.disposalId,
+      status: 'reported',
+    });
+    expect((await run(user, { confirmed })).status).toBe(422);
+    const replacements = [{ previousId, currentId }];
+    const corrected = await read(user, { replacements });
+    expect(corrected.statementIds).toEqual([currentId]);
+    expect(corrected.entries[0]!.reviewKey).toBeTruthy();
+    expect(corrected.entries[0]!.reviewKey).not.toBe(confirmed[0]!.reviewKey);
+    expect((await run(user, { replacements, confirmed })).status).toBe(422);
+    expect(
+      (
+        await read(user, {
+          replacements,
+          confirmed: [{ reviewKey: corrected.entries[0]!.reviewKey }],
+        })
+      ).entries[0]?.columns?.box,
+    ).toBe('I');
+    for (const invalid of [
+      [{ previousId, currentId: previousId }],
+      [{ previousId, currentId: otherAccount }],
+      [{ previousId: otherUser, currentId }],
+      [...replacements, ...replacements],
+      [...replacements, { previousId: currentId, currentId: previousId }],
+    ])
+      expect((await run(user, { replacements: invalid })).status).toBe(422);
+    expect((await run(user, { replacements }, { brokerStatementId: previousId })).status).toBe(422);
+    await save(user, 'aggregate,BTC,1,,100,,unknown');
+    expect((await read(user, { replacements })).entries[0]).toMatchObject({
+      status: 'needs_review',
+      reason: 'statement_match',
+    });
+  });
+
+  it('checks the entire snapshot set beyond the list endpoint page size', async () => {
+    const user = await newUser();
+    await importCsv(user);
+    const ids: string[] = [];
+    for (let i = 0; i < 51; i++)
+      ids.push(await save(user, 'sale,ETH,1,2025-06-01,' + i + ',,unknown'));
+    ids.push(await save(user, 'sale,BTC,0.01,2025-06-01,900,,unknown'));
+    const result = await read(user);
+    expect(result.statementIds).toEqual(ids.sort());
+    expect(result.entries[0]?.status).toBe('reported');
+  });
+
+  it('withholds a draft when acquisition history is incomplete', async () => {
+    const user = await newUser();
+    await importCsv(
+      user,
+      CSV.split('\n')
+        .filter((s) => !s.endsWith('t1'))
+        .join('\n'),
+    );
+    expect((await read(user)).entries[0]).toMatchObject({
+      status: 'needs_review',
+      reason: 'engine_issue',
+    });
+  });
+});

@@ -188,24 +188,35 @@ function selectCandidates(
   };
 }
 
-export function reconcileBrokerStatement(
-  result: CalculationResult,
-  account: string,
-  lines: readonly BrokerStatementLine[],
-) {
-  if (result.rulePack.id !== 'us' || result.reportingCurrency !== 'USD')
-    throw new Error('Broker statement reconciliation requires a US calculation in USD.');
-  const localDay = (ts: string) => formatLocalDate(localDate(ts, result.timeZone));
-  const disposals = result.disposals.filter(
-    (d) => d.accountId === account && d.taxYear === result.taxYear,
-  );
+/** Index the account once when comparing several independent broker statements. */
+export function brokerMatcher(disposals: Disposal[], localDay: (ts: string) => string) {
   const { days, buckets } = indexDisposals(disposals, localDay);
-  const { proposals, contested, uncertainDays, aggregates } = selectCandidates(
-    lines,
-    days,
-    buckets,
-  );
+  return (lines: readonly BrokerStatementLine[]) => {
+    const { proposals, contested, uncertainDays, aggregates } = selectCandidates(
+      lines,
+      days,
+      buckets,
+    );
+    const paired = new Set<string>();
+    for (const candidate of proposals)
+      if (candidate) for (const part of candidate.parts) paired.add(part.id);
+    const unpaired = disposals
+      .filter((d) => !paired.has(d.id))
+      .map((d) => ({
+        disposalId: d.id,
+        status:
+          contested.has(d.id) ||
+          uncertainDays.has(dayKey(d.asset, localDay(d.disposedAt))) ||
+          aggregates.has(d.asset)
+            ? ('needs_review' as const)
+            : ('not_on_form' as const),
+      }));
+    return { days, proposals, paired, unpaired };
+  };
+}
 
+/** Includes provisional source lots and their transfer descendants. */
+export function disposalIssuePredicate(result: CalculationResult) {
   const issueEvents = new Set(result.issues.flatMap((issue) => issue.eventIds));
   const unscoped = result.issues.filter((issue) => issue.eventIds.length === 0);
   const uncertainAssets = new Set(unscoped.map((issue) => issue.asset));
@@ -218,7 +229,27 @@ export function reconcileBrokerStatement(
     )
       uncertainLots.add(lot.id);
   }
-  const paired = new Set<string>();
+  return (p: Disposal) =>
+    p.basisShortfall ||
+    uncertainAssets.has(null) ||
+    uncertainAssets.has(p.asset) ||
+    issueEvents.has(p.eventId) ||
+    (p.lotId !== null && uncertainLots.has(p.lotId));
+}
+
+export function reconcileBrokerStatement(
+  result: CalculationResult,
+  account: string,
+  lines: readonly BrokerStatementLine[],
+) {
+  if (result.rulePack.id !== 'us' || result.reportingCurrency !== 'USD')
+    throw new Error('Broker statement reconciliation requires a US calculation in USD.');
+  const localDay = (ts: string) => formatLocalDate(localDate(ts, result.timeZone));
+  const disposals = result.disposals.filter(
+    (d) => d.accountId === account && d.taxYear === result.taxYear,
+  );
+  const { days, proposals, unpaired } = brokerMatcher(disposals, localDay)(lines);
+  const hasIssue = disposalIssuePredicate(result);
   const comparisons = lines.map((line, i): Comparison => {
     const row: Comparison = {
       sourceLine: line.sourceLine,
@@ -241,7 +272,6 @@ export function reconcileBrokerStatement(
       );
       return row;
     }
-    for (const p of candidate.parts) paired.add(p.id);
     row.disposalIds = candidate.parts.map((p) => p.id);
     row.engineProceeds = candidate.proceeds.toFixed();
     row.engineBasis = candidate.basis.toFixed();
@@ -257,15 +287,7 @@ export function reconcileBrokerStatement(
       row.basisDifference = basisDelta.toFixed();
       if (basisDelta.abs().gt(CENT)) row.statuses.push('basis_mismatch');
     }
-    if (
-      uncertainAssets.has(null) ||
-      uncertainAssets.has(line.asset) ||
-      candidate.parts.some(
-        (p) =>
-          p.basisShortfall || issueEvents.has(p.eventId) || (p.lotId && uncertainLots.has(p.lotId)),
-      )
-    )
-      row.statuses.push('engine_issue');
+    if (candidate.parts.some(hasIssue)) row.statuses.push('engine_issue');
     if (!row.statuses.length) row.statuses.push('matched');
     return row;
   });
@@ -282,16 +304,6 @@ export function reconcileBrokerStatement(
             ),
           }
         : { status: 'unsupported_year' as const, entries: [] },
-    unpairedDisposals: disposals
-      .filter((d) => !paired.has(d.id))
-      .map((d) => ({
-        disposalId: d.id,
-        status:
-          contested.has(d.id) ||
-          uncertainDays.has(dayKey(d.asset, localDay(d.disposedAt))) ||
-          aggregates.has(d.asset)
-            ? ('needs_review' as const)
-            : ('not_on_form' as const),
-      })),
+    unpairedDisposals: unpaired,
   };
 }

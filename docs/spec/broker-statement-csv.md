@@ -68,4 +68,31 @@ For 2025, `reconciliation.form8949Worksheet.entries` returns one entry per state
 
 A `verify_basis_correction` entry shows the result **if the ledger basis is confirmed correct**. For G/J, column (e) shows the broker basis and column (g) shows broker basis minus ledger basis. For H/K, column (e) shows the ledger basis and column (g) is zero. Both proposals use code B. A blank unreported basis alone uses the ledger basis and leaves the adjustment blank. Reconciliation compares exact amounts within a cent. The worksheet checks whether amounts agree after report rounding, so even a one-cent difference can require review. [2025 IRS instructions, columns (d)–(h) and the code B worksheet](https://www.irs.gov/pub/irs-prior/i8949--2025.pdf)
 
-Entries marked `needs_review` include a reason and omit form columns. These cover uncertain matches, engine issues, unresolved holding periods, unknown basis reporting, missing reported basis and proceeds differences. The worksheet covers only the selected statement. Unpaired disposals remain in `unpairedDisposals` for checking against other statements before assigning I or L. For other tax years, the worksheet returns `unsupported_year` and the statement comparison is still available.
+Entries marked `needs_review` include a reason and omit form columns. These cover uncertain matches, engine issues, unresolved holding periods, unknown basis reporting, missing reported basis and proceeds differences. The worksheet covers only the selected statement. Unpaired disposals remain in `unpairedDisposals`. For I and L, use the account-wide review below. For other tax years, the worksheet returns `unsupported_year` and the statement comparison is still available.
+
+## Review disposals absent from all forms
+
+For 2025 digital assets, box I covers short-term and box L covers long-term disposals for which the taxpayer received no Form 1099-B, Form 1099-DA or substitute statement. Check forms received outside Taxable as well as the uploaded snapshots. Column (d) uses net proceeds. [2025 Form 8949 instructions, Parts I and II and column (d)](https://www.irs.gov/pub/irs-prior/i8949--2025.pdf)
+
+1. Request a calculation with the account name. This also works for a wallet that has no broker snapshots.
+
+   ```json
+   {"jurisdiction":"us","taxYear":2025,"unreportedSales":{"accountName":"demo-broker"}}
+   ```
+
+2. In `unreportedSalesWorksheet`, inspect `statementIds` and the entries. Use each `disposalId` to look up its event, asset, quantity and lots in the calculation. `reported` identifies a sale paired to at least one current snapshot. `needs_review` identifies an ambiguous statement match, engine issue or unresolved holding period. Only `awaiting_confirmation` entries carry a review key.
+
+3. For each lot you have checked against **all forms received**, resubmit the same request with the corresponding review key in `confirmed`. Supply the sale transaction ID when available. This example uses shell variables for the actual review key and API credentials.
+
+   ```sh
+   jq -n --arg key "$review_key" '{
+     jurisdiction:"us",taxYear:2025,
+     unreportedSales:{accountName:"demo-broker",confirmed:[{reviewKey:$key}]}
+   }' | curl --fail-with-body -H "Authorization: Bearer $SVDT_API_KEY" \
+     -H 'Content-Type: application/json' --data-binary @- \
+     "$SVDT_API_URL/v1/users/$SVDT_USER_ID/calculations"
+   ```
+
+Each confirmed lot receives draft columns and its own holding-period box. Blank adjustments are represented by null. Confirmations apply only to that request. A changed disposal, time zone or current snapshot set can invalidate a key. If any submitted key is stale, the API returns HTTP 422 for the whole request. Read a fresh worksheet before confirming again.
+
+By default every saved snapshot for the account and year participates, even when there are more than 50. If a broker issued a corrected form, pass `unreportedSales.replacements` with a `previousId` and the corresponding `currentId` for each superseded snapshot. All IDs must belong to this user, account and year. For successive corrections, point each earlier version directly to the final one. Separate statements from the same broker can both remain current.

@@ -1,6 +1,8 @@
+import { unreportedSalesWorksheet, WorksheetInputError } from './unreported-sales';
 import { createRoute, OpenAPIHono, type z } from '@hono/zod-openapi';
 import {
   addOverride,
+  brokerStatementsForWorksheet,
   authenticate,
   createUser,
   getBrokerStatement,
@@ -559,7 +561,7 @@ export function createApp(database: Database) {
       security,
       description:
         'Computes a tax year from the stored ledger and overrides: transfers are matched, then ' +
-        'the engine runs. Supply brokerStatementId to compare a saved statement to this US calculation. Derived data is recomputed on every call, never stored (ADR-0009).',
+        'the engine runs. Supply brokerStatementId to compare a saved statement to this US calculation. Supply unreportedSales to review disposals for 2025 boxes I and L across saved account statements. Derived data is recomputed on every call, never stored (ADR-0009).',
       request: {
         params: UserIdParams,
         body: { content: { 'application/json': { schema: CalculateBody } } },
@@ -576,6 +578,14 @@ export function createApp(database: Database) {
       const { userId } = c.req.valid('param');
       const body = c.req.valid('json');
       const { tenantId } = c.var.caller;
+      if (body.unreportedSales) {
+        c.header('Cache-Control', 'private, no-store');
+        if (body.jurisdiction !== 'us' || body.taxYear !== 2025)
+          return c.json(
+            errorBody('worksheet_scope', 'This worksheet requires a 2025 US calculation.'),
+            422,
+          );
+      }
       if (body.brokerStatementId && body.jurisdiction !== 'us')
         return c.json(
           errorBody('statement_scope', 'Broker statements require a US calculation'),
@@ -591,6 +601,15 @@ export function createApp(database: Database) {
           return { error: 'statement_year' } as const;
         return {
           statement,
+          snapshots: body.unreportedSales
+            ? await brokerStatementsForWorksheet(
+                tx,
+                tenantId,
+                userId,
+                body.unreportedSales.accountName,
+                body.taxYear,
+              )
+            : [],
           ledger: await loadLedger(tx, tenantId, userId),
           overrides: await listOverrides(tx, tenantId, userId),
         };
@@ -624,6 +643,20 @@ export function createApp(database: Database) {
         });
         // Decimals serialize as exact strings (ADR-0008).
         const plain = JSON.parse(JSON.stringify(result)) as z.infer<typeof CalculationSchema>;
+        if (body.unreportedSales) {
+          if (
+            body.unreportedSales.replacements?.some((r) => r.previousId === body.brokerStatementId)
+          )
+            throw new WorksheetInputError(
+              'Select the current statement to include both worksheets.',
+            );
+          plain.unreportedSalesWorksheet = unreportedSalesWorksheet(
+            result,
+            { tenantId, userId },
+            body.unreportedSales,
+            data.snapshots,
+          );
+        }
         if (data.statement) {
           c.header('Cache-Control', 'private, no-store');
           const comparison = reconcileBrokerStatement(
@@ -642,6 +675,8 @@ export function createApp(database: Database) {
         }
         return c.json({ ...plain, transferMatches: matched.matches }, 200);
       } catch (e) {
+        if (e instanceof WorksheetInputError)
+          return c.json(errorBody('worksheet_review', e.message), 422);
         if (e instanceof UnsupportedTaxYearError) {
           return c.json(errorBody('unsupported_tax_year', e.message), 422);
         }
