@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import type { BrokerStatementLine } from '@svdt/domain';
 import { and, asc, eq, gt } from 'drizzle-orm';
 import type { Tx } from './client';
-import { brokerStatements as s, users } from './schema';
+import { lockSnapshotOwner } from './repo';
+import { brokerStatements as s } from './schema';
 
 const metadata = {
   id: s.id,
@@ -27,12 +28,7 @@ export async function saveBrokerStatement(
   },
 ) {
   // A concurrent purge must either finish first or wait for this snapshot.
-  const [user] = await tx
-    .select({ id: users.id })
-    .from(users)
-    .where(and(eq(users.tenantId, input.tenantId), eq(users.id, input.userId)))
-    .for('key share');
-  if (!user) return null;
+  if (!(await lockSnapshotOwner(tx, input.tenantId, input.userId))) return null;
   const sha256 = createHash('sha256').update(input.content).digest('hex');
   const [created] = await tx
     .insert(s)

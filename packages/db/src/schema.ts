@@ -1,4 +1,4 @@
-import type { BrokerStatementLine, PriceQuote } from '@svdt/domain';
+import type { BrokerStatementLine, OpeningPosition, PriceQuote } from '@svdt/domain';
 import {
   bigint,
   customType,
@@ -145,6 +145,17 @@ export const priceSnapshots = svdt.table(
     userId: uuid('user_id').notNull(),
     id: text('id').notNull(),
     quotes: jsonb('quotes').$type<PriceQuote[]>().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.userId, t.id] })],
+);
+export const openingBalances = svdt.table(
+  'opening_balances',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    id: text('id').notNull(),
+    currency: text('currency').$type<'USD' | 'JPY'>().notNull(),
+    positions: jsonb('positions').$type<Omit<OpeningPosition, 'reason'>[]>().notNull(),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.userId, t.id] })],
 );

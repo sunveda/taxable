@@ -41,7 +41,10 @@ import type {
 } from './types';
 import { Valuer } from './valuation';
 
-export const ENGINE_VERSION = '0.4.0';
+export const ENGINE_VERSION = '0.4.1';
+
+// Colons delimit opening lot IDs. Escape percent first to keep literal escape sequences distinct.
+const openingIdPart = (value: string) => value.replaceAll('%', '%25').replaceAll(':', '%3A');
 
 /** One thing that happens at a point in time: a ledger event or a declared opening position. */
 interface Item {
@@ -228,7 +231,7 @@ export function calculate(input: CalculationInput): CalculationResult {
     const method = methodFor(p.asset);
     const replaces =
       scope === 'per_account' && (method === 'FIFO' || method === 'LIFO' || method === 'HIFO');
-    const id = `opening:${p.accountId}:${p.asset}:${p.asOf}`;
+    const id = `opening:${openingIdPart(p.accountId)}:${openingIdPart(p.asset)}:${p.asOf}`;
     const first = firstEventMs.get(p.asset);
     if (!replaces && first !== undefined && first < ms) {
       addIssue(
@@ -593,6 +596,7 @@ export function calculate(input: CalculationInput): CalculationResult {
         }
         const pool = poolFor(eff.accountId, eff.asset);
         pool.reset();
+        if (!eff.reconcile) physical.set(key, declared);
         eff.lots.forEach((l, i) => {
           pool.add(
             newLot(

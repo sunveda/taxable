@@ -1,6 +1,6 @@
 # Verify and compare saved calculations
 
-Save the full JSON response from `POST /v1/users/{userId}/calculations` and retain its `provenance.reportId` with your records. The API reads the ledger, overrides and requested price and broker snapshots in one repeatable-read database transaction. Running the same calculation again against the same inputs produces the same response bytes. Dates, lot and event IDs, issue details, and exact decimal strings are part of the output.
+Save the full JSON response from `POST /v1/users/{userId}/calculations` and retain its `provenance.reportId` with your records. The API reads the ledger, overrides and selected opening balances, prices and broker evidence in one repeatable-read database transaction. Running the same calculation again against the same inputs produces the same response bytes. Dates, lot and event IDs, issue details, and exact decimal strings are part of the output.
 
 ## Check a saved file
 
@@ -33,6 +33,32 @@ Retrieve the normalized quotes with `GET /v1/users/{userId}/price-snapshots/{sna
 
 One request accepts 1–10,000 rows and up to 4 MiB. Use an explicit time-zone offset, millisecond precision or coarser, a non-negative decimal string for the price, a three-letter uppercase quote currency, a canonical asset ID and a source label. Equivalent offsets, decimal formatting, row order and repeated identical quotes produce the same ID. Conflicting prices for one source, asset, currency and instant return HTTP 422. The first save returns HTTP 201 and a repeat returns HTTP 200. Snapshots are scoped to the partner and user.
 
+## Declare lots from before imported history
+
+Send JSON to `POST /v1/users/{userId}/opening-balances` using partner authentication. Supply the account ID used on the ledger and the currency of the total cost basis of each lot. This synthetic declaration says the account already held 2 ETH with a combined USD basis of 150.
+
+```json
+{
+  "currency": "USD",
+  "positions": [
+    {
+      "accountId": "coinbase",
+      "asset": "ETH",
+      "asOf": "2025-01-01T12:00:00Z",
+      "lots": [
+        { "acquiredAt": "2023-01-01T12:00:00Z", "quantity": "2", "costBasis": "150" }
+      ]
+    }
+  ]
+}
+```
+
+Use the returned `id` as `openingBalanceId` in a calculation. This example assigns USD 75 of basis to a sale of 1 ETH at the opening instant. Openings take effect before trades at that instant. US lot methods replace the specified account and asset inventory. Under pooled average cost, the engine adds the opening lots to the pool and flags an opening dated after earlier activity for that asset. The report applies positions dated through the end of its tax year. The currency must match the report (USD for US, JPY for Japan).
+
+A declaration can contain up to 1,000 distinct account and asset pairs, with up to 10,000 lots per position and a 4 MiB request limit. Each lot needs a positive quantity, nonnegative total basis and an acquisition instant at or before its opening. Decimal formatting, equivalent time-zone offsets and the order of account positions do not change the ID. Preserve the order of lots within a position because it can break ties. Use a new declaration for corrections. Retrieve the original with `GET /v1/users/{userId}/opening-balances/{balanceId}`. A user purge erases that user's declarations.
+
+These records cover ordinary opening balances. The US safe-harbor allocation in the engine specification requires a separate user-signed record. Engine 0.4.1 initializes physical holdings from ordinary per-account opening balances and distinguishes lot references with embedded separators. Saved 0.4.0 reports still verify with the offline command.
+
 ## Version 1 fingerprints
 
 The format is `svdt-calculation-v1`. Each hash is lowercase hexadecimal SHA-256 over UTF-8 compact JSON. Object member names are sorted by JavaScript string order at every depth, array order is retained, and amounts remain their exact JSON strings.
@@ -42,7 +68,7 @@ The format is `svdt-calculation-v1`. Each hash is lowercase hexadecimal SHA-256 
 | `ledger` | All normalized ledger events supplied to transfer matching, in database timestamp and event-ID order, including source references. |
 | `overrides` | Ordered override history, including revocations, author and any note. |
 | `prices` | The normalized quotes in the selected snapshot, or an empty list when omitted. Event valuations and price overrides are covered by their own ledger and override records. |
-| `openingPositions` | Opening positions supplied to the engine. The current endpoint supplies an empty list. |
+| `openingPositions` | The selected declaration’s currency and normalized positions. Its digest is the opening balance ID. A calculation without a declaration hashes an empty list. |
 | `settings` | Year, resolved time zone, reporting currency, requested method elections, engine version and rule-pack identity, version and status. |
 | `brokerEvidence` | Selected statement ID and source-byte digest, scoped snapshots read for an unreported-sales review, and any statement replacements or lot confirmations. Calculations without a broker review exclude unrelated snapshots. |
 

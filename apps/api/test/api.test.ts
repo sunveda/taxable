@@ -1,4 +1,4 @@
-import { PriceSnapshotMeta } from '../src/schemas';
+import { OpeningBalanceMeta, PriceSnapshotMeta } from '../src/schemas';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { verifyReport } from '../src/report-provenance';
@@ -877,5 +877,134 @@ describe('saved price snapshots', () => {
     expect((await call('DELETE', '/v1/users/' + user)).status).toBe(204);
     expect((await read(user, id)).status).toBe(404);
     expect((await read(otherTenant, id, keyB)).status).toBe(200);
+  });
+});
+
+describe('opening balance declarations', () => {
+  const lot = { acquiredAt: '2023-01-01T12:00:00Z', quantity: '2', costBasis: '150' };
+  const position = {
+    accountId: 'coinbase',
+    asset: 'ETH',
+    asOf: '2025-01-01T12:00:00Z',
+    lots: [lot],
+  };
+  const save = (user: string, positions: unknown[], currency = 'USD', key = keyA) =>
+    call('POST', '/v1/users/' + user + '/opening-balances', { key, json: { currency, positions } });
+  const read = (user: string, id: string, key = keyA) =>
+    call('GET', '/v1/users/' + user + '/opening-balances/' + id, { key });
+  const run = (user: string, id?: string, jurisdiction = 'us') =>
+    call('POST', '/v1/users/' + user + '/calculations', {
+      json: { jurisdiction, taxYear: 2025, openingBalanceId: id },
+    });
+  const idFrom = async (r: Response) => OpeningBalanceMeta.parse(await r.json()).id;
+
+  it('applies declared US basis before a sale, preserves acquisition date and replays a correction independently', async () => {
+    const user = await newUser();
+    const sale =
+      'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,id\n2025-01-01T12:00:00Z,trade,ETH,1,USD,100,sale\n';
+    expect((await importCsv(user, sale)).status).toBe(201);
+    const base = await (await run(user)).json();
+    expect(base).toMatchObject({
+      issues: expect.arrayContaining([expect.objectContaining({ kind: 'negative_balance' })]),
+    });
+    const created = await save(user, [position]);
+    expect(created.status).toBe(201);
+    const id = await idFrom(created);
+    const original = await (await run(user, id)).json();
+    expect(original).toMatchObject({
+      disposals: [{ costBasis: '75', gain: '25', term: 'long' }],
+      issues: [],
+      provenance: { inputs: { openingPositions: id } },
+    });
+    const correction = await idFrom(
+      await save(user, [{ ...position, lots: [{ ...lot, costBasis: '160' }] }]),
+    );
+    const revised = await (await run(user, correction)).json();
+    expect(revised).toMatchObject({ disposals: [{ gain: '20' }] });
+    expect(compareReports(original, revised).changedInputs).toEqual(['openingPositions']);
+    expect(await (await run(user, id)).text()).toBe(JSON.stringify(original));
+    expect(await (await run(user)).json()).toEqual(base);
+    expect((await run(user, id, 'jp')).status).toBe(422);
+    const yen = await idFrom(await save(user, [position], 'JPY'));
+    expect(yen).not.toBe(id);
+    const jp = await (await run(user, yen, 'jp')).json();
+    expect(jp).toMatchObject({ reportingCurrency: 'JPY', disposals: [{ costBasis: '75' }] });
+  });
+
+  it('canonicalizes positions and equivalent amounts but preserves the submitted lot order', async () => {
+    const user = await newUser();
+    const other = { ...position, accountId: 'another' };
+    const first = await idFrom(await save(user, [position, other]));
+    const retry = await save(user, [
+      other,
+      {
+        ...position,
+        asOf: '2025-01-01T21:00:00+09:00',
+        lots: [{ ...lot, quantity: '02.000', costBasis: '0150.00' }],
+      },
+    ]);
+    expect(retry.status).toBe(200);
+    expect(await idFrom(retry)).toBe(first);
+    const saved = await read(user, first);
+    expect(saved.headers.get('Cache-Control')).toContain('no-store');
+    expect(await saved.json()).toMatchObject({
+      id: first,
+      positionCount: 2,
+      currency: 'USD',
+      positions: [
+        { accountId: 'another' },
+        { accountId: 'coinbase', lots: [{ costBasis: '150', quantity: '2' }] },
+      ],
+    });
+    const lots = [lot, { ...lot, costBasis: '220' }];
+    const a = await idFrom(await save(user, [{ ...position, lots }]));
+    const b = await idFrom(await save(user, [{ ...position, lots: [...lots].reverse() }]));
+    expect(b).not.toBe(a);
+  });
+
+  it('rejects duplicate account positions, impossible dates, invalid quantities, and allocation records', async () => {
+    const user = await newUser();
+    expect((await save(user, [position, position])).status).toBe(422);
+    expect(
+      (await save(user, [{ ...position, lots: [{ ...lot, acquiredAt: '2026-01-01T00:00:00Z' }] }]))
+        .status,
+    ).toBe(422);
+    for (const change of [
+      { quantity: '0.000' },
+      { quantity: '-1' },
+      { costBasis: -1 },
+      { costBasis: '-1' },
+      { acquiredAt: '2023-01-01' },
+    ])
+      expect((await save(user, [{ ...position, lots: [{ ...lot, ...change }] }])).status).toBe(400);
+    expect((await save(user, [{ ...position, reason: 'us_safe_harbor_2024_28' }])).status).toBe(
+      400,
+    );
+    expect((await save(user, [position], 'EUR')).status).toBe(400);
+  });
+
+  it('scopes declaration lookup and calculation use to the owner and erases the record on purge', async () => {
+    const user = await newUser(),
+      other = await newUser();
+    const id = await idFrom(await save(user, [position]));
+    expect((await read(other, id)).status).toBe(404);
+    expect((await run(other, id)).status).toBe(404);
+    expect((await read(user, id, keyB)).status).toBe(404);
+    expect((await save(user, [position], 'USD', keyB)).status).toBe(404);
+    expect((await call('DELETE', '/v1/users/' + user)).status).toBe(204);
+    expect((await read(user, id)).status).toBe(404);
+  });
+
+  it('still verifies the previously exported engine 0.4.0 golden report', async () => {
+    const old = JSON.parse(
+      await readFile(
+        new URL('./fixtures/us-2025-calculation-v0.4.0.json', import.meta.url),
+        'utf8',
+      ),
+    );
+    expect(
+      verifyReport(old, '823625f52aacb2a81a44700ed61c93367cb58df9e779d4f961572e196508335a').payload
+        .engineVersion,
+    ).toBe('0.4.0');
   });
 });

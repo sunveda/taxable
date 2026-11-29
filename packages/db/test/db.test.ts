@@ -16,6 +16,7 @@ import {
   saveImport,
   saveBrokerStatement,
   savePriceSnapshot,
+  saveOpeningBalance,
   withoutTenant,
   withTenant,
   type Database,
@@ -443,5 +444,39 @@ describe('stored market prices', () => {
     ).toMatch(/permission denied/);
     await withTenant(database, tenantA, (tx) => purgeUser(tx, userId));
     expect(await database.db.execute(query)).toMatchObject({ rows: [] });
+  });
+});
+
+describe('stored opening balances', () => {
+  it('enforces tenant isolation and immutability in Postgres and purges only the selected user', async () => {
+    const user = await newUser(tenantA),
+      other = await newUser(tenantB);
+    const id = 'b'.repeat(64);
+    const position = {
+      accountId: 'test',
+      asset: 'ETH',
+      asOf: '2025-01-01T10:00:00Z',
+      lots: [{ acquiredAt: '2024-01-01T10:00:00Z', quantity: '1', costBasis: '10' }],
+    };
+    for (const [tenant, owner] of [
+      [tenantA, user],
+      [tenantB, other],
+    ] as const)
+      await withTenant(database, tenant, (tx) =>
+        saveOpeningBalance(tx, tenant, owner, id, 'USD', [position]),
+      );
+    const query = sql`select user_id from svdt.opening_balances where id=${id}`;
+    expect(await withTenant(database, tenantA, (tx) => tx.execute(query))).toMatchObject({
+      rows: [{ user_id: user }],
+    });
+    expect(
+      await pgError(
+        withTenant(database, tenantA, (tx) =>
+          tx.execute(sql`update svdt.opening_balances set currency='JPY' where id=${id}`),
+        ),
+      ),
+    ).toMatch(/permission denied/);
+    await withTenant(database, tenantA, (tx) => purgeUser(tx, user));
+    expect(await database.db.execute(query)).toMatchObject({ rows: [{ user_id: other }] });
   });
 });
