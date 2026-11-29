@@ -363,7 +363,7 @@ export function effectsOfEvent(ctx: EffectContext, e: LedgerEvent): Effect[] {
         const feeValue = valueOrIssue(ctx, e.fee, at, e.id, out, 'either');
         out.push(...feeEffects(ctx, e.fromAccountId, e.fee, feeValue, { asExpense: true }));
       }
-      if (!isFiat(e.asset)) {
+      if (!isFiat(e.asset) && e.fromAccountId !== e.toAccountId) {
         out.push({
           type: 'move',
           fromAccountId: e.fromAccountId,

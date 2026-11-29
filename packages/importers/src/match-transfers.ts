@@ -91,16 +91,17 @@ export function matchTransfers(
     for (let i = firstAtOrAfter(deposits, wMs - skewMs); i < deposits.length; i++) {
       const { e: d, ms: dMs } = deposits[i]!;
       if (dMs > wMs + windowMs) break;
-      if (used.has(d.id) || d.accountId === w.accountId) continue;
+      if (used.has(d.id)) continue;
       const receivedPoint = outpoints.get(d.id);
-      if (
-        sentPoint !== receivedPoint &&
-        ((sentPoint && receivedPoint) ||
-          (sentPoint && bitcoinDeposits.has(sentPoint)) ||
-          (receivedPoint && bitcoinWithdrawals.has(receivedPoint)))
+      const dQty = dec(d.received.quantity);
+      if (sentPoint && receivedPoint) {
+        if (sentPoint !== receivedPoint || !wQty.equals(dQty)) continue;
+      } else if (
+        d.accountId === w.accountId ||
+        (sentPoint && bitcoinDeposits.has(sentPoint)) ||
+        (receivedPoint && bitcoinWithdrawals.has(receivedPoint))
       )
         continue;
-      const dQty = dec(d.received.quantity);
       if (dQty.greaterThan(wQty) || wQty.minus(dQty).greaterThan(wQty.times(maxFeeRatio))) continue;
       const gap = Math.abs(dMs - wMs);
       const diff = wQty.minus(dQty);

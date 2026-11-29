@@ -1,3 +1,5 @@
+import { calculate } from '@svdt/tax-engine';
+import { us } from '@svdt/rule-packs';
 import { describe, expect, it } from 'vitest';
 import { importCsv, matchTransfers } from '../src';
 import { bitcoinAddress, captureBitcoinAddress } from '../src/formats/bitcoin';
@@ -132,6 +134,26 @@ it('reserves a Bitcoin output for its recipient ahead of heuristic exchange matc
     received: amount,
   };
   const unrelated = { ...deposit, id: 'bitcoin:other:in:' + txid + ':1', accountId: 'other' };
+  const internal = matchTransfers([withdrawal, { ...deposit, accountId: withdrawal.accountId }]);
+  expect(internal.matches).toHaveLength(1);
+  const acquisition = {
+    ...deposit,
+    id: 'original-lot',
+    acquiredAt: '2019-12-01T00:00:00Z',
+    timestamp: '2019-12-01T00:00:00Z',
+    accountId: withdrawal.accountId,
+    costBasis: { amount: '42', currency: 'USD' },
+  };
+  const baseline = calculate({ rulePack: us, taxYear: 2025, events: [acquisition], prices: [] });
+  const result = calculate({
+    rulePack: us,
+    taxYear: 2025,
+    events: [acquisition, ...internal.events],
+    prices: [],
+  });
+  expect(result.issues).toEqual([]);
+  expect(result.holdings).toEqual(baseline.holdings);
+  expect(result.lots).toEqual(baseline.lots);
   expect(matchTransfers([withdrawal, unrelated]).matches).toEqual([]);
   expect(
     matchTransfers([{ ...withdrawal, id: 'a-exchange' }, deposit, withdrawal]).matches,
