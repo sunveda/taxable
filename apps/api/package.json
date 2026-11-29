@@ -27,7 +27,6 @@
     "@svdt/importers": "workspace:*",
     "@svdt/rule-packs": "workspace:*",
     "@svdt/tax-engine": "workspace:*",
-    "fast-json-stable-stringify": "2.1.0",
     "hono": "4.13.22",
     "zod": "4.6.6"
   },

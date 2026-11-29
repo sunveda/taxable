@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./report-provenance": "./src/report-provenance.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
@@ -12,7 +13,8 @@
   },
   "dependencies": {
     "@svdt/domain": "workspace:*",
-    "@svdt/rule-packs": "workspace:*"
+    "@svdt/rule-packs": "workspace:*",
+    "fast-json-stable-stringify": "2.1.0"
   },
   "devDependencies": {
     "@svdt/config": "workspace:*",
