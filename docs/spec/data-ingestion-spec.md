@@ -95,7 +95,7 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 | Kraken | US | CSV (ledgers) | 🟡 implemented, unverified |
 | Coincheck (業界標準フォーマット) | JP | CSV | 🟡 implemented, unverified |
 | bitFlyer | JP | CSV (取引履歴) | 🟡 implemented, unverified |
-| Coincheck 暗号資産報酬履歴 (staking) | JP | CSV | ⏳ format needed |
+| Coincheck lending-account staking reward history | JP | CSV | ⏳ format needed |
 | Gemini, Robinhood Crypto, Crypto.com, Binance.US | US | CSV, then API | ⏳ |
 | bitbank, GMO Coin, SBI VC Trade, bitTrade | JP | CSV (several may offer 業界標準フォーマット) | ⏳ |
 | Exchange API sync (Coinbase, Kraken, bitFlyer) | US/JP | Read-only API keys (ADR-0014) | ⏳ |
@@ -110,4 +110,5 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 - **Time:** exports use JST without an offset. Importers attach `+09:00`; Japan has no DST.
 - **Labels:** 取引種別 values vary by exchange. Importers decide what happened from structure (増加/減少 columns, signed quantities). Labels are used only to recognise income (ステーキング, 貸暗号資産, エアドロップ, 報酬 …). Anything else crypto-in-only becomes a deposit with unknown basis, for the user to review.
 - **Values:** bitFlyer's 通貨1の対円レート gives a JPY value for received coins, used for income and deposits.
+- **Coincheck receipts:** For Coincheck trading accounts, the standard CSV can identify staking rewards and airdrops in 備考. The importer uses exact reward markers on positive crypto receipts from the named issuer. Lending-account staking rewards have a separate CSV. [Staking history](https://faq.coincheck.com/answer/6875ea449cb3d9ba8e3572c6/) · [Airdrop history](https://faq.coincheck.com/answer/6880b55cf8887fd2d09b45a7/)
 - **Industry standard format:** Coincheck's 業界標準フォーマット follows the JCBA reference format (2021). Other Japanese exchanges adopting it should be covered by the same importer once verified.

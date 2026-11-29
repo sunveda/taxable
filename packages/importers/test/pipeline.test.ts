@@ -114,6 +114,33 @@ describe('end to end: import → match → calculate', () => {
     expect(r.issues).toEqual([]);
   });
 
+  it('JP: a Coincheck staking credit stays separate from a same-size withdrawal and reaches the income report', () => {
+    const time = '2025-06-12T10:00:00+09:00';
+    const receipt = importCsv(
+      [
+        '取引日時,取引種別,増加通貨名,増加数量,減少通貨名,減少数量,社名,備考',
+        '2025/06/12 10:00:00,受取,ETH,0.25,,,コインチェック株式会社,ステーキング報酬',
+      ].join('\n'),
+      { accountId: 'my-coincheck' },
+    );
+    const { matches } = matchTransfers([
+      withdrawal('w', 'other-wallet', time, 'ETH', '0.25'),
+      ...receipt.events,
+    ]);
+    expect(matches).toHaveLength(0);
+    const report = calculate({
+      rulePack: jp,
+      taxYear: 2025,
+      events: receipt.events,
+      prices: [
+        { asset: 'ETH', currency: 'JPY', timestamp: time, unitPrice: '400000', source: 'fixture' },
+      ],
+    });
+    if (report.summary.model !== 'jp_miscellaneous_income') throw new Error('expected JP summary');
+    expect(report.summary.income.staking?.toFixed()).toBe('100000');
+    expect(report.issues).toEqual([]);
+  });
+
   it('JP: bitFlyer and Coincheck files pool into one total average', () => {
     const bitflyer = importCsv(
       [

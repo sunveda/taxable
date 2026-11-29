@@ -190,6 +190,50 @@ describe('Japan: 業界標準フォーマット', () => {
     expect(r.stats.skipped).toBe(1);
   });
 
+  it('uses Coincheck reward remarks only on matching receipts', () => {
+    const header =
+      '取引日時,取引種別,増加通貨名,増加数量,減少通貨名,減少数量,手数料通貨,手数料数量,社名,備考';
+    const rows = [
+      '受取,ETH,0.05,,,ETH,0.001,コインチェック株式会社,ステーキング報酬',
+      '受取,XYM,10,,,,,コインチェック株式会社,エアドロップ',
+      '受取,ETH,0.05,,,,,コインチェック株式会社,ステーキング報酬を送付元で受取済み',
+      '受取,ETH,0.05,,,,,他社,ステーキング報酬',
+      '預入,ETH,0.05,,,,,コインチェック株式会社,ステーキング報酬',
+      '受取利息,ETH,0.05,,,,,コインチェック株式会社,ステーキング報酬',
+      'その他,ETH,0.05,JPY,5000,,,コインチェック株式会社,ステーキング報酬',
+      '受取,JPY,5000,,,,,コインチェック株式会社,エアドロップ',
+      'その他,ETH,0.05,,,,,コインチェック株式会社,ステーキング報酬',
+    ];
+    const input = [header, ...rows.map((row) => '2025/12/30 09:00:00,' + row)].join('\n');
+    const result = importCsv(input, { accountId: 'my-jp-wallet' });
+    expect(result.importer.format.status).toBe('unverified');
+    expect(result.warnings).toEqual([]);
+    expect(result.stats).toEqual({ rows: 9, imported: 8, skipped: 1 });
+    expect(
+      result.events.map((event) => (event.kind === 'income' ? event.incomeType : event.kind)),
+    ).toEqual([
+      'staking',
+      'fee',
+      'airdrop',
+      'external_deposit',
+      'external_deposit',
+      'external_deposit',
+      'interest',
+      'trade',
+      'staking',
+    ]);
+    expect(result.events[0]).toMatchObject({
+      accountId: 'my-jp-wallet',
+      timestamp: '2025-12-30T09:00:00+09:00',
+      received: { asset: 'ETH', quantity: '0.05' },
+      sourceRef: 'line 2',
+    });
+    expect(result.events[1]).toMatchObject({
+      fee: { asset: 'ETH', quantity: '0.001' },
+      sourceRef: 'line 2',
+    });
+  });
+
   it('gives the same ids on re-import, so duplicates collapse', () => {
     const a = importCsv(csv, { accountId: 'coincheck' }).events.map((e) => e.id);
     const b = importCsv(csv, { accountId: 'coincheck' }).events.map((e) => e.id);
