@@ -2,6 +2,7 @@ import { hash } from 'node:crypto';
 import {
   importCsv as parseCsv,
   ledgerExportFormat,
+  parseBrokerStatement,
   writeLedgerCsv,
   decodeText,
   matchTransfers,
@@ -10,7 +11,7 @@ import {
 } from '@svdt/importers';
 import { getRulePack } from '@svdt/rule-packs';
 import { fingerprintReport } from '@svdt/tax-engine/report-provenance';
-import { calculate, type Override } from '@svdt/tax-engine';
+import { calculate, reconcileBrokerStatement, type Override } from '@svdt/tax-engine';
 import {
   ApiError,
   type Calculation,
@@ -19,6 +20,7 @@ import {
   type OverrideRow,
 } from './api-types';
 import type { Backend } from './backend';
+import { sampleStatementId, type Statement } from './broker-statements';
 import { demoEvents } from './demo-data';
 
 /**
@@ -72,8 +74,39 @@ function seed(s: Store): void {
 let seq = 0;
 const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${(++seq).toString(36)}`;
 
+const sampleCsv = [
+  'kind,asset,quantity,date_sold,proceeds_usd,basis_usd,coverage,date_acquired,basis_reported',
+  'sale,BTC,0.05,2025-06-01,5500,4700,covered,2025-01-10,yes',
+  'sale,ETH,0.1,2025-12-18,200,,unknown,,',
+].join('\n');
+const sampleMeta = {
+  id: sampleStatementId,
+  accountName: 'bitflyer',
+  taxYear: 2025,
+  lineCount: 2,
+  sha256: hash('sha256', sampleCsv),
+  createdAt: '2026-01-01T00:00:00Z',
+};
+const sampleStatement: Statement = { ...sampleMeta, lines: parseBrokerStatement(sampleCsv, 2025) };
+
 export const demoBackend: Backend = {
   mode: 'demo',
+  async importStatement() {
+    throw new ApiError(403, 'demo_statement', 'Use the built-in sample in demo mode.');
+  },
+  async listStatements(_userId, account, year, cursor) {
+    return {
+      data:
+        account === sampleMeta.accountName && year === sampleMeta.taxYear && !cursor
+          ? [sampleMeta]
+          : [],
+      nextCursor: null,
+    };
+  },
+  async getStatement(_userId, id) {
+    if (id !== sampleStatementId) throw new ApiError(404, 'not_found', 'No such statement');
+    return sampleStatement;
+  },
 
   async importCsv(userId, { account, filename, importerId, content }) {
     const s = store(userId);
@@ -199,8 +232,17 @@ export const demoBackend: Backend = {
         ...(req.methods?.default ? { methods: { default: req.methods.default } } : {}),
         ...(req.timeZone ? { timeZone: req.timeZone } : {}),
       });
+      const selected = req.brokerStatementId
+        ? await demoBackend.getStatement(userId, req.brokerStatementId)
+        : null;
+      if (selected && (req.jurisdiction !== 'us' || selected.taxYear !== req.taxYear))
+        throw new ApiError(422, 'statement_scope', 'Statement requires the matching US tax year.');
+      const reconciliation = selected && {
+        statementId: selected.id,
+        ...reconcileBrokerStatement(result, selected.accountName, selected.lines),
+      };
       const { serialized, provenance } = fingerprintReport(
-        { ...result, transferMatches: matched.matches },
+        { ...result, transferMatches: matched.matches, ...(reconciliation && { reconciliation }) },
         {
           ledger,
           overrides,
@@ -214,7 +256,11 @@ export const demoBackend: Backend = {
             methods: req.methods ?? {},
             reportingCurrency: result.reportingCurrency,
           },
-          brokerEvidence: { selected: null, snapshots: [], review: null },
+          brokerEvidence: {
+            selected: selected ? { id: selected.id, sha256: selected.sha256 } : null,
+            snapshots: [],
+            review: null,
+          },
         },
         (text) => hash('sha256', text),
       );
