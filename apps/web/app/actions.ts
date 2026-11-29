@@ -99,20 +99,24 @@ export async function importFile(_prev: ImportState, form: FormData): Promise<Im
 }
 
 /** Applies a suggested resolution or a correction typed in the fix queue. */
-export async function addOverride(form: FormData): Promise<void> {
+export async function addOverride(
+  _previous: 'invalidCorrection' | 'invalidNote' | null,
+  form: FormData,
+): Promise<'invalidCorrection' | 'invalidNote' | null> {
   const session = await getSession();
   const eventId = String(form.get('eventId') ?? '');
   // The zone calendar dates are read in: the rule pack's (Japan) or the user's (US).
   const zone =
     session.jurisdiction === 'jp' ? 'Asia/Tokyo' : (session.timeZone ?? 'America/New_York');
   const action = parseAction(form, session.jurisdiction, zone);
-  if (!eventId || !action) return;
+  if (!eventId || !action) return 'invalidCorrection';
   const rawNote = form.get('note');
-  if (rawNote !== null && typeof rawNote !== 'string') return;
+  if (rawNote !== null && typeof rawNote !== 'string') return 'invalidNote';
   const note = rawNote?.replace(/\r\n?/g, '\n').trim();
-  if (note && note.length > overrideNoteMaxLength) return;
+  if (note && note.length > overrideNoteMaxLength) return 'invalidNote';
   await getBackend().addOverride(session.userId, { eventId, action, ...(note && { note }) });
   revalidatePath('/', 'layout');
+  return null;
 }
 
 /** `YYYY-MM-DD` of an instant in a time zone. */

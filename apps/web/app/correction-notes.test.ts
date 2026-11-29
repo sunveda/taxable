@@ -22,7 +22,7 @@ describe('web correction notes', () => {
 
   it('preserves multiline notes at the API length limit after normalizing form newlines', async () => {
     const prefix = '本'.repeat(1998);
-    await addOverride(correction(prefix + '\r\n1'));
+    await addOverride(null, correction(prefix + '\r\n1'));
     expect(write).toHaveBeenCalledWith('user', {
       eventId: 'original',
       action: { type: 'classify_withdrawal', as: 'own_wallet' },
@@ -34,7 +34,7 @@ describe('web correction notes', () => {
     const form = correction('  Receipt found  ');
     form.set('type', 'revoke');
     form.set('overrideId', 'previous');
-    await addOverride(form);
+    await addOverride(null, form);
     expect(write).toHaveBeenCalledWith('user', {
       eventId: 'original',
       action: { type: 'revoke', overrideId: 'previous' },
@@ -43,7 +43,7 @@ describe('web correction notes', () => {
   });
 
   it.each([undefined, ' \r\n '])('keeps an unannotated correction valid', async (note) => {
-    await addOverride(correction(note));
+    await addOverride(null, correction(note));
     expect(write).toHaveBeenCalledWith('user', {
       eventId: 'original',
       action: { type: 'classify_withdrawal', as: 'own_wallet' },
@@ -53,7 +53,7 @@ describe('web correction notes', () => {
   it.each(['x'.repeat(2001), new Blob(['not text'])])(
     'rejects an invalid note atomically',
     async (note) => {
-      await addOverride(correction(note));
+      expect(await addOverride(null, correction(note))).toBe('invalidNote');
       expect(write).not.toHaveBeenCalled();
     },
   );

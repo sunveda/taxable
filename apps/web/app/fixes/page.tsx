@@ -5,10 +5,8 @@ import { getBackend } from '../../lib/backend';
 import { getCalculation } from '../../lib/data';
 import { dateTime } from '../../lib/format';
 import { t } from '../../lib/i18n';
-import { addOverride } from '../actions';
-import { CorrectionNote } from '../correction-note';
+import { CorrectionForm } from '../correction-form';
 import { IssueList } from '../issues';
-import { SubmitButton } from '../submit-button';
 import { YearSwitcher } from '../year-switcher';
 
 export const metadata: Metadata = { title: 'Fix queue' };
@@ -92,13 +90,11 @@ export default async function Fixes() {
                       </td>
                       <td className="num">
                         {canUndo ? (
-                          <form action={addOverride}>
+                          <CorrectionForm lang={session.lang} submitLabel={tr.fixes.undo} secondary>
                             <input type="hidden" name="eventId" value={o.eventId} />
                             <input type="hidden" name="type" value="revoke" />
                             <input type="hidden" name="overrideId" value={o.id} />
-                            <CorrectionNote lang={session.lang} />
-                            <SubmitButton secondary>{tr.fixes.undo}</SubmitButton>
-                          </form>
+                          </CorrectionForm>
                         ) : null}
                       </td>
                     </tr>

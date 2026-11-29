@@ -2,10 +2,8 @@ import Link from 'next/link';
 import type { Calculation, Issue } from '../lib/api-types';
 import { money, swing } from '../lib/format';
 import { t, type Lang } from '../lib/i18n';
-import { addOverride } from './actions';
 import { SourceLinks } from './source-links';
-import { CorrectionNote } from './correction-note';
-import { SubmitButton } from './submit-button';
+import { CorrectionForm } from './correction-form';
 
 /** Fix-queue items, in the engine's order (largest impact first, unknowns never buried). */
 export function IssueList({
@@ -80,7 +78,7 @@ function IssueItem({
         ) : null}
 
         {issue.suggestedResolution && suggestion ? (
-          <form action={addOverride} className="suggestion">
+          <CorrectionForm lang={lang} submitLabel={tr.fixes.apply} className="suggestion">
             <div className="suggestion-text">
               <strong>{tr.fixes.suggested}:</strong> {suggestion}{' '}
               <span className="badge">
@@ -95,9 +93,7 @@ function IssueItem({
             {Object.entries(issue.suggestedResolution.override.action).map(([k, v]) => (
               <input key={k} type="hidden" name={k} value={String(v)} />
             ))}
-            <CorrectionNote lang={lang} />
-            <SubmitButton>{tr.fixes.apply}</SubmitButton>
-          </form>
+          </CorrectionForm>
         ) : null}
 
         {eventId ? (
@@ -126,7 +122,7 @@ function ManualFix({
       return (
         <details className="manual">
           <summary>{tr.fixes.orManual}</summary>
-          <form action={addOverride} className="row">
+          <CorrectionForm lang={lang} submitLabel={tr.fixes.save} secondary className="row">
             {hidden}
             <input type="hidden" name="type" value="set_unit_price" />
             <input type="hidden" name="asset" value={issue.params['asset'] ?? issue.asset ?? ''} />
@@ -134,9 +130,7 @@ function ManualFix({
               {tr.fixes.unitPrice} ({currency})
               <input name="unitPrice" inputMode="decimal" required placeholder="0" />
             </label>
-            <CorrectionNote lang={lang} />
-            <SubmitButton secondary>{tr.fixes.save}</SubmitButton>
-          </form>
+          </CorrectionForm>
         </details>
       );
     case 'missing_basis':
@@ -147,7 +141,7 @@ function ManualFix({
       return (
         <details className="manual">
           <summary>{tr.fixes.orManual}</summary>
-          <form action={addOverride} className="row">
+          <CorrectionForm lang={lang} submitLabel={tr.fixes.save} secondary className="row">
             {hidden}
             <input type="hidden" name="type" value="set_cost_basis" />
             <input type="hidden" name="receivedAt" value={issue.params['receivedAt'] ?? ''} />
@@ -165,9 +159,7 @@ function ManualFix({
               {tr.fixes.acquiredAt}
               <input name="acquiredAt" type="date" required={dateOnly} />
             </label>
-            <CorrectionNote lang={lang} />
-            <SubmitButton secondary>{tr.fixes.save}</SubmitButton>
-          </form>
+          </CorrectionForm>
         </details>
       );
     }
@@ -176,15 +168,13 @@ function ManualFix({
         <details className="manual">
           <summary>{tr.fixes.orManual}</summary>
           <div className="row" style={{ marginTop: 8 }}>
-            <form action={addOverride}>
+            <CorrectionForm lang={lang} submitLabel={tr.fixes.ownWallet} secondary>
               {hidden}
               <input type="hidden" name="type" value="classify_withdrawal" />
               <input type="hidden" name="as" value="own_wallet" />
-              <CorrectionNote lang={lang} />
-              <SubmitButton secondary>{tr.fixes.ownWallet}</SubmitButton>
-            </form>
+            </CorrectionForm>
           </div>
-          <form action={addOverride} className="row" style={{ marginTop: 8 }}>
+          <CorrectionForm lang={lang} submitLabel={tr.fixes.spent} secondary className="row">
             {hidden}
             <input type="hidden" name="type" value="classify_withdrawal" />
             <input type="hidden" name="as" value="spent" />
@@ -192,9 +182,7 @@ function ManualFix({
               {tr.fixes.proceeds} ({currency})
               <input name="proceeds" inputMode="decimal" placeholder="0" />
             </label>
-            <CorrectionNote lang={lang} />
-            <SubmitButton secondary>{tr.fixes.spent}</SubmitButton>
-          </form>
+          </CorrectionForm>
         </details>
       );
     case 'negative_balance':
