@@ -4,6 +4,7 @@ import {
   type Calculation,
   type CalculateRequest,
   type SavedCalculation,
+  type SavedReportComparison,
   type EventPage,
   type ImportResult,
   type ImportSummary,
@@ -70,6 +71,12 @@ export interface Backend {
     userId: string,
     cursor?: string,
   ): Promise<{ data: SavedCalculation[]; nextCursor: string | null }>;
+  compareSavedReports(
+    userId: string,
+    before: string,
+    after: string,
+    offset: string,
+  ): Promise<SavedReportComparison>;
   downloadSavedCalculation(userId: string, reportId: string): Promise<Response>;
   calculate(userId: string, req: CalculateRequest): Promise<Calculation>;
 }
@@ -188,6 +195,15 @@ function httpBackend(base: string, key: string): Backend {
       call(
         'GET',
         u(userId) + '/calculations' + (cursor ? '?' + new URLSearchParams({ cursor }) : ''),
+      ),
+    compareSavedReports: (userId, before, after, offset) =>
+      call(
+        'GET',
+        u(userId) +
+          '/calculations/' +
+          encodeURIComponent(before) +
+          '/compare?' +
+          new URLSearchParams({ after, offset }),
       ),
     downloadSavedCalculation: (userId, reportId) =>
       request('GET', u(userId) + '/calculations/' + encodeURIComponent(reportId)),

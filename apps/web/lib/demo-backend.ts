@@ -102,6 +102,9 @@ export const demoBackend: Backend = {
   async listSavedCalculations() {
     return { data: [], nextCursor: null };
   },
+  async compareSavedReports() {
+    throw new ApiError(404, 'not_found', 'No such saved report');
+  },
   async downloadSavedCalculation() {
     throw new ApiError(404, 'not_found', 'No such saved report');
   },

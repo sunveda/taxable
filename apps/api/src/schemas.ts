@@ -477,6 +477,43 @@ export const ReportProvenance = z
   })
   .openapi('CalculationProvenance');
 
+export const CompareReportsQuery = z.object({
+  after: sha256,
+  offset: z
+    .string()
+    .regex(/^(0|[1-9][0-9]{0,9})$/)
+    .optional(),
+});
+export const ReportComparison = z
+  .object({
+    before: sha256,
+    after: sha256,
+    changedInputs: z.array(ReportProvenance.shape.inputs.keyof()),
+    changes: z.array(
+      z.discriminatedUnion('change', [
+        z.object({
+          path: z.string(),
+          change: z.literal('added'),
+          after: z.unknown().nonoptional(),
+        }),
+        z.object({
+          path: z.string(),
+          change: z.literal('removed'),
+          before: z.unknown().nonoptional(),
+        }),
+        z.object({
+          path: z.string(),
+          change: z.literal('modified'),
+          before: z.unknown().nonoptional(),
+          after: z.unknown().nonoptional(),
+        }),
+      ]),
+    ),
+    totalChanges: z.number().int().nonnegative(),
+    nextOffset: z.number().int().nonnegative().nullable(),
+  })
+  .openapi('SavedCalculationComparison');
+
 const directValuationSource = z
   .union([
     z.object({ kind: z.enum(['report_currency', 'event_value']), asset: z.string() }),

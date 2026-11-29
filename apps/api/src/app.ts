@@ -1,6 +1,7 @@
 import { ledgerExportRoute, exportLedger } from './ledger-export';
 import { normalizeOpeningBalances } from './opening-balances';
 import { normalizeQuotes } from './price-snapshots';
+import { compareSavedReportPage } from './report-comparison';
 import { digest, sealReport } from './report-provenance';
 import { unreportedSalesWorksheet, WorksheetInputError } from './unreported-sales';
 import { createRoute, OpenAPIHono, type z } from '@hono/zod-openapi';
@@ -64,6 +65,8 @@ import {
   BrokerStatementQuery,
   BrokerStatementSchema,
   CalculateBody,
+  CompareReportsQuery,
+  ReportComparison,
   SavedCalculationPage,
   SavedCalculationParams,
   OpeningBalanceBody,
@@ -1109,6 +1112,51 @@ export function createApp(database: Database) {
       return c.newResponse(row.reportJson, 200, {
         'Content-Type': 'application/json',
       }) as ReturnType<typeof c.json<z.infer<typeof CalculationSchema>, 200>>;
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/v1/users/{userId}/calculations/{reportId}/compare',
+      security,
+      description:
+        'Verify two saved reports and compare their input fingerprints and output values. Changes are paged in JSON Pointer traversal order.',
+      request: { params: SavedCalculationParams, query: CompareReportsQuery },
+      responses: {
+        200: ok(ReportComparison, 'Verified comparison with up to 50 changes'),
+        400: err('Invalid report ID or offset'),
+        401: err('Authentication required'),
+        404: err('No such saved report'),
+        409: err('Saved calculation failed verification'),
+      },
+    }),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      const { userId, reportId } = c.req.valid('param');
+      const { after, offset } = c.req.valid('query');
+      const tenantId = c.var.caller.tenantId;
+      const pair = await tenant(c, async (tx) => {
+        const before = await getSavedCalculation(tx, tenantId, userId, reportId);
+        const next =
+          after === reportId ? before : await getSavedCalculation(tx, tenantId, userId, after);
+        return before && next ? ([before, next] as const) : null;
+      });
+      if (!pair) return c.json(errorBody('not_found', 'No such saved report'), 404);
+      try {
+        const result = compareSavedReportPage(
+          JSON.parse(pair[0].reportJson),
+          JSON.parse(pair[1].reportJson),
+          { before: reportId, after },
+          Number(offset ?? 0),
+        );
+        return c.json(result, 200);
+      } catch {
+        return c.json(
+          errorBody('invalid_saved_calculation', 'A saved calculation failed verification'),
+          409,
+        );
+      }
     },
   );
 

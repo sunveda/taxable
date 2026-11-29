@@ -7,7 +7,7 @@ import { t } from '../../../lib/i18n';
 export default async function SavedReports({
   searchParams,
 }: {
-  searchParams: Promise<{ cursor?: string; error?: string; saved?: string }>;
+  searchParams: Promise<{ cursor?: string; error?: string; saved?: string; before?: string }>;
 }) {
   const session = await getSession();
   const tr = t(session.lang).report;
@@ -20,7 +20,9 @@ export default async function SavedReports({
         <Link href="/report">{tr.backToReport}</Link>
       </>
     );
-  const { cursor, error, saved } = await searchParams;
+  const { cursor, error, saved, before } = await searchParams;
+  const baseline =
+    typeof before === 'string' && snapshotIdPattern.test(before) ? before : undefined;
   const page = await backend.listSavedCalculations(session.userId, cursor).catch(() => null);
   return (
     <>
@@ -36,12 +38,18 @@ export default async function SavedReports({
           </a>
         </p>
       )}
+      {baseline && (
+        <p className="report-download">
+          {tr.beforeReport} · <code>{baseline}</code> ·{' '}
+          <Link href="/report/saved">{tr.history}</Link>
+        </p>
+      )}
       {!page ? (
         <p role="alert">{tr.archiveError}</p>
       ) : page.data.length === 0 ? (
         <p>{tr.noSaved}</p>
       ) : (
-        <ul>
+        <ul className="report-download">
           {page.data.map((row) => (
             <li key={row.id}>
               <strong>
@@ -60,12 +68,30 @@ export default async function SavedReports({
               <a href={'/report/saved/' + row.id + '/download'}>
                 {tr.downloadSaved} · <code>{row.id}</code>
               </a>
+              {' · '}
+              {baseline ? (
+                <Link
+                  prefetch={false}
+                  href={{
+                    pathname: '/report/saved/compare',
+                    query: { before: baseline, after: row.id },
+                  }}
+                >
+                  {tr.chooseAfter}
+                </Link>
+              ) : (
+                <Link href={{ pathname: '/report/saved', query: { before: row.id } }}>
+                  {tr.chooseBefore}
+                </Link>
+              )}
             </li>
           ))}
         </ul>
       )}
       {page?.nextCursor && (
-        <Link href={{ pathname: '/report/saved', query: { cursor: page.nextCursor } }}>
+        <Link
+          href={{ pathname: '/report/saved', query: { cursor: page.nextCursor, before: baseline } }}
+        >
           {tr.nextSaved}
         </Link>
       )}

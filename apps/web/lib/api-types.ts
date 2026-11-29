@@ -225,6 +225,21 @@ export interface Calculation {
   summary: Summary;
 }
 
+export interface SavedReportComparison {
+  before: string;
+  after: string;
+  changedInputs: (
+    'ledger' | 'overrides' | 'prices' | 'openingPositions' | 'settings' | 'brokerEvidence'
+  )[];
+  changes: (
+    | { path: string; change: 'added'; after: unknown }
+    | { path: string; change: 'removed'; before: unknown }
+    | { path: string; change: 'modified'; before: unknown; after: unknown }
+  )[];
+  totalChanges: number;
+  nextOffset: number | null;
+}
+
 export interface SavedCalculation {
   id: string;
   jurisdiction: Jurisdiction;
