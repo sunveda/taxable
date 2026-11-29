@@ -24,6 +24,29 @@ export default async function SavedReports({
   const baseline =
     typeof before === 'string' && snapshotIdPattern.test(before) ? before : undefined;
   const page = await backend.listSavedCalculations(session.userId, cursor).catch(() => null);
+  function reportLinks(id: string) {
+    return (
+      <>
+        <a href={'/report/saved/' + id + '/download'}>
+          {tr.downloadSaved} · <code>{id}</code>
+        </a>
+        {' · '}
+        {baseline ? (
+          <Link
+            prefetch={false}
+            href={{
+              pathname: '/report/saved/compare',
+              query: { before: baseline, after: id },
+            }}
+          >
+            {tr.chooseAfter}
+          </Link>
+        ) : (
+          <Link href={{ pathname: '/report/saved', query: { before: id } }}>{tr.chooseBefore}</Link>
+        )}
+      </>
+    );
+  }
   return (
     <>
       <h1>{tr.history}</h1>
@@ -31,13 +54,9 @@ export default async function SavedReports({
         <Link href="/report">{tr.backToReport}</Link>
       </p>
       {error && <p role="alert">{error === 'changed' ? tr.changed : tr.archiveError}</p>}
-      {saved && snapshotIdPattern.test(saved) && !page?.data.some((row) => row.id === saved) && (
-        <p>
-          <a href={'/report/saved/' + saved + '/download'}>
-            {tr.downloadSaved} · <code>{saved}</code>
-          </a>
-        </p>
-      )}
+      {typeof saved === 'string' &&
+        snapshotIdPattern.test(saved) &&
+        !page?.data.some((row) => row.id === saved) && <p>{reportLinks(saved)}</p>}
       {baseline && (
         <p className="report-download">
           {tr.beforeReport} · <code>{baseline}</code> ·{' '}
@@ -65,25 +84,7 @@ export default async function SavedReports({
                 UTC
               </time>
               {' · '}
-              <a href={'/report/saved/' + row.id + '/download'}>
-                {tr.downloadSaved} · <code>{row.id}</code>
-              </a>
-              {' · '}
-              {baseline ? (
-                <Link
-                  prefetch={false}
-                  href={{
-                    pathname: '/report/saved/compare',
-                    query: { before: baseline, after: row.id },
-                  }}
-                >
-                  {tr.chooseAfter}
-                </Link>
-              ) : (
-                <Link href={{ pathname: '/report/saved', query: { before: row.id } }}>
-                  {tr.chooseBefore}
-                </Link>
-              )}
+              {reportLinks(row.id)}
             </li>
           ))}
         </ul>
