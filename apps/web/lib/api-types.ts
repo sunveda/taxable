@@ -65,6 +65,13 @@ export interface ImportWarning {
   messageJa?: string;
 }
 
+export interface ImportWarningPage {
+  accountName: string;
+  filename: string | null;
+  total: number;
+  data: ImportWarning[];
+}
+
 export interface ImportResult {
   importId: string;
   importer: { id: string; name: string; status: 'verified' | 'unverified' };

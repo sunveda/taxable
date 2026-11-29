@@ -13,6 +13,7 @@ import {
   type Calculation,
   type EventRow,
   type ImportSummary,
+  type ImportWarning,
   type LedgerEvent,
   type OverrideRow,
 } from './api-types';
@@ -26,7 +27,7 @@ import { demoEvents } from './demo-data';
  */
 interface Store {
   events: Map<string, EventRow>;
-  imports: ImportSummary[];
+  imports: (ImportSummary & { warnings?: ImportWarning[] })[];
   overrides: OverrideRow[];
 }
 
@@ -126,6 +127,7 @@ export const demoBackend: Backend = {
       importerId: parsed.importer.id,
       stats: parsed.stats,
       warningCount: parsed.warnings.length,
+      warnings: parsed.warnings,
       createdAt: new Date().toISOString(),
     });
     return {
@@ -143,8 +145,20 @@ export const demoBackend: Backend = {
     };
   },
 
+  async getImportWarnings(userId, importId, offset, limit) {
+    const record = store(userId).imports.find((item) => item.id === importId);
+    if (!record) throw new ApiError(404, 'not_found', 'Import not found');
+    const warnings = record.warnings ?? [];
+    return {
+      accountName: record.accountName,
+      filename: record.filename,
+      total: warnings.length,
+      data: warnings.slice(offset, offset + limit),
+    };
+  },
+
   async listImports(userId) {
-    return store(userId).imports;
+    return store(userId).imports.map(({ warnings: _warnings, ...summary }) => summary);
   },
 
   async listEvents(userId, { limit, cursor, eventId }) {
