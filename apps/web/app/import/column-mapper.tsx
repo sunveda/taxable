@@ -43,6 +43,8 @@ export function ColumnMapper({
     rows: [],
   });
   const nextKey = useRef(0);
+  const focusNewLabel = useRef<number | null>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
   const [labels, setLabels] = useState<
     { key: number; source: string; type: CanonicalTransactionType | '' }[]
   >([]);
@@ -213,6 +215,10 @@ export function ColumnMapper({
                   value={label.source}
                   aria-invalid={!!conflict}
                   ref={(input) => {
+                    if (input && focusNewLabel.current === label.key) {
+                      focusNewLabel.current = null;
+                      input.focus();
+                    }
                     input?.setCustomValidity(
                       conflict || (label.source && !source) ? tr.invalidLabel : '',
                     );
@@ -263,6 +269,7 @@ export function ColumnMapper({
                 onClick={() => {
                   setPreset('');
                   setLabels(labels.filter((item) => item.key !== label.key));
+                  addButton.current?.focus();
                   onEdit();
                 }}
               >
@@ -275,9 +282,12 @@ export function ColumnMapper({
           <button
             type="button"
             className="secondary"
+            ref={addButton}
             onClick={() => {
+              const key = nextKey.current++;
+              focusNewLabel.current = key;
               setPreset('');
-              setLabels([...labels, { key: nextKey.current++, source: '', type: '' }]);
+              setLabels([...labels, { key, source: '', type: '' }]);
               onEdit();
             }}
           >
