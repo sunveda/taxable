@@ -94,7 +94,8 @@ export function ColumnMapper({
     };
   }, [file]);
 
-  const typeIndex = sample.header.indexOf(mapping.type ?? '');
+  const typeIndex =
+    mapping.type && headers.includes(mapping.type) ? sample.header.indexOf(mapping.type) : -1;
   const suggestions = [
     ...new Set(
       sample.rows
