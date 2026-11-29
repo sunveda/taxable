@@ -11,7 +11,11 @@ export async function saveCalculation(tx: Tx, report: typeof reports.$inferInser
 
 export async function getSavedCalculation(tx: Tx, tenantId: string, userId: string, id: string) {
   const [row] = await tx
-    .select({ reportJson: reports.reportJson })
+    .select({
+      reportJson: reports.reportJson,
+      jurisdiction: reports.jurisdiction,
+      taxYear: reports.taxYear,
+    })
     .from(reports)
     .where(and(eq(reports.tenantId, tenantId), eq(reports.userId, userId), eq(reports.id, id)));
   return row;

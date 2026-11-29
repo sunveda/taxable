@@ -66,6 +66,8 @@ import {
   BrokerStatementSchema,
   CalculateBody,
   CompareReportsQuery,
+  PreviewBody,
+  PreviewQuery,
   ReportComparison,
   SavedCalculationPage,
   SavedCalculationParams,
@@ -829,6 +831,177 @@ export function createApp(database: Database) {
   );
 
   // --- Calculations -----------------------------------------------------------------------
+  async function computeReport(c: Context<Env>, userId: string, body: z.infer<typeof PreviewBody>) {
+    const { tenantId } = c.var.caller;
+    if (body.unreportedSales) {
+      c.header('Cache-Control', 'private, no-store');
+      if (body.jurisdiction !== 'us' || body.taxYear !== 2025)
+        return c.json(
+          errorBody('worksheet_scope', 'This worksheet requires a 2025 US calculation.'),
+          422,
+        );
+    }
+    if (body.brokerStatementId && body.jurisdiction !== 'us')
+      return c.json(
+        errorBody('statement_scope', 'Broker statements require a US calculation'),
+        422,
+      );
+    const data = await withTenant(
+      database,
+      tenantId,
+      async (tx) => {
+        if (!(await getUser(tx, tenantId, userId))) return null;
+        const statement = body.brokerStatementId
+          ? await getBrokerStatement(tx, tenantId, userId, body.brokerStatementId)
+          : undefined;
+        if (body.brokerStatementId && !statement) return { error: 'missing_statement' } as const;
+        if (statement && statement.taxYear !== body.taxYear)
+          return { error: 'statement_year' } as const;
+        const openingBalance = body.openingBalanceId
+          ? await getOpeningBalance(tx, tenantId, userId, body.openingBalanceId)
+          : undefined;
+        if (body.openingBalanceId && !openingBalance)
+          return { error: 'missing_opening_balance' } as const;
+        if (
+          openingBalance &&
+          openingBalance.currency !== getRulePack(body.jurisdiction).reportingCurrency
+        )
+          return { error: 'basis_currency' } as const;
+        const priceSnapshot = body.priceSnapshotId
+          ? await getPriceSnapshot(tx, tenantId, userId, body.priceSnapshotId)
+          : undefined;
+        if (body.priceSnapshotId && !priceSnapshot) return { error: 'missing_prices' } as const;
+        return {
+          openingBalance,
+          prices: priceSnapshot?.quotes ?? [],
+          statement,
+          snapshots: body.unreportedSales
+            ? await brokerStatementsForWorksheet(
+                tx,
+                tenantId,
+                userId,
+                body.unreportedSales.accountName,
+                body.taxYear,
+              )
+            : [],
+          ledger: await loadLedger(tx, tenantId, userId),
+          overrides: await listOverrides(tx, tenantId, userId),
+        };
+      },
+      { isolationLevel: 'repeatable read', accessMode: 'read only' },
+    );
+    if (!data) return c.json(noUser, 404);
+
+    if (data.error === 'missing_opening_balance')
+      return c.json(errorBody('not_found', 'No such opening balance'), 404);
+    if (data.error === 'basis_currency')
+      return c.json(
+        errorBody('basis_currency', 'Use opening lots declared in the report currency.'),
+        422,
+      );
+    if (data.error === 'missing_prices')
+      return c.json(errorBody('not_found', 'No such price snapshot'), 404);
+    if (data.error === 'missing_statement')
+      return c.json(errorBody('not_found', 'No such statement'), 404);
+    if (data.error === 'statement_year')
+      return c.json(
+        errorBody('statement_scope', 'Use the tax year of the selected statement'),
+        422,
+      );
+    const matched = matchTransfers(data.ledger);
+    const overrides: Override[] = data.overrides.map((o) => ({
+      id: o.id,
+      eventId: o.eventId,
+      createdAt: o.createdAt,
+      author: o.author,
+      ...(o.note ? { note: o.note } : {}),
+      action: o.action as Override['action'],
+    }));
+    try {
+      const input: CalculationInput = {
+        rulePack: getRulePack(body.jurisdiction),
+        taxYear: body.taxYear,
+        events: matched.events,
+        prices: data.prices,
+        openingPositions:
+          data.openingBalance?.positions.map((p) => ({
+            ...p,
+            reason: 'opening_balance' as const,
+          })) ?? [],
+        overrides,
+        ...(body.methods ? { methods: compact(body.methods) } : {}),
+        ...(body.timeZone ? { timeZone: body.timeZone } : {}),
+      };
+      const result = calculate(input);
+      const report = { ...result, transferMatches: matched.matches };
+      let unreportedSalesWorksheetResult: ReturnType<typeof unreportedSalesWorksheet> | undefined;
+      if (body.unreportedSales) {
+        if (body.unreportedSales.replacements?.some((r) => r.previousId === body.brokerStatementId))
+          throw new WorksheetInputError('Select the current statement to include both worksheets.');
+        unreportedSalesWorksheetResult = unreportedSalesWorksheet(
+          result,
+          { tenantId, userId },
+          body.unreportedSales,
+          data.snapshots,
+        );
+      }
+      const reconciliation = data.statement
+        ? {
+            statementId: data.statement.id,
+            ...reconcileBrokerStatement(result, data.statement.accountName, data.statement.lines),
+          }
+        : undefined;
+      c.header('Cache-Control', 'private, no-store');
+      const payload = {
+        ...report,
+        ...(reconciliation && { reconciliation }),
+        ...(unreportedSalesWorksheetResult && {
+          unreportedSalesWorksheet: unreportedSalesWorksheetResult,
+        }),
+      };
+      const brokerEvidence = {
+        selected: data.statement ? { id: data.statement.id, sha256: data.statement.sha256 } : null,
+        snapshots: data.snapshots.map(({ id, sha256 }) => ({ id, sha256 })),
+        review: body.unreportedSales
+          ? {
+              accountName: body.unreportedSales.accountName,
+              replacements: [...(body.unreportedSales.replacements ?? [])].sort((a, b) =>
+                a.previousId.localeCompare(b.previousId, 'en'),
+              ),
+              confirmed: [...(body.unreportedSales.confirmed ?? [])].sort((a, b) =>
+                a.reviewKey.localeCompare(b.reviewKey, 'en'),
+              ),
+            }
+          : null,
+      };
+      const sealed = sealReport(payload, {
+        ledger: data.ledger,
+        overrides,
+        prices: input.prices ?? [],
+        openingPositions: data.openingBalance
+          ? { currency: data.openingBalance.currency, positions: data.openingBalance.positions }
+          : [],
+        settings: {
+          engineVersion: result.engineVersion,
+          rulePack: result.rulePack,
+          taxYear: result.taxYear,
+          timeZone: result.timeZone,
+          methods: input.methods ?? {},
+          reportingCurrency: result.reportingCurrency,
+        },
+        brokerEvidence,
+      });
+      return { report: sealed };
+    } catch (e) {
+      if (e instanceof WorksheetInputError)
+        return c.json(errorBody('worksheet_review', e.message), 422);
+      if (e instanceof UnsupportedTaxYearError) {
+        return c.json(errorBody('unsupported_tax_year', e.message), 422);
+      }
+      throw e;
+    }
+  }
+
   app.openapi(
     createRoute({
       method: 'post',
@@ -856,203 +1029,99 @@ export function createApp(database: Database) {
       const { userId } = c.req.valid('param');
       const body = c.req.valid('json');
       const { tenantId } = c.var.caller;
-      if (body.unreportedSales) {
-        c.header('Cache-Control', 'private, no-store');
-        if (body.jurisdiction !== 'us' || body.taxYear !== 2025)
+      const computed = await computeReport(c, userId, body);
+      if (!('report' in computed)) return computed;
+      const sealed = computed.report;
+      if (body.archiveReportId) {
+        if (body.archiveReportId !== sealed.provenance.reportId)
           return c.json(
-            errorBody('worksheet_scope', 'This worksheet requires a 2025 US calculation.'),
-            422,
+            errorBody(
+              'report_changed',
+              'The calculation has changed. Review the current report before saving.',
+            ),
+            409,
           );
-      }
-      if (body.brokerStatementId && body.jurisdiction !== 'us')
-        return c.json(
-          errorBody('statement_scope', 'Broker statements require a US calculation'),
-          422,
-        );
-      const data = await withTenant(
-        database,
-        tenantId,
-        async (tx) => {
-          if (!(await getUser(tx, tenantId, userId))) return null;
-          const statement = body.brokerStatementId
-            ? await getBrokerStatement(tx, tenantId, userId, body.brokerStatementId)
-            : undefined;
-          if (body.brokerStatementId && !statement) return { error: 'missing_statement' } as const;
-          if (statement && statement.taxYear !== body.taxYear)
-            return { error: 'statement_year' } as const;
-          const openingBalance = body.openingBalanceId
-            ? await getOpeningBalance(tx, tenantId, userId, body.openingBalanceId)
-            : undefined;
-          if (body.openingBalanceId && !openingBalance)
-            return { error: 'missing_opening_balance' } as const;
-          if (
-            openingBalance &&
-            openingBalance.currency !== getRulePack(body.jurisdiction).reportingCurrency
-          )
-            return { error: 'basis_currency' } as const;
-          const priceSnapshot = body.priceSnapshotId
-            ? await getPriceSnapshot(tx, tenantId, userId, body.priceSnapshotId)
-            : undefined;
-          if (body.priceSnapshotId && !priceSnapshot) return { error: 'missing_prices' } as const;
-          return {
-            openingBalance,
-            prices: priceSnapshot?.quotes ?? [],
-            statement,
-            snapshots: body.unreportedSales
-              ? await brokerStatementsForWorksheet(
-                  tx,
-                  tenantId,
-                  userId,
-                  body.unreportedSales.accountName,
-                  body.taxYear,
-                )
-              : [],
-            ledger: await loadLedger(tx, tenantId, userId),
-            overrides: await listOverrides(tx, tenantId, userId),
-          };
-        },
-        { isolationLevel: 'repeatable read', accessMode: 'read only' },
-      );
-      if (!data) return c.json(noUser, 404);
-
-      if (data.error === 'missing_opening_balance')
-        return c.json(errorBody('not_found', 'No such opening balance'), 404);
-      if (data.error === 'basis_currency')
-        return c.json(
-          errorBody('basis_currency', 'Use opening lots declared in the report currency.'),
-          422,
-        );
-      if (data.error === 'missing_prices')
-        return c.json(errorBody('not_found', 'No such price snapshot'), 404);
-      if (data.error === 'missing_statement')
-        return c.json(errorBody('not_found', 'No such statement'), 404);
-      if (data.error === 'statement_year')
-        return c.json(
-          errorBody('statement_scope', 'Use the tax year of the selected statement'),
-          422,
-        );
-      const matched = matchTransfers(data.ledger);
-      const overrides: Override[] = data.overrides.map((o) => ({
-        id: o.id,
-        eventId: o.eventId,
-        createdAt: o.createdAt,
-        author: o.author,
-        ...(o.note ? { note: o.note } : {}),
-        action: o.action as Override['action'],
-      }));
-      try {
-        const input: CalculationInput = {
-          rulePack: getRulePack(body.jurisdiction),
-          taxYear: body.taxYear,
-          events: matched.events,
-          prices: data.prices,
-          openingPositions:
-            data.openingBalance?.positions.map((p) => ({
-              ...p,
-              reason: 'opening_balance' as const,
-            })) ?? [],
-          overrides,
-          ...(body.methods ? { methods: compact(body.methods) } : {}),
-          ...(body.timeZone ? { timeZone: body.timeZone } : {}),
-        };
-        const result = calculate(input);
-        const report = { ...result, transferMatches: matched.matches };
-        let unreportedSalesWorksheetResult: ReturnType<typeof unreportedSalesWorksheet> | undefined;
-        if (body.unreportedSales) {
-          if (
-            body.unreportedSales.replacements?.some((r) => r.previousId === body.brokerStatementId)
-          )
-            throw new WorksheetInputError(
-              'Select the current statement to include both worksheets.',
-            );
-          unreportedSalesWorksheetResult = unreportedSalesWorksheet(
-            result,
-            { tenantId, userId },
-            body.unreportedSales,
-            data.snapshots,
-          );
-        }
-        const reconciliation = data.statement
-          ? {
-              statementId: data.statement.id,
-              ...reconcileBrokerStatement(result, data.statement.accountName, data.statement.lines),
-            }
-          : undefined;
-        c.header('Cache-Control', 'private, no-store');
-        const payload = {
-          ...report,
-          ...(reconciliation && { reconciliation }),
-          ...(unreportedSalesWorksheetResult && {
-            unreportedSalesWorksheet: unreportedSalesWorksheetResult,
+        const saved = await tenant(c, (tx) =>
+          saveCalculation(tx, {
+            tenantId,
+            userId,
+            id: sealed.provenance.reportId,
+            jurisdiction: body.jurisdiction,
+            taxYear: sealed.taxYear,
+            reportJson: JSON.stringify(sealed),
           }),
-        };
-        const brokerEvidence = {
-          selected: data.statement
-            ? { id: data.statement.id, sha256: data.statement.sha256 }
-            : null,
-          snapshots: data.snapshots.map(({ id, sha256 }) => ({ id, sha256 })),
-          review: body.unreportedSales
-            ? {
-                accountName: body.unreportedSales.accountName,
-                replacements: [...(body.unreportedSales.replacements ?? [])].sort((a, b) =>
-                  a.previousId.localeCompare(b.previousId, 'en'),
-                ),
-                confirmed: [...(body.unreportedSales.confirmed ?? [])].sort((a, b) =>
-                  a.reviewKey.localeCompare(b.reviewKey, 'en'),
-                ),
-              }
-            : null,
-        };
-        const sealed = sealReport(payload, {
-          ledger: data.ledger,
-          overrides,
-          prices: input.prices ?? [],
-          openingPositions: data.openingBalance
-            ? { currency: data.openingBalance.currency, positions: data.openingBalance.positions }
-            : [],
-          settings: {
-            engineVersion: result.engineVersion,
-            rulePack: result.rulePack,
-            taxYear: result.taxYear,
-            timeZone: result.timeZone,
-            methods: input.methods ?? {},
-            reportingCurrency: result.reportingCurrency,
-          },
-          brokerEvidence,
-        });
-        if (body.archiveReportId) {
-          if (body.archiveReportId !== sealed.provenance.reportId)
-            return c.json(
-              errorBody(
-                'report_changed',
-                'The calculation has changed. Review the current report before saving.',
-              ),
-              409,
-            );
-          const saved = await tenant(c, (tx) =>
-            saveCalculation(tx, {
-              tenantId,
-              userId,
-              id: sealed.provenance.reportId,
-              jurisdiction: body.jurisdiction,
-              taxYear: sealed.taxYear,
-              reportJson: JSON.stringify(sealed),
-            }),
-          );
-          if (!saved) return c.json(noUser, 404);
-          c.header(
-            'Content-Location',
-            `/v1/users/${userId}/calculations/${sealed.provenance.reportId}`,
-          );
-        }
-        return c.json(sealed, 200);
-      } catch (e) {
-        if (e instanceof WorksheetInputError)
-          return c.json(errorBody('worksheet_review', e.message), 422);
-        if (e instanceof UnsupportedTaxYearError) {
-          return c.json(errorBody('unsupported_tax_year', e.message), 422);
-        }
-        throw e;
+        );
+        if (!saved) return c.json(noUser, 404);
+        c.header(
+          'Content-Location',
+          `/v1/users/${userId}/calculations/${sealed.provenance.reportId}`,
+        );
+      }
+      return c.json(sealed, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'post',
+      path: '/v1/users/{userId}/calculations/{reportId}/preview',
+      security,
+      description:
+        'Preview a fresh calculation against a saved report for the same tax year and jurisdiction. Supply the returned after ID for subsequent pages. Reading a preview never archives a report.',
+      request: {
+        params: SavedCalculationParams,
+        query: PreviewQuery,
+        body: { content: { 'application/json': { schema: PreviewBody } } },
+      },
+      responses: {
+        200: ok(ReportComparison, 'Verified comparison with the current calculation'),
+        400: err('Invalid preview inputs or pagination'),
+        401: err('Authentication required'),
+        404: err('No such saved report or selected calculation input'),
+        409: err('Calculation changed or archived report failed verification'),
+        422: err('Incompatible report settings or calculation inputs'),
+      },
+    }),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      const { userId, reportId } = c.req.valid('param');
+      const { after, offset } = c.req.valid('query');
+      const body = c.req.valid('json');
+      const saved = await tenant(c, (tx) =>
+        getSavedCalculation(tx, c.var.caller.tenantId, userId, reportId),
+      );
+      if (!saved) return c.json(errorBody('not_found', 'No such saved report'), 404);
+      if (body.taxYear !== saved.taxYear || body.jurisdiction !== saved.jurisdiction)
+        return c.json(
+          errorBody(
+            'preview_scope',
+            'Select the same tax year and jurisdiction as the saved report.',
+          ),
+          422,
+        );
+      const computed = await computeReport(c, userId, body);
+      if (!('report' in computed)) return computed;
+      const current = computed.report.provenance.reportId;
+      if (after && after !== current)
+        return c.json(
+          errorBody('report_changed', 'The calculation has changed. Restart the preview.'),
+          409,
+        );
+      try {
+        return c.json(
+          compareSavedReportPage(
+            JSON.parse(saved.reportJson),
+            computed.report,
+            { before: reportId, after: current },
+            Number(offset ?? 0),
+          ),
+          200,
+        );
+      } catch {
+        return c.json(
+          errorBody('invalid_saved_calculation', 'A saved calculation failed verification'),
+          409,
+        );
       }
     },
   );

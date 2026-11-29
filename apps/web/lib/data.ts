@@ -5,15 +5,21 @@ import { getBackend } from './backend';
 import { calculateForSession } from './calculation-inputs';
 import { getSession, type Session } from './session';
 
-export function reportForSession(session: Session, archiveReportId?: string) {
-  return calculateForSession(getBackend(), session, {
-    ...(archiveReportId && { archiveReportId }),
+export function workspaceReportRequest(session: Session) {
+  return {
     jurisdiction: session.jurisdiction,
     taxYear: session.taxYear,
     methods: { default: session.method },
     // Dates events (tax year, holding period) in the taxpayer's zone where the rule pack
     // uses one; the engine ignores it otherwise.
     ...(session.timeZone ? { timeZone: session.timeZone } : {}),
+  };
+}
+
+export function reportForSession(session: Session, archiveReportId?: string) {
+  return calculateForSession(getBackend(), session, {
+    ...workspaceReportRequest(session),
+    ...(archiveReportId && { archiveReportId }),
   });
 }
 
