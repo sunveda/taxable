@@ -389,9 +389,14 @@ describe('full Kraken snapshot reconciliation', () => {
     expect((await call('GET', receiptPath(user), { key: keyB })).status).toBe(404);
     expect((await call('GET', receiptPath(await newUser()))).status).toBe(404);
     const imports = (await (await call('GET', `/v1/users/${user}/imports`)).json()) as {
-      data: unknown[];
+      data: { id: string; createdAt: string; hasKrakenReceipt: boolean }[];
     };
-    expect(imports.data.length).toBe(4);
+    expect(imports.data).toHaveLength(4);
+    expect(imports.data.map((i) => i.hasKrakenReceipt)).toEqual([true, false, false, false]);
+    expect(imports.data[0]).toMatchObject({
+      id: (applied as { importId: string }).importId,
+      createdAt: (audit as { createdAt: string }).createdAt,
+    });
     await importCsv(user, before, 'spot');
     expect(await ids(user)).toContain('kraken:spot:gone');
     expect(await (await call('GET', receiptPath(user))).json()).toEqual(audit);

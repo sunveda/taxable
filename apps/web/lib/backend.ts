@@ -6,6 +6,7 @@ import {
   type EventPage,
   type ImportResult,
   type ImportSummary,
+  type KrakenReceipt,
   type OverrideAction,
   type OverrideRow,
 } from './api-types';
@@ -27,6 +28,12 @@ export interface Backend {
     input: { account: string; filename: string | null; importerId?: string; content: Uint8Array },
   ): Promise<ImportResult>;
   listImports(userId: string): Promise<ImportSummary[]>;
+  getKrakenReceipt(
+    userId: string,
+    importId: string,
+    offset: number,
+    limit: number,
+  ): Promise<KrakenReceipt>;
   listEvents(userId: string, opts: { limit: number; cursor?: string }): Promise<EventPage>;
   listOverrides(userId: string): Promise<OverrideRow[]>;
   addOverride(
@@ -90,6 +97,11 @@ function httpBackend(base: string, key: string): Backend {
       if (importerId) q.set('importerId', importerId);
       return call('POST', `${u(userId)}/imports?${q}`, { bytes: content, type: 'text/csv' });
     },
+    getKrakenReceipt: (userId, importId, offset, limit) =>
+      call(
+        'GET',
+        `${u(userId)}/imports/${encodeURIComponent(importId)}/kraken-reconciliation?offset=${offset}&limit=${limit}`,
+      ),
     listImports: async (userId) =>
       (await call<{ data: ImportSummary[] }>('GET', `${u(userId)}/imports`)).data,
     listEvents: (userId, { limit, cursor }) => {

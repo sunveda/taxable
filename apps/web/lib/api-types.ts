@@ -77,7 +77,23 @@ export interface ImportSummary {
   importerId: string;
   stats: { rows: number; imported: number; skipped: number };
   warningCount: number;
+  hasKrakenReceipt: boolean;
   createdAt: string;
+}
+
+export interface KrakenReceipt {
+  importId: string;
+  account: string;
+  /** Older receipt endpoints omit the application time. */
+  createdAt?: string;
+  reviewId: string;
+  sha256: string;
+  counts: Record<'added' | 'corrected' | 'retired' | 'unchanged', number>;
+  changes: {
+    id: string;
+    kind: 'added' | 'corrected' | 'retired';
+    previousImportId: string | null;
+  }[];
 }
 
 export interface OverrideRow {
