@@ -350,13 +350,24 @@ it('saves and reuses a scoped column mapping while hashing the original CSV byte
   expect((await call('GET', path, { key: keyB })).status).toBe(404);
 });
 
-it.each([',' as const, ';' as const, '\t' as const])(
-  'round trips a label mapping using %j, preserves raw bytes and reuses reordered headers',
-  async (delimiter) => {
+it.each([
+  [',', 1],
+  [';', 1],
+  ['\t', 1],
+  [',', 3],
+  [';', 3],
+  ['\t', 3],
+] as const)(
+  'round trips a label mapping using %j and header record %i, preserves raw bytes and reuses reordered headers',
+  async (delimiter, headerRecord) => {
     const user = await newUser();
     const path = '/v1/users/' + user;
     const mapping = {
-      ...(delimiter === ',' ? { version: 2 } : { version: 4, defaultOffset: '+09:00', delimiter }),
+      ...(headerRecord > 1
+        ? { version: 5, defaultOffset: '+09:00', delimiter, headerRecord }
+        : delimiter === ','
+          ? { version: 2 }
+          : { version: 4, defaultOffset: '+09:00', delimiter }),
       columns: {
         timestamp: '日時',
         type: '操作',
@@ -376,7 +387,10 @@ it.each([',' as const, ';' as const, '\t' as const])(
         body: csv,
       });
     const csv = '日時,操作,資産,数量\r\n2025-01-01T00:00:00Z,入金,ETH,2\r\n';
-    const content = csv.replaceAll(',', delimiter);
+    const preamble = headerRecord === 1 ? '' : 'Report title\r\n\r\n"Account\r\nsummary"\r\n';
+    const content = preamble + csv.replaceAll(',', delimiter);
+    if (headerRecord > 1)
+      expect((await upload(content, { ...mapping, headerRecord: 2 })).status).toBe(422);
     const first = await upload(content, mapping);
     expect(first.status).toBe(201);
     const { createHash } = await import('node:crypto');
@@ -391,7 +405,8 @@ it.each([',' as const, ';' as const, '\t' as const])(
     expect(
       (
         await upload(
-          '数量,資産,操作,日時\n2,ETH,入金,2025-01-01T00:00:00Z'.replaceAll(',', delimiter),
+          preamble +
+            '数量,資産,操作,日時\n2,ETH,入金,2025-01-01T00:00:00Z'.replaceAll(',', delimiter),
           data[0]?.columnMapping,
         )
       ).status,

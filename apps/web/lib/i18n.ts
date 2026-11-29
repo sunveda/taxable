@@ -73,9 +73,11 @@ const ja = {
     format: '形式',
     customFormat: '列を割り当てる',
     mappingHint:
-      '先頭行の列名を選んでください。数量には正の値を使用します。取り込み後は同じ割り当てを再利用できます。',
+      '列名がある行を選び、取り込む項目を割り当ててください。数量には正の値を使用します。取り込み後は同じ割り当てを再利用できます。',
     mappingTooLarge:
       '割り当てが保存できるサイズを超えています。使用しない列や取引の表記を削除してください。',
+    headerRow: '列名の行',
+    recordNumber: (n: number) => `見出し：${n}件目`,
     decimalMark: '数値の小数点',
     decimalMarks: { '.': 'ピリオド（1.25）', ',': 'カンマ（1,25）' },
     originalNumbers: '従来のCSV形式',
@@ -146,7 +148,7 @@ const ja = {
       'この形式は実際のエクスポートでの検証前です。結果を取引所の記録と照らし合わせてください。',
     errors: {
       invalidMapping:
-        '列名や取引の表記を確認してください。日時と種類は必須で、選択した列名は先頭行に一つ必要です。',
+        '列名や取引の表記を確認してください。日時と種類は必須です。指定した各列名が見出し行に一度だけ含まれていることを確認してください。',
       noFile: 'ファイルを選んでください。',
       badAccount: '口座名は英数字・ドット・ハイフン・下線（64文字以内）で入力してください。',
       tooLarge: 'ファイルが大きすぎます（4MBまで）。',
@@ -388,9 +390,11 @@ const en: Dict = {
     format: 'Format',
     customFormat: 'Map CSV columns',
     mappingHint:
-      'Choose source columns from the first row. Quantities must be positive. After import you can reuse these choices.',
+      'Choose the row containing the column names, then map its fields. Quantities must be positive. After import you can reuse these choices.',
     mappingTooLarge:
       'This mapping exceeds the saved mapping size limit. Remove unused columns or transaction labels.',
+    headerRow: 'Header row',
+    recordNumber: (n: number) => `Header record ${n}`,
     decimalMark: 'Decimal mark',
     decimalMarks: { '.': 'Period (1.25)', ',': 'Comma (1,25)' },
     originalNumbers: 'Standard CSV numbers',
@@ -461,7 +465,7 @@ const en: Dict = {
     errors: {
       noFile: 'Choose a file.',
       invalidMapping:
-        'Check the columns and transaction labels. Each selected header must occur once in the first row. Timestamp and transaction type are required.',
+        'Check the columns and transaction labels. Each selected header must occur once in the selected header row. Timestamp and transaction type are required.',
       badAccount: 'Use letters, digits, dots, hyphens or underscores (up to 64).',
       tooLarge: 'The file is too large (4 MB maximum).',
       unknownFormat: 'Unrecognized format. Choose Map CSV columns to map this file.',

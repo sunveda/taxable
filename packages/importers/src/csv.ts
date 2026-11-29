@@ -34,6 +34,24 @@ export function parseCsvRecords(
   limit = Infinity,
   delimiter: CsvDelimiter = ',',
 ): RawRecord[] {
+  return readRecords(text, limit, delimiter, true);
+}
+
+/** Completed records for column selection. The full import still reports malformed source rows. */
+export function sampleCsvRecords(
+  text: string,
+  limit: number,
+  delimiter: CsvDelimiter,
+): RawRecord[] {
+  return readRecords(text, limit, delimiter, false);
+}
+
+function readRecords(
+  text: string,
+  limit: number,
+  delimiter: CsvDelimiter,
+  strict: boolean,
+): RawRecord[] {
   const src = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   const records: RawRecord[] = [];
   let fields: string[] = [];
@@ -82,7 +100,10 @@ export function parseCsvRecords(
       field += ch;
     }
   }
-  if (inQuotes) throw new UnclosedCsvQuoteError(recordLine);
+  if (inQuotes) {
+    if (strict) throw new UnclosedCsvQuoteError(recordLine);
+    return records;
+  }
   if (field !== '' || fields.length > 0) endRecord();
   return records;
 }

@@ -27,12 +27,13 @@ export default async function ImportPage() {
   const savedMappings = imports.flatMap(
     ({ id, accountName, filename, columnMapping, createdAt }) => {
       if (!columnMapping) return [];
-      const { columns, transactionTypes, defaultOffset, delimiter, decimalMark } =
+      const { columns, transactionTypes, defaultOffset, delimiter, decimalMark, headerRecord } =
         splitColumnMapping(columnMapping);
       const signature = JSON.stringify([
         defaultOffset,
         delimiter,
         decimalMark,
+        headerRecord,
         Object.entries(columns).sort(([a], [b]) => a.localeCompare(b)),
         transactionTypes
           .map(({ source, type }) => [source, type] as const)
@@ -47,6 +48,7 @@ export default async function ImportPage() {
           label: [
             accountName,
             filename,
+            headerRecord > 1 ? tr.recordNumber(headerRecord) : null,
             delimiter === ',' ? null : tr.delimiterNames[delimiter],
             decimalMark ? tr.decimalMarks[decimalMark] : null,
             dateTime(createdAt, session.lang, tz),
