@@ -2,6 +2,7 @@ import { ledgerExportRoute, selectionExportRoute, exportLedger } from './ledger-
 import { normalizeOpeningBalances } from './opening-balances';
 import { normalizeQuotes } from './price-snapshots';
 import { compareSavedReports } from './report-comparison';
+import { reportCorrectionHistory } from '@svdt/tax-engine/report-provenance';
 import { digest, sealReport, verifyReport } from './report-provenance';
 import { unreportedSalesWorksheet, WorksheetInputError } from './unreported-sales';
 import { createRoute, OpenAPIHono, type z } from '@hono/zod-openapi';
@@ -977,6 +978,7 @@ export function createApp(database: Database) {
       c.header('Cache-Control', 'private, no-store');
       const payload = {
         ...report,
+        ...reportCorrectionHistory(overrides, matched.events, result),
         ...(reconciliation && { reconciliation }),
         ...(unreportedSalesWorksheetResult && {
           unreportedSalesWorksheet: unreportedSalesWorksheetResult,

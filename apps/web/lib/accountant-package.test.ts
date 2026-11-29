@@ -25,6 +25,70 @@ function rows(csv: string) {
   );
 }
 describe('accountant package', () => {
+  it('exports the action, evidence and outcome for each correction and undo', async () => {
+    const user = 'accountant-correction-history';
+    await demoBackend.importCsv(user, {
+      account: 'wallet',
+      filename: 'history.csv',
+      content: new TextEncoder().encode(
+        'timestamp,type,received_asset,received_quantity,id\n2025-01-02T10:00:00Z,deposit,BTC,1,received',
+      ),
+      importerId: 'svdt.canonical.v1',
+    });
+    const eventId = 'canonical:wallet:received';
+    const action = { type: 'set_cost_basis', costBasis: '1.230000000000000001' } as const;
+    const note = '=税込,"証拠"\nsecond line';
+    const edit = await demoBackend.addOverride(user, { eventId, action, note });
+    const undo = await demoBackend.addOverride(user, {
+      eventId,
+      action: { type: 'revoke', overrideId: edit.id },
+    });
+    const calc = await demoBackend.calculate(user, { jurisdiction: 'us', taxYear: 2025 });
+    const json = JSON.stringify(calc);
+    const files = await unpack(json, true);
+    expect(files['calculation.json']).toBe(json);
+    const evidence = rows(files['overrides.csv']!);
+    expect(evidence).toHaveLength(2);
+    expect(evidence[0]).toMatchObject({
+      overrideId: edit.id,
+      status: 'revoked',
+      evidenceStatus: 'recorded',
+      actionType: action.type,
+      createdAt: edit.createdAt,
+      author: edit.author,
+      note: "'" + note,
+      revokesOverrideId: '',
+    });
+    expect(JSON.parse(evidence[0]!.actionDetails!)).toEqual(action);
+    expect(evidence[1]).toMatchObject({
+      overrideId: undo.id,
+      status: 'applied',
+      evidenceStatus: 'recorded',
+      note: '',
+      actionType: 'revoke',
+      revokesOverrideId: edit.id,
+    });
+    const otherYear = await demoBackend.calculate(user, { jurisdiction: 'us', taxYear: 2026 });
+    expect(otherYear.correctionHistory).toEqual([]);
+    expect(JSON.stringify(otherYear)).not.toContain('税込');
+    const otherFiles = await unpack(JSON.stringify(otherYear));
+    expect(rows(otherFiles['overrides.csv']!)[0]).toMatchObject({
+      evidenceStatus: 'outside_report_scope',
+      note: '',
+      author: '',
+    });
+    delete calc.correctionHistory;
+    const legacy = await unpack(JSON.stringify(calc));
+    expect(rows(legacy['overrides.csv']!)[0]).toMatchObject({
+      overrideId: edit.id,
+      status: 'revoked',
+      evidenceStatus: 'unrecorded',
+      actionType: '',
+      author: '',
+      note: '',
+    });
+  });
+
   it('preserves historical engine bytes and the archived disposal amounts', async () => {
     const json = readFileSync(
       new URL('../../api/test/fixtures/us-2025-calculation-v0.4.0.json', import.meta.url),

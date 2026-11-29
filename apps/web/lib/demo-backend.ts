@@ -13,7 +13,7 @@ import {
   UnknownFormatError,
 } from '@svdt/importers';
 import { getRulePack } from '@svdt/rule-packs';
-import { fingerprintReport } from '@svdt/tax-engine/report-provenance';
+import { fingerprintReport, reportCorrectionHistory } from '@svdt/tax-engine/report-provenance';
 import { calculate, reconcileBrokerStatement, type Override } from '@svdt/tax-engine';
 import {
   ApiError,
@@ -313,7 +313,12 @@ export const demoBackend: Backend = {
         ...reconcileBrokerStatement(result, selected.accountName, selected.lines),
       };
       const { serialized, provenance } = fingerprintReport(
-        { ...result, transferMatches: matched.matches, ...(reconciliation && { reconciliation }) },
+        {
+          ...result,
+          transferMatches: matched.matches,
+          ...reportCorrectionHistory(overrides, matched.events, result),
+          ...(reconciliation && { reconciliation }),
+        },
         {
           ledger,
           overrides,
