@@ -366,6 +366,30 @@ describe('import → fix queue → override → recalculate', () => {
     });
   });
 
+  it('updates the existing holding when a previously ignored contract column becomes effective', async () => {
+    const user = await newUser();
+    // Seed the ledger as canonical v1 stored it. The ID comes from running the legacy
+    // parser on the exact CSV re-imported below, including its then-unknown extension.
+    const row = '2025-01-01T12:00:00Z,income,ABC,1';
+    const previous = 'timestamp,type,received_asset,received_quantity,id\n' + row + ',1070kjhzotl';
+    expect((await importCsv(user, previous, 'wallet')).status).toBe(201);
+    expect(await calculate(user)).toMatchObject({ holdings: [{ asset: 'ABC', quantity: '1' }] });
+    const token = 'eip155:1/erc20:0x' + 'aB'.repeat(20);
+    const original =
+      'timestamp,type,received_asset,received_asset_id,received_quantity\n' +
+      `2025-01-01T12:00:00Z,income,ABC,${token},1`;
+    expect((await importCsv(user, original, 'wallet')).status).toBe(201);
+    const raw = await call('GET', `/v1/users/${user}/events`);
+    expect(await raw.json()).toMatchObject({
+      data: [
+        { id: 'canonical:wallet:1070kjhzotl', event: { received: { asset: token.toLowerCase() } } },
+      ],
+    });
+    expect(await calculate(user)).toMatchObject({
+      holdings: [{ asset: token.toLowerCase(), quantity: '1' }],
+    });
+  });
+
   it('separates same-symbol contracts across imports, holdings and spam review', async () => {
     const user = await newUser();
     const first = 'eip155:1/erc20:0x' + 'aB'.repeat(20);

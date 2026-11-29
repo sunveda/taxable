@@ -43,17 +43,24 @@ describe('chain-qualified assets in the canonical CSV', () => {
     });
   });
 
-  it('keeps generated IDs across contract letter casing, symbol changes and blank optional columns', () => {
-    expect(parse(income(evm, 'OLD')).events).toEqual(
-      parse(income(evm.toLowerCase(), 'NEW')).events,
-    );
-    const header = 'timestamp,type,received_asset,received_quantity';
-    const row = '2025-01-01T12:00:00Z,income,ABC,1';
-    expect(parse([header, row].join('\n')).events).toEqual(
-      parse([header + ',received_asset_id,sent_asset_id,fee_asset_id', row + ',,,'].join('\n'))
-        .events,
-    );
-  });
+  it.each([
+    [evm, 'canonical:wallet:1070kjhzotl'],
+    ['', 'canonical:wallet:7bvb5gor7e'],
+  ] as const)(
+    'preserves pre-upgrade row IDs for existing extension column %s',
+    (token, legacyId) => {
+      // These v1 IDs predate support for the extension column. Re-import must update both
+      // occurrences in place, including when an old template left the extra column blank.
+      const csv = income(token);
+      const repeated = csv + '\n' + csv.split('\n')[1]!;
+      const result = parse(repeated);
+      expect(result.warnings).toEqual([]);
+      expect(result.events.map((event) => event.id)).toEqual([legacyId, legacyId + ':2']);
+      expect(result.events[0]).toMatchObject({
+        received: { asset: token ? token.toLowerCase() : 'ABC' },
+      });
+    },
+  );
 
   it('matches transfers only between accounts holding the same chain and contract', () => {
     const header =

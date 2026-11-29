@@ -41,6 +41,8 @@ When a wallet export supplies a chain and a contract or mint, put the full token
 | EVM ERC-20 | `eip155:<decimal chain ID>/erc20:0x<40 hex digits>` | Use up to 32 chain ID digits with no leading zeroes. Contract hex digits are stored in lowercase. |
 | Solana fungible token | `solana:<32-character genesis hash prefix>/token:<base58 mint>` | The mint must decode to 32 bytes. The cluster prefix and mint retain their original case. |
 
+Use a stable transaction `id` when changing a ticker, contract spelling or column layout between exports. Without one, canonical v1 derives the row ID from the original CSV cells.
+
 The importer checks identifier syntax locally. An invalid or unsupported explicit ID produces a warning on its source line and skips that row. Token metadata and contract deployment require independent verification. See the [EVM asset namespace](https://namespaces.chainagnostic.org/eip155/caip19) and [Solana asset namespace](https://namespaces.chainagnostic.org/solana/caip19).
 
 For example, this deposit uses the Solana mainnet USDC mint:
