@@ -1,6 +1,7 @@
 import { parseCsvRecords, toTable } from './csv';
 import { canonicalCsv } from './formats/canonical';
 import { coinbaseCsv } from './formats/coinbase';
+import { gmoCoinCsv } from './formats/gmo-coin';
 import { bitflyerCsv, jpIndustryStandardCsv } from './formats/japan';
 import { krakenLedgersCsv } from './formats/kraken';
 import type { CsvImporter, ImportContext, ImportResult } from './types';
@@ -17,6 +18,7 @@ export const csvImporters: readonly CsvImporter[] = [
   krakenLedgersCsv,
   jpIndustryStandardCsv,
   bitflyerCsv,
+  gmoCoinCsv,
 ];
 
 export class UnknownFormatError extends Error {
