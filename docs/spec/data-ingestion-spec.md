@@ -98,12 +98,26 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 | Coincheck 暗号資産報酬履歴 (staking) | JP | CSV | ⏳ format needed |
 | Gemini, Robinhood Crypto, Crypto.com, Binance.US | US | CSV, then API | ⏳ |
 | bitbank, GMO Coin, SBI VC Trade, bitTrade | JP | CSV (several may offer 業界標準フォーマット) | ⏳ |
-| Exchange API sync (Coinbase, Kraken, bitFlyer) | US/JP | Read-only API keys (ADR-0014) | ⏳ |
+| Exchange API sync (Coinbase, Kraken, bitFlyer) | US/JP | Read-only API keys (ADR-0014) | Kraken manual sync is experimental (below). Hosted sync, Coinbase and bitFlyer are pending. |
 | BTC, EVM (Ethereum, Base, Arbitrum, Optimism, Polygon), Solana | all | Address import via indexer | ⏳ |
 
 ## 7a. Kraken ledger specifics
 - **Pending + credited rows.** Kraken lists a funding movement twice: pending (blank `txid`) and credited (with `txid`). A blank-`txid` deposit or withdrawal is skipped when the same `refid` has a credited row of the same type and asset. Without a credited twin it is imported, with an `assumption` warning.
 - **Spot ↔ staking.** Rows on staking assets (`DOT.S`, `ETH2.S`, …) are internal. The spot-side withdrawal or deposit is paired with the closest staking row of the same quantity (≤ 2% apart, within 14 days) and skipped too, so staking never strips basis.
+
+### Manual Kraken spot ledger sync (experimental)
+
+Run the local command with a dedicated Kraken Spot API key that can query ledger entries and has unrestricted history dates. Supply the key and its base64 secret through the process environment as `KRAKEN_API_KEY` and `KRAKEN_API_SECRET`. The command checks permissions on every sync. Trading, funding writes and unrecognized permissions are rejected. It reads the default wallet account's currency ledger. [Kraken key permissions](https://docs.kraken.com/api-reference/account-data/get-api-key-info) · [Ledger history](https://docs.kraken.com/api-reference/account-data/get-ledgers-info)
+
+```sh
+pnpm --filter @svdt/api kraken:sync ~/taxable-data/kraken
+```
+
+The JSON result gives the path to a full-history Kraken CSV. Select that file in Taxable's Import page or send it to the existing CSV import API, using the same account name on each refresh. Review importer warnings. Re-importing updates events with matching IDs. If Kraken removes a transaction, its absence from the new CSV does not remove a previously imported Taxable event. Reconcile that difference before using the report. The web and HTTP import limit is 4 MiB. The local archive can hold larger histories.
+
+Each sync stores original ledger response bytes by SHA-256 in a private local SQLite archive. The first sync follows all pages through a fixed end time. Later syncs refresh the interval beginning three days before the latest saved entry. Use `--full` to pick up older corrections. The key fingerprint binds each archive to one key. A replacement key needs a new directory. Use `--export-only` to regenerate the last committed CSV offline. A failed fetch leaves the last completed ledger available for export.
+
+This command runs on demand. Hosted connections, encrypted credential storage and nightly scheduling are pending. Its parser and connector have been exercised with synthetic fixtures. Verification with an anonymized account export is pending. [Kraken request signing](https://docs.kraken.com/exchange/guides/rest/authentication)
 
 ## 8. Japan-specific handling
 - **Encoding:** files may be Shift_JIS. `decodeText` tries strict UTF-8 first, then Shift_JIS. Hermes lacks Shift_JIS, so mobile uploads are decoded server-side.
