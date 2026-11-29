@@ -34,4 +34,29 @@ curl --fail-with-body -H "Authorization: Bearer $SVDT_API_KEY" "$statements/$sta
 curl --fail-with-body -H "Authorization: Bearer $SVDT_API_KEY" "$statements?$scope"
 ```
 
-A new snapshot returns HTTP 201. The same bytes for the same user, account and year return HTTP 200 with the original ID. A malformed row returns HTTP 422 with the record's starting line. The list returns up to 50 snapshots in ID order. Pass its `nextCursor` as `cursor` to read the next page. Deleting the user also removes their snapshots. Disposal matching and Form 8949 adjustments remain separate implementation steps.
+A new snapshot returns HTTP 201. The same bytes for the same user, account and year return HTTP 200 with the original ID. A malformed row returns HTTP 422 with the record's starting line. The list returns up to 50 snapshots in ID order. Pass its `nextCursor` as `cursor` to read the next page. Deleting the user also removes their snapshots.
+
+## Compare with the US ledger
+
+Pass the saved statement ID in a calculation request. Use the statement year and the same time zone and cost-basis method as the report you want to check. The API recomputes from the current ledger and overrides on each request. A corrected statement has a different ID, so the caller chooses the version to compare.
+
+```sh
+curl --fail-with-body -H "Authorization: Bearer $SVDT_API_KEY" \
+  -H 'Content-Type: application/json' \
+  --data "$(jq -n --arg id "$statement_id" '{jurisdiction:"us",taxYear:2026,timeZone:"America/New_York",brokerStatementId:$id}')" \
+  "$SVDT_API_URL/v1/users/$SVDT_USER_ID/calculations" | jq .reconciliation
+```
+
+Each result identifies the statement's original `sourceLine` and the corresponding engine `disposalIds`. The engine compares individual sales within the statement account by asset identifier, local sale date and exact quantity. It also checks the acquisition date when supplied. A broker row may describe one lot, all lots acquired on one date in the same sale, or the whole sale. The comparison adds unrounded proceeds after selling costs and applies an inclusive USD 0.01 tolerance to proceeds and basis. This tolerance is an application setting fixed for this version. The engine reports differences as the broker amount minus the engine amount. [IRS instructions for Form 1099-DA, box 1f](https://www.irs.gov/instructions/i1099da)
+
+| Result | How to read it |
+| --- | --- |
+| `matched` | The amounts agree within the tolerance, with a unique pairing. |
+| `proceeds_mismatch`, `basis_mismatch` | The row has a unique pairing and the indicated amount differs. A row can have both differences. |
+| `basis_missing_noncovered`, `basis_not_provided` | The paired broker row leaves basis blank. The former applies when the broker identifies the units as noncovered. |
+| `engine_issue` | A fix-queue issue or basis shortfall affects the sale, a source lot or a broader calculation assumption. Review the provisional figures. |
+| `not_in_engine` | This statement row has no engine disposal for its account, asset and local sale date. |
+| `not_on_form` | An engine disposal has no counterpart in the selected snapshot. Other statements may contain it. |
+| `aggregate_review`, `needs_review` | The statement contains an aggregate, possible pairings overlap, or the quantities or dates do not identify a supported split. The engine leaves the affected rows available for manual review. |
+
+The reconciliation accompanies the calculation. The original ledger, reported figures and tax totals remain available independently. Automatic Form 8949 adjustments and filing box assignment are still pending.

@@ -192,6 +192,10 @@ export function isTimeZone(tz: string): boolean {
 export const CalculateBody = z
   .object({
     jurisdiction: z.enum(['us', 'jp']),
+    brokerStatementId: z
+      .uuid()
+      .optional()
+      .describe('Compare one saved broker statement with the US calculation for its tax year.'),
     taxYear: z.number().int().min(2009).max(2100),
     methods: z
       .object({
@@ -209,6 +213,40 @@ export const CalculateBody = z
 
 const json = z.record(z.string(), z.unknown());
 
+const reconciliation = z
+  .object({
+    statementId: z.uuid(),
+    accountName: z.string(),
+    toleranceUsd: z.string(),
+    lines: z.array(
+      z.object({
+        sourceLine: z.number().int(),
+        statuses: z.array(
+          z.enum([
+            'matched',
+            'proceeds_mismatch',
+            'basis_mismatch',
+            'basis_missing_noncovered',
+            'basis_not_provided',
+            'not_in_engine',
+            'needs_review',
+            'aggregate_review',
+            'engine_issue',
+          ]),
+        ),
+        disposalIds: z.array(z.string()),
+        engineProceeds: z.string().nullable(),
+        engineBasis: z.string().nullable(),
+        proceedsDifference: z.string().nullable(),
+        basisDifference: z.string().nullable(),
+      }),
+    ),
+    unpairedDisposals: z.array(
+      z.object({ disposalId: z.string(), status: z.enum(['not_on_form', 'needs_review']) }),
+    ),
+  })
+  .openapi('BrokerReconciliation');
+
 /**
  * The engine's CalculationResult with decimals as strings. Nested records are left open
  * here; `packages/api-client` will tighten them when it is generated.
@@ -219,6 +257,7 @@ export const CalculationSchema = z
     rulePack: z.object({ id: z.string(), version: z.string(), status: z.string() }),
     taxYear: z.number().int(),
     reportingCurrency: z.string(),
+    reconciliation: reconciliation.optional(),
     timeZone: z.string(),
     methods: z.record(z.string(), z.string()),
     disposals: z.array(json),
