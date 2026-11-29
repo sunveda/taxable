@@ -35,7 +35,12 @@ export default async function Fixes() {
         {error || !calc ? (
           <div className="notice error">{error}</div>
         ) : (
-          <IssueList issues={calc.issues} currency={calc.reportingCurrency} lang={session.lang} />
+          <IssueList
+            issues={calc.issues}
+            transferMatches={calc.transferMatches}
+            currency={calc.reportingCurrency}
+            lang={session.lang}
+          />
         )}
       </section>
 

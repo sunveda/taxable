@@ -1,18 +1,21 @@
 import Link from 'next/link';
-import type { Issue } from '../lib/api-types';
+import type { Calculation, Issue } from '../lib/api-types';
 import { money, swing } from '../lib/format';
 import { t, type Lang } from '../lib/i18n';
 import { addOverride } from './actions';
+import { SourceLinks } from './source-links';
 import { SubmitButton } from './submit-button';
 
 /** Fix-queue items, in the engine's order (largest impact first, unknowns never buried). */
 export function IssueList({
   issues,
+  transferMatches,
   currency,
   lang,
   limit,
 }: {
   issues: Issue[];
+  transferMatches: Calculation['transferMatches'];
   currency: string;
   lang: Lang;
   limit?: number;
@@ -20,16 +23,27 @@ export function IssueList({
   const tr = t(lang);
   const shown = limit ? issues.slice(0, limit) : issues;
   if (shown.length === 0) return <p className="empty">{tr.fixes.empty}</p>;
+  const matches = new Map(transferMatches.map((m) => [m.transferId, m]));
   return (
     <ul className="issues">
       {shown.map((i) => (
-        <IssueItem key={i.id} issue={i} currency={currency} lang={lang} />
+        <IssueItem key={i.id} issue={i} matches={matches} currency={currency} lang={lang} />
       ))}
     </ul>
   );
 }
 
-function IssueItem({ issue, currency, lang }: { issue: Issue; currency: string; lang: Lang }) {
+function IssueItem({
+  issue,
+  matches,
+  currency,
+  lang,
+}: {
+  issue: Issue;
+  matches: ReadonlyMap<string, Calculation['transferMatches'][number]>;
+  currency: string;
+  lang: Lang;
+}) {
   const tr = t(lang);
   const fmt = (v: string) => money(v, currency);
   const amount = swing(issue.impact);
@@ -53,7 +67,14 @@ function IssueItem({ issue, currency, lang }: { issue: Issue; currency: string; 
         <div>{tr.issue(issue, fmt)}</div>
         {eventId ? (
           <div className="small muted">
-            {tr.fixes.event}: <code>{eventId}</code> · {issue.taxYear}
+            {tr.fixes.event}:{' '}
+            {Array.from(new Set(issue.eventIds), (id, i) => (
+              <span key={id}>
+                {i > 0 && ' · '}
+                <SourceLinks id={id} match={matches.get(id)} />
+              </span>
+            ))}{' '}
+            · {issue.taxYear}
           </div>
         ) : null}
 

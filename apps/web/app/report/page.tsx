@@ -1,11 +1,11 @@
 import { dec } from '@svdt/domain';
 import { rulePacks } from '@svdt/rule-packs';
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import type { Calculation, Disposal, Lot } from '../../lib/api-types';
 import { getCalculation } from '../../lib/data';
 import { asset, date, money, qty } from '../../lib/format';
 import { t, type Lang } from '../../lib/i18n';
+import { SourceLinks } from '../source-links';
 import { YearSwitcher } from '../year-switcher';
 
 export const metadata: Metadata = { title: 'Report' };
@@ -213,24 +213,6 @@ function Explain({
       </ul>
     </details>
   );
-}
-
-function SourceLinks({
-  id,
-  match,
-}: {
-  id: string;
-  match?: Calculation['transferMatches'][number] | undefined;
-}) {
-  const ids = match ? [match.withdrawalId, match.depositId] : [id];
-  return ids.map((sourceId, i) => (
-    <span key={sourceId}>
-      {i > 0 && ' → '}
-      <Link href={{ pathname: '/transactions', query: { eventId: sourceId } }} prefetch={false}>
-        <code>{sourceId}</code>
-      </Link>
-    </span>
-  ));
 }
 
 function Income({ calc, lang }: { calc: Calculation; lang: Lang }) {
