@@ -90,6 +90,7 @@ const ja = {
     type: '種類',
     detail: '内容',
     source: '取込元',
+    sourceLines: (lines: string) => `${lines} 行目`,
     more: 'さらに表示',
     empty: '取引がありません。',
     kinds: {
@@ -333,6 +334,7 @@ const en: Dict = {
     type: 'Type',
     detail: 'Details',
     source: 'Source',
+    sourceLines: (lines: string) => `Line${lines.includes(',') ? 's' : ''} ${lines}`,
     more: 'Show more',
     empty: 'No transactions.',
     kinds: {

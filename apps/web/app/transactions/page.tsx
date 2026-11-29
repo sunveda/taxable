@@ -56,6 +56,10 @@ export default async function Transactions({
                     </td>
                     <td>{describe(r, session.lang)}</td>
                     <td>
+                      {r.filename && <div>{r.filename}</div>}
+                      {r.event.sourceRef && (
+                        <div className="small">{sourceLabel(r.event.sourceRef, session.lang)}</div>
+                      )}
                       <code>{r.id}</code>
                     </td>
                   </tr>
@@ -77,6 +81,11 @@ export default async function Transactions({
       </section>
     </>
   );
+}
+
+function sourceLabel(ref: string, lang: Lang): string {
+  const lines = /^lines? (\d+(?:,\s*\d+)*)$/.exec(ref);
+  return lines ? t(lang).tx.sourceLines(lines[1]!.split(/,\s*/).join(', ')) : ref;
 }
 
 function kindLabel(r: EventRow, lang: Lang): string {

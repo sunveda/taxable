@@ -46,6 +46,7 @@ function seed(s: Store): void {
       accountName: account,
       occurredAt: new Date(e.timestamp).toISOString(),
       importerId: 'demo.sample.v1',
+      filename: null,
       event: e,
     });
   }
@@ -89,6 +90,7 @@ export const demoBackend: Backend = {
         accountName: account,
         occurredAt: new Date(e.timestamp).toISOString(),
         importerId: parsed.importer.id,
+        filename,
         event: e as LedgerEvent,
       });
       upserted++;

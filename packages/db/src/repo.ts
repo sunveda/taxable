@@ -210,6 +210,7 @@ export interface EventRow {
   accountName: string;
   occurredAt: string;
   importerId: string;
+  filename: string | null;
   event: LedgerEvent;
 }
 
@@ -227,9 +228,18 @@ export async function listEvents(
       accountName: events.accountName,
       occurredAt: events.occurredAt,
       importerId: events.importerId,
+      filename: imports.filename,
       payload: events.payload,
     })
     .from(events)
+    .leftJoin(
+      imports,
+      and(
+        eq(imports.tenantId, events.tenantId),
+        eq(imports.userId, events.userId),
+        eq(imports.id, events.importId),
+      ),
+    )
     .where(
       opts.after
         ? and(

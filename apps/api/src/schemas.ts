@@ -125,6 +125,7 @@ export const EventPageSchema = z
         accountName: z.string(),
         occurredAt: z.string(),
         importerId: z.string(),
+        filename: z.string().nullable(),
         event: z.record(z.string(), z.unknown()).openapi({ description: 'A LedgerEvent.' }),
       }),
     ),

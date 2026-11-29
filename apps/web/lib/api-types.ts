@@ -46,6 +46,7 @@ export interface EventRow {
   accountName: string;
   occurredAt: string;
   importerId: string;
+  filename?: string | null;
   event: LedgerEvent;
 }
 

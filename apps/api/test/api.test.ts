@@ -129,6 +129,8 @@ describe('import → fix queue → override → recalculate', () => {
       ['t1', 't2', 't3'].map((t) => `canonical:coinbase:${t}`),
     );
 
+    expect(page.data[0]).toMatchObject({ filename: 'history.csv', event: { sourceRef: 'line 2' } });
+
     const before = await calculate(userId);
     expect(before.disposals.map((d) => d.gain)).toEqual(['397.5']);
     const issue = before.issues.find((i) => i.kind === 'unmatched_withdrawal')!;
