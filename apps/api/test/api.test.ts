@@ -1,4 +1,7 @@
-import { OpeningBalanceMeta, PriceSnapshotMeta } from '../src/schemas';
+import { z } from '@hono/zod-openapi';
+import { LedgerExport } from '../src/ledger-export';
+import { parseCsvRecords } from '@svdt/importers';
+import { ImportSchema, OpeningBalanceMeta, PriceSnapshotMeta } from '../src/schemas';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { verifyReport } from '../src/report-provenance';
@@ -1006,5 +1009,110 @@ describe('opening balance declarations', () => {
       verifyReport(old, '823625f52aacb2a81a44700ed61c93367cb58df9e779d4f961572e196508335a').payload
         .engineVersion,
     ).toBe('0.4.0');
+  });
+});
+
+describe('open ledger export', () => {
+  it('publishes the same portable JSON Schema that describes the API download', async () => {
+    const asset = new URL('../../web/public/schemas/ledger-export-v1.schema.json', import.meta.url);
+    expect(JSON.parse(await readFile(asset, 'utf8'))).toEqual(
+      z.toJSONSchema(LedgerExport, { reused: 'ref' }),
+    );
+    const spec = await (await call('GET', '/v1/openapi.json', { key: null })).json();
+    expect(spec).toMatchObject({
+      paths: {
+        '/v1/users/{userId}/ledger-export': {
+          get: {
+            responses: {
+              200: {
+                content: { 'application/json': expect.any(Object), 'text/csv': expect.any(Object) },
+              },
+            },
+          },
+        },
+      },
+    });
+  });
+
+  it('exports all pages and years with source links and ordered corrections', async () => {
+    const user = await newUser();
+    const prefix = '/v1/users/' + user;
+    const rows = Array.from(
+      { length: 1001 },
+      (_, i) => '2024-01-01T12:00:00Z,deposit,BTC,0.000000000000000001,lot-' + i,
+    );
+    const first = await importCsv(
+      user,
+      'timestamp,type,received_asset,received_quantity,id\n' + rows.join('\n'),
+      'history',
+    );
+    expect(first.status).toBe(201);
+    const firstImport = ImportSchema.parse(await first.json()).importId;
+    const last = await importCsv(user);
+    expect(last.status).toBe(201);
+    const lastImport = ImportSchema.parse(await last.json()).importId;
+    for (const note of ['first', 'second']) {
+      const response = await call('POST', prefix + '/overrides', {
+        json: {
+          eventId: 'canonical:coinbase:t3',
+          action: { type: 'classify_withdrawal', as: 'own_wallet' },
+          note,
+        },
+      });
+      expect(response.status).toBe(201);
+    }
+    const response = await call('GET', prefix + '/ledger-export');
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    expect(response.headers.get('content-disposition')).toContain('svdt-ledger.json');
+    const archive = LedgerExport.parse(await response.json());
+    expect(archive.events).toHaveLength(1004);
+    expect(archive.events[0]).toMatchObject({
+      accountName: 'history',
+      importId: firstImport,
+      event: {
+        kind: 'external_deposit',
+        sourceRef: 'line 2',
+        received: { quantity: '0.000000000000000001' },
+      },
+    });
+    expect(archive.events.at(-1)).toMatchObject({
+      accountName: 'coinbase',
+      importId: lastImport,
+      id: 'canonical:coinbase:t3',
+    });
+    expect(archive.imports.map((i) => i.id)).toEqual([lastImport, firstImport]);
+    expect(archive.overrides.map((o) => o.note)).toEqual(['first', 'second']);
+    const csv = await call('GET', prefix + '/ledger-export?format=csv');
+    expect(csv.headers.get('content-type')).toContain('text/csv');
+    expect(csv.headers.get('content-disposition')).toContain('svdt-ledger.csv');
+    expect(parseCsvRecords(await csv.text())).toHaveLength(1005);
+  });
+
+  it('handles empty ledgers, enforces ownership and keeps stable IDs on re-import', async () => {
+    const user = await newUser();
+    const path = '/v1/users/' + user + '/ledger-export';
+    expect(await (await call('GET', path)).json()).toEqual({
+      format: 'svdt-ledger-v1',
+      events: [],
+      imports: [],
+      overrides: [],
+    });
+    expect((await call('GET', path + '?format=pdf')).status).toBe(400);
+    for (const format of ['json', 'csv']) {
+      expect((await call('GET', path + '?format=' + format, { key: null })).status).toBe(401);
+      expect((await call('GET', path + '?format=' + format, { key: keyB })).status).toBe(404);
+    }
+    await importCsv(user);
+    const before = LedgerExport.parse(await (await call('GET', path)).json());
+    const text = await (await call('GET', path + '?format=csv')).text();
+    expect(
+      ImportSchema.parse(await (await importCsv(user, text, 'another')).json()).conflicts,
+    ).toHaveLength(3);
+    expect(ImportSchema.parse(await (await importCsv(user, text)).json()).upserted).toBe(3);
+    const after = LedgerExport.parse(await (await call('GET', path)).json());
+    expect(after.events.map((r) => r.event)).toEqual(before.events.map((r) => r.event));
+    expect((await call('DELETE', '/v1/users/' + user)).status).toBe(204);
+    expect((await call('GET', path)).status).toBe(404);
   });
 });

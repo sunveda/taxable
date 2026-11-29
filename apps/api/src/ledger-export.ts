@@ -1,0 +1,128 @@
+import { createRoute, z } from '@hono/zod-openapi';
+import {
+  getUser,
+  listEvents,
+  listImports,
+  listOverrides,
+  withTenant,
+  type Database,
+} from '@svdt/db';
+import { ledgerExportFormat, writeLedgerCsv } from '@svdt/importers';
+import {
+  decimal,
+  instant,
+  ErrorSchema,
+  ImportListSchema,
+  OverrideActionSchema,
+  OverrideSchema,
+  UserIdParams,
+} from './schemas';
+
+const value = z.object({ amount: decimal, currency: z.string() }).openapi('LedgerValue');
+const amount = z
+  .object({ asset: z.string(), quantity: decimal, value: value.optional() })
+  .openapi('LedgerAmount');
+const base = z.object({ id: z.string(), timestamp: instant, sourceRef: z.string().optional() });
+const account = base.extend({ accountId: z.string() });
+const event = z
+  .discriminatedUnion('kind', [
+    account.extend({
+      kind: z.literal('trade'),
+      sent: amount,
+      received: amount,
+      fee: amount.optional(),
+    }),
+    base.extend({
+      kind: z.literal('transfer'),
+      fromAccountId: z.string(),
+      toAccountId: z.string(),
+      asset: z.string(),
+      quantity: decimal,
+      fee: amount.optional(),
+    }),
+    account.extend({
+      kind: z.literal('income'),
+      incomeType: z.enum(['staking', 'mining', 'airdrop', 'interest', 'hard_fork', 'other']),
+      received: amount,
+    }),
+    account.extend({ kind: z.literal('fee'), fee: amount }),
+    account.extend({
+      kind: z.literal('external_deposit'),
+      received: amount,
+      costBasis: value.optional(),
+      acquiredAt: instant.optional(),
+    }),
+    account.extend({ kind: z.literal('external_withdrawal'), sent: amount }),
+  ])
+  .openapi('NormalizedLedgerEvent');
+
+export const LedgerExport = z
+  .object({
+    format: z.literal(ledgerExportFormat),
+    events: z.array(
+      z.object({
+        id: z.string(),
+        accountName: z.string(),
+        importId: z.string(),
+        importerId: z.string(),
+        occurredAt: instant,
+        event,
+      }),
+    ),
+    imports: z.array(ImportListSchema.shape.data.element.extend({ id: z.string() })),
+    overrides: z.array(
+      OverrideSchema.extend({
+        id: z.string(),
+        action: OverrideActionSchema.or(
+          z.object({ type: z.literal('revoke'), overrideId: z.string() }),
+        ),
+      }),
+    ),
+  })
+  .openapi('LedgerExport');
+
+const error = (description: string) => ({
+  description,
+  content: { 'application/json': { schema: ErrorSchema } },
+});
+export const ledgerExportRoute = createRoute({
+  method: 'get',
+  path: '/v1/users/{userId}/ledger-export',
+  security: [{ ApiKey: [] }],
+  description:
+    'Download all normalized transactions across accounts and years. JSON includes source import metadata and the ordered correction history. CSV contains one row per stored event.',
+  request: {
+    params: UserIdParams,
+    query: z.object({ format: z.enum(['json', 'csv']).default('json') }),
+  },
+  responses: {
+    200: {
+      description: 'Complete ledger attachment',
+      content: { 'application/json': { schema: LedgerExport }, 'text/csv': { schema: z.string() } },
+    },
+    400: error('Invalid request'),
+    401: error('Missing or invalid API key'),
+    404: error('No such user'),
+  },
+});
+
+export async function exportLedger(
+  database: Database,
+  tenantId: string,
+  userId: string,
+  format: 'json' | 'csv',
+) {
+  return withTenant(
+    database,
+    tenantId,
+    async (tx) => {
+      if (!(await getUser(tx, tenantId, userId))) return null;
+      const events = await listEvents(tx, tenantId, userId, {});
+      if (format === 'csv') return writeLedgerCsv(events);
+      const imports = await listImports(tx, tenantId, userId);
+      const overrides = await listOverrides(tx, tenantId, userId);
+      return JSON.stringify({ format: ledgerExportFormat, events, imports, overrides });
+    },
+    { isolationLevel: 'repeatable read', accessMode: 'read only' },
+  );
+}

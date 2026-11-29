@@ -220,6 +220,7 @@ export interface EventRow {
   accountName: string;
   occurredAt: string;
   importerId: string;
+  importId: string;
   event: LedgerEvent;
 }
 
@@ -228,15 +229,16 @@ export async function listEvents(
   tx: Tx,
   tenantId: string,
   userId: string,
-  opts: { limit: number; after?: { occurredAt: string; id: string } },
+  opts: { limit?: number; after?: { occurredAt: string; id: string } },
 ): Promise<EventRow[]> {
   const scope = and(eq(events.tenantId, tenantId), eq(events.userId, userId));
-  const rows = await tx
+  const query = tx
     .select({
       id: events.id,
       accountName: events.accountName,
       occurredAt: events.occurredAt,
       importerId: events.importerId,
+      importId: events.importId,
       payload: events.payload,
     })
     .from(events)
@@ -254,8 +256,8 @@ export async function listEvents(
           )
         : scope,
     )
-    .orderBy(asc(events.occurredAt), asc(events.id))
-    .limit(opts.limit);
+    .orderBy(asc(events.occurredAt), asc(events.id));
+  const rows = await (opts.limit === undefined ? query : query.limit(opts.limit));
   return rows.map(({ payload, occurredAt, ...r }) => ({
     ...r,
     occurredAt: occurredAt.toISOString(),

@@ -1,3 +1,4 @@
+import { ledgerExportRoute, exportLedger } from './ledger-export';
 import { normalizeOpeningBalances } from './opening-balances';
 import { normalizeQuotes } from './price-snapshots';
 import { digest, sealReport } from './report-provenance';
@@ -499,6 +500,18 @@ export function createApp(database: Database) {
       );
     },
   );
+
+  app.openapi(ledgerExportRoute, async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    const { format } = c.req.valid('query');
+    const { userId } = c.req.valid('param');
+    const body = await exportLedger(database, c.var.caller.tenantId, userId, format);
+    if (body === null) return c.json(noUser, 404);
+    return c.body(body, 200, {
+      'Content-Disposition': `attachment; filename="svdt-ledger.${format}"`,
+      'Content-Type': format === 'json' ? 'application/json' : 'text/csv; charset=utf-8',
+    });
+  });
 
   // --- Overrides (fix queue) --------------------------------------------------------------
   app.openapi(

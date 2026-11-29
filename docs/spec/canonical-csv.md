@@ -4,7 +4,7 @@ _Status: Stable v1 · Importer: `svdt.canonical.v1` (`packages/importers/src/for
 
 A documented, exchange-neutral CSV that any history can be converted into. It's the
 fallback for exchanges we don't support yet, the target for partner exports (B2B), and
-the format our own "export ledger" feature will write (gap G7: data ownership).
+the format the [ledger download](#downloading-the-ledger) writes.
 
 ## Rules
 - UTF-8, comma-separated, RFC 4180 quoting, first row is the header. Column order doesn't matter; unknown columns are ignored.
@@ -51,3 +51,20 @@ timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,fee_ass
 2025-01-03T10:00:00Z,transfer,BTC,0.005,,,BTC,0.0001,,,ledger,,t2
 2025-01-04T10:00:00Z,income,,,ETH,0.1,,,300,USD,,staking,t3
 ```
+
+## Downloading the ledger
+
+Use **All transactions (JSON)** or **All transactions (CSV)** on the Transactions page. Both downloads cover every account and year, including rows outside the current page. Partners can request `GET /v1/users/{userId}/ledger-export?format=json` or use `format=csv`. The default is JSON. Events are ordered by instant, then event ID. The API reads each download in one tenant-scoped database snapshot.
+
+The JSON archive contains the format identifier `svdt-ledger-v1`, normalized events, source import metadata and the correction history in application order. Join an event row’s `importId` to `imports[].id` before using its source line reference. Monetary amounts and quantities are decimal strings. The [JSON Schema](../../apps/web/public/schemas/ledger-export-v1.schema.json) describes each of the six event types. The separate calculation download contains derived lots and report figures for the selected year.
+
+The CSV uses the v1 import columns plus these export fields.
+
+| Columns | Meaning |
+|---|---|
+| `id`, `account`, `to_account` | Original event ID, transaction account and any transfer destination. |
+| `sent_value`, `sent_value_currency`, `fee_value`, `fee_value_currency` | Independent values of the sent leg of a trade or an attached fee. The primary leg uses `value` and `value_currency`. |
+| `source_account`, `import_id`, `importer_id`, `source_ref` | Upload account, source file ID, importer and original row reference. |
+| `ledger_format`, `text_encoding` | `svdt-ledger-v1` marks normalized asset IDs. `apostrophe-v1` adds one leading apostrophe to spreadsheet-sensitive text, including literal leading apostrophes. The importer removes that escape. |
+
+Re-importing exported rows retains recognized stored event IDs. A fresh ledger can accept several transaction accounts in one file. On an existing ledger, upload under the original source account to update its rows. IDs already owned by another upload account are reported as conflicts. The new import records its own file and line references. Keep the JSON archive for the original source links and corrections.

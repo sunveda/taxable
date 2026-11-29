@@ -85,6 +85,10 @@ const ja = {
     },
   },
   tx: {
+    schema: 'JSONスキーマ',
+    exportAll: '全期間の取引履歴を保存',
+    downloadJson: '全取引（JSON）',
+    downloadCsv: '全取引（CSV）',
     title: '取引一覧',
     date: '日時',
     account: '口座',
@@ -333,6 +337,10 @@ const en: Dict = {
     },
   },
   tx: {
+    schema: 'JSON schema',
+    exportAll: 'Download the full ledger',
+    downloadJson: 'All transactions (JSON)',
+    downloadCsv: 'All transactions (CSV)',
     title: 'Transactions',
     date: 'Date',
     account: 'Account',

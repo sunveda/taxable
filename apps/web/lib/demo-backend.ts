@@ -1,12 +1,13 @@
 import { hash } from 'node:crypto';
 import {
   importCsv as parseCsv,
+  ledgerExportFormat,
+  writeLedgerCsv,
   decodeText,
   matchTransfers,
   UnclosedCsvQuoteError,
   UnknownFormatError,
 } from '@svdt/importers';
-import type { LedgerEvent as EngineEvent } from '@svdt/domain';
 import { getRulePack } from '@svdt/rule-packs';
 import { fingerprintReport } from '@svdt/tax-engine/report-provenance';
 import { calculate, type Override } from '@svdt/tax-engine';
@@ -15,7 +16,6 @@ import {
   type Calculation,
   type EventRow,
   type ImportSummary,
-  type LedgerEvent,
   type OverrideRow,
 } from './api-types';
 import type { Backend } from './backend';
@@ -51,6 +51,7 @@ function seed(s: Store): void {
     const account = 'accountId' in e ? e.accountId : e.fromAccountId;
     s.events.set(e.id, {
       id: e.id,
+      importId,
       accountName: account,
       occurredAt: new Date(e.timestamp).toISOString(),
       importerId: 'demo.sample.v1',
@@ -97,10 +98,11 @@ export const demoBackend: Backend = {
       }
       s.events.set(e.id, {
         id: e.id,
+        importId,
         accountName: account,
         occurredAt: new Date(e.timestamp).toISOString(),
         importerId: parsed.importer.id,
-        event: e as LedgerEvent,
+        event: e,
       });
       upserted++;
     }
@@ -140,6 +142,21 @@ export const demoBackend: Backend = {
     return { data, nextCursor: next };
   },
 
+  async exportLedger(userId, format) {
+    const s = store(userId);
+    const events = sortedEvents(s);
+    const body =
+      format === 'csv'
+        ? writeLedgerCsv(events)
+        : JSON.stringify({
+            format: ledgerExportFormat,
+            events,
+            imports: s.imports,
+            overrides: s.overrides,
+          });
+    return new Response(body);
+  },
+
   async listOverrides(userId) {
     return store(userId).overrides;
   },
@@ -163,7 +180,7 @@ export const demoBackend: Backend = {
 
   async calculate(userId, req) {
     const s = store(userId);
-    const ledger = sortedEvents(s).map((r) => r.event as unknown as EngineEvent);
+    const ledger = sortedEvents(s).map((r) => r.event);
     const matched = matchTransfers(ledger);
     const overrides: Override[] = s.overrides.map((o) => ({
       id: o.id,
