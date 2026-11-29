@@ -71,12 +71,13 @@ function httpBackend(base: string, key: string): Backend {
     });
     if (!res.ok) {
       const err = (await res.json().catch(() => null)) as {
-        error?: { code?: string; message?: string };
+        error?: { code?: string; message?: string; line?: number };
       } | null;
       throw new ApiError(
         res.status,
         err?.error?.code ?? 'http_error',
         err?.error?.message ?? `API ${res.status}`,
+        err?.error?.line,
       );
     }
     return (res.status === 204 ? undefined : await res.json()) as T;

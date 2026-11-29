@@ -107,6 +107,19 @@ describe('auth', () => {
 });
 
 describe('import → fix queue → override → recalculate', () => {
+  it('rejects a truncated quoted record without saving the preceding transactions', async () => {
+    const userId = await newUser();
+    const result = await importCsv(userId, CSV + '"unfinished\nfollowing,row');
+    expect(result.status).toBe(422);
+    expect(await result.json()).toMatchObject({ error: { code: 'unclosed_csv_quote', line: 5 } });
+    for (const collection of ['imports', 'events']) {
+      const list = await call('GET', `/v1/users/${userId}/${collection}`);
+      expect(list.status).toBe(200);
+      expect(await list.json()).toMatchObject({ data: [] });
+    }
+    expect((await importCsv(userId, CSV)).status).toBe(201);
+  });
+
   it('runs the whole loop', async () => {
     const userId = await newUser();
 

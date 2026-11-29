@@ -18,6 +18,13 @@ interface RawRecord {
   fields: string[];
 }
 
+export class UnclosedCsvQuoteError extends Error {
+  constructor(readonly line: number) {
+    super(`Unclosed quoted field in the CSV record starting on line ${line}.`);
+    this.name = 'UnclosedCsvQuoteError';
+  }
+}
+
 export function parseCsvRecords(text: string): RawRecord[] {
   const src = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   const records: RawRecord[] = [];
@@ -48,7 +55,7 @@ export function parseCsvRecords(text: string): RawRecord[] {
           inQuotes = false;
         }
       } else {
-        if (ch === '\n') line++;
+        if (ch === '\n' || (ch === '\r' && src[i + 1] !== '\n')) line++;
         field += ch;
       }
       continue;
@@ -66,6 +73,7 @@ export function parseCsvRecords(text: string): RawRecord[] {
       field += ch;
     }
   }
+  if (inQuotes) throw new UnclosedCsvQuoteError(recordLine);
   if (field !== '' || fields.length > 0) endRecord();
   return records;
 }

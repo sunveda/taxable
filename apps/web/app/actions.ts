@@ -62,7 +62,8 @@ export type ImportState =
   | { status: 'idle' }
   | {
       status: 'error';
-      error: 'noFile' | 'badAccount' | 'tooLarge' | 'unknownFormat' | 'generic';
+      error: 'noFile' | 'badAccount' | 'tooLarge' | 'unknownFormat' | 'unclosedQuote' | 'generic';
+      line?: number;
       detail?: string;
     }
   | { status: 'done'; result: ImportResult };
@@ -85,6 +86,9 @@ export async function importFile(_prev: ImportState, form: FormData): Promise<Im
     revalidatePath('/', 'layout');
     return { status: 'done', result };
   } catch (e) {
+    if (e instanceof ApiError && e.code === 'unclosed_csv_quote') {
+      return { status: 'error', error: 'unclosedQuote', ...(e.line ? { line: e.line } : {}) };
+    }
     if (e instanceof ApiError && e.code === 'unknown_format') {
       return { status: 'error', error: 'unknownFormat' };
     }

@@ -14,6 +14,19 @@ describe('CSV parsing', () => {
     expect(records.map((r) => r.line)).toEqual([1, 2, 5]);
   });
 
+  it.each(['\n', '\r\n', '\r'])('tracks multiline CSV records with separator %j', (eol) => {
+    const prefix = ['header', `"quoted${eol}record"`, ''].join(eol);
+    expect(parseCsvRecords(prefix + '"closed ""quote"""')).toEqual([
+      { line: 1, fields: ['header'] },
+      { line: 2, fields: [`quoted${eol}record`] },
+      { line: 4, fields: ['closed "quote"'] },
+    ]);
+    expect(() => parseCsvRecords(prefix + '"unfinished' + eol + 'next,row')).toThrow(
+      'Unclosed quoted field in the CSV record starting on line 4.',
+    );
+    expect(() => parseCsvRecords('"')).toThrow('starting on line 1.');
+  });
+
   it('rejects files no importer recognizes', () => {
     expect(() => importCsv('foo,bar\n1,2', { accountId: 'x' })).toThrow(UnknownFormatError);
   });
