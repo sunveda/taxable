@@ -297,16 +297,20 @@ export function createApp(database: Database) {
     }),
     async (c) => {
       const { userId } = c.req.valid('param');
-      const { limit, cursor } = c.req.valid('query');
+      const { limit, cursor, eventId } = c.req.valid('query');
       const after = cursor ? decodeCursor(cursor) : undefined;
       if (cursor && !after) return c.json(errorBody('invalid_request', 'Bad cursor'), 400);
       const { tenantId } = c.var.caller;
       const rows = await tenant(c, async (tx) => {
         if (!(await getUser(tx, tenantId, userId))) return null;
-        return listEvents(tx, tenantId, userId, { limit, ...(after ? { after } : {}) });
+        return listEvents(tx, tenantId, userId, {
+          limit,
+          ...(eventId ? { eventId } : {}),
+          ...(after ? { after } : {}),
+        });
       });
       if (!rows) return c.json(noUser, 404);
-      const last = rows.length === limit ? rows[rows.length - 1] : undefined;
+      const last = !eventId && rows.length === limit ? rows[rows.length - 1] : undefined;
       return c.json(
         {
           data: rows.map((r) => ({ ...r, event: r.event as unknown as Record<string, unknown> })),

@@ -1,6 +1,7 @@
 import { dec } from '@svdt/domain';
 import { rulePacks } from '@svdt/rule-packs';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import type { Calculation, Disposal, Lot } from '../../lib/api-types';
 import { getCalculation } from '../../lib/data';
 import { asset, date, money, qty } from '../../lib/format';
@@ -96,6 +97,7 @@ function Disposals({ calc, lang }: { calc: Calculation; lang: Lang }) {
   const tr = t(lang).report;
   const cur = calc.reportingCurrency;
   const lots = new Map(calc.lots.map((l) => [l.id, l]));
+  const matches = new Map(calc.transferMatches.map((m) => [m.transferId, m]));
   const us = calc.summary.model === 'us_capital_gains';
   return (
     <section className="card">
@@ -138,6 +140,7 @@ function Disposals({ calc, lang }: { calc: Calculation; lang: Lang }) {
                   <td>
                     <Explain
                       d={d}
+                      matches={matches}
                       lot={d.lotId ? lots.get(d.lotId) : undefined}
                       calc={calc}
                       lang={lang}
@@ -157,11 +160,13 @@ function Disposals({ calc, lang }: { calc: Calculation; lang: Lang }) {
 function Explain({
   d,
   lot,
+  matches,
   calc,
   lang,
 }: {
   d: Disposal;
   lot: Lot | undefined;
+  matches: Map<string, Calculation['transferMatches'][number]>;
   calc: Calculation;
   lang: Lang;
 }) {
@@ -177,11 +182,11 @@ function Explain({
       <summary>{basis}</summary>
       <ul>
         <li>
-          <code>{d.eventId}</code>
+          <SourceLinks id={d.eventId} match={matches.get(d.eventId)} />
         </li>
         {lot?.eventId && lot.eventId !== d.eventId ? (
           <li>
-            ← <code>{lot.eventId}</code>
+            ← <SourceLinks id={lot.eventId} match={matches.get(lot.eventId)} />
           </li>
         ) : null}
         {d.ruleRefs.map((r) => {
@@ -210,6 +215,24 @@ function Explain({
   );
 }
 
+function SourceLinks({
+  id,
+  match,
+}: {
+  id: string;
+  match?: Calculation['transferMatches'][number] | undefined;
+}) {
+  const ids = match ? [match.withdrawalId, match.depositId] : [id];
+  return ids.map((sourceId, i) => (
+    <span key={sourceId}>
+      {i > 0 && ' → '}
+      <Link href={{ pathname: '/transactions', query: { eventId: sourceId } }} prefetch={false}>
+        <code>{sourceId}</code>
+      </Link>
+    </span>
+  ));
+}
+
 function Income({ calc, lang }: { calc: Calculation; lang: Lang }) {
   const tr = t(lang).report;
   const cur = calc.reportingCurrency;
@@ -228,6 +251,7 @@ function Income({ calc, lang }: { calc: Calculation; lang: Lang }) {
                 <th>{tr.receivedAt}</th>
                 <th className="num">{tr.value}</th>
                 <th>{tr.taxable}</th>
+                <th>{t(lang).tx.source}</th>
               </tr>
             </thead>
             <tbody>
@@ -240,6 +264,9 @@ function Income({ calc, lang }: { calc: Calculation; lang: Lang }) {
                   <td>{date(i.receivedAt, lang, calc.timeZone)}</td>
                   <td className="num">{money(i.value, cur)}</td>
                   <td>{i.taxable ? '✓' : '—'}</td>
+                  <td>
+                    <SourceLinks id={i.eventId} />
+                  </td>
                 </tr>
               ))}
             </tbody>
