@@ -95,11 +95,15 @@ function httpBackend(base: string, key: string): Backend {
     },
     listImports: async (userId) =>
       (await call<{ data: ImportSummary[] }>('GET', `${u(userId)}/imports`)).data,
-    listEvents: (userId, { limit, cursor, eventId }) => {
+    listEvents: async (userId, { limit, cursor, eventId }) => {
       const q = new URLSearchParams({ limit: String(limit) });
       if (cursor) q.set('cursor', cursor);
       if (eventId) q.set('eventId', eventId);
-      return call('GET', `${u(userId)}/events?${q}`);
+      const page = await call<EventPage>('GET', `${u(userId)}/events?${q}`);
+      // Older APIs ignore the exact-ID filter; never present another event as the source.
+      return eventId
+        ? { data: page.data.filter((row) => row.id === eventId), nextCursor: null }
+        : page;
     },
     listOverrides: async (userId) =>
       (await call<{ data: OverrideRow[] }>('GET', `${u(userId)}/overrides`)).data,

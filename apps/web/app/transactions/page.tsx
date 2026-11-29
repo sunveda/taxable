@@ -24,7 +24,6 @@ export default async function Transactions({
     limit: PAGE,
     ...(eventId ? { eventId } : cursor ? { cursor } : {}),
   });
-  const rows = eventId ? page.data.filter((row) => row.id === eventId) : page.data;
   const tz = session.jurisdiction === 'jp' ? 'Asia/Tokyo' : 'America/New_York';
 
   return (
@@ -34,7 +33,7 @@ export default async function Transactions({
         {eventId ? <Link href="/transactions">{tr.all}</Link> : null}
       </div>
       <section className="card">
-        {rows.length === 0 ? (
+        {page.data.length === 0 ? (
           <p className="empty">{eventId ? tr.missing : tr.empty}</p>
         ) : (
           <div className="table-wrap">
@@ -49,7 +48,7 @@ export default async function Transactions({
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
+                {page.data.map((r) => (
                   <tr key={r.id}>
                     <td style={{ whiteSpace: 'nowrap' }}>
                       {dateTime(r.occurredAt, session.lang, tz)}
