@@ -1,3 +1,4 @@
+import { hash } from 'node:crypto';
 import { createApiKey, createDatabase, createTenant, migrate, type Database } from '@svdt/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
@@ -287,6 +288,8 @@ describe('saved import warnings', () => {
     expect(await first.json()).toEqual({
       accountName: 'coinbase',
       filename: 'history.csv',
+      sha256: hash('sha256', csv),
+      importerId: 'svdt.canonical.v1',
       total: 53,
       data: warnings.slice(0, 50),
     });

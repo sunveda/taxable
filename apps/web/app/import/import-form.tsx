@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useActionState, useState } from 'react';
 import type { ImportWarning } from '../../lib/api-types';
 import { importFile, type ImportState } from '../actions';
@@ -85,7 +86,16 @@ export function ImportForm({
             <p className="notice warn small">{tr.conflicts(state.result.conflicts.length)}</p>
           ) : null}
           {state.result.warnings.length ? (
-            <WarningList key={state.result.importId} warnings={state.result.warnings} lang={lang} />
+            <>
+              <WarningList
+                key={state.result.importId}
+                warnings={state.result.warnings}
+                lang={lang}
+              />
+              <Link href={`/import/warnings/${encodeURIComponent(state.result.importId)}`}>
+                {tr.reviewSaved}
+              </Link>
+            </>
           ) : null}
         </div>
       ) : null}

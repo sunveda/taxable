@@ -120,6 +120,8 @@ curl -X POST localhost:8787/v1/users/$USER/calculations -H "authorization: Beare
 
 ### Retrieve an original import
 
+To inspect a flagged record in the web app, open **Import → Past imports**, select its warnings, and choose the original CSV. The browser checks the SHA-256 digest of the complete file before showing the fields for each flagged line. It uses the same CSV parser and text decoding as the importer, including Shift_JIS. Selecting a file for review happens locally.
+
 With a tenant API key, list the user's imports and use the selected record's ID to download its original CSV. The response preserves its encoding, byte-order mark and line endings. Files with identical content still have separate import records. The filename in the download header is safe for use as an attachment.
 
 ```sh
