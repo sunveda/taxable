@@ -22,7 +22,6 @@ export default async function Transactions({
     limit: PAGE,
     ...(cursor ? { cursor } : {}),
   });
-  const tz = session.jurisdiction === 'jp' ? 'Asia/Tokyo' : 'America/New_York';
 
   return (
     <>
@@ -48,7 +47,7 @@ export default async function Transactions({
                 {page.data.map((r) => (
                   <tr key={r.id}>
                     <td style={{ whiteSpace: 'nowrap' }}>
-                      {dateTime(r.occurredAt, session.lang, tz)}
+                      {dateTime(r.occurredAt, session.lang, session.reportingTimeZone)}
                     </td>
                     <td>{r.accountName}</td>
                     <td>

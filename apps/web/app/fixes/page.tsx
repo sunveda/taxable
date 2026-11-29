@@ -20,7 +20,6 @@ export default async function Fixes() {
   const revoked = new Set(
     overrides.flatMap((o) => (o.action.type === 'revoke' ? [o.action.overrideId] : [])),
   );
-  const tz = session.jurisdiction === 'jp' ? 'Asia/Tokyo' : 'America/New_York';
 
   return (
     <>
@@ -55,7 +54,7 @@ export default async function Fixes() {
                   return (
                     <tr key={o.id}>
                       <td style={{ whiteSpace: 'nowrap' }}>
-                        {dateTime(o.createdAt, session.lang, tz)}
+                        {dateTime(o.createdAt, session.lang, session.reportingTimeZone)}
                       </td>
                       <td>
                         {tr.fixes.action(o.action, calc?.reportingCurrency ?? '')}

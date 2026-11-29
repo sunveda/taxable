@@ -12,6 +12,7 @@ import {
   type Timestamp,
 } from '@svdt/domain';
 import {
+  reportingTimeZone,
   UnsupportedTaxYearError,
   type CostBasisMethod,
   type RuleId,
@@ -65,7 +66,7 @@ interface Item {
  */
 export function calculate(input: CalculationInput): CalculationResult {
   const pack = input.rulePack;
-  const timeZone = pack.timeZoneFromUser && input.timeZone ? input.timeZone : pack.defaultTimeZone;
+  const timeZone = reportingTimeZone(pack, input.timeZone);
   const targetRules = pack.yearRules(input.taxYear);
   const scope = targetRules.basisScope;
   const valuer = new Valuer(pack.reportingCurrency, input.prices ?? []);
