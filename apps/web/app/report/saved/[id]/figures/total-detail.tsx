@@ -23,9 +23,11 @@ export function TotalDetail({
   const section = form ? 'summary/form8949' : result.collection;
   const totalLabel = form
     ? tr.partTotals
-    : result.collection === 'income'
-      ? tr.taxableReceiptsTotal
-      : tr.savedExpenseTotal;
+    : result.kind === 'us_ordinary_income'
+      ? tr.usOrdinaryIncome
+      : result.collection === 'income'
+        ? tr.taxableReceiptsTotal
+        : tr.savedExpenseTotal;
   return (
     <>
       <Link prefetch={false} href={{ pathname, query: { section } }}>
@@ -51,6 +53,14 @@ export function TotalDetail({
           <dd>
             {result.lineSum} {result.unit}
           </dd>
+          {result.kind === 'us_ordinary_income' && result.reportedOrdinaryIncome !== null && (
+            <>
+              <dt id="reported-ordinary-income">{tr.savedReportedIncome}</dt>
+              <dd>
+                {result.reportedOrdinaryIncome} {result.unit}
+              </dd>
+            </>
+          )}
         </dl>
         {!result.matchesRecordedLines && <p role="alert">{tr.totalMismatch}</p>}
       </section>

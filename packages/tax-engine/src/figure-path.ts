@@ -55,3 +55,10 @@ export function selectJapaneseTotal(path: string) {
   if (path === '/summary/expenses') return 'expenses';
   return null;
 }
+
+export function selectRecordTotal(path: string) {
+  if (path === '/summary/ordinaryIncome')
+    return { kind: 'us_ordinary_income', collection: 'income' } as const;
+  const collection = selectJapaneseTotal(path);
+  return collection ? ({ kind: 'jp_record_total', collection } as const) : null;
+}

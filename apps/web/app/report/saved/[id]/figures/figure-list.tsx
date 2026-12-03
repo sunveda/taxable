@@ -50,6 +50,9 @@ export function FigureList({
             .filter(
               (key) =>
                 key === current ||
+                (key === 'income' &&
+                  report.summary.model === 'us_capital_gains' &&
+                  typeof report.summary.ordinaryIncome === 'string') ||
                 (report.summary.model === 'jp_miscellaneous_income' &&
                   (key === 'income' || key === 'expenses')) ||
                 sections[key].rows.length ||
@@ -106,6 +109,15 @@ export function FigureList({
               </tbody>
             </table>
           </div>
+        )}
+      {current === 'income' &&
+        report.summary.model === 'us_capital_gains' &&
+        typeof report.summary.ordinaryIncome === 'string' && (
+          <p>
+            <Link prefetch={false} href={{ pathname, query: { path: '/summary/ordinaryIncome' } }}>
+              {tr.usOrdinaryIncome} · {report.summary.ordinaryIncome} {report.reportingCurrency}
+            </Link>
+          </p>
         )}
       {report.summary.model === 'jp_miscellaneous_income' &&
         (current === 'income' || current === 'expenses') &&
