@@ -19,7 +19,12 @@ import { YearSwitcher } from '../year-switcher';
 
 export const metadata: Metadata = { title: 'Report' };
 
-export default async function Report() {
+export default async function Report({
+  searchParams,
+}: {
+  searchParams: Promise<{ transferPage?: string | string[] }>;
+}) {
+  const { transferPage } = await searchParams;
   const { session, calc, error } = await getCalculation();
   const tr = t(session.lang);
   const demo = calc !== null && getBackend().mode === 'demo';
@@ -83,7 +88,11 @@ export default async function Report() {
           <Income calc={calc} lang={session.lang} />
           <Holdings calc={calc} lang={session.lang} />
           {calc.transferMatches.length > 0 && (
-            <MatchedTransfers matches={calc.transferMatches} lang={session.lang} />
+            <MatchedTransfers
+              matches={calc.transferMatches}
+              lang={session.lang}
+              requestedPage={transferPage}
+            />
           )}
         </>
       )}
@@ -94,14 +103,24 @@ export default async function Report() {
 function MatchedTransfers({
   matches,
   lang,
+  requestedPage,
 }: {
+  requestedPage: string | string[] | undefined;
   matches: Calculation['transferMatches'];
   lang: Lang;
 }) {
   const tr = t(lang).report;
+  const pageSize = 25;
+  const pages = Math.ceil(matches.length / pageSize);
+  const page =
+    typeof requestedPage === 'string' && /^[1-9]\d*$/.test(requestedPage)
+      ? Math.min(Number(requestedPage), pages)
+      : 1;
+  const start = (page - 1) * pageSize;
+  const pageHref = (n: number) => '/report?transferPage=' + n + '#matched-transfers';
   return (
-    <section className="card">
-      <details>
+    <section id="matched-transfers" className="card">
+      <details open={requestedPage !== undefined}>
         <summary>
           {tr.matchedTransfers} ({matches.length})
         </summary>
@@ -115,46 +134,65 @@ function MatchedTransfers({
               </tr>
             </thead>
             <tbody>
-              {matches.map(({ transferId, withdrawalId, depositId, evidence }) => (
-                <tr key={transferId}>
-                  <td>
-                    {evidence && (
-                      <>
-                        <div>
-                          {qty(evidence.sentQuantity)} {asset(evidence.asset)} ·{' '}
-                          {evidence.fromAccountId}
-                        </div>
-                        <time dateTime={evidence.withdrawnAt}>{evidence.withdrawnAt}</time>
-                        <br />
-                      </>
-                    )}
-                    <SourceLinks id={withdrawalId} />
-                  </td>
-                  <td>
-                    {evidence && (
-                      <>
-                        <div>
-                          {qty(evidence.receivedQuantity)} {asset(evidence.asset)} ·{' '}
-                          {evidence.toAccountId}
-                        </div>
-                        <time dateTime={evidence.depositedAt}>{evidence.depositedAt}</time>
-                        <br />
-                      </>
-                    )}
-                    <SourceLinks id={depositId} />
-                  </td>
-                  <td>
-                    {evidence
-                      ? qty(evidence.feeQuantity) + ' ' + asset(evidence.asset)
-                      : evidence === null
-                        ? tr.outsideMatchYear
-                        : tr.missingMatchEvidence}
-                  </td>
-                </tr>
-              ))}
+              {matches
+                .slice(start, start + pageSize)
+                .map(({ transferId, withdrawalId, depositId, evidence }) => (
+                  <tr key={transferId}>
+                    <td>
+                      {evidence && (
+                        <>
+                          <div>
+                            {qty(evidence.sentQuantity)} {asset(evidence.asset)} ·{' '}
+                            {evidence.fromAccountId}
+                          </div>
+                          <time dateTime={evidence.withdrawnAt}>{evidence.withdrawnAt}</time>
+                          <br />
+                        </>
+                      )}
+                      <SourceLinks id={withdrawalId} />
+                    </td>
+                    <td>
+                      {evidence && (
+                        <>
+                          <div>
+                            {qty(evidence.receivedQuantity)} {asset(evidence.asset)} ·{' '}
+                            {evidence.toAccountId}
+                          </div>
+                          <time dateTime={evidence.depositedAt}>{evidence.depositedAt}</time>
+                          <br />
+                        </>
+                      )}
+                      <SourceLinks id={depositId} />
+                    </td>
+                    <td>
+                      {evidence
+                        ? qty(evidence.feeQuantity) + ' ' + asset(evidence.asset)
+                        : evidence === null
+                          ? tr.outsideMatchYear
+                          : tr.missingMatchEvidence}
+                    </td>
+                  </tr>
+                ))}
             </tbody>
           </table>
         </div>
+        {pages > 1 && (
+          <nav aria-label={tr.matchedTransfers}>
+            {page > 1 && (
+              <Link href={pageHref(page - 1)} prefetch={false}>
+                {tr.previousTransfers}
+              </Link>
+            )}{' '}
+            <span>
+              {page} / {pages}
+            </span>{' '}
+            {page < pages && (
+              <Link href={pageHref(page + 1)} prefetch={false}>
+                {tr.nextTransfers}
+              </Link>
+            )}
+          </nav>
+        )}
       </details>
     </section>
   );
