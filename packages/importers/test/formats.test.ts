@@ -8,6 +8,27 @@ import { importCsv } from '../src';
  */
 const kinds = (r: ReturnType<typeof importCsv>) => r.events.map((e) => e.kind);
 
+describe('canonical CSV column names', () => {
+  it.each(['timestamp', 'type', 'id', 'account', 'received_quantity', 'cost_basis'])(
+    'rejects a repeated %s heading after whitespace normalization',
+    (column) => {
+      const header = [...new Set(['timestamp', 'type', column]), ' ' + column + ' '];
+      expect(() => importCsv('preamble\n' + header.join(','), { accountId: 'demo' })).toThrow(
+        'Duplicate canonical CSV column "' + column + '" on line 2',
+      );
+    },
+  );
+
+  it('ignores repeated extension headings and unnamed columns', () => {
+    const result = importCsv(
+      'type,timestamp,received_quantity,received_asset,tag,tag,,\ndeposit,2025-01-01T00:00:00Z,1,BTC,a,b,,',
+      { accountId: 'demo' },
+    );
+    expect(result.events).toHaveLength(1);
+    expect(result.warnings).toEqual([]);
+  });
+});
+
 describe('canonical CSV', () => {
   const csv = [
     'timestamp,type,account,sent_asset,sent_quantity,received_asset,received_quantity,fee_asset,fee_quantity,value,value_currency,to_account,income_type,cost_basis,cost_basis_currency,acquired_at,id',
