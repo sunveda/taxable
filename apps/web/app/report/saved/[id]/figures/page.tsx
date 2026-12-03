@@ -25,10 +25,11 @@ export default async function SavedFigures({
     offset?: string;
     event?: string;
     fromTotal?: string;
+    listOffset?: string;
   }>;
 }) {
   const { id } = await params;
-  const { path, section, offset = '0', event, fromTotal } = await searchParams;
+  const { path, section, offset = '0', event, fromTotal, listOffset = '0' } = await searchParams;
   const { userId, lang } = await getSession();
   const backend = getBackend();
   const labels = t(lang);
@@ -77,6 +78,9 @@ export default async function SavedFigures({
       </>
     );
   }
+  // A direct link to a saved figure may have no originating list page.
+  const originOffset =
+    typeof listOffset === 'string' && /^(0|[1-9]\d{0,8})$/.test(listOffset) ? listOffset : '0';
   const total = typeof path === 'string' ? selectFormTotal(path) : null;
   const record = typeof path === 'string' ? selectRecordTotal(path) : null;
   if (total || record) {
@@ -96,6 +100,7 @@ export default async function SavedFigures({
         {header}
         <TotalDetail
           result={result}
+          listOffset={originOffset}
           field={total?.field ?? (record?.collection === 'disposals' ? record.field : 'value')}
           pathname={pathname}
           offset={Number(offset)}
@@ -113,7 +118,7 @@ export default async function SavedFigures({
     (selectFormTotal(fromTotal) || selectRecordTotal(fromTotal)) &&
     typeof offset === 'string' &&
     /^(0|[1-9]\d{0,9})$/.test(offset)
-      ? { fromTotal, offset }
+      ? { fromTotal, offset, listOffset: originOffset }
       : null;
   const sourceRef = figure.sourceTransactions.find((s) => s.eventId === event);
   let source: ArchivedSourceRows | null = null;
@@ -136,7 +141,11 @@ export default async function SavedFigures({
           <>
             <a
               href={returnHref(
-                { path: returnContext.fromTotal, offset: returnContext.offset },
+                {
+                  path: returnContext.fromTotal,
+                  offset: returnContext.offset,
+                  listOffset: returnContext.listOffset,
+                },
                 'contributor-' + path,
               )}
             >

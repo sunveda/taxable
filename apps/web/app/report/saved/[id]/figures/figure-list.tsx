@@ -56,6 +56,14 @@ export function FigureList({
     }))
     .filter((group) => group.fields.length > 0);
 
+  function totalLink(path: string) {
+    return {
+      id: 'figure-' + path,
+      prefetch: false as const,
+      href: { pathname, query: offset ? { path, listOffset: offset } : { path } },
+    };
+  }
+
   return (
     <>
       <nav className="figure-sections" aria-label={tr.figures}>
@@ -108,13 +116,7 @@ export function FigureList({
                     <th scope="row">{part === 'partI' ? tr.shortPart : tr.longPart}</th>
                     {fieldsByCollection['summary/form8949'].map((field) => (
                       <td key={field} className="num">
-                        <Link
-                          prefetch={false}
-                          href={{
-                            pathname,
-                            query: { path: '/summary/form8949Totals/' + part + '/' + field },
-                          }}
-                        >
+                        <Link {...totalLink('/summary/form8949Totals/' + part + '/' + field)}>
                           {amounts[field]} {report.reportingCurrency}
                         </Link>
                       </td>
@@ -135,8 +137,7 @@ export function FigureList({
                   <dt>{tr[field]}</dt>
                   <dd>
                     <Link
-                      prefetch={false}
-                      href={{ pathname, query: { path: '/summary/' + key + '/' + field } }}
+                      {...totalLink('/summary/' + key + '/' + field)}
                       aria-label={
                         (key === 'disposals' ? tr[field] : title + ' · ' + tr[field]) +
                         ' · ' +
@@ -157,7 +158,7 @@ export function FigureList({
         report.summary.model === 'us_capital_gains' &&
         typeof report.summary.ordinaryIncome === 'string' && (
           <p>
-            <Link prefetch={false} href={{ pathname, query: { path: '/summary/ordinaryIncome' } }}>
+            <Link {...totalLink('/summary/ordinaryIncome')}>
               {tr.usOrdinaryIncome} · {report.summary.ordinaryIncome} {report.reportingCurrency}
             </Link>
           </p>
@@ -167,13 +168,7 @@ export function FigureList({
         typeof report.summary[current === 'income' ? 'incomeTotal' : 'expenses'] === 'string' && (
           <p>
             <Link
-              prefetch={false}
-              href={{
-                pathname,
-                query: {
-                  path: current === 'income' ? '/summary/incomeTotal' : '/summary/expenses',
-                },
-              }}
+              {...totalLink(current === 'income' ? '/summary/incomeTotal' : '/summary/expenses')}
             >
               {current === 'income' ? tr.taxableReceiptsTotal : tr.savedExpenseTotal} ·{' '}
               {current === 'income' ? report.summary.incomeTotal : report.summary.expenses}{' '}
@@ -196,7 +191,7 @@ export function FigureList({
                     <th scope="row">{supported ? tr.incomeCategory[supported] : category}</th>
                     <td>
                       {supported ? (
-                        <Link prefetch={false} href={{ pathname, query: { path } }}>
+                        <Link {...totalLink(path)}>
                           {amount} {report.reportingCurrency}
                         </Link>
                       ) : (

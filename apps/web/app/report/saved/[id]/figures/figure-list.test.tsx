@@ -53,6 +53,15 @@ it('gives each amount on later pages a focus target at its original report index
   const markup = renderToStaticMarkup(
     <FigureList report={report} section="income" offset={25} lang="en" pathname="/figures" />,
   );
+  for (const path of ['/summary/incomeTotal', '/summary/income/staking']) {
+    expect(markup).toContain(
+      '<a id="figure-' +
+        path +
+        '" href="/figures?path=' +
+        encodeURIComponent(path) +
+        '&amp;listOffset=25"',
+    );
+  }
   for (const index of [25, 26]) {
     for (const field of ['value', 'quantity']) {
       const path = '/income/' + index + '/' + field;
