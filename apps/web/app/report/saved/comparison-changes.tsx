@@ -21,17 +21,26 @@ export function ComparisonChanges({
   const tr = t(lang).report;
   function value(id: string | undefined, path: string, amount: unknown) {
     const text = <code>{JSON.stringify(amount)}</code>;
-    return id &&
-      typeof amount === 'string' &&
-      (selectFigure(path) || selectFormTotal(path) || selectRecordTotal(path)) ? (
+    if (!id || typeof amount !== 'string') return text;
+    const roundedIncome = path === '/summary/reportedOrdinaryIncome';
+    const evidencePath = roundedIncome ? '/summary/ordinaryIncome' : path;
+    if (
+      !selectFigure(evidencePath) &&
+      !selectFormTotal(evidencePath) &&
+      !selectRecordTotal(evidencePath)
+    )
+      return text;
+    return (
       <Link
         prefetch={false}
-        href={{ pathname: '/report/saved/' + id + '/figures', query: { path } }}
+        href={{
+          pathname: '/report/saved/' + id + '/figures',
+          query: { path: evidencePath },
+          hash: roundedIncome ? 'reported-ordinary-income' : '',
+        }}
       >
         {text}
       </Link>
-    ) : (
-      text
     );
   }
   return (

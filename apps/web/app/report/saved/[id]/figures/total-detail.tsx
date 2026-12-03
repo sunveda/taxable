@@ -55,7 +55,7 @@ export function TotalDetail({
           </dd>
           {result.kind === 'us_ordinary_income' && result.reportedOrdinaryIncome !== null && (
             <>
-              <dt>{tr.savedReportedIncome}</dt>
+              <dt id="reported-ordinary-income">{tr.savedReportedIncome}</dt>
               <dd>
                 {result.reportedOrdinaryIncome} {result.unit}
               </dd>
