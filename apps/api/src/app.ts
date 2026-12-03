@@ -1,5 +1,4 @@
 import { localDate } from '@svdt/domain';
-import { previewDisposal } from './disposal-preview';
 import { JapaneseTotalExplanation, UsOrdinaryIncomeExplanation } from './record-total-explanation';
 import { FormTotalExplanation } from './form-total-explanation';
 import { hash } from 'node:crypto';
@@ -65,6 +64,7 @@ import {
 import { getRulePack, UnsupportedTaxYearError } from '@svdt/rule-packs';
 import {
   calculate,
+  previewDisposal,
   reconcileBrokerStatement,
   type CalculationInput,
   type Override,

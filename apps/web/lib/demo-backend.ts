@@ -1,4 +1,4 @@
-import { matchesLedgerFilters } from '@svdt/domain';
+import { localDate, matchesLedgerFilters } from '@svdt/domain';
 import { hash } from 'node:crypto';
 import {
   importCsv as parseCsv,
@@ -15,7 +15,12 @@ import {
 } from '@svdt/importers';
 import { getRulePack } from '@svdt/rule-packs';
 import { fingerprintReport, reportCorrectionHistory } from '@svdt/tax-engine/report-provenance';
-import { calculate, reconcileBrokerStatement, type Override } from '@svdt/tax-engine';
+import {
+  calculate,
+  previewDisposal,
+  reconcileBrokerStatement,
+  type Override,
+} from '@svdt/tax-engine';
 import {
   ApiError,
   type Calculation,
@@ -100,8 +105,40 @@ const sampleMeta = {
 };
 const sampleStatement: Statement = { ...sampleMeta, lines: parseBrokerStatement(sampleCsv, 2025) };
 
+function calculationOverrides(s: Store): Override[] {
+  return s.overrides.map((o) => ({
+    id: o.id,
+    eventId: o.eventId,
+    createdAt: o.createdAt,
+    author: o.author,
+    ...(o.note ? { note: o.note } : {}),
+    action: o.action,
+  }));
+}
+
 export const demoBackend: Backend = {
   mode: 'demo',
+  async previewSale(userId, proposal) {
+    const s = store(userId);
+    const pack = getRulePack(proposal.jurisdiction);
+    const timeZone =
+      pack.timeZoneFromUser && proposal.timeZone ? proposal.timeZone : pack.defaultTimeZone;
+    const cutoff = Date.parse(proposal.asOf);
+    const ledger = sortedEvents(s)
+      .filter((row) => Date.parse(row.event.timestamp) <= cutoff)
+      .map((row) => row.event);
+    return previewDisposal(
+      {
+        rulePack: pack,
+        taxYear: localDate(proposal.asOf, timeZone).year,
+        timeZone,
+        events: matchTransfers(ledger).events,
+        overrides: calculationOverrides(s),
+        ...(proposal.methods && { methods: proposal.methods }),
+      },
+      proposal,
+    );
+  },
   async listSavedCalculations() {
     return { data: [], nextCursor: null };
   },
@@ -296,14 +333,7 @@ export const demoBackend: Backend = {
     const s = store(userId);
     const ledger = sortedEvents(s).map((r) => r.event);
     const matched = matchTransfers(ledger);
-    const overrides: Override[] = s.overrides.map((o) => ({
-      id: o.id,
-      eventId: o.eventId,
-      createdAt: o.createdAt,
-      author: o.author,
-      ...(o.note ? { note: o.note } : {}),
-      action: o.action,
-    }));
+    const overrides = calculationOverrides(s);
     try {
       const result = calculate({
         rulePack: getRulePack(req.jurisdiction),

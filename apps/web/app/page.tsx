@@ -1,3 +1,4 @@
+import { saleCopy } from './preview-sale/copy';
 import Link from 'next/link';
 import type { Calculation } from '../lib/api-types';
 import { getBackend } from '../lib/backend';
@@ -29,6 +30,7 @@ export default async function Overview() {
             {tr.jurisdiction[session.jurisdiction]} · {tr.method[session.method]}
           </p>
         </div>
+        <Link href="/preview-sale">{saleCopy(session.lang).title}</Link>
         <YearSwitcher session={session} />
       </div>
 

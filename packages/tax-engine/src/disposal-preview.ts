@@ -1,12 +1,21 @@
 import { fiatAsset, sum, type TradeEvent } from '@svdt/domain';
-import { calculate, type CalculationInput } from '@svdt/tax-engine';
-import type { z } from '@hono/zod-openapi';
-import type { DisposalPreviewBody } from './schemas';
+import { calculate } from './engine';
+import type { CalculationInput } from './types';
 
-export function previewDisposal(
-  input: CalculationInput,
-  body: z.infer<typeof DisposalPreviewBody>,
-) {
+export interface ProposedSale {
+  accountId: string;
+  asset: string;
+  quantity: string;
+  proceeds: string;
+  currency: string;
+  sellingFee?: string | undefined;
+  asOf: string;
+}
+
+export type DisposalPreview = ReturnType<typeof previewDisposal>;
+
+/** The input ledger and valuation sources must already be limited to the proposed instant. */
+export function previewDisposal(input: CalculationInput, body: ProposedSale) {
   // Put the proposed sale after existing events with the same instant and engine rank.
   const ids = new Set(input.events.map((event) => event.id));
   const lastId = input.events.reduce((last, event) => (event.id > last ? event.id : last), '');
@@ -33,7 +42,7 @@ export function previewDisposal(
   return {
     hypothetical: true as const,
     asOf: body.asOf,
-    jurisdiction: body.jurisdiction,
+    jurisdiction: result.rulePack.id,
     taxYear: result.taxYear,
     reportingCurrency: result.reportingCurrency,
     timeZone: result.timeZone,
