@@ -3,6 +3,9 @@ import type { Issue, Jurisdiction, Method, OverrideAction } from './api-types';
 /** UI text in Japanese (default; first launch market) and English. */
 export type Lang = 'ja' | 'en';
 
+type IssueDescription = Pick<Issue, 'kind' | 'message' | 'asset'> &
+  Partial<Pick<Issue, 'params' | 'impact' | 'impactKnown'>>;
+
 const ja = {
   brand: 'svdt',
   tagline: '一つひとつの数字を確かめられる、暗号資産の税金計算。',
@@ -361,15 +364,20 @@ const ja = {
     backendDemo: 'デモ（内蔵のサンプルデータ）',
     backendApi: 'svdt API',
   },
-  issue(i: Issue, fmt: (v: string) => string): string {
+  issue(i: IssueDescription, fmt: (v: string) => string, view?: 'preview'): string {
     const p = i.params;
+    if (view === 'preview' && i.kind === 'missing_acquisition_date') {
+      const deposit = p ? `${p['quantity']} ${p['asset']} の入庫分` : '入庫分';
+      return `${deposit}の取得日が不明です。この数量を売却する場合、保有期間は不明として試算します。`;
+    }
+    if (!p) return i.message;
     switch (i.kind) {
       case 'missing_price':
-        return `${p['quantity']} ${p['asset']} の時価がわかりません。価格が入力されるまで0円として計算しています。`;
+        return `${p['quantity']} ${p['asset']} の時価がわかりません。価格が入力されるまで${fmt('0')}として計算しています。`;
       case 'negative_balance':
-        return `履歴上の保有量より ${p['shortfall']} ${p['asset']} 多く払い出しています。不足分は取得価額0円として計算しています。不足している取引履歴を取り込んでください。`;
+        return `履歴上の保有量より ${p['shortfall']} ${p['asset']} 多く払い出しています。不足分は取得価額${fmt('0')}として計算しています。不足している取引履歴を取り込んでください。`;
       case 'missing_basis':
-        return `外部から入庫した ${p['quantity']} ${p['asset']} の取得価額がわかりません。0円として計算しています。`;
+        return `外部から入庫した ${p['quantity']} ${p['asset']} の取得価額がわかりません。${fmt('0')}として計算しています。`;
       case 'missing_acquisition_date':
         return `外部から入庫した ${p['quantity']} ${p['asset']} の取得日がわかりません。保有期間を入庫日から数えているため、売却が短期として扱われる場合があります。`;
       case 'unmatched_withdrawal':
@@ -384,8 +392,12 @@ const ja = {
         return `修正を取引（${p['eventId']}）に適用できませんでした（${p['reason']}）。`;
       case 'opening_position_mismatch':
         return `申告した期首残高（${p['declared']}）が履歴上の保有量（${p['held']}）と一致しません。`;
+      case 'basis_currency_mismatch':
+        return `入庫分の取得価額は ${p['currency']} 建てで、計算に使う通貨と異なるため、取得価額は不明として扱います。`;
+      case 'opening_position_order':
+        return `${i.asset} の期首残高（${p['asOf']}）より前に取引があります。平均取得原価の計算では、この残高を追加取得として扱います。`;
       default:
-        return i.message + (i.impactKnown ? ` (${fmt(i.impact.max)})` : '');
+        return i.message + (i.impactKnown && i.impact ? ` (${fmt(i.impact.max)})` : '');
     }
   },
   suggestion(i: Issue, currency: string): string | null {
@@ -759,7 +771,9 @@ const en: Dict = {
     backendDemo: 'Demo (built-in sample data)',
     backendApi: 'svdt API',
   },
-  issue(i: Issue): string {
+  issue(i: IssueDescription, _fmt: (v: string) => string, view?: 'preview'): string {
+    if (view === 'preview' && !i.params && i.kind === 'missing_acquisition_date')
+      return 'The acquisition date for a deposit is unknown. If this sale uses those units, their holding period is unknown.';
     return i.message;
   },
   suggestion(i: Issue): string | null {

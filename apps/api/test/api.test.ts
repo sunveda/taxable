@@ -316,6 +316,14 @@ describe('hypothetical disposal preview', () => {
       (await simulate(owner, { quantity: '1', proceeds: '300', sellingFee: '0' })).json();
     const unknown = {
       gain: '200',
+      issues: expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'missing_acquisition_date',
+          asset: 'BTC',
+          params: expect.objectContaining({ quantity: '1', asset: 'BTC' }),
+          message: expect.stringContaining('their holding period is unknown'),
+        }),
+      ]),
       basisShortfall: false,
       holdingPeriodGains: { short: null, long: null, unknown: '200' },
       lines: [
@@ -337,7 +345,11 @@ describe('hypothetical disposal preview', () => {
       acquiredAt: '2023-02-01T12:00:00Z',
     });
     expect(correction.status).toBe(201);
-    expect(await quote()).toMatchObject({
+    const corrected = await quote();
+    expect(corrected).toMatchObject({
+      issues: expect.not.arrayContaining([
+        expect.objectContaining({ kind: 'missing_acquisition_date' }),
+      ]),
       gain: '200',
       holdingPeriodGains: { long: '200', short: null, unknown: null },
       lines: [{ term: 'long' }],
@@ -568,6 +580,18 @@ describe('meta', () => {
     expect(doc).toMatchObject({
       components: {
         schemas: {
+          DisposalPreview: {
+            properties: {
+              issues: {
+                items: {
+                  required: expect.arrayContaining(['kind', 'asset', 'message', 'params']),
+                  properties: {
+                    params: { type: 'object', additionalProperties: { type: 'string' } },
+                  },
+                },
+              },
+            },
+          },
           SavedCalculationComparison: {
             properties: {
               changes: {

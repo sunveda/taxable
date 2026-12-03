@@ -490,7 +490,12 @@ export const DisposalPreviewResult = z
       }),
     ),
     issues: z.array(
-      z.object({ kind: z.string(), asset: z.string().nullable(), message: z.string() }),
+      z.object({
+        kind: z.string(),
+        asset: z.string().nullable(),
+        message: z.string(),
+        params: z.record(z.string(), z.string()),
+      }),
     ),
   })
   .openapi('DisposalPreview');
