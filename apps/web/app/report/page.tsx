@@ -3,6 +3,7 @@ import { CalculationInputLinks } from '../calculation-input-links';
 import { saleCopy } from '../preview-sale/copy';
 import { brokerCopy } from '../broker-statements/copy';
 import { dec, isFiat } from '@svdt/domain';
+import { indexLots } from '@svdt/tax-engine';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { Calculation, Disposal, Lot } from '../../lib/api-types';
@@ -298,7 +299,7 @@ function ReturnFigures({ calc, lang }: { calc: Calculation; lang: Lang }) {
 function Disposals({ calc, lang }: { calc: Calculation; lang: Lang }) {
   const tr = t(lang).report;
   const cur = calc.reportingCurrency;
-  const lots = new Map(calc.lots.map((l) => [l.id, l]));
+  const lots = indexLots(calc.lots);
   const matches = new Map(calc.transferMatches.map((m) => [m.transferId, m]));
   const us = calc.summary.model === 'us_capital_gains';
   return (
@@ -367,7 +368,7 @@ function Explain({
   lang,
 }: {
   d: Disposal;
-  lot: Lot | undefined;
+  lot: Lot | null | undefined;
   matches: Map<string, Calculation['transferMatches'][number]>;
   calc: Calculation;
   lang: Lang;
@@ -382,7 +383,9 @@ function Explain({
             tr.origins[lot.origin] ?? lot.origin,
             date(lot.acquiredAt, lang, calc.timeZone),
           )
-      : tr.averageCost(t(lang).method[calc.methods[d.asset] ?? 'TOTAL_AVERAGE']);
+      : d.lotId != null
+        ? tr.incompleteLotHistory
+        : tr.averageCost(t(lang).method[calc.methods[d.asset] ?? 'TOTAL_AVERAGE']);
   return (
     <details className="explain">
       <summary>{basis}</summary>
