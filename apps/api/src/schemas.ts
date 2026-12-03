@@ -497,6 +497,11 @@ export const DisposalPreviewResult = z
     ),
     issues: z.array(
       z.object({
+        sourceEventIds: z
+          .array(z.string())
+          .describe(
+            'Recorded ledger entries for this issue. Matched transfers list withdrawal then deposit. An issue without a source entry returns an empty list.',
+          ),
         kind: z.string(),
         asset: z.string().nullable(),
         message: z.string(),

@@ -80,7 +80,11 @@ function lotAcquisitions(
 }
 
 /** The input ledger and valuation sources must already be limited to the proposed instant. */
-export function previewDisposal(input: CalculationInput, body: ProposedSale) {
+export function previewDisposal(
+  input: CalculationInput,
+  body: ProposedSale,
+  matchedTransfers: readonly { transferId: string; withdrawalId: string; depositId: string }[] = [],
+) {
   // Put the proposed sale after existing events with the same instant and engine rank.
   const ids = new Set(input.events.map((event) => event.id));
   const lastId = input.events.reduce((last, event) => (event.id > last ? event.id : last), '');
@@ -133,6 +137,14 @@ export function previewDisposal(input: CalculationInput, body: ProposedSale) {
         unknown: gains.get(null)?.toFixed() ?? null,
       }
     : null;
+  const transferSources = new Map<string, string[]>();
+  for (const { transferId, withdrawalId, depositId } of matchedTransfers) {
+    // An ambiguous generated ID cannot identify a particular pair of ledger entries.
+    transferSources.set(
+      transferId,
+      transferSources.has(transferId) ? [] : [withdrawalId, depositId],
+    );
+  }
   return {
     hypothetical: true as const,
     asOf: body.asOf,
@@ -150,7 +162,12 @@ export function previewDisposal(input: CalculationInput, body: ProposedSale) {
     basisShortfall: disposals.some((row) => row.basisShortfall),
     holdingPeriodGains,
     lines,
-    issues: result.issues.map(({ kind, asset, message, params }) => ({
+    issues: result.issues.map(({ kind, asset, message, params, eventIds }) => ({
+      sourceEventIds: [
+        ...new Set(
+          eventIds.filter((id) => ids.has(id)).flatMap((id) => transferSources.get(id) ?? [id]),
+        ),
+      ],
       kind,
       asset,
       params,
