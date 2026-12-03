@@ -1844,6 +1844,44 @@ describe('saved calculation history', () => {
     expect(await (await call('GET', at(pointer))).json()).toEqual(evidence);
   });
 
+  it('opens the original Kraken reward row from a saved income figure after a corrected import', async () => {
+    const owner = await newUser();
+    const header = 'txid,refid,time,type,asset,amount,fee';
+    const reward = ['S1', 'R', '2025-01-10 10:00:00', 'staking', 'ETH', '0.1', '0'];
+    const sibling = 'S2,R,2025-01-11 10:00:00,staking,ETH,0.2,0';
+    const upload = (...rows: string[]) =>
+      importCsv(owner, ['"export\rnotes"', header, ...rows].join('\r\n'), 'exchange');
+    const original = await upload(reward.join(','), sibling);
+    expect(original.status).toBe(201);
+    const { importId } = ImportSchema.parse(await original.json());
+
+    const path = '/v1/users/' + owner + '/calculations';
+    const settings = { jurisdiction: 'us', taxYear: 2025 };
+    const report = await (await call('POST', path, { json: settings })).json();
+    const reportId = verifyReport(report).provenance.reportId;
+    expect(
+      (await call('POST', path, { json: { ...settings, archiveReportId: reportId } })).status,
+    ).toBe(200);
+    const figure = FigureExplanation.parse(
+      await (await call('GET', path + '/' + reportId + '/explain?path=/income/0/quantity')).json(),
+    );
+    const source = figure.sourceTransactions.find((row) => row.eventId === 'kraken:exchange:S1')!;
+    const correctedReward = [...reward.slice(0, 5), '0.15', '0'];
+    expect((await upload(sibling, correctedReward.join(','))).status).toBe(201);
+
+    const saved = await call('GET', source.archivedSourceHref!);
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({
+      importId,
+      sourceRows: { rows: [{ line: 4, fields: reward }] },
+    });
+    const current = await call('GET', source.currentLedgerHref);
+    expect(current.status).toBe(200);
+    expect(await current.json()).toMatchObject({
+      data: [{ id: source.eventId, sourceRows: { rows: [{ line: 5, fields: correctedReward }] } }],
+    });
+  });
+
   it('keeps the first archived import after a correction, retry and user purge', async () => {
     const owner = await newUser();
     const csv = [
