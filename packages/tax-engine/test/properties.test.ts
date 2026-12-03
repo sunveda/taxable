@@ -97,14 +97,17 @@ describe.each(cases)('properties: %s / %s', (pack, method) => {
         const basisBought = sum(steps.filter((x) => x.kind === 'buy').map((x) => dec(x.price)));
         const sold = sum(r.disposals.map((d) => d.quantity));
         const held = sum(r.holdings.map((h) => h.quantity));
-        const shortfall = sum(r.disposals.filter((d) => d.basisShortfall).map((d) => d.quantity));
+        // A transferred shortfall already contributed units when its root lot was created.
+        const directShortfall = sum(
+          r.disposals.filter((d) => d.basisShortfall && d.lotId === null).map((d) => d.quantity),
+        );
         const transferShortfall = sum(
           r.lots.filter((l) => l.origin === 'shortfall').map((l) => l.quantity),
         );
 
         // Units: everything bought (plus units conjured to cover shortfalls) is sold or held.
         expect(
-          bought.plus(shortfall).plus(transferShortfall).minus(sold).minus(held).isZero(),
+          bought.plus(directShortfall).plus(transferShortfall).minus(sold).minus(held).isZero(),
         ).toBe(true);
 
         // Basis: everything paid is either consumed by disposals or still held.

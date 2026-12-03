@@ -29,7 +29,7 @@ const en = {
   short: 'Short term',
   none: '—',
   shortfall:
-    'Part of this sale exceeds the recorded holdings. The estimate uses zero basis for that quantity.',
+    'The recorded history does not cover all units sold or transferred between accounts. The estimate uses zero basis for the uncovered quantity.',
   issues: 'Calculation issues',
   invalid: 'Check the account, asset, UTC sale time and decimal amounts.',
   unavailable:
@@ -64,7 +64,7 @@ const ja: typeof en = {
   short: '短期',
   none: '—',
   shortfall:
-    '売却数量の一部が記録上の保有数量を超えています。不足分の取得原価をゼロとして試算しています。',
+    '売却または口座間の移動に必要な保有数量の一部を取引履歴で確認できません。不足分の取得原価をゼロとして試算しています。',
   issues: '計算上の確認事項',
   invalid: '口座、銘柄、UTCの日時と金額・数量の入力内容をご確認ください。',
   unavailable: '試算できませんでした。選択中の計算データと対象年をご確認ください。',
