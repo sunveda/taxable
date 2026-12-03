@@ -106,8 +106,8 @@ export const krakenLedgersCsv: CsvImporter = {
     for (const { line, cells } of table.rows) {
       const refid = cells['refid'] || cells['txid'] || `line${line}`;
       const type = (cells['type'] ?? '').toLowerCase();
-      if (TRADE_TYPES.has(type)) tradeRefs.add(refid);
       const asset = normalizeKrakenAsset(cells['asset'] ?? '');
+      if (asset !== 'KFEE' && TRADE_TYPES.has(type)) tradeRefs.add(refid);
       const time = parseTimestamp(cells['time'], 'Z');
       const amount = parseAmount(cells['amount']);
       const fee = parseAmountOrZero(cells['fee']);
@@ -146,12 +146,22 @@ export const krakenLedgersCsv: CsvImporter = {
 
     // A trade is one event across rows. Dropping one row could hide a leg or its fee.
     // Standalone funding movements can share a reference and are validated individually.
+    const mixedRefs = new Set<string>();
+    for (const r of parsedRows) {
+      if (r.asset !== 'KFEE' && tradeRefs.has(r.refid) && !TRADE_TYPES.has(r.type)) {
+        mixedRefs.add(r.refid);
+      }
+    }
     const rows = parsedRows.filter((r) => {
-      if (!tradeRefs.has(r.refid) || !rejectedRefs.has(r.refid)) return true;
+      if (!tradeRefs.has(r.refid)) return true;
+      const mixed = mixedRefs.has(r.refid);
+      if (!mixed && !rejectedRefs.has(r.refid)) return true;
       warnings.push({
         line: r.line,
         code: 'unrecognized_row',
-        message: `Trade ${r.refid} has an invalid ledger row. Correct all rows for this reference.`,
+        message: mixed
+          ? `Reference ${r.refid} mixes trade and non-trade rows. Check the transaction reference.`
+          : `Trade ${r.refid} has an invalid ledger row. Correct all rows for this reference.`,
       });
       return false;
     });
@@ -169,7 +179,6 @@ export const krakenLedgersCsv: CsvImporter = {
     }
 
     for (const [refid, group] of groups) {
-      const first = group[0]!;
       const id = `kraken:${accountId}:${refid}`;
       const sourceRef = `lines ${group.map((g) => g.line).join(',')}`;
       const warnAll = (code: ImportWarning['code'], message: string): void => {
@@ -177,13 +186,12 @@ export const krakenLedgersCsv: CsvImporter = {
       };
       // KFEE are fee credits, not an asset the user can sell; they never affect basis.
       const real = group.filter((g) => g.asset !== 'KFEE');
-      const type = first.type;
       if (real.length === 0) {
         skipped += group.length;
         continue;
       }
 
-      if (TRADE_TYPES.has(type)) {
+      if (tradeRefs.has(refid)) {
         if (real.some((g) => g.amount.isZero())) {
           warnAll('invalid_number', `Trade ${refid} has a zero-quantity leg.`);
           continue;
@@ -216,7 +224,7 @@ export const krakenLedgersCsv: CsvImporter = {
         events.push({
           kind: 'trade',
           id,
-          timestamp: first.time,
+          timestamp: real[0]!.time,
           accountId,
           sent: { asset: sent.asset, quantity: sent.amount.abs().toFixed() },
           received: { asset: recv.asset, quantity: recvQty.toFixed() },
