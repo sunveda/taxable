@@ -270,7 +270,12 @@ export type SavedJapaneseTotal = Omit<SavedFormTotal, 'kind' | 'part' | 'lines'>
   collection: 'income' | 'expenses';
   lines: { path: string; recordId: string; description: string; value: string }[];
 };
-export type SavedTotal = SavedFormTotal | SavedJapaneseTotal;
+export type SavedUsOrdinaryIncome = Omit<SavedJapaneseTotal, 'kind' | 'collection'> & {
+  kind: 'us_ordinary_income';
+  collection: 'income';
+  reportedOrdinaryIncome: string | null;
+};
+export type SavedTotal = SavedFormTotal | SavedJapaneseTotal | SavedUsOrdinaryIncome;
 
 export interface ArchivedSourceRows {
   eventId: string;

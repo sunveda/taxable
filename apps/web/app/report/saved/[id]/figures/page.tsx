@@ -1,6 +1,6 @@
 import { TotalDetail } from './total-detail';
 import Link from 'next/link';
-import { selectFigure, selectFormTotal, selectJapaneseTotal } from '@svdt/tax-engine/figure-path';
+import { selectFigure, selectFormTotal, selectRecordTotal } from '@svdt/tax-engine/figure-path';
 import { OriginalRows } from '../../../../original-rows';
 import { getBackend } from '../../../../../lib/backend';
 import {
@@ -72,15 +72,15 @@ export default async function SavedFigures({
     );
   }
   const total = typeof path === 'string' ? selectFormTotal(path) : null;
-  const jpCollection = typeof path === 'string' ? selectJapaneseTotal(path) : null;
-  if (total || jpCollection) {
+  const record = typeof path === 'string' ? selectRecordTotal(path) : null;
+  if (total || record) {
     if (typeof offset !== 'string' || !/^(0|[1-9]\d{0,9})$/.test(offset)) return invalid;
     const result = await backend.explainTotal(userId, id, path, offset).catch(() => null);
     if (
       !result ||
       (total
         ? result.kind !== 'form8949_total'
-        : result.kind !== 'jp_record_total' || result.collection !== jpCollection) ||
+        : result.kind !== record?.kind || result.collection !== record.collection) ||
       result.reportId !== id ||
       result.path !== path
     )

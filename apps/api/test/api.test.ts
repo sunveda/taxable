@@ -15,7 +15,12 @@ import { readFile } from 'node:fs/promises';
 import { digest, verifyReport } from '../src/report-provenance';
 import { compareReports } from '../src/report-comparison';
 import { FigureExplanation, explainSavedFigure } from '../src/report-explanation';
-import { explainJapaneseTotal, JapaneseTotalExplanation } from '../src/japanese-total-explanation';
+import {
+  explainJapaneseTotal,
+  JapaneseTotalExplanation,
+  explainUsOrdinaryIncome,
+  UsOrdinaryIncomeExplanation,
+} from '../src/record-total-explanation';
 import { FormTotalExplanation } from '../src/form-total-explanation';
 import {
   createApiKey,
@@ -2079,6 +2084,75 @@ describe('saved calculation history', () => {
         'report',
         '/summary/expenses',
         'expenses',
+        0,
+      ),
+    ).toBeNull();
+  });
+
+  it('traces US ordinary income before rounding to taxable receipts from the archived ledger', async () => {
+    const owner = await newUser();
+    const header =
+      'timestamp,type,received_asset,received_quantity,id,value,value_currency,income_type';
+    await importCsv(
+      owner,
+      [
+        header,
+        '2025-02-01T12:00:00Z,income,ETH,1,reward,7.014,USD,staking',
+        '2025-03-01T12:00:00Z,income,ETH,1,interest,2.014,USD,interest',
+      ].join('\n'),
+    );
+    const base = '/v1/users/' + owner + '/calculations';
+    const settings = { jurisdiction: 'us', taxYear: 2025 };
+    const result = await (await call('POST', base, { json: settings })).json();
+    const { reportId } = verifyReport(result).provenance;
+    expect(
+      (await call('POST', base, { json: { ...settings, archiveReportId: reportId } })).status,
+    ).toBe(200);
+    const url = base + '/' + reportId + '/explain?path=';
+    const response = await call('GET', url + '/summary/ordinaryIncome');
+    expect(response.status).toBe(200);
+    const total = UsOrdinaryIncomeExplanation.parse(await response.json());
+    expect(total).toMatchObject({
+      value: '9.028',
+      lineSum: '9.028',
+      matchesRecordedLines: true,
+      reportedOrdinaryIncome: '9.03',
+      totalLines: 2,
+    });
+    expect(await (await call('GET', url + total.lines[1]!.path)).json()).toMatchObject({
+      value: '2.014',
+    });
+    expect((await call('GET', url + '/summary/ordinaryIncome', { key: keyB })).status).toBe(404);
+    expect((await call('GET', url + '/summary/incomeTotal')).status).toBe(404);
+  });
+
+  it('preserves original indices across non-taxable receipts and missing older rounding metadata', () => {
+    const payload = {
+      reportingCurrency: 'USD',
+      summary: { model: 'us_capital_gains', ordinaryIncome: '101.000' },
+      income: Array.from({ length: 52 }, (_, i) => ({
+        id: String(i),
+        asset: 'BTC',
+        value: '2',
+        taxable: i !== 1,
+      })),
+    };
+    const at = (offset: number) =>
+      explainUsOrdinaryIncome(payload, 'id', '/summary/ordinaryIncome', offset);
+    expect(at(0)).toMatchObject({
+      value: '101.000',
+      lineSum: '102',
+      totalLines: 51,
+      matchesRecordedLines: false,
+      reportedOrdinaryIncome: null,
+      nextOffset: 50,
+    });
+    expect(at(50)?.lines).toMatchObject([{ path: '/income/51/value', recordId: '51' }]);
+    expect(
+      explainUsOrdinaryIncome(
+        { ...payload, summary: { model: 'jp_miscellaneous_income' } },
+        'id',
+        '/summary/ordinaryIncome',
         0,
       ),
     ).toBeNull();

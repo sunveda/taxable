@@ -1,4 +1,9 @@
-import { explainJapaneseTotal, type JapaneseTotalExplanation } from './japanese-total-explanation';
+import {
+  explainJapaneseTotal,
+  type JapaneseTotalExplanation,
+  explainUsOrdinaryIncome,
+  type UsOrdinaryIncomeExplanation,
+} from './record-total-explanation';
 import { z } from '@hono/zod-openapi';
 import { getRulePack } from '@svdt/rule-packs';
 import { type FormTotalExplanation, explainFormTotal } from './form-total-explanation';
@@ -6,7 +11,7 @@ import type { LedgerEvent } from '@svdt/domain';
 import type { TransferMatch } from '@svdt/importers';
 import type { CalculationResult } from '@svdt/tax-engine';
 import { traceLotHistory } from '@svdt/tax-engine';
-import { selectFigure, selectFormTotal, selectJapaneseTotal } from '@svdt/tax-engine/figure-path';
+import { selectFigure, selectFormTotal, selectRecordTotal } from '@svdt/tax-engine/figure-path';
 import { verifyReport } from './report-provenance';
 
 const row = z.record(z.string(), z.unknown());
@@ -69,7 +74,7 @@ export const ExplainFigureQuery = z
         (path) =>
           selectFigure(path) !== null ||
           selectFormTotal(path) !== null ||
-          selectJapaneseTotal(path) !== null,
+          selectRecordTotal(path) !== null,
         'Expected a JSON Pointer to a supported saved figure',
       )
       .openapi({ example: '/summary/form8949/0/gain' }),
@@ -80,7 +85,7 @@ export const ExplainFigureQuery = z
   })
   .refine(
     ({ path, offset }) =>
-      offset === undefined || selectFormTotal(path) !== null || selectJapaneseTotal(path) !== null,
+      offset === undefined || selectFormTotal(path) !== null || selectRecordTotal(path) !== null,
     'Only supported totals have paged contributors',
   );
 
@@ -133,11 +138,14 @@ export function explainSavedFigure(
 ):
   | z.infer<typeof FigureExplanation>
   | z.infer<typeof FormTotalExplanation>
+  | z.infer<typeof UsOrdinaryIncomeExplanation>
   | z.infer<typeof JapaneseTotalExplanation>
   | null {
   const { payload } = verifyReport(raw, reportId);
-  const jpCollection = selectJapaneseTotal(path);
-  if (jpCollection) return explainJapaneseTotal(payload, reportId, path, jpCollection, offset);
+  const record = selectRecordTotal(path);
+  if (record?.kind === 'us_ordinary_income')
+    return explainUsOrdinaryIncome(payload, reportId, path, offset);
+  if (record) return explainJapaneseTotal(payload, reportId, path, record.collection, offset);
   const total = selectFormTotal(path);
   if (total) return explainFormTotal(payload, reportId, path, total, offset);
   const report = archive.parse(payload);
