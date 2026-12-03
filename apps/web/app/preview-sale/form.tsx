@@ -6,6 +6,7 @@ import { estimateSale } from './action';
 import { money } from '../../lib/format';
 import { saleCopy } from './copy';
 import { t, type Lang } from '../../lib/i18n';
+import { SourceLinks } from '../source-links';
 import { AverageBasisEvidence } from '../report/average-basis';
 
 export function SaleForm({
@@ -243,6 +244,11 @@ export function SaleForm({
                       (value) => money(value, preview.reportingCurrency),
                       'preview',
                     )}
+                    {issue.sourceEventIds?.map((id) => (
+                      <div key={id}>
+                        <SourceLinks id={id} />
+                      </div>
+                    ))}
                   </li>
                 ))}
               </ul>

@@ -327,6 +327,11 @@ describe('hypothetical disposal preview', () => {
           { quantity: '1', costBasis: '0', basisShortfall: true, acquisitionEventId: null },
         ],
       });
+      expect(result).toMatchObject({
+        issues: expect.arrayContaining([
+          expect.objectContaining({ kind: 'negative_balance', sourceEventIds: [] }),
+        ]),
+      });
       expect(result.lines[1]).not.toHaveProperty('averageBasis');
     }
   });
@@ -364,6 +369,7 @@ describe('hypothetical disposal preview', () => {
       issues: expect.arrayContaining([
         expect.objectContaining({
           kind: 'missing_acquisition_date',
+          sourceEventIds: ['canonical:exchange:received'],
           asset: 'BTC',
           params: expect.objectContaining({ quantity: '1', asset: 'BTC' }),
           message: expect.stringContaining('their holding period is unknown'),
@@ -453,7 +459,11 @@ describe('hypothetical disposal preview', () => {
       });
       expect(response.status).toBe(200);
       const preview = (await response.json()) as { issues: { kind: string }[] };
-      expect(preview.issues.filter((issue) => issue.kind === 'negative_balance')).toHaveLength(1);
+      expect(preview.issues.filter((issue) => issue.kind === 'negative_balance')).toEqual([
+        expect.objectContaining({
+          sourceEventIds: ['canonical:exchange:outbound', 'canonical:middle:inbound'],
+        }),
+      ]);
       expect(preview).toMatchObject({
         basisShortfall: true,
         costBasis: '120',

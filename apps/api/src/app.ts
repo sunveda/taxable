@@ -1148,7 +1148,7 @@ export function createApp(database: Database) {
       );
       if (!('input' in prepared)) return prepared;
       try {
-        return c.json(previewDisposal(prepared.input, body), 200);
+        return c.json(previewDisposal(prepared.input, body, prepared.matched.matches), 200);
       } catch (e) {
         if (e instanceof UnsupportedTaxYearError)
           return c.json(errorBody('unsupported_tax_year', e.message), 422);

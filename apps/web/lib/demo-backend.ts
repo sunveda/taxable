@@ -127,16 +127,18 @@ export const demoBackend: Backend = {
     const ledger = sortedEvents(s)
       .filter((row) => Date.parse(row.event.timestamp) <= cutoff)
       .map((row) => row.event);
+    const matched = matchTransfers(ledger);
     return previewDisposal(
       {
         rulePack: pack,
         taxYear: localDate(proposal.asOf, timeZone).year,
         timeZone,
-        events: matchTransfers(ledger).events,
+        events: matched.events,
         overrides: calculationOverrides(s),
         ...(proposal.methods && { methods: proposal.methods }),
       },
       proposal,
+      matched.matches,
     );
   },
   async listSavedCalculations() {
