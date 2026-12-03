@@ -1,0 +1,140 @@
+'use client';
+import { useState, useTransition } from 'react';
+import { estimateSale } from './action';
+import { saleCopy } from './copy';
+import type { Lang } from '../../lib/i18n';
+
+export function SaleForm({
+  lang,
+  currency,
+  initialTime,
+  revision,
+}: {
+  lang: Lang;
+  currency: string;
+  initialTime: string;
+  revision: string;
+}) {
+  const tr = saleCopy(lang);
+  const [result, setResult] = useState<Awaited<ReturnType<typeof estimateSale>>>();
+  const [busy, start] = useTransition();
+  const preview = result && 'preview' in result ? result.preview : undefined;
+  return (
+    <>
+      <form
+        method="post"
+        className="card stack"
+        onChange={() => setResult(undefined)}
+        onSubmit={(event) => {
+          event.preventDefault();
+          const fields = new FormData(event.currentTarget);
+          setResult(undefined);
+          start(async () => {
+            try {
+              setResult(await estimateSale(fields));
+            } catch {
+              setResult({ error: tr.unavailable });
+            }
+          });
+        }}
+      >
+        <input type="hidden" name="settings" value={revision} />
+        <fieldset className="stack" disabled={busy} style={{ border: 0, padding: 0, minWidth: 0 }}>
+          <label>
+            {tr.account}
+            <input required maxLength={256} name="account" />
+          </label>
+          <label>
+            {tr.asset}
+            <input required maxLength={256} name="asset" placeholder="BTC" />
+          </label>
+          <label>
+            {tr.quantity}
+            <input required maxLength={128} name="quantity" inputMode="decimal" />
+          </label>
+          <label>
+            {tr.proceeds} ({currency})
+            <input required maxLength={128} name="proceeds" inputMode="decimal" />
+          </label>
+          <label>
+            {tr.fee} ({currency})<input maxLength={128} name="fee" inputMode="decimal" />
+          </label>
+          <label>
+            {tr.at}
+            <input required type="datetime-local" name="at" defaultValue={initialTime} />
+          </label>
+          <div>
+            <button>{busy ? tr.busy : tr.submit}</button>
+          </div>
+        </fieldset>
+      </form>
+      {result && 'error' in result && <p role="alert">{result.error}</p>}
+      {preview && (
+        <section className="card" aria-live="polite">
+          <h2>{tr.gain}</h2>
+          <p>
+            <strong>
+              {preview.gain} {preview.reportingCurrency}
+            </strong>
+          </p>
+          <p>
+            {tr.estimated} · {preview.quantity} {preview.asset} · {preview.accountId} ·{' '}
+            {preview.asOf}
+          </p>
+          <dl className="breakdown">
+            <dt>{tr.proceeds}</dt>
+            <dd>
+              {preview.proceeds} {preview.reportingCurrency}
+            </dd>
+            <dt>{tr.cost}</dt>
+            <dd>
+              {preview.sellingCosts} {preview.reportingCurrency}
+            </dd>
+            <dt>{tr.basis}</dt>
+            <dd>
+              {preview.costBasis} {preview.reportingCurrency}
+            </dd>
+          </dl>
+          {preview.basisShortfall && <p className="notice warn">{tr.shortfall}</p>}
+          <div style={{ overflowX: 'auto' }}>
+            <table>
+              <caption>{tr.allocations}</caption>
+              <thead>
+                <tr>
+                  {[tr.lot, tr.quantity, tr.basis, tr.gain, tr.term].map((label) => (
+                    <th key={label} scope="col">
+                      {label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {preview.lines.map((line, i) => (
+                  <tr key={i}>
+                    <td>{line.lotId ?? tr.none}</td>
+                    <td>{line.quantity}</td>
+                    <td>{line.costBasis}</td>
+                    <td>{line.gain}</td>
+                    <td>{line.term ? tr[line.term] : tr.none}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {preview.issues.length > 0 && (
+            <details>
+              <summary>
+                {tr.issues} ({preview.issues.length})
+              </summary>
+              <ul>
+                {preview.issues.map((issue, i) => (
+                  <li key={i}>{issue.message}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </section>
+      )}
+    </>
+  );
+}

@@ -3,3 +3,4 @@ export * from './types';
 export { reconcileBrokerStatement } from './reconcile';
 export { assessUnreportedSales } from './unreported-sales';
 export { traceLotHistory } from './lot-history';
+export { previewDisposal, type ProposedSale, type DisposalPreview } from './disposal-preview';

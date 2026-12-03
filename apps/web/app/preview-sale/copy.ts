@@ -1,0 +1,63 @@
+import type { Lang } from '../../lib/i18n';
+
+const en = {
+  title: 'Preview a sale',
+  average: 'Later purchases in the same year can change the full-year average cost.',
+  changed: 'Your calculation settings changed. Reload the page and review the inputs.',
+  intro:
+    'Estimate the gain or loss on a proposed sale using the history recorded through the sale time. This preview creates no transaction.',
+  account: 'Account ID',
+  asset: 'Asset',
+  quantity: 'Quantity to sell',
+  proceeds: 'Total gross proceeds',
+  fee: 'Selling fee (optional)',
+  at: 'Sale time (UTC)',
+  submit: 'Calculate preview',
+  busy: 'Calculating…',
+  gain: 'Estimated gain or loss',
+  basis: 'Cost basis',
+  cost: 'Selling costs',
+  allocations: 'Sale allocations',
+  lot: 'Lot ID',
+  term: 'Holding period',
+  long: 'Long term',
+  short: 'Short term',
+  none: '—',
+  shortfall:
+    'Part of this sale exceeds the recorded holdings. The estimate uses zero basis for that quantity.',
+  issues: 'Calculation issues',
+  invalid: 'Check the account, asset, UTC sale time and decimal amounts.',
+  unavailable:
+    'The preview could not be calculated. Check your selected inputs and the supported tax year.',
+  estimated: 'Proposed sale',
+};
+const ja: typeof en = {
+  title: '売却を試算',
+  average: '同じ年に追加で購入すると、年間の平均取得原価が変わることがあります。',
+  changed: '計算設定が変わりました。ページを再読み込みして入力内容をご確認ください。',
+  intro: '売却予定時点までの取引履歴から損益を試算します。試算しても取引は登録されません。',
+  account: '口座ID',
+  asset: '銘柄',
+  quantity: '売却数量',
+  proceeds: '売却代金の総額',
+  fee: '売却手数料（任意）',
+  at: '売却予定日時（UTC）',
+  submit: '損益を試算',
+  busy: '計算中…',
+  gain: '概算損益',
+  basis: '取得原価',
+  cost: '売却手数料',
+  allocations: '売却内訳',
+  lot: 'ロットID',
+  term: '保有期間',
+  long: '長期',
+  short: '短期',
+  none: '—',
+  shortfall:
+    '売却数量の一部が記録上の保有数量を超えています。不足分の取得原価をゼロとして試算しています。',
+  issues: '計算上の確認事項',
+  invalid: '口座、銘柄、UTCの日時と金額・数量の入力内容をご確認ください。',
+  unavailable: '試算できませんでした。選択中の計算データと対象年をご確認ください。',
+  estimated: '売却予定',
+};
+export const saleCopy = (lang: Lang) => (lang === 'ja' ? ja : en);

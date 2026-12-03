@@ -1,3 +1,4 @@
+import type { DisposalPreview, ProposedSale } from '@svdt/tax-engine';
 import 'server-only';
 import { matchesLedgerFilters, type LedgerEventFilters } from '@svdt/domain';
 import {
@@ -104,6 +105,14 @@ export interface Backend {
   ): Promise<SavedReportComparison>;
   downloadSavedComparison(userId: string, before: string, after: string): Promise<Response>;
   downloadSavedCalculation(userId: string, reportId: string, verify?: boolean): Promise<Response>;
+  previewSale(
+    userId: string,
+    proposal: ProposedSale &
+      Pick<
+        CalculateRequest,
+        'jurisdiction' | 'timeZone' | 'methods' | 'priceSnapshotId' | 'openingBalanceId'
+      >,
+  ): Promise<DisposalPreview>;
   calculate(userId: string, req: CalculateRequest): Promise<Calculation>;
 }
 
@@ -160,6 +169,8 @@ function httpBackend(base: string, key: string): Backend {
   const u = (userId: string) => `/v1/users/${encodeURIComponent(userId)}`;
   return {
     mode: 'api',
+    previewSale: (userId, proposal) =>
+      call('POST', u(userId) + '/preview-disposal', { json: proposal }),
     savePrices: (userId, content) =>
       call('POST', u(userId) + '/price-snapshots', { bytes: content, type: 'application/json' }),
     listPrices: (userId, cursor) =>
