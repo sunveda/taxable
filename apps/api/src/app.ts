@@ -1,5 +1,9 @@
 import { localDate } from '@svdt/domain';
-import { JapaneseTotalExplanation, UsOrdinaryIncomeExplanation } from './record-total-explanation';
+import {
+  JapaneseTotalExplanation,
+  UsOrdinaryIncomeExplanation,
+  UsTermTotalExplanation,
+} from './record-total-explanation';
 import { FormTotalExplanation } from './form-total-explanation';
 import { hash } from 'node:crypto';
 import { ledgerExportRoute, selectionExportRoute, exportLedger } from './ledger-export';
@@ -1359,7 +1363,7 @@ export function createApp(database: Database) {
       path: '/v1/users/{userId}/calculations/{reportId}/explain',
       security,
       description:
-        'Trace a saved disposal, Form 8949 line or part total, US ordinary income, Japanese income or expense total, income, expense, or lot amount to its recorded evidence. The JSON Pointer uses zero-based array indices. The report is verified before its figures are returned.',
+        'Trace a saved disposal, Form 8949 line or part total, US holding-period total, US ordinary income, Japanese disposal, income or expense total, income, expense, or lot amount to its recorded evidence. The JSON Pointer uses zero-based array indices. The report is verified before its figures are returned.',
       request: { params: SavedCalculationParams, query: ExplainFigureQuery },
       responses: {
         200: ok(
@@ -1368,6 +1372,7 @@ export function createApp(database: Database) {
             FormTotalExplanation,
             JapaneseTotalExplanation,
             UsOrdinaryIncomeExplanation,
+            UsTermTotalExplanation,
           ]),
           'Saved figure, lot history, source transactions and rule citations',
         ),

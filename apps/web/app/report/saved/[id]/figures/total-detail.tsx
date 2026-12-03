@@ -21,15 +21,26 @@ export function TotalDetail({
   const category = selectIncomeCategory(path);
   const form = result.kind === 'form8949_total';
   const section = form ? 'summary/form8949' : result.collection;
-  const totalLabel = form
-    ? tr.partTotals
-    : result.kind === 'us_ordinary_income'
-      ? tr.usOrdinaryIncome
-      : result.collection === 'disposals'
-        ? tr.savedDisposalTotals
-        : result.collection === 'income'
-          ? tr.taxableReceiptsTotal
-          : tr.savedExpenseTotal;
+  const japaneseLabels = {
+    income: tr.taxableReceiptsTotal,
+    expenses: tr.savedExpenseTotal,
+    disposals: tr.savedDisposalTotals,
+  };
+  let totalLabel: string;
+  switch (result.kind) {
+    case 'form8949_total':
+      totalLabel = tr.partTotals;
+      break;
+    case 'us_term_total':
+      totalLabel = tr[result.bucket];
+      break;
+    case 'us_ordinary_income':
+      totalLabel = tr.usOrdinaryIncome;
+      break;
+    case 'jp_record_total':
+      totalLabel = japaneseLabels[result.collection];
+      break;
+  }
   return (
     <>
       <Link prefetch={false} href={{ pathname, query: { section } }}>

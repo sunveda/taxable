@@ -1,5 +1,7 @@
 import {
   explainJapaneseDisposalTotal,
+  explainUsTermTotal,
+  type UsTermTotalExplanation,
   explainJapaneseTotal,
   type JapaneseTotalExplanation,
   explainUsOrdinaryIncome,
@@ -140,10 +142,13 @@ export function explainSavedFigure(
   | z.infer<typeof FigureExplanation>
   | z.infer<typeof FormTotalExplanation>
   | z.infer<typeof UsOrdinaryIncomeExplanation>
+  | z.infer<typeof UsTermTotalExplanation>
   | z.infer<typeof JapaneseTotalExplanation>
   | null {
   const { payload } = verifyReport(raw, reportId);
   const record = selectRecordTotal(path);
+  if (record?.kind === 'us_term_total')
+    return explainUsTermTotal(payload, reportId, path, record.bucket, record.field, offset);
   if (record?.kind === 'us_ordinary_income')
     return explainUsOrdinaryIncome(payload, reportId, path, offset);
   if (record?.collection === 'disposals')

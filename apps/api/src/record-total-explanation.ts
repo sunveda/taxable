@@ -1,5 +1,9 @@
 import { z } from '@hono/zod-openapi';
-import { selectIncomeCategory, type disposalTotalFields } from '@svdt/tax-engine/figure-path';
+import {
+  selectIncomeCategory,
+  usTermBuckets,
+  type disposalTotalFields,
+} from '@svdt/tax-engine/figure-path';
 import { totalContributors } from './total-contributors';
 
 const savedHeader = z.object({
@@ -138,9 +142,24 @@ const disposalAmounts = z.object({
 const disposalSummary = z.object({
   summary: z.object({ disposals: disposalAmounts.partial().optional() }),
 });
-const savedDisposals = z.object({
-  disposals: z.array(disposalAmounts.extend({ id: z.string(), asset: z.string() })),
-});
+const savedDisposal = disposalAmounts.extend({ id: z.string(), asset: z.string() });
+const savedDisposals = z.object({ disposals: z.array(savedDisposal) });
+
+function* disposalContributors<T extends z.infer<typeof savedDisposal>>(
+  rows: T[],
+  field: (typeof disposalTotalFields)[number],
+  include: (row: T) => boolean = () => true,
+) {
+  for (const [index, row] of rows.entries()) {
+    if (!include(row)) continue;
+    yield {
+      path: '/disposals/' + index + '/' + field,
+      recordId: row.id,
+      description: row.asset,
+      value: row[field],
+    };
+  }
+}
 
 export function explainJapaneseDisposalTotal(
   payload: unknown,
@@ -154,16 +173,6 @@ export function explainJapaneseDisposalTotal(
   const value = disposalSummary.parse(payload).summary.disposals?.[field];
   if (value === undefined) return null;
   const rows = savedDisposals.parse(payload).disposals;
-  function* contributors() {
-    for (const [index, row] of rows.entries()) {
-      yield {
-        path: '/disposals/' + index + '/' + field,
-        recordId: row.id,
-        description: row.asset,
-        value: row[field],
-      };
-    }
-  }
   return {
     kind: 'jp_record_total',
     collection: 'disposals',
@@ -171,6 +180,51 @@ export function explainJapaneseDisposalTotal(
     path,
     value,
     unit: reportingCurrency,
-    ...totalContributors(value, contributors(), offset),
+    ...totalContributors(value, disposalContributors(rows, field), offset),
+  };
+}
+
+export const UsTermTotalExplanation = RecordTotal.extend({
+  kind: z.literal('us_term_total'),
+  collection: z.literal('disposals'),
+  bucket: z.enum(usTermBuckets),
+}).openapi('SavedUsTermTotal');
+
+const usTermHeader = z.object({
+  reportingCurrency: z.string(),
+  summary: z.object({
+    model: z.string(),
+    shortTerm: disposalAmounts.partial().optional(),
+    longTerm: disposalAmounts.partial().optional(),
+  }),
+});
+const usDisposals = z.object({
+  disposals: z.array(savedDisposal.extend({ term: z.enum(['short', 'long']).nullable() })),
+});
+
+export function explainUsTermTotal(
+  payload: unknown,
+  reportId: string,
+  path: string,
+  bucket: (typeof usTermBuckets)[number],
+  field: (typeof disposalTotalFields)[number],
+  offset: number,
+): z.infer<typeof UsTermTotalExplanation> | null {
+  const { summary, reportingCurrency } = usTermHeader.parse(payload);
+  const value = summary[bucket]?.[field];
+  if (summary.model !== 'us_capital_gains' || value === undefined) return null;
+  const rows = usDisposals.parse(payload).disposals;
+  const lines = disposalContributors(rows, field, (row) =>
+    bucket === 'longTerm' ? row.term === 'long' : row.term !== 'long',
+  );
+  return {
+    kind: 'us_term_total',
+    collection: 'disposals',
+    bucket,
+    reportId,
+    path,
+    value,
+    unit: reportingCurrency,
+    ...totalContributors(value, lines, offset),
   };
 }

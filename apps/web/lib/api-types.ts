@@ -275,7 +275,13 @@ export type SavedUsOrdinaryIncome = Omit<SavedJapaneseTotal, 'kind' | 'collectio
   collection: 'income';
   reportedOrdinaryIncome: string | null;
 };
-export type SavedTotal = SavedFormTotal | SavedJapaneseTotal | SavedUsOrdinaryIncome;
+export type SavedUsTermTotal = Omit<SavedJapaneseTotal, 'kind' | 'collection'> & {
+  kind: 'us_term_total';
+  collection: 'disposals';
+  bucket: 'shortTerm' | 'longTerm';
+};
+export type SavedTotal =
+  SavedFormTotal | SavedJapaneseTotal | SavedUsOrdinaryIncome | SavedUsTermTotal;
 
 export interface ArchivedSourceRows {
   eventId: string;
