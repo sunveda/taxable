@@ -252,6 +252,9 @@ const ja = {
     lastChanges: '最後の変更ページへ',
     noPage: 'このページに変更項目はありません。',
     comparisonError: '両方の保存済みレポートを取得して検証できませんでした。',
+    downloadPreview: 'プレビューの変更項目をすべてダウンロード（JSON）',
+    previewDownloadUnsupported:
+      'プレビュー全体のファイルを確認できませんでした。プレビューに戻るとページごとに変更項目を確認できます。',
     downloadComparison: 'すべての差分をダウンロード（JSON）',
     comparisonDownloadError:
       '差分ファイルをダウンロードできませんでした。保存済みレポートに戻り、比較する2件をもう一度開いてください。',
@@ -670,6 +673,9 @@ const en: Dict = {
     lastChanges: 'Go to the last page of changes',
     noPage: 'No changes on this page.',
     comparisonError: 'Could not retrieve and verify both saved reports.',
+    downloadPreview: 'Download all preview changes (JSON)',
+    previewDownloadUnsupported:
+      'The API could not confirm a complete preview file. Return to the preview to review changes by page.',
     downloadComparison: 'Download all changes (JSON)',
     comparisonDownloadError:
       'The complete comparison could not be downloaded. Go back to Saved reports and open the two reports again.',

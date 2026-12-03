@@ -2153,6 +2153,22 @@ describe('saved calculation history', () => {
       totalChanges: expected.changes.length,
       nextOffset: 50,
     });
+    const download = preview + '?download=1&after=' + page.after;
+    const attachment = await call('POST', download, { json: settings });
+    expect(attachment.status).toBe(200);
+    expect(attachment.headers.get('Content-Disposition')).toBe(
+      `attachment; filename="svdt-preview-${before}-${page.after}.json"`,
+    );
+    expect(attachment.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(await attachment.json()).toEqual({
+      ...expected,
+      totalChanges: expected.changes.length,
+      nextOffset: null,
+    });
+    for (const query of ['?download=1', '?download=1&offset=0&after=' + page.after]) {
+      expect((await call('POST', preview + query, { json: settings })).status).toBe(400);
+    }
+    expect((await call('POST', download, { key: keyB, json: settings })).status).toBe(404);
     const nextPage = preview + '?after=' + page.after + '&offset=50';
     expect(await (await call('POST', nextPage, { json: settings })).json()).toMatchObject({
       before,
@@ -2176,6 +2192,10 @@ describe('saved calculation history', () => {
     expect(await (await call('GET', path)).json()).toEqual(originalHistory);
     expect((await importCsv(user)).status).toBe(201);
     expect((await call('POST', nextPage, { json: settings })).status).toBe(409);
+    const stale = await call('POST', download, { json: settings });
+    expect(stale.status).toBe(409);
+    expect(stale.headers.get('Content-Disposition')).toBeNull();
+    expect(await stale.json()).toMatchObject({ error: { code: 'report_changed' } });
     expect((await save(page.after)).status).toBe(409);
     expect(await (await call('GET', path)).json()).toEqual(originalHistory);
     const refreshed = ReportComparison.parse(

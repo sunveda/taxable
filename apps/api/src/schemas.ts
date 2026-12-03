@@ -610,6 +610,10 @@ export const CompareReportsQuery = reportPairQuery
   });
 export const PreviewQuery = reportPairQuery
   .partial()
+  .extend({ download: z.literal('1').optional() })
+  .refine(({ download, after, offset }) => !download || (!!after && offset === undefined), {
+    message: 'A preview download requires the reviewed after ID and cannot specify an offset',
+  })
   .refine(({ offset, after }) => !offset || offset === '0' || !!after, {
     message: 'Paging a preview requires the reviewed after ID',
   });
