@@ -39,6 +39,19 @@ describe('CSV parsing', () => {
     expect(warnings).toMatchObject([{ code: 'invalid_timestamp', line: 6 }]);
   });
 
+  it.each(['"', '"unfinished', '"ends with an escaped quote""'])(
+    'rejects a quoted field still open at EOF: %j',
+    (field) => {
+      expect(() => parseCsvRecords('a,b\r\n1,"valid\rfield"\r\n2,' + field)).toThrow(
+        /record starting on line 4/,
+      );
+    },
+  );
+
+  it('accepts an escaped quote followed by the closing quote at EOF', () => {
+    expect(parseCsvRecords('a,b\n1,"ends in """')[1]?.fields).toEqual(['1', 'ends in "']);
+  });
+
   it('rejects files no importer recognizes', () => {
     expect(() => importCsv('foo,bar\n1,2', { accountId: 'x' })).toThrow(UnknownFormatError);
   });

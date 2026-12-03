@@ -91,6 +91,22 @@ describe('meta', () => {
   });
 });
 
+it('rejects an unfinished quoted record before saving and accepts a corrected retry', async () => {
+  const userId = await newUser();
+  const csv = CSV.trimEnd() + '\n2025-07-02T10:00:00Z,trade,USD,1,BTC,1,,,"unfinished\nid';
+  const failed = await importCsv(userId, csv);
+  expect(failed.status).toBe(422);
+  expect(await failed.json()).toMatchObject({ error: { code: 'unclosed_csv_quote', line: 5 } });
+  for (const resource of ['events', 'imports']) {
+    expect(await (await call('GET', `/v1/users/${userId}/${resource}`)).json()).toMatchObject({
+      data: [],
+    });
+  }
+  const retry = await importCsv(userId, csv + '"');
+  expect(retry.status).toBe(201);
+  expect(await retry.json()).toMatchObject({ stats: { rows: 4, imported: 4 }, upserted: 4 });
+});
+
 describe('auth', () => {
   it('rejects missing and wrong keys', async () => {
     expect((await call('POST', '/v1/users', { key: null, json: {} })).status).toBe(401);

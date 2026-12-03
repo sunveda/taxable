@@ -57,6 +57,7 @@ export function ImportForm({
 
       {state.status === 'error' ? (
         <p className="notice error" role="alert" style={{ marginTop: 16 }}>
+          {state.line ? `${tr.line(state.line)} · ` : null}
           {tr.errors[state.error]}
           {state.detail ? <span className="small"> ({state.detail})</span> : null}
         </p>

@@ -42,6 +42,7 @@ matchTransfers(events, { windowHours?, maxFeeRatio? })
 
 - One module per source. Parsing is pure; network fetch (API sync, indexers) will be a separate layer so it can be mocked.
 - API and on-chain importers will emit the same `LedgerEvent`s.
+- If the file ends inside a quoted field, the upload returns HTTP 422 with code `unclosed_csv_quote` and the starting line of that record. The user can correct the file and retry. The failed upload writes no import receipt or ledger events.
 - **Warnings** carry a line number and a code: `unknown_type`, `unsupported_type`, `invalid_number`, `invalid_timestamp`, `unrecognized_row`, `assumption`. A row is never dropped without one, except intentional skips (fiat deposits, internal moves), which are counted in `stats.skipped`.
 
 ### 3.1 Format verification policy

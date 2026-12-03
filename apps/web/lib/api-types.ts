@@ -229,6 +229,7 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    readonly line?: number,
   ) {
     super(message);
     this.name = 'ApiError';
