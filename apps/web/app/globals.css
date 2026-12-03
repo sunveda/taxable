@@ -598,10 +598,14 @@ button.link {
   color: var(--warn);
 }
 
+a[id^='figure-/'],
+a[id^='contributor-/'],
 tr[id^='disposal-'] {
   scroll-margin-top: 7rem;
 }
 
+a[id^='figure-/']:target,
+a[id^='contributor-/']:target,
 tr[id^='disposal-']:target {
   background: var(--accent-soft);
 }

@@ -255,6 +255,7 @@ export function FigureList({
                       </time>
                     </th>
                     {fields.map((field) => {
+                      const path = '/' + current + '/' + index + '/' + field;
                       const amount = row[field];
                       const unit = field === 'quantity' ? row.asset : report.reportingCurrency;
                       return (
@@ -262,10 +263,8 @@ export function FigureList({
                           {typeof amount === 'string' && (
                             <Link
                               prefetch={false}
-                              href={{
-                                pathname,
-                                query: { path: '/' + current + '/' + index + '/' + field },
-                              }}
+                              id={'figure-' + path}
+                              href={{ pathname, query: { path } }}
                             >
                               {amount} {unit}
                             </Link>

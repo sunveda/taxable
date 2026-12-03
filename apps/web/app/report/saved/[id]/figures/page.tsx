@@ -119,6 +119,14 @@ export default async function SavedFigures({
   let source: ArchivedSourceRows | null = null;
   if (event && sourceRef?.archivedSourceHref)
     source = await backend.savedSource(userId, id, event).catch(() => null);
+  // A native fragment navigation restores keyboard focus to the amount as well as scrolling to it.
+  function returnHref(query: Record<string, string>, anchor: string) {
+    return pathname + '?' + new URLSearchParams(query) + '#' + anchor;
+  }
+  const listPage = {
+    section: selected.collection,
+    offset: String(Math.floor(selected.index / figurePageSize) * figurePageSize),
+  };
   const disposal = figure.disposal;
   return (
     <>
@@ -126,32 +134,19 @@ export default async function SavedFigures({
       <p>
         {returnContext && (
           <>
-            <Link
-              prefetch={false}
-              href={{
-                pathname,
-                query: { path: returnContext.fromTotal, offset: returnContext.offset },
-                hash: 'contributor-' + path,
-              }}
+            <a
+              href={returnHref(
+                { path: returnContext.fromTotal, offset: returnContext.offset },
+                'contributor-' + path,
+              )}
             >
               {tr.backToTotal}
-            </Link>
+            </a>
             {' · '}
           </>
         )}
-        <Link
-          prefetch={false}
-          href={{
-            pathname,
-            query: {
-              section: selected.collection,
-              offset: Math.floor(selected.index / figurePageSize) * figurePageSize,
-            },
-          }}
-        >
-          {tr.figures}
-        </Link>{' '}
-        · <code className="figure-id">{id}</code>
+        <a href={returnHref(listPage, 'figure-' + path)}>{tr.backToFigures}</a> ·{' '}
+        <code className="figure-id">{id}</code>
       </p>
       <section className="card">
         <h2>{tr[selected.field]}</h2>
