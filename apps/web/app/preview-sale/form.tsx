@@ -12,11 +12,15 @@ export function SaleForm({
   lang,
   currency,
   initialTime,
+  initialAsset,
+  initialAccount,
   revision,
 }: {
   lang: Lang;
   currency: string;
   initialTime: string;
+  initialAsset: string;
+  initialAccount: string;
   revision: string;
 }) {
   const tr = saleCopy(lang);
@@ -61,11 +65,22 @@ export function SaleForm({
         <fieldset className="stack" disabled={busy} style={{ border: 0, padding: 0, minWidth: 0 }}>
           <label>
             {tr.account}
-            <input required maxLength={256} {...fieldProps('account')} />
+            <input
+              required
+              maxLength={256}
+              {...fieldProps('account')}
+              defaultValue={initialAccount}
+            />
           </label>
           <label>
             {tr.asset}
-            <input required maxLength={256} {...fieldProps('asset')} placeholder="BTC" />
+            <input
+              required
+              maxLength={256}
+              {...fieldProps('asset')}
+              defaultValue={initialAsset}
+              placeholder="BTC"
+            />
           </label>
           <label>
             {tr.quantity}

@@ -1,7 +1,8 @@
 import { AverageBasisEvidence } from './average-basis';
 import { CalculationInputLinks } from '../calculation-input-links';
+import { saleCopy } from '../preview-sale/copy';
 import { brokerCopy } from '../broker-statements/copy';
-import { dec } from '@svdt/domain';
+import { dec, isFiat } from '@svdt/domain';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { Calculation, Disposal, Lot } from '../../lib/api-types';
@@ -480,6 +481,7 @@ function Income({ calc, lang }: { calc: Calculation; lang: Lang }) {
 function Holdings({ calc, lang }: { calc: Calculation; lang: Lang }) {
   const tr = t(lang).report;
   const cur = calc.reportingCurrency;
+  const previewLabel = saleCopy(lang).title;
   return (
     <section className="card">
       <h2>{tr.holdings}</h2>
@@ -494,6 +496,7 @@ function Holdings({ calc, lang }: { calc: Calculation; lang: Lang }) {
                 <th>{tr.account}</th>
                 <th className="num">{tr.quantity}</th>
                 <th className="num">{tr.costBasis}</th>
+                <th>{previewLabel}</th>
               </tr>
             </thead>
             <tbody>
@@ -503,6 +506,21 @@ function Holdings({ calc, lang }: { calc: Calculation; lang: Lang }) {
                   <td>{h.accountId ?? '—'}</td>
                   <td className="num">{qty(h.quantity)}</td>
                   <td className="num">{money(h.costBasis, cur)}</td>
+                  <td>
+                    {!isFiat(h.asset) && dec(h.quantity).greaterThan(0) && (
+                      <Link
+                        href={{
+                          pathname: '/preview-sale',
+                          query: { asset: h.asset, ...(h.accountId && { account: h.accountId }) },
+                        }}
+                        aria-label={[previewLabel, h.asset, h.accountId]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      >
+                        {previewLabel}
+                      </Link>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
