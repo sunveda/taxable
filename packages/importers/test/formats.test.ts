@@ -73,6 +73,44 @@ describe('Coinbase', () => {
     'a10,2024-05-05 17:00:00 UTC,Mystery Bonus,BTC,0.01,USD,$60000,$600,$600,$0.00,',
   ].join('\n');
 
+  it('requires an asset on rows that take their ledger asset from the Asset column', () => {
+    const header =
+      'ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Subtotal,Notes';
+    const row = (id: string, type: string, asset = '', notes = '') =>
+      [id, '2025-01-01T00:00:00Z', type, asset, '1', 'USD', '10', notes].join(',');
+    const result = importCsv(
+      [
+        header,
+        row('buy', 'Buy'),
+        row('sell', 'Advanced Trade Sell', '  '),
+        row('send', 'Send'),
+        row('deposit', 'Deposit'),
+        row('income', 'Reward Income'),
+        row('conversion', 'Convert', '', 'Converted 1 ETH to 2 SOL'),
+        row('internal', 'Pro Deposit'),
+        row('unknown', 'Unknown Label'),
+        row('ok', 'Staking Income', 'ETH'),
+      ].join('\n'),
+      { accountId: 'cb' },
+    );
+    expect(result.warnings.map(({ line, code }) => [line, code])).toEqual([
+      [2, 'unrecognized_row'],
+      [3, 'unrecognized_row'],
+      [4, 'unrecognized_row'],
+      [5, 'unrecognized_row'],
+      [6, 'unrecognized_row'],
+      [9, 'unknown_type'],
+    ]);
+    expect(result.warnings.slice(0, 5).every(({ message }) => message.includes('Asset'))).toBe(
+      true,
+    );
+    expect(result.stats).toEqual({ rows: 9, imported: 2, skipped: 1 });
+    expect(result.events).toMatchObject([
+      { id: 'coinbase:cb:conversion', sent: { asset: 'ETH' }, received: { asset: 'SOL' } },
+      { id: 'coinbase:cb:ok', received: { asset: 'ETH' } },
+    ]);
+  });
+
   it('skips the preamble and maps each transaction type', () => {
     const r = importCsv(csv, { accountId: 'coinbase' });
     expect(r.importer.id).toBe('coinbase.transactions.csv.v2');
