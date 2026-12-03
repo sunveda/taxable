@@ -2084,6 +2084,39 @@ describe('saved calculation history', () => {
     ).toBeNull();
   });
 
+  it('retains category subtotals and the record positions of their taxable contributors', () => {
+    const income = [
+      { id: 'other', asset: 'ETH', incomeType: 'mining', taxable: true, value: '8' },
+      { id: 'untaxed', asset: 'ETH', incomeType: 'staking', taxable: false, value: '3' },
+      { id: 'reward', asset: 'ETH', incomeType: 'staking', taxable: true, value: '2.25' },
+    ];
+    const payload = {
+      reportingCurrency: 'JPY',
+      summary: {
+        model: 'jp_miscellaneous_income',
+        income: { staking: '2.250', mining: '8', other: '0' },
+      },
+      income,
+    };
+    const at = (category: string) =>
+      explainJapaneseTotal(payload, 'report', '/summary/income/' + category, 'income', 0);
+    expect(at('staking')).toMatchObject({
+      value: '2.250',
+      lineSum: '2.25',
+      matchesRecordedLines: true,
+      totalLines: 1,
+      lines: [{ recordId: 'reward', path: '/income/2/value' }],
+    });
+    expect(at('airdrop')).toBeNull();
+    expect(at('other')).toMatchObject({ value: '0', totalLines: 0 });
+    payload.summary.income.staking = '2.35';
+    expect(at('staking')).toMatchObject({
+      value: '2.35',
+      lineSum: '2.25',
+      matchesRecordedLines: false,
+    });
+  });
+
   it('explains Japanese average basis, taxable income, and deductible expense rows', async () => {
     const user = await newUser();
     const imported = await importCsv(
@@ -2114,6 +2147,7 @@ describe('saved calculation history', () => {
     };
     for (const [field, row, amount] of [
       ['incomeTotal', '/income/0/value', '250'],
+      ['income/staking', '/income/0/value', '250'],
       ['expenses', '/expenses/0/value', '10'],
     ]) {
       const url = base + '/' + reportId + '/explain?path=/summary/' + field;

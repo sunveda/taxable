@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { t, type Lang } from '../../../../../lib/i18n';
 import type { SavedTotal } from '../../../../../lib/api-types';
-import type { selectFormTotal } from '@svdt/tax-engine/figure-path';
+import { selectIncomeCategory, type selectFormTotal } from '@svdt/tax-engine/figure-path';
 
 export function TotalDetail({
   result,
@@ -18,6 +18,7 @@ export function TotalDetail({
 }) {
   const tr = t(lang).report;
   const path = result.path;
+  const category = selectIncomeCategory(path);
   const form = result.kind === 'form8949_total';
   const section = form ? 'summary/form8949' : result.collection;
   const totalLabel = form
@@ -37,7 +38,9 @@ export function TotalDetail({
         <h2>
           {form
             ? (result.part === 'I' ? tr.shortPart : tr.longPart) + ' · ' + tr[field]
-            : totalLabel}
+            : category
+              ? totalLabel + ' · ' + tr.incomeCategory[category]
+              : totalLabel}
         </h2>
         <dl className="breakdown">
           <dt>{totalLabel}</dt>

@@ -37,8 +37,21 @@ export function selectFormTotal(path: string) {
   return { part, field } as const;
 }
 
+const incomeCategories = [
+  'staking',
+  'mining',
+  'airdrop',
+  'interest',
+  'hard_fork',
+  'other',
+] as const;
+
+export function selectIncomeCategory(path: string) {
+  return incomeCategories.find((category) => path === '/summary/income/' + category) ?? null;
+}
+
 export function selectJapaneseTotal(path: string) {
-  if (path === '/summary/incomeTotal') return 'income';
+  if (path === '/summary/incomeTotal' || selectIncomeCategory(path)) return 'income';
   if (path === '/summary/expenses') return 'expenses';
   return null;
 }
