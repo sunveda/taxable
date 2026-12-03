@@ -24,7 +24,7 @@ _Status: Draft v0.2 · Last updated: 2026-10-12 · Architecture: [ADR-0017](../a
 
 ### Downloading import history
 
-In **Import → Past imports**, select an account, select **Only imports with warnings**, or leave both filters at their defaults. **Download matching imports (JSON)** saves the matching receipt summaries in their displayed order. A successful empty history or a filter with no matches produces an empty `imports` array. An unavailable history offers a retry.
+In **Import → Past imports**, select an account, select **Only imports with warnings**, or leave both filters at their defaults. History shows up to 25 matching receipts per page. Changing or clearing a filter returns to the first page. **Download matching imports (JSON)** saves all matching receipt summaries across pages in the same order. A successful empty history or a filter with no matches produces an empty `imports` array. An unavailable history offers a retry.
 
 The `svdt.import-history.v1` file records the account and warning filters and includes each matching import ID, original timestamp, account, filename, importer ID, parser row counts and warning count. The `stats.imported` value counts source rows converted by the parser. The file is generated from the history already loaded in the browser.
 
