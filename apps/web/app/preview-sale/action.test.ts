@@ -78,6 +78,7 @@ it.each([
   ['at', '2025-12-31T23:59:60'],
   ['at', '2025-12-31T23:59:00.0001'],
   ['at', '2025-12-31T23:59:00+09:00'],
+  ['account', '   '],
   ['quantity', '0.0'],
   ['asset', 'fiat:USD'],
   ['fee', '-1'],
@@ -85,6 +86,6 @@ it.each([
 ])('rejects an invalid %s before calling either calculator', async (name, value) => {
   const form = proposedSale();
   form.set(name, value);
-  expect(await estimateSale(form)).toHaveProperty('error');
+  expect(await estimateSale(form)).toMatchObject({ field: name, error: expect.any(String) });
   expect(previewSale).not.toHaveBeenCalled();
 });

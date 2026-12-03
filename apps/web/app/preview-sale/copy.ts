@@ -35,7 +35,13 @@ const en = {
   shortfall:
     'The recorded history does not cover all units sold or transferred between accounts. The estimate uses zero basis for the uncovered quantity.',
   issues: 'Calculation issues',
-  invalid: 'Check the account, asset, UTC sale time and decimal amounts.',
+  invalidAccount: 'Enter an account ID of up to 256 characters without control characters.',
+  invalidAsset: 'Enter a non-fiat asset ID of up to 256 characters without control characters.',
+  invalidQuantity: 'Enter a quantity greater than zero using digits and an optional decimal point.',
+  invalidProceeds:
+    'Enter gross proceeds greater than zero using digits and an optional decimal point.',
+  invalidFee: 'Enter a selling fee of zero or more using digits and an optional decimal point.',
+  invalidTime: 'Enter a valid UTC date and time with up to three fractional second digits.',
   unavailable:
     'The preview could not be calculated. Check your selected inputs and the supported tax year.',
   estimated: 'Proposed sale',
@@ -74,7 +80,12 @@ const ja: typeof en = {
   shortfall:
     '売却または口座間の移動に必要な保有数量の一部を取引履歴で確認できません。不足分の取得原価をゼロとして試算しています。',
   issues: '計算上の確認事項',
-  invalid: '口座、銘柄、UTCの日時と金額・数量の入力内容をご確認ください。',
+  invalidAccount: '口座IDは制御文字を含めず、256文字以内で入力してください。',
+  invalidAsset: '法定通貨以外の銘柄IDを、制御文字を含めず256文字以内で入力してください。',
+  invalidQuantity: '売却数量は半角数字と小数点を使い、0より大きい値を入力してください。',
+  invalidProceeds: '売却代金の総額は半角数字と小数点を使い、0より大きい値を入力してください。',
+  invalidFee: '売却手数料は半角数字と小数点を使い、0以上の値を入力してください。',
+  invalidTime: 'UTCの有効な日時を入力してください。秒の小数部は3桁まで指定できます。',
   unavailable: '試算できませんでした。選択中の計算データと対象年をご確認ください。',
   estimated: '売却予定',
 };
