@@ -1,5 +1,6 @@
 import { fiatAsset, sum, ZERO, type Decimal, type TradeEvent } from '@svdt/domain';
 import { calculate } from './engine';
+import { indexLots } from './lot-history';
 import type { CalculationInput, CalculationResult, Override } from './types';
 
 export interface ProposedSale {
@@ -40,8 +41,8 @@ function lotsWithRecordedDates(
   }
   const recorded = new Set<string>();
   // The engine records acquisitions before any child lots moved out of them.
-  for (const lot of result.lots) {
-    if (lot.asset !== asset || lot.origin === 'shortfall') continue;
+  for (const lot of indexLots(result.lots).values()) {
+    if (!lot || lot.asset !== asset || lot.origin === 'shortfall') continue;
     if (lot.origin === 'transfer' && (!lot.parentLotId || !recorded.has(lot.parentLotId))) continue;
     if (lot.origin === 'external_deposit' && (!lot.eventId || !datedDeposits.has(lot.eventId)))
       continue;

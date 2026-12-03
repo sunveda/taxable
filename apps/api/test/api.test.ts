@@ -293,6 +293,49 @@ describe('hypothetical disposal preview', () => {
     });
   });
 
+  it('does not borrow a holding period from a different lot with the same computed ID', async () => {
+    const owner = await newUser();
+    const csv =
+      'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,id,cost_basis,cost_basis_currency';
+    // Lot IDs include the original event ID and transfer path. Both kinds of component
+    // can contain separators supplied by an imported ledger.
+    const opaqueId = 'old#0>transfer:canonical:exchange:sent>canonical:wallet:moved';
+    expect(
+      (
+        await importCsv(
+          owner,
+          [
+            csv,
+            '2023-01-01T00:00:00Z,trade,USD,120,BTC,1,old,,',
+            '2025-03-01T10:00:00Z,withdrawal,BTC,1,,,sent,,',
+            '2025-04-01T10:00:00Z,deposit,,,BTC,1,' + opaqueId + ',100,USD',
+          ].join('\n'),
+          'exchange',
+        )
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await importCsv(
+          owner,
+          [csv, '2025-03-01T11:00:00Z,deposit,,,BTC,1,moved#1,,'].join('\n'),
+          'wallet',
+        )
+      ).status,
+    ).toBe(201);
+    const result = await simulate(owner, {
+      accountId: 'exchange',
+      quantity: '1',
+      proceeds: '300',
+      sellingFee: '0',
+    });
+    expect(await result.json()).toMatchObject({
+      gain: '200',
+      holdingPeriodGains: { short: null, long: null, unknown: '200' },
+      lines: [{ lotId: 'canonical:exchange:' + opaqueId + '#1', acquiredAt: null, term: null }],
+    });
+  });
+
   it('uses the selected price snapshot and current price corrections for earned assets', async () => {
     const owner = await newUser();
     expect(
