@@ -76,6 +76,7 @@ Use the returned `id` as `openingBalanceId` in a calculation. This example assig
 A declaration can contain up to 1,000 distinct account and asset pairs, with up to 10,000 lots per position and a 4 MiB request limit. Each lot needs a positive quantity, nonnegative total basis and an acquisition instant at or before its opening. Decimal formatting, equivalent time-zone offsets and the order of account positions do not change the ID. Preserve the order of lots within a position because it can break ties. Use a new declaration for corrections. Retrieve the original with `GET /v1/users/{userId}/opening-balances/{balanceId}`. A user purge erases that user's declarations.
 
 These records cover ordinary opening balances. The US safe-harbor allocation in the engine specification requires a separate user-signed record. Engine 0.4.1 initializes physical holdings from ordinary per-account opening balances and distinguishes lot references with embedded separators. Saved 0.4.0 reports still verify with the offline command.
+Engine 0.7.1 marks an allocated lot as a basis shortfall when its units came from a transfer that exceeded the recorded holdings. The flag follows those units through later transfers. The original transfer records the negative-balance issue once. A subsequent disposal includes the lot ID and the zero basis used in the calculation.
 
 ## Version 1 fingerprints
 

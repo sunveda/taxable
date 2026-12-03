@@ -141,7 +141,10 @@ export function SaleForm({
                   <tr key={i}>
                     <td>
                       {preview.jurisdiction === 'us' ? (
-                        (line.lotId ?? tr.none)
+                        <>
+                          {line.lotId ?? tr.none}
+                          {line.basisShortfall && <div>{tr.unsupportedUnits}</div>}
+                        </>
                       ) : line.averageBasis ? (
                         <details>
                           <summary>{t(lang).method[line.averageBasis.method]}</summary>

@@ -316,8 +316,16 @@ describe('hypothetical disposal preview', () => {
       (await simulate(owner, { quantity: '1', proceeds: '300', sellingFee: '0' })).json();
     const unknown = {
       gain: '200',
+      basisShortfall: false,
       holdingPeriodGains: { short: null, long: null, unknown: '200' },
-      lines: [{ lotId: expect.stringContaining('>'), acquiredAt: null, term: null }],
+      lines: [
+        {
+          lotId: expect.stringContaining('>'),
+          acquiredAt: null,
+          term: null,
+          basisShortfall: false,
+        },
+      ],
     };
     expect(await quote()).toMatchObject(unknown);
     const eventId = 'canonical:exchange:received';
@@ -357,6 +365,68 @@ describe('hypothetical disposal preview', () => {
       lines: [
         { term: 'long', gain: '-20' },
         { term: null, acquiredAt: null, gain: '100', basisShortfall: true },
+      ],
+    });
+  });
+
+  it('flags only the units that came from a transfer shortfall, even after another transfer', async () => {
+    const owner = await newUser();
+    const ledger = async (account: string, rows: string[]) =>
+      expect((await importCsv(owner, [header, ...rows].join('\n'), account)).status).toBe(201);
+    await ledger('exchange', [
+      '2023-01-01T00:00:00Z,trade,USD,120,BTC,1,purchase',
+      '2025-02-01T12:00:00Z,withdrawal,BTC,2,,,outbound',
+    ]);
+    await ledger('middle', [
+      '2025-02-01T12:05:00Z,deposit,,,BTC,2,inbound',
+      '2025-03-01T12:00:00Z,withdrawal,BTC,2,,,forward',
+    ]);
+    await ledger('wallet', ['2025-03-01T12:05:00Z,deposit,,,BTC,2,received']);
+    for (const [accountId, asOf] of [
+      ['middle', '2025-02-02T00:00:00Z'],
+      ['wallet', '2025-03-02T00:00:00Z'],
+    ]) {
+      const response = await simulate(owner, {
+        accountId,
+        asOf,
+        quantity: '2',
+        proceeds: '400',
+        sellingFee: '0',
+      });
+      expect(response.status).toBe(200);
+      const preview = (await response.json()) as { issues: { kind: string }[] };
+      expect(preview.issues.filter((issue) => issue.kind === 'negative_balance')).toHaveLength(1);
+      expect(preview).toMatchObject({
+        basisShortfall: true,
+        costBasis: '120',
+        gain: '280',
+        lines: [
+          { quantity: '1', costBasis: '120', basisShortfall: false, term: 'long' },
+          {
+            quantity: '1',
+            costBasis: '0',
+            basisShortfall: true,
+            lotId: expect.any(String),
+            acquiredAt: null,
+            term: null,
+          },
+        ],
+      });
+    }
+    // An explicit zero basis completes the source history without changing the gain.
+    const deposit = [
+      'timestamp,type,received_asset,received_quantity,id,cost_basis,cost_basis_currency',
+      '2024-01-01T00:00:00Z,deposit,BTC,1,recorded-zero,0,USD',
+    ].join('\n');
+    expect((await importCsv(owner, deposit, 'exchange')).status).toBe(201);
+    const repaired = await simulate(owner, { quantity: '2', proceeds: '400', sellingFee: '0' });
+    expect(await repaired.json()).toMatchObject({
+      basisShortfall: false,
+      costBasis: '120',
+      gain: '280',
+      lines: [
+        { costBasis: '120', basisShortfall: false },
+        { costBasis: '0', basisShortfall: false },
       ],
     });
   });

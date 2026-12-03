@@ -117,6 +117,8 @@ export type AverageBasis<T = Decimal> =
     };
 
 export interface ConsumedPart {
+  /** True when these units originated in a transfer out of an underfunded account. */
+  inheritedShortfall?: boolean;
   averageBasis?: AverageBasis;
   /** `null` for average-cost pools, which have no individual lots. */
   lotId: string | null;
@@ -162,7 +164,7 @@ export interface Disposal {
   gain: Decimal;
   term: 'short' | 'long' | null;
   lotId: string | null;
-  /** True when part of the quantity had no basis available (negative balance). */
+  /** True for units unsupported at disposal or originating in a transfer shortfall. */
   basisShortfall: boolean;
   averageBasis?: AverageBasis;
   ruleRefs: RuleId[];
