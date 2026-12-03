@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { ImportSummary } from '../../lib/api-types';
 import { t, type Lang } from '../../lib/i18n';
 
@@ -20,6 +20,7 @@ export function ImportHistory({
   lang: Lang;
 }) {
   const tr = t(lang).importPage;
+  const accountSelect = useRef<HTMLSelectElement>(null);
   const [account, setAccount] = useState('');
   const [warningsOnly, setWarningsOnly] = useState(false);
   const filtered = imports.filter(
@@ -32,7 +33,11 @@ export function ImportHistory({
       <div className="row">
         <label>
           {tr.historyAccount}
-          <select value={account} onChange={(event) => setAccount(event.target.value)}>
+          <select
+            ref={accountSelect}
+            value={account}
+            onChange={(event) => setAccount(event.target.value)}
+          >
             <option value="">{tr.allAccounts}</option>
             {accounts.map((name) => (
               <option key={name}>{name}</option>
@@ -53,6 +58,7 @@ export function ImportHistory({
             onClick={() => {
               setAccount('');
               setWarningsOnly(false);
+              accountSelect.current?.focus();
             }}
           >
             {tr.clearFilters}
