@@ -1,3 +1,5 @@
+import { localDate } from '@svdt/domain';
+import { previewDisposal } from './disposal-preview';
 import { JapaneseTotalExplanation, UsOrdinaryIncomeExplanation } from './record-total-explanation';
 import { FormTotalExplanation } from './form-total-explanation';
 import { hash } from 'node:crypto';
@@ -77,6 +79,8 @@ import {
   BrokerStatementQuery,
   BrokerStatementSchema,
   CalculateBody,
+  DisposalPreviewBody,
+  DisposalPreviewResult,
   CompareReportsQuery,
   PreviewBody,
   PreviewQuery,
@@ -868,11 +872,11 @@ export function createApp(database: Database) {
   );
 
   // --- Calculations -----------------------------------------------------------------------
-  async function computeReport(
+  async function prepareCalculation(
     c: Context<Env>,
     userId: string,
     body: z.infer<typeof PreviewBody>,
-    captureSources = false,
+    cutoff?: number,
   ) {
     const { tenantId } = c.var.caller;
     if (body.unreportedSales) {
@@ -950,7 +954,11 @@ export function createApp(database: Database) {
         errorBody('statement_scope', 'Use the tax year of the selected statement'),
         422,
       );
-    const ledger = data.ledger.map((row) => row.event);
+    const throughCutoff = (timestamp: string) =>
+      cutoff === undefined || Date.parse(timestamp) <= cutoff;
+    const ledger = data.ledger
+      .map((row) => row.event)
+      .filter((event) => throughCutoff(event.timestamp));
     const matched = matchTransfers(ledger);
     const overrides: Override[] = data.overrides.map((o) => ({
       id: o.id,
@@ -960,21 +968,36 @@ export function createApp(database: Database) {
       ...(o.note ? { note: o.note } : {}),
       action: o.action as Override['action'],
     }));
-    try {
-      const input: CalculationInput = {
-        rulePack: getRulePack(body.jurisdiction),
-        taxYear: body.taxYear,
-        events: matched.events,
-        prices: data.prices,
-        openingPositions:
-          data.openingBalance?.positions.map((p) => ({
+    const input: CalculationInput = {
+      rulePack: getRulePack(body.jurisdiction),
+      taxYear: body.taxYear,
+      events: matched.events,
+      prices: data.prices.filter((quote) => throughCutoff(quote.timestamp)),
+      openingPositions:
+        data.openingBalance?.positions
+          .filter((position) => throughCutoff(position.asOf))
+          .map((p) => ({
             ...p,
             reason: 'opening_balance' as const,
           })) ?? [],
-        overrides,
-        ...(body.methods ? { methods: compact(body.methods) } : {}),
-        ...(body.timeZone ? { timeZone: body.timeZone } : {}),
-      };
+      overrides,
+      ...(body.methods ? { methods: compact(body.methods) } : {}),
+      ...(body.timeZone ? { timeZone: body.timeZone } : {}),
+    };
+    return { data, input, matched, ledger, overrides };
+  }
+
+  async function computeReport(
+    c: Context<Env>,
+    userId: string,
+    body: z.infer<typeof PreviewBody>,
+    captureSources = false,
+  ) {
+    const prepared = await prepareCalculation(c, userId, body);
+    if (!('input' in prepared)) return prepared;
+    const { data, input, matched, ledger, overrides } = prepared;
+    const { tenantId } = c.var.caller;
+    try {
       const result = calculate(input);
       const report = { ...result, transferMatches: reportTransferMatches(matched.matches, result) };
       let unreportedSalesWorksheetResult: ReturnType<typeof unreportedSalesWorksheet> | undefined;
@@ -1050,6 +1073,53 @@ export function createApp(database: Database) {
       throw e;
     }
   }
+
+  app.openapi(
+    createRoute({
+      method: 'post',
+      path: '/v1/users/{userId}/preview-disposal',
+      security,
+      description:
+        'Preview a hypothetical crypto sale for fiat. Supply total gross proceeds and an optional fiat selling fee in the reporting currency. Only ledger activity, opening positions and quotes through asOf are used. The projection writes no event or report.',
+      request: {
+        params: UserIdParams,
+        body: { content: { 'application/json': { schema: DisposalPreviewBody } } },
+      },
+      responses: {
+        200: ok(DisposalPreviewResult, 'Provisional sale, lot allocations and calculation issues'),
+        400: err('Invalid request'),
+        401: err('Authentication required'),
+        404: err('Unknown user or snapshot'),
+        422: err('Unsupported year or incompatible currency'),
+      },
+    }),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      const body = c.req.valid('json');
+      const pack = getRulePack(body.jurisdiction);
+      if (body.currency !== pack.reportingCurrency)
+        return c.json(
+          errorBody('preview_currency', 'Supply proceeds in the jurisdiction reporting currency'),
+          422,
+        );
+      const timeZone =
+        pack.timeZoneFromUser && body.timeZone ? body.timeZone : pack.defaultTimeZone;
+      const prepared = await prepareCalculation(
+        c,
+        c.req.valid('param').userId,
+        { ...body, taxYear: localDate(body.asOf, timeZone).year },
+        Date.parse(body.asOf),
+      );
+      if (!('input' in prepared)) return prepared;
+      try {
+        return c.json(previewDisposal(prepared.input, body), 200);
+      } catch (e) {
+        if (e instanceof UnsupportedTaxYearError)
+          return c.json(errorBody('unsupported_tax_year', e.message), 422);
+        throw e;
+      }
+    },
+  );
 
   app.openapi(
     createRoute({
