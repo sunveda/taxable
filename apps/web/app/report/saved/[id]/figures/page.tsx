@@ -1,5 +1,6 @@
+import { FormTotalDetail } from './form-total';
 import Link from 'next/link';
-import { selectFigure } from '@svdt/tax-engine/figure-path';
+import { selectFigure, selectFormTotal } from '@svdt/tax-engine/figure-path';
 import { OriginalRows } from '../../../../original-rows';
 import { getBackend } from '../../../../../lib/backend';
 import {
@@ -66,6 +67,30 @@ export default async function SavedFigures({
           lang={lang}
           offset={Number(offset)}
           pathname={pathname}
+        />
+      </>
+    );
+  }
+  const total = typeof path === 'string' ? selectFormTotal(path) : null;
+  if (total) {
+    if (typeof offset !== 'string' || !/^(0|[1-9]\d{0,9})$/.test(offset)) return invalid;
+    const result = await backend.explainFormTotal(userId, id, path, offset).catch(() => null);
+    if (
+      !result ||
+      result.kind !== 'form8949_total' ||
+      result.reportId !== id ||
+      result.path !== path
+    )
+      return invalid;
+    return (
+      <>
+        {header}
+        <FormTotalDetail
+          result={result}
+          field={total.field}
+          pathname={pathname}
+          offset={Number(offset)}
+          lang={lang}
         />
       </>
     );

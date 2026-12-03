@@ -111,6 +111,9 @@ export const demoBackend: Backend = {
   async explainFigure() {
     throw new ApiError(404, 'not_found', 'No such saved report');
   },
+  async explainFormTotal() {
+    throw new ApiError(404, 'not_found', 'No such saved report');
+  },
   async savedSource() {
     throw new ApiError(404, 'not_found', 'No such saved source');
   },

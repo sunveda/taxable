@@ -43,7 +43,14 @@ export function FigureList({
       <nav className="figure-sections" aria-label={tr.figures}>
         <ul>
           {keys
-            .filter((key) => key === current || sections[key].rows.length)
+            .filter(
+              (key) =>
+                key === current ||
+                sections[key].rows.length ||
+                (key === 'summary/form8949' &&
+                  report.summary.model === 'us_capital_gains' &&
+                  !!report.summary.form8949Totals),
+            )
             .map((key) => (
               <li key={key}>
                 <Link
@@ -57,6 +64,43 @@ export function FigureList({
             ))}
         </ul>
       </nav>
+      {current === 'summary/form8949' &&
+        report.summary.model === 'us_capital_gains' &&
+        report.summary.form8949Totals && (
+          <div className="table-wrap">
+            <table>
+              <caption>{tr.partTotals}</caption>
+              <thead>
+                <tr>
+                  <th>{tr.ledgerPart}</th>
+                  {fieldsByCollection['summary/form8949'].map((field) => (
+                    <th key={field}>{tr[field]}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {Object.entries(report.summary.form8949Totals).map(([part, amounts]) => (
+                  <tr key={part}>
+                    <th scope="row">{part === 'partI' ? tr.shortPart : tr.longPart}</th>
+                    {fieldsByCollection['summary/form8949'].map((field) => (
+                      <td key={field} className="num">
+                        <Link
+                          prefetch={false}
+                          href={{
+                            pathname,
+                            query: { path: '/summary/form8949Totals/' + part + '/' + field },
+                          }}
+                        >
+                          {amounts[field]} {report.reportingCurrency}
+                        </Link>
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       <h2>{sections[current].label}</h2>
       {offset >= rows.length ? (
         <p>{tr.noFigures}</p>

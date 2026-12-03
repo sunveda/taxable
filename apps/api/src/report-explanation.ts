@@ -1,10 +1,11 @@
 import { z } from '@hono/zod-openapi';
 import { getRulePack } from '@svdt/rule-packs';
+import { type FormTotalExplanation, explainFormTotal } from './form-total-explanation';
 import type { LedgerEvent } from '@svdt/domain';
 import type { TransferMatch } from '@svdt/importers';
 import type { CalculationResult } from '@svdt/tax-engine';
 import { traceLotHistory } from '@svdt/tax-engine';
-import { selectFigure } from '@svdt/tax-engine/figure-path';
+import { selectFigure, selectFormTotal } from '@svdt/tax-engine/figure-path';
 import { verifyReport } from './report-provenance';
 
 const row = z.record(z.string(), z.unknown());
@@ -58,16 +59,25 @@ export function collectSavedSources(
   );
 }
 
-export const ExplainFigureQuery = z.object({
-  path: z
-    .string()
-    .max(160)
-    .refine(
-      (path) => selectFigure(path) !== null,
-      'Expected a JSON Pointer to a supported saved row amount',
-    )
-    .openapi({ example: '/summary/form8949/0/gain' }),
-});
+export const ExplainFigureQuery = z
+  .object({
+    path: z
+      .string()
+      .max(160)
+      .refine(
+        (path) => selectFigure(path) !== null || selectFormTotal(path) !== null,
+        'Expected a JSON Pointer to a supported saved figure',
+      )
+      .openapi({ example: '/summary/form8949/0/gain' }),
+    offset: z
+      .string()
+      .regex(/^(0|[1-9][0-9]{0,9})$/)
+      .optional(),
+  })
+  .refine(
+    ({ path, offset }) => offset === undefined || selectFormTotal(path) !== null,
+    'Only Form 8949 totals have paged contributors',
+  );
 
 export const FigureExplanation = z
   .object({
@@ -114,8 +124,11 @@ export function explainSavedFigure(
   userId: string,
   path: string,
   sourceRefs: Record<string, unknown> | null,
-): z.infer<typeof FigureExplanation> | null {
+  offset = 0,
+): z.infer<typeof FigureExplanation> | z.infer<typeof FormTotalExplanation> | null {
   const { payload } = verifyReport(raw, reportId);
+  const total = selectFormTotal(path);
+  if (total) return explainFormTotal(payload, reportId, path, total, offset);
   const report = archive.parse(payload);
   const target = selectFigure(path);
   if (!target) return null;

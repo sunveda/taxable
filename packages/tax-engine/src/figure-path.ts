@@ -18,3 +18,21 @@ export function selectFigure(path: string) {
     ? { collection, index: Number(parsed[2]), field: field as FigureField }
     : null;
 }
+
+export function selectFormTotal(path: string) {
+  const parts = path.split('/');
+  if (
+    parts.length !== 5 ||
+    parts[0] !== '' ||
+    parts[1] !== 'summary' ||
+    parts[2] !== 'form8949Totals'
+  )
+    return null;
+  const [, , , part, field] = parts;
+  if (
+    (part !== 'partI' && part !== 'partII') ||
+    (field !== 'proceeds' && field !== 'costBasis' && field !== 'gain')
+  )
+    return null;
+  return { part, field } as const;
+}
