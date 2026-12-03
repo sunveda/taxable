@@ -244,6 +244,36 @@ describe('Kraken ledgers', () => {
     ]);
   });
 
+  it('handles signed zero before assigning transfer direction and preserves explicit withdrawal fees', () => {
+    const result = importCsv(
+      [
+        'txid,refid,time,type,asset,amount,fee',
+        'A,T,2025-01-01 00:00:00,spend,ZUSD,-0.00,0',
+        'B,T,2025-01-01 00:00:00,receive,XETH,1,0',
+        'C,C,2025-01-01 00:00:00,transfer,XXBT,+0,0',
+        'D,D,2025-01-01 00:00:00,transfer,XXBT,-0,0',
+        'E,E,2025-01-01 00:00:00,withdrawal,XXBT,-0,0',
+        'F,F,2025-01-01 00:00:00,withdrawal,XXBT,0,0.00001',
+        'G,V,2025-01-01 00:00:00,spend,ZUSD,-10,0',
+        'H,V,2025-01-01 00:00:00,receive,XETH,1,0',
+        'I,V,2025-01-01 00:00:00,trade,KFEE,0,0',
+      ].join('\n'),
+      { accountId: 'wallet' },
+    );
+    expect(result.events).toMatchObject([
+      { id: 'kraken:wallet:F:fee', kind: 'fee', fee: { asset: 'BTC', quantity: '0.00001' } },
+      { id: 'kraken:wallet:V', kind: 'trade', received: { asset: 'ETH', quantity: '1' } },
+    ]);
+    expect(result.warnings.map(({ line, code }) => [line, code])).toEqual([
+      [2, 'invalid_number'],
+      [3, 'invalid_number'],
+      [4, 'invalid_number'],
+      [5, 'invalid_number'],
+      [6, 'invalid_number'],
+    ]);
+    expect(result.stats).toEqual({ rows: 9, imported: 3, skipped: 1 });
+  });
+
   it('groups trade rows by refid and maps ledger types', () => {
     const r = importCsv(csv, { accountId: 'kraken' });
     expect(r.importer.id).toBe('kraken.ledgers.csv.v1');

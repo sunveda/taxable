@@ -106,6 +106,7 @@ Coinbase buys, sells, sends, withdrawals, receives, deposits and income rows req
 ## 7a. Kraken ledger specifics
 - A ledger row needs an asset ticker, including before any staking suffix. If a trade reference contains an invalid asset, timestamp, amount or fee, the importer flags the affected lines and omits that entire trade. Independent funding rows continue to import.
 - Crypto deposits and income use the quantity received after the ledger fee. On trades with fees on both legs, the received-leg fee is deducted from the incoming quantity. If the resulting quantity is zero or negative, the importer flags the affected lines and omits the event.
+- Zero quantities, including signed zero, invalidate a trade leg or a crypto transfer. The importer ignores fee-credit (`KFEE`) rows when checking trade quantities. A zero-amount crypto withdrawal with a positive fee records only the fee. Otherwise the zero withdrawal is flagged.
 - **Pending + credited rows.** Kraken lists a funding movement twice: pending (blank `txid`) and credited (with `txid`). A blank-`txid` deposit or withdrawal is skipped when the same `refid` has a credited row of the same type and asset. Without a credited twin it is imported, with an `assumption` warning.
 - **Spot ↔ staking.** Rows on staking assets (`DOT.S`, `ETH2.S`, …) are internal. The spot-side withdrawal or deposit is paired with the closest staking row of the same quantity (≤ 2% apart, within 14 days) and skipped too, so staking never strips basis.
 

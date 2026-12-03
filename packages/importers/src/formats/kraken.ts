@@ -184,6 +184,10 @@ export const krakenLedgersCsv: CsvImporter = {
       }
 
       if (TRADE_TYPES.has(type)) {
+        if (real.some((g) => g.amount.isZero())) {
+          warnAll('invalid_number', `Trade ${refid} has a zero-quantity leg.`);
+          continue;
+        }
         const out = real.filter((g) => g.amount.isNegative());
         const inn = real.filter((g) => g.amount.isPositive());
         if (out.length !== 1 || inn.length !== 1) {
@@ -266,14 +270,23 @@ export const krakenLedgersCsv: CsvImporter = {
           case 'withdrawal':
             if (fiatRow) skipped++;
             else {
-              events.push({
-                kind: 'external_withdrawal',
-                id: rowId,
-                timestamp: r.time,
-                accountId,
-                sent: amount,
-                sourceRef,
-              });
+              if (!r.amount.isZero()) {
+                events.push({
+                  kind: 'external_withdrawal',
+                  id: rowId,
+                  timestamp: r.time,
+                  accountId,
+                  sent: amount,
+                  sourceRef,
+                });
+              } else if (!r.fee.greaterThan(0)) {
+                warnings.push({
+                  line: r.line,
+                  code: 'invalid_number',
+                  message: 'A zero-amount Kraken withdrawal needs a positive fee.',
+                });
+                break;
+              }
               if (!r.fee.isZero()) events.push(feeEvent(`${rowId}:fee`, r, accountId, sourceRef));
               imported++;
               notePendingFunding(r, warnings);
@@ -307,7 +320,13 @@ export const krakenLedgersCsv: CsvImporter = {
             break;
           }
           case 'transfer':
-            if (r.amount.isPositive() && !fiatRow) {
+            if (r.amount.isZero() && !fiatRow) {
+              warnings.push({
+                line: r.line,
+                code: 'invalid_number',
+                message: 'Kraken transfer amount must be nonzero.',
+              });
+            } else if (r.amount.isPositive() && !fiatRow) {
               // Often an airdrop or fork credit; we can't tell which, so it becomes a deposit
               // with unknown basis and the engine's fix queue asks the user.
               events.push({
