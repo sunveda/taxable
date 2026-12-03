@@ -2,6 +2,7 @@ import { csvImporters } from '@svdt/importers';
 import type { Metadata } from 'next';
 import { getBackend } from '../../lib/backend';
 import { dateTime } from '../../lib/format';
+import { ImportHistory } from './import-history';
 import { t } from '../../lib/i18n';
 import { getSession } from '../../lib/session';
 import { HistoryUnavailable } from './history-unavailable';
@@ -23,6 +24,7 @@ export default async function ImportPage() {
         Number(a.markets.includes(session.jurisdiction)),
     )
     .map((i) => ({ id: i.id, name: i.name, verified: i.format.status === 'verified' }));
+  const accounts = [...new Set(imports?.map((entry) => entry.accountName))];
   const tz = session.jurisdiction === 'jp' ? 'Asia/Tokyo' : 'America/New_York';
 
   return (
@@ -34,11 +36,7 @@ export default async function ImportPage() {
         </div>
       </div>
       <section className="card">
-        <ImportForm
-          lang={session.lang}
-          formats={formats}
-          accounts={[...new Set(imports?.map((i) => i.accountName))]}
-        />
+        <ImportForm lang={session.lang} formats={formats} accounts={accounts} />
       </section>
       <section className="card">
         <h2>{tr.history}</h2>
@@ -47,28 +45,19 @@ export default async function ImportPage() {
         ) : imports.length === 0 ? (
           <p className="empty">{tr.noHistory}</p>
         ) : (
-          <div className="table-wrap">
-            <table>
-              <tbody>
-                {imports.map((i) => (
-                  <tr key={i.id}>
-                    <td>{dateTime(i.createdAt, session.lang, tz)}</td>
-                    <td>
-                      <strong>{i.accountName}</strong>
-                      <div className="small muted">{i.filename ?? '—'}</div>
-                    </td>
-                    <td>
-                      <code>{i.importerId}</code>
-                    </td>
-                    <td className="num">{tr.imported(i.stats.imported)}</td>
-                    <td className="num">
-                      {i.warningCount ? <span className="badge warn">{i.warningCount}</span> : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ImportHistory
+            imports={imports.map((entry) => ({
+              id: entry.id,
+              accountName: entry.accountName,
+              filename: entry.filename,
+              importerId: entry.importerId,
+              imported: entry.stats.imported,
+              warningCount: entry.warningCount,
+              displayDate: dateTime(entry.createdAt, session.lang, tz),
+            }))}
+            accounts={accounts}
+            lang={session.lang}
+          />
         )}
       </section>
     </>
