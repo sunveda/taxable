@@ -42,6 +42,7 @@ matchTransfers(events, { windowHours?, maxFeeRatio? })
 
 - One module per source. Parsing is pure; network fetch (API sync, indexers) will be a separate layer so it can be mocked.
 - API and on-chain importers will emit the same `LedgerEvent`s.
+- For Coinbase buys and sells, the reported subtotal takes precedence over the unit price. If the subtotal is blank, the importer multiplies the absolute quantity by a positive unit price. An unreadable or zero reported subtotal, a zero traded quantity, or an unusable fallback price produces a row warning. Signed sale quantities and subtotals are read as magnitudes.
 - Coinbase buys, sells and conversions accept a blank or zero fee. A nonblank fee must parse as an amount, and a nonzero fee needs a price currency. An invalid fee produces an `invalid_number` warning on its source line. Other valid rows in the upload are imported.
 - **Warnings** carry a line number and a code: `unknown_type`, `unsupported_type`, `invalid_number`, `invalid_timestamp`, `unrecognized_row`, `assumption`. A row is never dropped without one, except intentional skips (fiat deposits, internal moves), which are counted in `stats.skipped`.
 

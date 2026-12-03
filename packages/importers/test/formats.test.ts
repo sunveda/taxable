@@ -57,6 +57,39 @@ describe('canonical CSV', () => {
 });
 
 describe('Coinbase', () => {
+  it('uses a reported trade subtotal before a unit price and derives a value only for blank subtotals', () => {
+    const header =
+      'ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Price at Transaction,Subtotal';
+    const prefix = (id: string, type: string) => `${id},2025-01-01 00:00:00 UTC,${type},ETH`;
+    const result = importCsv(
+      [
+        header,
+        prefix('reported', 'Advanced Trade Sell') + ',-2,USD,8.9,-18.01',
+        prefix('bad-subtotal', 'Buy') + ',2,USD,9,unreadable',
+        prefix('derived', 'Buy') + ',0.125,USD,2.4,',
+        prefix('negative-price', 'Sell') + ',1,USD,-2,',
+        prefix('zero-subtotal', 'Buy') + ',1,USD,2,0',
+        prefix('zero-quantity', 'Sell') + ',0,USD,2,12',
+        prefix('bad-price', 'Buy') + ',1,USD,unreadable,',
+        prefix('reported-only', 'Sell') + ',1,USD,,3.5',
+      ].join('\n'),
+      { accountId: 'cb' },
+    );
+    expect(result.warnings.map(({ line, code }) => [line, code])).toEqual([
+      [3, 'invalid_number'],
+      [5, 'invalid_number'],
+      [6, 'invalid_number'],
+      [7, 'invalid_number'],
+      [8, 'invalid_number'],
+    ]);
+    expect(result.stats).toEqual({ rows: 8, imported: 3, skipped: 0 });
+    expect(result.events).toMatchObject([
+      { id: 'coinbase:cb:reported', received: { asset: 'fiat:USD', quantity: '18.01' } },
+      { id: 'coinbase:cb:derived', sent: { asset: 'fiat:USD', quantity: '0.3' } },
+      { id: 'coinbase:cb:reported-only', received: { asset: 'fiat:USD', quantity: '3.5' } },
+    ]);
+  });
+
   const feeHeader =
     'ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Subtotal,Notes,Fees and/or Spread';
   const feeRow = (id: string, type: string, currency: string, fee: string) =>

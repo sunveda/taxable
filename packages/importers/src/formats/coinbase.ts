@@ -108,8 +108,17 @@ export const coinbaseCsv: CsvImporter = {
       }
       const feePart = fee ? { fee } : {};
       if (isBuyOrSell) {
-        if (!rowValue || !priceCurrency)
-          return warn('invalid_number', `${type} row has no Subtotal or price.`);
+        if (qty.isZero()) return warn('invalid_number', 'Quantity Transacted must be nonzero.');
+        if (!priceCurrency) return warn('invalid_number', `${type} row needs a Price Currency.`);
+        if (cells['Subtotal'] && !subtotal)
+          return warn('invalid_number', 'Subtotal is not a number.');
+        if (!rowValue || !rowValue.greaterThan(0))
+          return warn(
+            'invalid_number',
+            subtotal
+              ? 'Subtotal must be nonzero.'
+              : 'A blank Subtotal needs a positive Price at Transaction.',
+          );
         const counter = { asset: normalizeTicker(priceCurrency), quantity: rowValue.toFixed() };
         events.push(
           isBuy
