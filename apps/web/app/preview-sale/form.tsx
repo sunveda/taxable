@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { Fragment, useState, useTransition } from 'react';
 import { estimateSale } from './action';
 import { money } from '../../lib/format';
@@ -144,6 +145,19 @@ export function SaleForm({
                       {preview.jurisdiction === 'us' ? (
                         <>
                           {line.lotId ?? tr.none}
+                          {line.acquisitionEventId && (
+                            <div>
+                              <Link
+                                href={{
+                                  pathname: '/transactions',
+                                  query: { eventId: line.acquisitionEventId },
+                                }}
+                                prefetch={false}
+                              >
+                                {tr.sourceTransaction}
+                              </Link>
+                            </div>
+                          )}
                           {line.basisShortfall && <div>{tr.unsupportedUnits}</div>}
                         </>
                       ) : line.averageBasis ? (
@@ -166,7 +180,14 @@ export function SaleForm({
                     <td>{line.costBasis}</td>
                     <td>{line.gain}</td>
                     {preview.jurisdiction === 'us' && (
-                      <td>{line.term ? tr[line.term] : tr.unknown}</td>
+                      <td>
+                        {line.term ? tr[line.term] : tr.unknown}
+                        {line.acquiredAt && (
+                          <div className="small muted">
+                            {tr.acquired} <time dateTime={line.acquiredAt}>{line.acquiredAt}</time>
+                          </div>
+                        )}
+                      </td>
                     )}
                   </tr>
                 ))}

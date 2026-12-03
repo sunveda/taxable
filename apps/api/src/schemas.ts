@@ -486,6 +486,12 @@ export const DisposalPreviewResult = z
           ),
         lotId: z.string().nullable(),
         acquiredAt: z.string().nullable(),
+        acquisitionEventId: z
+          .string()
+          .nullable()
+          .describe(
+            'Original ledger event for an identifiable US acquisition, including after transfers.',
+          ),
         basisShortfall: z.boolean(),
       }),
     ),

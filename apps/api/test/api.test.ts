@@ -159,6 +159,7 @@ describe('hypothetical disposal preview', () => {
       lines: [
         {
           lotId: 'canonical:wallet:old#0',
+          acquisitionEventId: 'canonical:wallet:old',
           quantity: '1',
           costBasis: '100',
           sellingCosts: '10',
@@ -166,6 +167,7 @@ describe('hypothetical disposal preview', () => {
         },
         {
           lotId: 'canonical:wallet:recent#0',
+          acquisitionEventId: 'canonical:wallet:recent',
           quantity: '0.5',
           costBasis: '100',
           sellingCosts: '5',
@@ -277,9 +279,10 @@ describe('hypothetical disposal preview', () => {
             quantity: '2',
             costBasis: basis,
             basisShortfall: false,
+            acquisitionEventId: null,
             averageBasis: { method, ...evidence },
           },
-          { quantity: '1', costBasis: '0', basisShortfall: true },
+          { quantity: '1', costBasis: '0', basisShortfall: true, acquisitionEventId: null },
         ],
       });
       expect(result.lines[1]).not.toHaveProperty('averageBasis');
@@ -329,6 +332,7 @@ describe('hypothetical disposal preview', () => {
       lines: [
         {
           lotId: expect.stringContaining('>'),
+          acquisitionEventId: 'canonical:exchange:received',
           acquiredAt: null,
           term: null,
           basisShortfall: false,
@@ -413,12 +417,19 @@ describe('hypothetical disposal preview', () => {
         costBasis: '120',
         gain: '280',
         lines: [
-          { quantity: '1', costBasis: '120', basisShortfall: false, term: 'long' },
+          {
+            quantity: '1',
+            costBasis: '120',
+            basisShortfall: false,
+            term: 'long',
+            acquisitionEventId: 'canonical:exchange:purchase',
+          },
           {
             quantity: '1',
             costBasis: '0',
             basisShortfall: true,
             lotId: expect.any(String),
+            acquisitionEventId: null,
             acquiredAt: null,
             term: null,
           },
@@ -482,7 +493,14 @@ describe('hypothetical disposal preview', () => {
     expect(await result.json()).toMatchObject({
       gain: '200',
       holdingPeriodGains: { short: null, long: null, unknown: '200' },
-      lines: [{ lotId: 'canonical:exchange:' + opaqueId + '#1', acquiredAt: null, term: null }],
+      lines: [
+        {
+          lotId: 'canonical:exchange:' + opaqueId + '#1',
+          acquiredAt: null,
+          term: null,
+          acquisitionEventId: null,
+        },
+      ],
     });
   });
 
@@ -557,14 +575,31 @@ describe('hypothetical disposal preview', () => {
     expect(await (await simulate(owner, { openingBalanceId })).json()).toMatchObject({
       basisShortfall: true,
       holdingPeriodGains: { long: null, short: null, unknown: '435' },
-      lines: [{ lotId: null, basisShortfall: true, acquiredAt: null, term: null }],
+      lines: [
+        {
+          lotId: null,
+          basisShortfall: true,
+          acquiredAt: null,
+          term: null,
+          acquisitionEventId: null,
+        },
+      ],
       issues: expect.arrayContaining([
         expect.objectContaining({ kind: 'negative_balance', asset: 'BTC' }),
       ]),
     });
     expect(
       await (await simulate(owner, { openingBalanceId, asOf: position.asOf })).json(),
-    ).toMatchObject({ basisShortfall: false, costBasis: '60' });
+    ).toMatchObject({
+      basisShortfall: false,
+      costBasis: '60',
+      lines: [
+        {
+          acquisitionEventId: null,
+          acquiredAt: new Date(position.lots[0]!.acquiredAt).toISOString(),
+        },
+      ],
+    });
     expect((await simulate(await newUser(), { openingBalanceId })).status).toBe(404);
   });
 });
@@ -582,6 +617,7 @@ describe('meta', () => {
         schemas: {
           DisposalPreview: {
             properties: {
+              lines: { items: { required: expect.arrayContaining(['acquisitionEventId']) } },
               issues: {
                 items: {
                   required: expect.arrayContaining(['kind', 'asset', 'message', 'params']),
