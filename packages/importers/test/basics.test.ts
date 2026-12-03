@@ -14,6 +14,22 @@ describe('CSV parsing', () => {
     expect(records.map((r) => r.line)).toEqual([1, 2, 5]);
   });
 
+  it('reports the source line for an ambiguous quantity and imports the valid grouped quantity', () => {
+    const csv = [
+      'id,timestamp,type,received_asset,received_quantity',
+      'invalid,2025-01-01T00:00:00Z,deposit,ETH,"0,25"',
+      'valid,2025-01-01T00:00:00Z,deposit,ETH,"1,234.50"',
+    ].join('\n');
+    const { events, warnings } = importCsv(csv, { accountId: 'wallet' });
+    expect(warnings).toEqual([expect.objectContaining({ line: 2, code: 'invalid_number' })]);
+    expect(events).toEqual([
+      expect.objectContaining({
+        id: 'canonical:wallet:valid',
+        received: { asset: 'ETH', quantity: '1234.5' },
+      }),
+    ]);
+  });
+
   it('rejects files no importer recognizes', () => {
     expect(() => importCsv('foo,bar\n1,2', { accountId: 'x' })).toThrow(UnknownFormatError);
   });
@@ -29,11 +45,27 @@ describe('values', () => {
     ['(12.5)', '-12.5'],
     ['0.5 USD', '0.5'],
     ['1e-8', '1e-8'],
+    ['(￥１，２３４．５０)', '-1234.5'],
+    ['+1,234.5e-2', '12.345'],
+    ['12,345,678.90 USD', '12345678.9'],
   ])('parses amount %s', (raw, expected) => {
     expect(parseAmount(raw)?.equals(expected)).toBe(true);
   });
 
-  it.each(['', 'abc', '1.2.3', '--1'])('rejects amount %j', (raw) => {
+  it.each([
+    '',
+    'abc',
+    '1.2.3',
+    '--1',
+    '0,25',
+    '０，２５',
+    '1234,567',
+    '1,,000',
+    ',123',
+    '123,',
+    '1,234.5,6',
+    '1e1,000',
+  ])('rejects amount %j', (raw) => {
     expect(parseAmount(raw)).toBeNull();
   });
 
