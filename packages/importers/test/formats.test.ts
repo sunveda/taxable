@@ -90,6 +90,39 @@ describe('Coinbase', () => {
     ]);
   });
 
+  it('reports unusable optional fiat valuations on income, movements and conversions', () => {
+    const csv = [
+      'ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Price at Transaction,Subtotal,Notes',
+      'reward,2025-01-01T00:00:00Z,Staking Income,ETH,2,USD,3,"0,25",',
+      'receive,2025-01-01T00:00:00Z,Receive,ETH,2,USD,"5,50",,',
+      'send,2025-01-01T00:00:00Z,Send,ETH,2,USD,-4,,',
+      'swap,2025-01-01T00:00:00Z,Convert,ETH,2,USD,3,nope,Converted 2 ETH to 8 SOL',
+      'subtotal,2025-01-01T00:00:00Z,Reward Income,ETH,2,USD,nope,"1,234.50",',
+      'unit,2025-01-01T00:00:00Z,Receive,ETH,2,USD,0.125,,',
+      'zero,2025-01-01T00:00:00Z,Send,ETH,2,USD,5,0,',
+      'unknown-value,2025-01-01T00:00:00Z,Reward Income,ETH,2,USD,,,',
+      'internal,2025-01-01T00:00:00Z,Pro Deposit,ETH,2,USD,nope,nope,',
+      'unknown-type,2025-01-01T00:00:00Z,New transaction,ETH,2,USD,nope,nope,',
+    ].join('\n');
+
+    const result = importCsv(csv, { accountId: 'cb' });
+    expect(result.warnings.map(({ line, code }) => [line, code])).toEqual([
+      [2, 'invalid_number'],
+      [3, 'invalid_number'],
+      [4, 'invalid_number'],
+      [5, 'invalid_number'],
+      [11, 'unknown_type'],
+    ]);
+    expect(result.stats).toEqual({ rows: 10, imported: 4, skipped: 1 });
+    expect(result.events).toMatchObject([
+      { kind: 'income', received: { value: { amount: '1234.5', currency: 'USD' } } },
+      { kind: 'external_deposit', received: { value: { amount: '0.25', currency: 'USD' } } },
+      { kind: 'external_withdrawal', sent: { value: { amount: '0', currency: 'USD' } } },
+      { kind: 'income', received: { asset: 'ETH', quantity: '2' } },
+    ]);
+    expect(result.events[3]).not.toHaveProperty('received.value');
+  });
+
   const feeHeader =
     'ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Subtotal,Notes,Fees and/or Spread';
   const feeRow = (id: string, type: string, currency: string, fee: string) =>

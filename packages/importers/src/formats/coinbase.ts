@@ -84,10 +84,6 @@ export const coinbaseCsv: CsvImporter = {
 
       // Market value of the row in the price currency, when that is fiat.
       const rowValue = subtotal ?? (price ? qty.times(price) : null);
-      const valued = (a: AssetAmount): AssetAmount =>
-        rowValue && isFiatTicker(priceCurrency)
-          ? { ...a, value: { amount: rowValue.toFixed(), currency: priceCurrency.toUpperCase() } }
-          : a;
       const base = { asset, quantity: qty.toFixed() };
 
       if (INTERNAL.has(t) || ((t === 'deposit' || t === 'withdrawal') && isFiatTicker(assetRaw))) {
@@ -145,6 +141,32 @@ export const coinbaseCsv: CsvImporter = {
         );
         return;
       }
+      const incomeType = STAKING.has(t)
+        ? 'staking'
+        : REWARD.has(t)
+          ? 'other'
+          : AIRDROP.has(t)
+            ? 'airdrop'
+            : null;
+      const isWithdrawal = t === 'send' || t === 'withdrawal';
+      const isDeposit = t === 'receive' || t === 'deposit';
+      if (!incomeType && !isWithdrawal && !isDeposit && t !== 'convert')
+        return warn(
+          'unknown_type',
+          `Unknown Coinbase transaction type "${type}"; row not imported.`,
+        );
+
+      const fiatQuote = isFiatTicker(priceCurrency);
+      if (fiatQuote) {
+        if (cells['Subtotal'] && !subtotal)
+          return warn('invalid_number', 'Subtotal is not a number.');
+        if (!subtotal && cells['Price at Transaction'] && (!price || price.isNegative()))
+          return warn('invalid_number', 'Price at Transaction must be a non-negative number.');
+      }
+      const valued = (a: AssetAmount): AssetAmount =>
+        rowValue && fiatQuote
+          ? { ...a, value: { amount: rowValue.toFixed(), currency: priceCurrency.toUpperCase() } }
+          : a;
       if (t === 'convert') {
         const m = CONVERT_NOTE.exec(cells['Notes'] ?? '');
         const sentQty = m ? parseAmount(m[1]) : null;
@@ -166,7 +188,7 @@ export const coinbaseCsv: CsvImporter = {
         });
         return;
       }
-      if (t === 'send' || t === 'withdrawal') {
+      if (isWithdrawal) {
         events.push({
           kind: 'external_withdrawal',
           id,
@@ -177,7 +199,7 @@ export const coinbaseCsv: CsvImporter = {
         });
         return;
       }
-      if (t === 'receive' || t === 'deposit') {
+      if (isDeposit) {
         events.push({
           kind: 'external_deposit',
           id,
@@ -188,13 +210,6 @@ export const coinbaseCsv: CsvImporter = {
         });
         return;
       }
-      const incomeType = STAKING.has(t)
-        ? 'staking'
-        : REWARD.has(t)
-          ? 'other'
-          : AIRDROP.has(t)
-            ? 'airdrop'
-            : null;
       if (incomeType) {
         events.push({
           kind: 'income',
@@ -207,7 +222,6 @@ export const coinbaseCsv: CsvImporter = {
         });
         return;
       }
-      warn('unknown_type', `Unknown Coinbase transaction type "${type}"; row not imported.`);
     });
 
     return {
