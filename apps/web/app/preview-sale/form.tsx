@@ -2,7 +2,8 @@
 import { Fragment, useState, useTransition } from 'react';
 import { estimateSale } from './action';
 import { saleCopy } from './copy';
-import type { Lang } from '../../lib/i18n';
+import { t, type Lang } from '../../lib/i18n';
+import { AverageBasisEvidence } from '../report/average-basis';
 
 export function SaleForm({
   lang,
@@ -119,7 +120,10 @@ export function SaleForm({
               <caption>{tr.allocations}</caption>
               <thead>
                 <tr>
-                  {[tr.lot, tr.quantity, tr.basis, tr.gain, tr.term].map((label) => (
+                  {(preview.jurisdiction === 'jp'
+                    ? [tr.basisEvidence, tr.quantity, tr.basis, tr.gain]
+                    : [tr.lot, tr.quantity, tr.basis, tr.gain, tr.term]
+                  ).map((label) => (
                     <th key={label} scope="col">
                       {label}
                     </th>
@@ -129,17 +133,31 @@ export function SaleForm({
               <tbody>
                 {preview.lines.map((line, i) => (
                   <tr key={i}>
-                    <td>{line.lotId ?? tr.none}</td>
+                    <td>
+                      {preview.jurisdiction === 'us' ? (
+                        (line.lotId ?? tr.none)
+                      ) : line.averageBasis ? (
+                        <details>
+                          <summary>{t(lang).method[line.averageBasis.method]}</summary>
+                          <AverageBasisEvidence
+                            d={{ ...line, asset: preview.asset }}
+                            currency={preview.reportingCurrency}
+                            through={preview.asOf}
+                            lang={lang}
+                          />
+                        </details>
+                      ) : line.basisShortfall ? (
+                        tr.unsupportedUnits
+                      ) : (
+                        tr.noEvidence
+                      )}
+                    </td>
                     <td>{line.quantity}</td>
                     <td>{line.costBasis}</td>
                     <td>{line.gain}</td>
-                    <td>
-                      {line.term
-                        ? tr[line.term]
-                        : preview.jurisdiction === 'us'
-                          ? tr.unknown
-                          : tr.none}
-                    </td>
+                    {preview.jurisdiction === 'us' && (
+                      <td>{line.term ? tr[line.term] : tr.unknown}</td>
+                    )}
                   </tr>
                 ))}
               </tbody>

@@ -464,6 +464,26 @@ export const DisposalPreviewResult = z
         costBasis: z.string(),
         gain: z.string(),
         term: z.enum(['long', 'short']).nullable(),
+        averageBasis: z
+          .discriminatedUnion('method', [
+            z.object({
+              method: z.literal('MOVING_AVERAGE'),
+              poolQuantity: z.string(),
+              poolCost: z.string(),
+            }),
+            z.object({
+              method: z.literal('TOTAL_AVERAGE'),
+              openingQuantity: z.string(),
+              openingCost: z.string(),
+              acquiredQuantity: z.string(),
+              acquiredCost: z.string(),
+              unitCost: z.string(),
+            }),
+          ])
+          .optional()
+          .describe(
+            'Pool inputs through the proposed instant, when the allocation consumes a Japanese average-cost pool.',
+          ),
         lotId: z.string().nullable(),
         acquiredAt: z.string().nullable(),
         basisShortfall: z.boolean(),
