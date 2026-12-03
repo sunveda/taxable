@@ -42,17 +42,23 @@ export default async function ImportPage() {
         <h2>{tr.history}</h2>
         {imports === null ? (
           <HistoryUnavailable lang={session.lang} />
-        ) : imports.length === 0 ? (
-          <p className="empty">{tr.noHistory}</p>
         ) : (
           <ImportHistory
+            key={imports.length === 0 ? 'empty' : 'populated'}
             imports={imports.map((entry) => ({
-              id: entry.id,
-              accountName: entry.accountName,
-              filename: entry.filename,
-              importerId: entry.importerId,
-              imported: entry.stats.imported,
-              warningCount: entry.warningCount,
+              receipt: {
+                id: entry.id,
+                accountName: entry.accountName,
+                filename: entry.filename,
+                importerId: entry.importerId,
+                createdAt: entry.createdAt,
+                stats: {
+                  rows: entry.stats.rows,
+                  imported: entry.stats.imported,
+                  skipped: entry.stats.skipped,
+                },
+                warningCount: entry.warningCount,
+              },
               displayDate: dateTime(entry.createdAt, session.lang, tz),
             }))}
             accounts={accounts}
