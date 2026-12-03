@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import type { DisposalPreview } from '@svdt/tax-engine';
 import { Fragment, useState, useTransition } from 'react';
 import { estimateSale } from './action';
 import { money } from '../../lib/format';
@@ -90,20 +91,7 @@ export function SaleForm({
             {tr.estimated} · {preview.quantity} {preview.asset} · {preview.accountId} ·{' '}
             {preview.asOf}
           </p>
-          <dl className="breakdown">
-            <dt>{tr.proceeds}</dt>
-            <dd>
-              {preview.proceeds} {preview.reportingCurrency}
-            </dd>
-            <dt>{tr.cost}</dt>
-            <dd>
-              {preview.sellingCosts} {preview.reportingCurrency}
-            </dd>
-            <dt>{tr.basis}</dt>
-            <dd>
-              {preview.costBasis} {preview.reportingCurrency}
-            </dd>
-          </dl>
+          <SaleAmounts amounts={preview} currency={preview.reportingCurrency} lang={lang} />
           {preview.holdingPeriodGains && (
             <section>
               <h3>{tr.termGains}</h3>
@@ -178,7 +166,20 @@ export function SaleForm({
                     </td>
                     <td>{line.quantity}</td>
                     <td>{line.costBasis}</td>
-                    <td>{line.gain}</td>
+                    <td>
+                      <details>
+                        <summary
+                          aria-label={`${tr.gainCalculation} · ${line.gain} ${preview.reportingCurrency}`}
+                        >
+                          {line.gain} {preview.reportingCurrency}
+                        </summary>
+                        <SaleAmounts
+                          amounts={line}
+                          currency={preview.reportingCurrency}
+                          lang={lang}
+                        />
+                      </details>
+                    </td>
                     {preview.jurisdiction === 'us' && (
                       <td>
                         {line.term ? tr[line.term] : tr.unknown}
@@ -215,5 +216,33 @@ export function SaleForm({
         </section>
       )}
     </>
+  );
+}
+
+function SaleAmounts({
+  amounts,
+  currency,
+  lang,
+}: {
+  amounts: Pick<DisposalPreview, 'proceeds' | 'sellingCosts' | 'costBasis'>;
+  currency: string;
+  lang: Lang;
+}) {
+  const tr = saleCopy(lang);
+  return (
+    <dl className="breakdown">
+      <dt>{tr.grossProceeds}</dt>
+      <dd>
+        {amounts.proceeds} {currency}
+      </dd>
+      <dt>{tr.cost}</dt>
+      <dd>
+        {amounts.sellingCosts} {currency}
+      </dd>
+      <dt>{tr.basis}</dt>
+      <dd>
+        {amounts.costBasis} {currency}
+      </dd>
+    </dl>
   );
 }
