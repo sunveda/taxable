@@ -400,6 +400,16 @@ describe('import → fix queue → override → recalculate', () => {
         withdrawalId: 'canonical:coinbase:w1',
         depositId: 'canonical:ledger:d1',
         transferId: 'transfer:canonical:coinbase:w1>canonical:ledger:d1',
+        evidence: {
+          asset: 'BTC',
+          fromAccountId: 'coinbase',
+          toAccountId: 'ledger',
+          withdrawnAt: '2025-03-01T10:00:00Z',
+          depositedAt: '2025-03-01T11:00:00Z',
+          sentQuantity: '0.02',
+          receivedQuantity: '0.0199',
+          feeQuantity: '0.0001',
+        },
       },
     ]);
     expect(body.issues.map((i) => i.kind)).not.toContain('unmatched_withdrawal');

@@ -1,5 +1,6 @@
 import {
   dec,
+  localDate,
   parseInstant,
   type Decimal,
   type ExternalDepositEvent,
@@ -12,6 +13,29 @@ export interface TransferMatch {
   withdrawalId: string;
   depositId: string;
   transferId: string;
+  evidence: {
+    asset: string;
+    fromAccountId: string;
+    toAccountId: string;
+    withdrawnAt: string;
+    depositedAt: string;
+    sentQuantity: string;
+    receivedQuantity: string;
+    feeQuantity: string;
+  };
+}
+
+// Keep source IDs for ledger navigation. Detailed evidence belongs to the report years
+// touched by the pair, including when the two source timestamps straddle local New Year.
+export function reportTransferMatches(
+  matches: readonly TransferMatch[],
+  report: { taxYear: number; timeZone: string },
+) {
+  const inYear = (at: string) => localDate(at, report.timeZone).year === report.taxYear;
+  return matches.map((match) => {
+    const { withdrawnAt, depositedAt } = match.evidence;
+    return inYear(withdrawnAt) || inYear(depositedAt) ? match : { ...match, evidence: null };
+  });
 }
 
 export interface MatchOptions {
@@ -119,7 +143,21 @@ export function matchTransfers(
     };
     replaced.set(w.id, transfer);
     replaced.set(best.d.id, null);
-    matches.push({ withdrawalId: w.id, depositId: best.d.id, transferId: transfer.id });
+    matches.push({
+      withdrawalId: w.id,
+      depositId: best.d.id,
+      transferId: transfer.id,
+      evidence: {
+        asset: transfer.asset,
+        fromAccountId: w.accountId,
+        toAccountId: best.d.accountId,
+        withdrawnAt: w.timestamp,
+        depositedAt: best.d.timestamp,
+        sentQuantity: w.sent.quantity,
+        receivedQuantity: best.d.received.quantity,
+        feeQuantity: fee.toFixed(),
+      },
+    });
   }
 
   const out: LedgerEvent[] = [];

@@ -26,6 +26,9 @@ const amounts = new Set([
   'poolQuantity',
   'poolCost',
   'unitCost',
+  'sentQuantity',
+  'receivedQuantity',
+  'feeQuantity',
 ]);
 
 const statementColumns = [
@@ -197,6 +200,12 @@ export function accountantPackage(
           'overrides.csv には修正内容、入力者、日時、任意のメモが含まれます。revokesOverrideId は取り消した修正の ID です。outside_report_scope は対象取引をこの年に特定できない場合、unrecorded は過去のレポートに処理結果のみが保存された場合を示します。',
         ]
       : []),
+    ...(calc.transferMatches.length
+      ? [
+          'transfer-matches.csv shows both source IDs. If either side falls in the report year, recorded rows include both account movements and the fee inferred from their difference. Outside-year and historical ID-only rows leave those amounts blank.',
+          'transfer-matches.csv には出金と入金の取引 ID が含まれます。いずれかが対象年内の場合、両方の口座・日時・数量と差額から推定した手数料を表示します。両方が対象年外の場合や、取引 ID のみを保存した旧形式では、数量欄は空です。',
+        ]
+      : []),
     'summary.csv uses the field names in the calculation summary. Amounts use the report currency.',
     'disposals.csv shows gross proceeds and selling costs separately. issues.csv lists items to review.',
     'valuations.csv links each disposal and income row to its recorded valuation, quote or correction. An unrecorded source means the report supplied no evidence for that field.',
@@ -344,11 +353,31 @@ export function accountantPackage(
       'createdAt',
       'note',
     ]),
-    'transfer-matches.csv': table(calc.transferMatches, [
-      'transferId',
-      'withdrawalId',
-      'depositId',
-    ]),
+    'transfer-matches.csv': table(
+      calc.transferMatches.map(({ evidence, ...ids }) => ({
+        ...ids,
+        evidenceStatus: evidence
+          ? 'recorded'
+          : evidence === null
+            ? 'outside_report_year'
+            : 'unrecorded',
+        ...evidence,
+      })),
+      [
+        'transferId',
+        'withdrawalId',
+        'depositId',
+        'evidenceStatus',
+        'asset',
+        'fromAccountId',
+        'toAccountId',
+        'withdrawnAt',
+        'depositedAt',
+        'sentQuantity',
+        'receivedQuantity',
+        'feeQuantity',
+      ],
+    ),
   };
   if (ledgerLines) {
     files['form-8949-ledger-lines.csv'] = table(ledgerLines, [

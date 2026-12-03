@@ -9,6 +9,7 @@ import {
   readSourceRows,
   decodeText,
   matchTransfers,
+  reportTransferMatches,
   UnclosedCsvQuoteError,
   UnknownFormatError,
 } from '@svdt/importers';
@@ -315,7 +316,7 @@ export const demoBackend: Backend = {
       const { serialized, provenance } = fingerprintReport(
         {
           ...result,
-          transferMatches: matched.matches,
+          transferMatches: reportTransferMatches(matched.matches, result),
           ...reportCorrectionHistory(overrides, matched.events, result),
           ...(reconciliation && { reconciliation }),
         },

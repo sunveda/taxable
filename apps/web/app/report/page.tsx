@@ -82,9 +82,81 @@ export default async function Report() {
           <Disposals calc={calc} lang={session.lang} />
           <Income calc={calc} lang={session.lang} />
           <Holdings calc={calc} lang={session.lang} />
+          {calc.transferMatches.length > 0 && (
+            <MatchedTransfers matches={calc.transferMatches} lang={session.lang} />
+          )}
         </>
       )}
     </>
+  );
+}
+
+function MatchedTransfers({
+  matches,
+  lang,
+}: {
+  matches: Calculation['transferMatches'];
+  lang: Lang;
+}) {
+  const tr = t(lang).report;
+  return (
+    <section className="card">
+      <details>
+        <summary>
+          {tr.matchedTransfers} ({matches.length})
+        </summary>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>{tr.withdrawal}</th>
+                <th>{tr.deposit}</th>
+                <th>{tr.inferredFee}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {matches.map(({ transferId, withdrawalId, depositId, evidence }) => (
+                <tr key={transferId}>
+                  <td>
+                    {evidence && (
+                      <>
+                        <div>
+                          {qty(evidence.sentQuantity)} {asset(evidence.asset)} ·{' '}
+                          {evidence.fromAccountId}
+                        </div>
+                        <time dateTime={evidence.withdrawnAt}>{evidence.withdrawnAt}</time>
+                        <br />
+                      </>
+                    )}
+                    <SourceLinks id={withdrawalId} />
+                  </td>
+                  <td>
+                    {evidence && (
+                      <>
+                        <div>
+                          {qty(evidence.receivedQuantity)} {asset(evidence.asset)} ·{' '}
+                          {evidence.toAccountId}
+                        </div>
+                        <time dateTime={evidence.depositedAt}>{evidence.depositedAt}</time>
+                        <br />
+                      </>
+                    )}
+                    <SourceLinks id={depositId} />
+                  </td>
+                  <td>
+                    {evidence
+                      ? qty(evidence.feeQuantity) + ' ' + asset(evidence.asset)
+                      : evidence === null
+                        ? tr.outsideMatchYear
+                        : tr.missingMatchEvidence}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </section>
   );
 }
 

@@ -2,7 +2,7 @@ import type { LedgerEvent } from '@svdt/domain';
 import { jp, us } from '@svdt/rule-packs';
 import { calculate } from '@svdt/tax-engine';
 import { describe, expect, it } from 'vitest';
-import { importCsv, matchTransfers } from '../src';
+import { importCsv, matchTransfers, reportTransferMatches } from '../src';
 
 const withdrawal = (
   id: string,
@@ -39,7 +39,21 @@ describe('matchTransfers', () => {
       deposit('d1', 'kraken', '2025-01-01T10:30:00Z', 'BTC', '0.9995'),
     ]);
     expect(matches).toEqual([
-      { withdrawalId: 'w1', depositId: 'd1', transferId: 'transfer:w1>d1' },
+      {
+        withdrawalId: 'w1',
+        depositId: 'd1',
+        transferId: 'transfer:w1>d1',
+        evidence: {
+          asset: 'BTC',
+          fromAccountId: 'coinbase',
+          toAccountId: 'kraken',
+          withdrawnAt: '2025-01-01T10:00:00Z',
+          depositedAt: '2025-01-01T10:30:00Z',
+          sentQuantity: '1',
+          receivedQuantity: '0.9995',
+          feeQuantity: '0.0005',
+        },
+      },
     ]);
     expect(events.map((e) => e.id)).toEqual(['transfer:w1>d1', 'd-late']);
     expect(events[0]).toMatchObject({
@@ -49,6 +63,20 @@ describe('matchTransfers', () => {
       quantity: '0.9995',
       fee: { asset: 'BTC', quantity: '0.0005' },
     });
+  });
+
+  it('includes both sides when either timestamp is in the local reporting year', () => {
+    const { matches } = matchTransfers([
+      withdrawal('w', 'a', '2025-12-31T14:59:00Z', 'BTC', '1'),
+      deposit('d', 'b', '2025-12-31T15:01:00Z', 'BTC', '1'),
+    ]);
+    expect(matches).toHaveLength(1);
+    for (const taxYear of [2025, 2026]) {
+      expect(reportTransferMatches(matches, { taxYear, timeZone: 'Asia/Tokyo' })).toEqual(matches);
+    }
+    expect(reportTransferMatches(matches, { taxYear: 2026, timeZone: 'UTC' })).toEqual([
+      { withdrawalId: 'w', depositId: 'd', transferId: 'transfer:w>d', evidence: null },
+    ]);
   });
 
   it.each([
