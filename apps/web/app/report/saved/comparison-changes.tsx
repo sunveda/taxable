@@ -19,6 +19,9 @@ export function ComparisonChanges({
   savedAfter: boolean;
 }) {
   const tr = t(lang).report;
+  const start = Number(offset);
+  const count = result.changes.length;
+  const beyondLastPage = start > 0 && start >= result.totalChanges;
   function value(id: string | undefined, path: string, amount: unknown) {
     const text = <code>{JSON.stringify(amount)}</code>;
     if (!id || typeof amount !== 'string') return text;
@@ -55,7 +58,11 @@ export function ComparisonChanges({
       ) : (
         <p>{tr.unchangedInputs}</p>
       )}
-      <h2>{tr.changedOutputs(result.totalChanges)}</h2>
+      <h2>
+        {count > 0 && count < result.totalChanges
+          ? tr.changedOutputRange(start + 1, start + count, result.totalChanges)
+          : tr.changedOutputs(result.totalChanges)}
+      </h2>
       {result.changes.length ? (
         <div className="table-wrap">
           <table>
@@ -95,17 +102,28 @@ export function ComparisonChanges({
         <p>{result.totalChanges ? tr.noPage : tr.noChanges}</p>
       )}
       <p>
-        {Number(offset) > 0 && (
+        {start > 0 && !beyondLastPage && (
           <Link
             prefetch={false}
             href={{
               pathname,
-              query: { ...query, offset: Math.max(0, Number(offset) - 50) },
+              query: { ...query, offset: Math.max(0, start - 50) },
             }}
           >
             {tr.previousChanges}
           </Link>
         )}{' '}
+        {beyondLastPage && result.totalChanges > 0 && (
+          <Link
+            prefetch={false}
+            href={{
+              pathname,
+              query: { ...query, offset: Math.floor((result.totalChanges - 1) / 50) * 50 },
+            }}
+          >
+            {tr.lastChanges}
+          </Link>
+        )}
         {result.nextOffset !== null && (
           <Link
             prefetch={false}

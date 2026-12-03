@@ -52,7 +52,7 @@ export default async function CompareReports({
           </dl>
           <Link
             prefetch={false}
-            href={{ pathname, query: { before: result.after, after: result.before } }}
+            href={{ pathname, query: { before: result.after, after: result.before, offset } }}
           >
             {tr.swap}
           </Link>
