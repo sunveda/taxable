@@ -34,11 +34,12 @@ function serializeAverageBasis(basis: AverageBasis): AverageBasis<string> {
 
 // A report can use an arrival or shortfall timestamp as a fallback. A partner preview
 // should only label a holding period when the underlying acquisition date is recorded.
-function lotsWithRecordedDates(
+function lotAcquisitions(
   input: CalculationInput,
   result: CalculationResult,
   overrides: readonly Override[],
   asset: string,
+  ledgerIds: ReadonlySet<string>,
 ) {
   const datedDeposits = new Set<string>();
   for (const event of input.events) {
@@ -56,16 +57,26 @@ function lotsWithRecordedDates(
     )
       datedDeposits.add(correction.eventId);
   }
-  const recorded = new Set<string>();
-  // The engine records acquisitions before any child lots moved out of them.
+  const acquisitions = new Map<string, { hasRecordedDate: boolean; eventId: string | null }>();
+  // An ambiguous ID cannot identify a source. The engine emits parents before child lots.
   for (const lot of indexLots(result.lots).values()) {
     if (!lot || lot.asset !== asset || lot.origin === 'shortfall') continue;
-    if (lot.origin === 'transfer' && (!lot.parentLotId || !recorded.has(lot.parentLotId))) continue;
-    if (lot.origin === 'external_deposit' && (!lot.eventId || !datedDeposits.has(lot.eventId)))
+    if (lot.origin === 'transfer') {
+      const parent = lot.parentLotId && acquisitions.get(lot.parentLotId);
+      if (parent) acquisitions.set(lot.id, parent);
       continue;
-    recorded.add(lot.id);
+    }
+    acquisitions.set(lot.id, {
+      hasRecordedDate:
+        lot.origin !== 'external_deposit' ||
+        (lot.eventId !== null && datedDeposits.has(lot.eventId)),
+      eventId:
+        lot.origin !== 'opening_position' && lot.eventId !== null && ledgerIds.has(lot.eventId)
+          ? lot.eventId
+          : null,
+    });
   }
-  return recorded;
+  return acquisitions;
 }
 
 /** The input ledger and valuation sources must already be limited to the proposed instant. */
@@ -94,15 +105,13 @@ export function previewDisposal(input: CalculationInput, body: ProposedSale) {
   );
   const total = (field: 'proceeds' | 'sellingCosts' | 'costBasis' | 'gain') =>
     sum(disposals.map((row) => row[field])).toFixed();
-  const recordedDates =
-    result.rulePack.id === 'us'
-      ? lotsWithRecordedDates(input, result, overrides, body.asset)
-      : null;
+  const acquisitions =
+    result.rulePack.id === 'us' ? lotAcquisitions(input, result, overrides, body.asset, ids) : null;
   const gains = new Map<'short' | 'long' | null, Decimal>();
   const lines = disposals.map((row) => {
-    const known = !!row.lotId && recordedDates?.has(row.lotId);
-    const term = known ? row.term : null;
-    if (recordedDates) gains.set(term, (gains.get(term) ?? ZERO).plus(row.gain));
+    const acquisition = row.lotId ? acquisitions?.get(row.lotId) : undefined;
+    const term = acquisition?.hasRecordedDate ? row.term : null;
+    if (acquisitions) gains.set(term, (gains.get(term) ?? ZERO).plus(row.gain));
     return {
       quantity: row.quantity.toFixed(),
       proceeds: row.proceeds.toFixed(),
@@ -110,13 +119,14 @@ export function previewDisposal(input: CalculationInput, body: ProposedSale) {
       costBasis: row.costBasis.toFixed(),
       gain: row.gain.toFixed(),
       lotId: row.lotId,
-      acquiredAt: known ? row.acquiredAt : null,
+      acquiredAt: acquisition?.hasRecordedDate ? row.acquiredAt : null,
+      acquisitionEventId: acquisition?.eventId ?? null,
       term,
       basisShortfall: row.basisShortfall,
       ...(row.averageBasis && { averageBasis: serializeAverageBasis(row.averageBasis) }),
     };
   });
-  const holdingPeriodGains = recordedDates
+  const holdingPeriodGains = acquisitions
     ? {
         short: gains.get('short')?.toFixed() ?? null,
         long: gains.get('long')?.toFixed() ?? null,
