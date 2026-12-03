@@ -23,7 +23,7 @@ export default async function PreviewSale() {
         revision={revision}
         lang={session.lang}
         currency={inputs.currency}
-        initialTime={new Date().toISOString().slice(0, 16)}
+        initialTime={new Date().toISOString().slice(0, -1)}
       />
     </>
   );

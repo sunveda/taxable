@@ -31,11 +31,11 @@ export async function estimateSale(
     (sellingFee && !decimal(sellingFee))
   )
     return { error: tr.invalid };
-  const asOf = at + ':00Z';
+  const asOf = at.length === 16 ? at + ':00Z' : at + 'Z';
   if (
-    !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(at) ||
+    !/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d{1,3})?)?$/.test(at) ||
     !Number.isFinite(Date.parse(asOf)) ||
-    new Date(asOf).toISOString().slice(0, 16) !== at
+    new Date(asOf).toISOString().slice(0, at.length) !== at
   )
     return { error: tr.invalid };
   try {
