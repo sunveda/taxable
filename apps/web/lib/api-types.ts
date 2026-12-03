@@ -265,6 +265,13 @@ export interface SavedFormTotal {
   lines: { path: string; disposalId: string; description: string; value: string }[];
 }
 
+export type SavedJapaneseTotal = Omit<SavedFormTotal, 'kind' | 'part' | 'lines'> & {
+  kind: 'jp_record_total';
+  collection: 'income' | 'expenses';
+  lines: { path: string; recordId: string; description: string; value: string }[];
+};
+export type SavedTotal = SavedFormTotal | SavedJapaneseTotal;
+
 export interface ArchivedSourceRows {
   eventId: string;
   filename: string | null;

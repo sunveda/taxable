@@ -36,3 +36,9 @@ export function selectFormTotal(path: string) {
     return null;
   return { part, field } as const;
 }
+
+export function selectJapaneseTotal(path: string) {
+  if (path === '/summary/incomeTotal') return 'income';
+  if (path === '/summary/expenses') return 'expenses';
+  return null;
+}

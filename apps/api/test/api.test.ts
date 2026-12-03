@@ -15,6 +15,7 @@ import { readFile } from 'node:fs/promises';
 import { digest, verifyReport } from '../src/report-provenance';
 import { compareReports } from '../src/report-comparison';
 import { FigureExplanation, explainSavedFigure } from '../src/report-explanation';
+import { explainJapaneseTotal, JapaneseTotalExplanation } from '../src/japanese-total-explanation';
 import { FormTotalExplanation } from '../src/form-total-explanation';
 import {
   createApiKey,
@@ -2034,6 +2035,55 @@ describe('saved calculation history', () => {
     expect((await call('GET', url)).status).toBe(404);
   });
 
+  it('uses only taxable archived receipts, keeping their original indices across pages', () => {
+    const payload = {
+      reportingCurrency: 'JPY',
+      summary: { model: 'jp_miscellaneous_income', incomeTotal: '13.00', expenses: '0' },
+      income: Array.from({ length: 52 }, (_, index) => ({
+        id: String(index),
+        asset: 'BTC',
+        value: '0.25',
+        taxable: index !== 1,
+      })),
+      expenses: [],
+    };
+    const at = (offset: number) =>
+      explainJapaneseTotal(payload, 'report', '/summary/incomeTotal', 'income', offset);
+    expect(at(0)).toMatchObject({
+      value: '13.00',
+      lineSum: '12.75',
+      matchesRecordedLines: false,
+      totalLines: 51,
+      nextOffset: 50,
+    });
+    expect(at(0)?.lines[1]?.path).toBe('/income/2/value');
+    expect(at(50)).toMatchObject({
+      nextOffset: null,
+      lines: [{ recordId: '51', path: '/income/51/value' }],
+    });
+    expect(
+      explainJapaneseTotal(payload, 'report', '/summary/expenses', 'expenses', 0),
+    ).toMatchObject({ lines: [], matchesRecordedLines: true, value: '0' });
+    expect(() =>
+      explainJapaneseTotal(
+        { ...payload, income: undefined },
+        'report',
+        '/summary/incomeTotal',
+        'income',
+        0,
+      ),
+    ).toThrow();
+    expect(
+      explainJapaneseTotal(
+        { ...payload, summary: { model: 'us_capital_gains' } },
+        'report',
+        '/summary/expenses',
+        'expenses',
+        0,
+      ),
+    ).toBeNull();
+  });
+
   it('explains Japanese average basis, taxable income, and deductible expense rows', async () => {
     const user = await newUser();
     const imported = await importCsv(
@@ -2062,6 +2112,24 @@ describe('saved calculation history', () => {
       expect(result.status).toBe(200);
       return FigureExplanation.parse(await result.json());
     };
+    for (const [field, row, amount] of [
+      ['incomeTotal', '/income/0/value', '250'],
+      ['expenses', '/expenses/0/value', '10'],
+    ]) {
+      const url = base + '/' + reportId + '/explain?path=/summary/' + field;
+      const response = await call('GET', url);
+      expect(response.status).toBe(200);
+      const total = JapaneseTotalExplanation.parse(await response.json());
+      expect(total).toMatchObject({
+        value: amount,
+        unit: 'JPY',
+        lineSum: amount,
+        matchesRecordedLines: true,
+        lines: [{ path: row, value: amount }],
+      });
+      expect(await explain(total.lines[0]!.path)).toMatchObject({ value: amount });
+      expect((await call('GET', url, { key: keyB })).status).toBe(404);
+    }
     expect(await explain('/disposals/0/costBasis')).toMatchObject({
       value: '500',
       unit: 'JPY',
