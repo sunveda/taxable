@@ -303,6 +303,35 @@ export interface ImportRow {
   createdAt: string;
 }
 
+// Older or incomplete imports can have a JSON null in the warnings column.
+const warningArray = sql`case when jsonb_typeof(${imports.warnings}) = 'array' then ${imports.warnings} else '[]'::jsonb end`;
+const warningCount = sql<number>`jsonb_array_length(${warningArray})`;
+
+export async function getImportWarnings(
+  tx: Tx,
+  tenantId: string,
+  userId: string,
+  importId: string,
+  offset: number,
+  limit: number,
+) {
+  const range = `$[${offset} to ${offset + limit - 1}]`;
+  const [row] = await tx
+    .select({
+      accountName: imports.accountName,
+      filename: imports.filename,
+      total: warningCount,
+      data: sql<
+        { line: number | null; code: string; message: string }[]
+      >`jsonb_path_query_array(${warningArray}, ${range}::jsonpath)`,
+    })
+    .from(imports)
+    .where(
+      and(eq(imports.tenantId, tenantId), eq(imports.userId, userId), eq(imports.id, importId)),
+    );
+  return row;
+}
+
 /** Newest first. */
 export async function listImports(tx: Tx, tenantId: string, userId: string): Promise<ImportRow[]> {
   const rows = await tx
@@ -312,16 +341,15 @@ export async function listImports(tx: Tx, tenantId: string, userId: string): Pro
       filename: imports.filename,
       importerId: imports.importerId,
       stats: imports.stats,
-      warnings: imports.warnings,
+      warningCount,
       createdAt: imports.createdAt,
     })
     .from(imports)
     .where(and(eq(imports.tenantId, tenantId), eq(imports.userId, userId)))
     .orderBy(desc(imports.createdAt), desc(imports.id));
-  return rows.map(({ warnings, stats, createdAt, ...r }) => ({
+  return rows.map(({ stats, createdAt, ...r }) => ({
     ...r,
     stats: stats as ImportRow['stats'],
-    warningCount: Array.isArray(warnings) ? warnings.length : 0,
     createdAt: createdAt.toISOString(),
   }));
 }
