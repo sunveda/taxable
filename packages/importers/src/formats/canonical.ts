@@ -1,6 +1,6 @@
 import { parseInstant, type AssetAmount, type IncomeType, type LedgerEvent } from '@svdt/domain';
 import { normalizeTicker } from '../assets';
-import type { CsvTable } from '../csv';
+import { CsvInputError, type CsvTable } from '../csv';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from '../types';
 import { parseAmount, parseTimestamp, RowIds } from '../values';
 
@@ -17,13 +17,47 @@ const INCOME_TYPES: readonly IncomeType[] = [
   'other',
 ];
 
+const requiredColumns = ['timestamp', 'type'];
+const canonicalColumns = new Set([
+  ...requiredColumns,
+  'id',
+  'account',
+  'sent_asset',
+  'sent_quantity',
+  'received_asset',
+  'received_quantity',
+  'fee_asset',
+  'fee_quantity',
+  'value',
+  'value_currency',
+  'to_account',
+  'income_type',
+  'cost_basis',
+  'cost_basis_currency',
+  'acquired_at',
+]);
+
 export const canonicalCsv: CsvImporter = {
   id: 'svdt.canonical.v1',
   name: 'svdt canonical CSV (v1)',
   markets: ['us', 'jp'],
   format: { status: 'verified', sources: ['docs/spec/canonical-csv.md'] },
-  requiredColumns: ['timestamp', 'type'],
+  requiredColumns,
   parse(table: CsvTable, ctx: ImportContext): ImportResult {
+    const seen = new Set<string>();
+    for (const column of table.header) {
+      if (!canonicalColumns.has(column)) continue;
+      if (seen.has(column)) {
+        throw new CsvInputError(
+          'duplicate_csv_column',
+          `Duplicate canonical CSV column "${column}" on line ${table.headerLine}.`,
+          table.headerLine,
+          column,
+        );
+      }
+      seen.add(column);
+    }
+
     const events: LedgerEvent[] = [];
     const warnings: ImportWarning[] = [];
     const ids = new RowIds(`canonical:${ctx.accountId}`);

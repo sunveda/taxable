@@ -22,7 +22,7 @@ import {
   importCsv,
   matchTransfers,
   UnknownFormatError,
-  UnclosedCsvQuoteError,
+  CsvInputError,
 } from '@svdt/importers';
 import { getRulePack, UnsupportedTaxYearError } from '@svdt/rule-packs';
 import { calculate, type Override } from '@svdt/tax-engine';
@@ -202,7 +202,7 @@ export function createApp(database: Database) {
         401: err('Missing or invalid API key'),
         404: err('No such user'),
         413: err('File too large'),
-        422: err('Unrecognized file format or unclosed CSV quote'),
+        422: err('Unrecognized format or invalid CSV input'),
       },
     }),
     async (c) => {
@@ -218,9 +218,16 @@ export function createApp(database: Database) {
       try {
         parsed = importCsv(text, { accountId: account, ...(importerId ? { importerId } : {}) });
       } catch (e) {
-        if (e instanceof UnclosedCsvQuoteError) {
+        if (e instanceof CsvInputError) {
           return c.json(
-            { error: { code: 'unclosed_csv_quote', message: e.message, line: e.line } },
+            {
+              error: {
+                code: e.code,
+                message: e.message,
+                line: e.line,
+                ...(e.column ? { column: e.column } : {}),
+              },
+            },
             422,
           );
         }

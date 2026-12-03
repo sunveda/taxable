@@ -78,6 +78,7 @@ const ja = {
       noFile: 'ファイルを選んでください。',
       badAccount: '口座名は英数字・ドット・ハイフン・下線（64文字以内）で入力してください。',
       tooLarge: 'ファイルが大きすぎます（4MBまで）。',
+      duplicateColumn: '同じ列名が複数あります。重複する列を整理して、もう一度取り込んでください。',
       unclosedQuote:
         'CSVの項目を閉じる引用符がありません。ファイルを修正して、もう一度取り込んでください。',
       unknownFormat:
@@ -323,6 +324,8 @@ const en: Dict = {
       noFile: 'Choose a file.',
       badAccount: 'Use letters, digits, dots, hyphens or underscores (up to 64).',
       tooLarge: 'The file is too large (4 MB maximum).',
+      duplicateColumn:
+        'A column name appears more than once. Keep one column with that name and import the file again.',
       unclosedQuote:
         'A CSV field is missing its closing quote. Correct the file and import it again.',
       unknownFormat:

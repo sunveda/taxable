@@ -8,6 +8,7 @@ the format our own "export ledger" feature will write (gap G7: data ownership).
 
 ## Rules
 - UTF-8, comma-separated, RFC 4180 quoting, first row is the header. Column order doesn't matter; unknown columns are ignored.
+- Each recognized column name may appear once. A duplicate returns HTTP 422 (`duplicate_csv_column`) with the header line and column name before any events are saved. The importer ignores repeated unknown headings and empty header cells.
 - `timestamp`: ISO-8601. An offset is recommended (`2025-01-02T10:00:00Z`, `2025-01-02T19:00:00+09:00`); if it's missing, UTC is assumed.
 - **Quantities are positive.** The direction comes from the column (`sent_*` vs `received_*`).
 - **Assets** are tickers (`BTC`, `ETH`, `USDC`). Common fiat currencies use their ISO code (`USD`, `JPY`, `NZD`, `MXN`; the list is `packages/importers/src/assets.ts`). Write any other fiat currency as `fiat:XXX` (e.g. `fiat:MNT`): some ISO codes are also crypto tickers, so a bare unknown code is read as crypto.
