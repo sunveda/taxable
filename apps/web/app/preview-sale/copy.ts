@@ -21,6 +21,8 @@ const en = {
   lot: 'Lot ID',
   term: 'Holding period',
   long: 'Long term',
+  unknown: 'Holding period unknown',
+  termGains: 'Estimated gain or loss by holding period',
   short: 'Short term',
   none: '—',
   shortfall:
@@ -51,6 +53,8 @@ const ja: typeof en = {
   lot: 'ロットID',
   term: '保有期間',
   long: '長期',
+  unknown: '保有期間不明',
+  termGains: '保有期間別の概算損益',
   short: '短期',
   none: '—',
   shortfall:

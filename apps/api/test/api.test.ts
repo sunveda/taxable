@@ -154,6 +154,7 @@ describe('hypothetical disposal preview', () => {
       sellingCosts: '15',
       costBasis: '200',
       gain: '235',
+      holdingPeriodGains: { long: '190', short: '45', unknown: null },
       basisShortfall: false,
       lines: [
         {
@@ -171,6 +172,10 @@ describe('hypothetical disposal preview', () => {
           term: 'short',
         },
       ],
+    });
+    expect(await (await simulate(owner, { proceeds: '165' })).json()).toMatchObject({
+      gain: '-50',
+      holdingPeriodGains: { long: '0', short: '-50', unknown: null },
     });
     expect(await (await simulate(owner)).json()).toEqual(result);
     expect(await (await call('GET', events)).json()).toEqual(ledgerBefore);
@@ -205,10 +210,129 @@ describe('hypothetical disposal preview', () => {
     expect(await response.json()).toMatchObject({
       taxYear: 2025,
       timeZone: 'Asia/Tokyo',
+      holdingPeriodGains: null,
       costBasis: '100',
       gain: '300',
       basisShortfall: false,
       lines: [{ lotId: null, term: null }],
+    });
+  });
+
+  it('follows an undated deposit across accounts and applies only the current recorded acquisition date', async () => {
+    const owner = await newUser();
+    const csv =
+      'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,id,cost_basis,cost_basis_currency';
+    expect(
+      (
+        await importCsv(
+          owner,
+          [
+            csv,
+            '2025-01-15T12:00:00Z,deposit,,,BTC,1,received,100,USD',
+            '2025-03-01T10:00:00Z,withdrawal,BTC,1,,,sent,,',
+          ].join('\n'),
+          'exchange',
+        )
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await importCsv(
+          owner,
+          [csv, '2025-03-01T11:00:00Z,deposit,,,BTC,1,moved,,'].join('\n'),
+          'wallet',
+        )
+      ).status,
+    ).toBe(201);
+    const quote = async () =>
+      (await simulate(owner, { quantity: '1', proceeds: '300', sellingFee: '0' })).json();
+    const unknown = {
+      gain: '200',
+      holdingPeriodGains: { short: null, long: null, unknown: '200' },
+      lines: [{ lotId: expect.stringContaining('>'), acquiredAt: null, term: null }],
+    };
+    expect(await quote()).toMatchObject(unknown);
+    const eventId = 'canonical:exchange:received';
+    const override = (action: unknown) =>
+      call('POST', '/v1/users/' + owner + '/overrides', { json: { eventId, action } });
+    const correction = await override({
+      type: 'set_cost_basis',
+      costBasis: '100',
+      acquiredAt: '2023-02-01T12:00:00Z',
+    });
+    expect(correction.status).toBe(201);
+    expect(await quote()).toMatchObject({
+      gain: '200',
+      holdingPeriodGains: { long: '200', short: null, unknown: null },
+      lines: [{ term: 'long' }],
+    });
+    const { id } = (await correction.json()) as { id: string };
+    expect((await override({ type: 'revoke', overrideId: id })).status).toBe(201);
+    expect(await quote()).toMatchObject(unknown);
+  });
+
+  it('keeps recorded and unsupported quantities separate on the same proposed sale', async () => {
+    const owner = await newUser();
+    expect(
+      (
+        await importCsv(
+          owner,
+          [header, '2023-01-01T00:00:00Z,trade,USD,120,BTC,1,old'].join('\n'),
+          'wallet',
+        )
+      ).status,
+    ).toBe(201);
+    const result = await simulate(owner, { quantity: '2', proceeds: '220', sellingFee: '20' });
+    expect(await result.json()).toMatchObject({
+      gain: '80',
+      holdingPeriodGains: { long: '-20', short: null, unknown: '100' },
+      lines: [
+        { term: 'long', gain: '-20' },
+        { term: null, acquiredAt: null, gain: '100', basisShortfall: true },
+      ],
+    });
+  });
+
+  it('does not borrow a holding period from a different lot with the same computed ID', async () => {
+    const owner = await newUser();
+    const csv =
+      'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,id,cost_basis,cost_basis_currency';
+    // Lot IDs include the original event ID and transfer path. Both kinds of component
+    // can contain separators supplied by an imported ledger.
+    const opaqueId = 'old#0>transfer:canonical:exchange:sent>canonical:wallet:moved';
+    expect(
+      (
+        await importCsv(
+          owner,
+          [
+            csv,
+            '2023-01-01T00:00:00Z,trade,USD,120,BTC,1,old,,',
+            '2025-03-01T10:00:00Z,withdrawal,BTC,1,,,sent,,',
+            '2025-04-01T10:00:00Z,deposit,,,BTC,1,' + opaqueId + ',100,USD',
+          ].join('\n'),
+          'exchange',
+        )
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await importCsv(
+          owner,
+          [csv, '2025-03-01T11:00:00Z,deposit,,,BTC,1,moved#1,,'].join('\n'),
+          'wallet',
+        )
+      ).status,
+    ).toBe(201);
+    const result = await simulate(owner, {
+      accountId: 'exchange',
+      quantity: '1',
+      proceeds: '300',
+      sellingFee: '0',
+    });
+    expect(await result.json()).toMatchObject({
+      gain: '200',
+      holdingPeriodGains: { short: null, long: null, unknown: '200' },
+      lines: [{ lotId: 'canonical:exchange:' + opaqueId + '#1', acquiredAt: null, term: null }],
     });
   });
 
@@ -282,7 +406,8 @@ describe('hypothetical disposal preview', () => {
     const openingBalanceId = OpeningBalanceMeta.parse(await opening.json()).id;
     expect(await (await simulate(owner, { openingBalanceId })).json()).toMatchObject({
       basisShortfall: true,
-      lines: [{ lotId: null, basisShortfall: true }],
+      holdingPeriodGains: { long: null, short: null, unknown: '435' },
+      lines: [{ lotId: null, basisShortfall: true, acquiredAt: null, term: null }],
       issues: expect.arrayContaining([
         expect.objectContaining({ kind: 'negative_balance', asset: 'BTC' }),
       ]),

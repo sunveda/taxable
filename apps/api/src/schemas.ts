@@ -445,6 +445,16 @@ export const DisposalPreviewResult = z
     sellingCosts: z.string(),
     costBasis: z.string(),
     gain: z.string(),
+    holdingPeriodGains: z
+      .object({
+        short: z.string().nullable(),
+        long: z.string().nullable(),
+        unknown: z.string().nullable(),
+      })
+      .nullable()
+      .describe(
+        'US net gains by recorded holding period. A null bucket has no lines. Null for Japanese previews.',
+      ),
     basisShortfall: z.boolean(),
     lines: z.array(
       z.object({

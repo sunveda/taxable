@@ -1,6 +1,7 @@
-import { fiatAsset, sum, type TradeEvent } from '@svdt/domain';
+import { fiatAsset, sum, ZERO, type Decimal, type TradeEvent } from '@svdt/domain';
 import { calculate } from './engine';
-import type { CalculationInput } from './types';
+import { indexLots } from './lot-history';
+import type { CalculationInput, CalculationResult, Override } from './types';
 
 export interface ProposedSale {
   accountId: string;
@@ -13,6 +14,42 @@ export interface ProposedSale {
 }
 
 export type DisposalPreview = ReturnType<typeof previewDisposal>;
+
+// A report can use an arrival or shortfall timestamp as a fallback. A partner preview
+// should only label a holding period when the underlying acquisition date is recorded.
+function lotsWithRecordedDates(
+  input: CalculationInput,
+  result: CalculationResult,
+  overrides: readonly Override[],
+  asset: string,
+) {
+  const datedDeposits = new Set<string>();
+  for (const event of input.events) {
+    if (event.kind === 'external_deposit' && event.received.asset === asset && event.acquiredAt)
+      datedDeposits.add(event.id);
+  }
+  const applied = new Set(
+    result.overrides.filter((row) => row.status === 'applied').map((row) => row.overrideId),
+  );
+  for (const correction of overrides) {
+    if (
+      correction.action.type === 'set_cost_basis' &&
+      correction.action.acquiredAt &&
+      applied.has(correction.id)
+    )
+      datedDeposits.add(correction.eventId);
+  }
+  const recorded = new Set<string>();
+  // The engine records acquisitions before any child lots moved out of them.
+  for (const lot of indexLots(result.lots).values()) {
+    if (!lot || lot.asset !== asset || lot.origin === 'shortfall') continue;
+    if (lot.origin === 'transfer' && (!lot.parentLotId || !recorded.has(lot.parentLotId))) continue;
+    if (lot.origin === 'external_deposit' && (!lot.eventId || !datedDeposits.has(lot.eventId)))
+      continue;
+    recorded.add(lot.id);
+  }
+  return recorded;
+}
 
 /** The input ledger and valuation sources must already be limited to the proposed instant. */
 export function previewDisposal(input: CalculationInput, body: ProposedSale) {
@@ -29,16 +66,45 @@ export function previewDisposal(input: CalculationInput, body: ProposedSale) {
     received: { asset: fiat, quantity: body.proceeds },
     ...(body.sellingFee && { fee: { asset: fiat, quantity: body.sellingFee } }),
   };
+  const overrides = (input.overrides ?? []).filter((o) => ids.has(o.eventId));
   const result = calculate({
     ...input,
     events: [...input.events, sale],
-    overrides: (input.overrides ?? []).filter((o) => ids.has(o.eventId)),
+    overrides,
   });
   const disposals = result.disposals.filter(
     (row) => row.eventId === sale.id && row.kind === 'sale',
   );
   const total = (field: 'proceeds' | 'sellingCosts' | 'costBasis' | 'gain') =>
     sum(disposals.map((row) => row[field])).toFixed();
+  const recordedDates =
+    result.rulePack.id === 'us'
+      ? lotsWithRecordedDates(input, result, overrides, body.asset)
+      : null;
+  const gains = new Map<'short' | 'long' | null, Decimal>();
+  const lines = disposals.map((row) => {
+    const known = !!row.lotId && recordedDates?.has(row.lotId);
+    const term = known ? row.term : null;
+    if (recordedDates) gains.set(term, (gains.get(term) ?? ZERO).plus(row.gain));
+    return {
+      quantity: row.quantity.toFixed(),
+      proceeds: row.proceeds.toFixed(),
+      sellingCosts: row.sellingCosts.toFixed(),
+      costBasis: row.costBasis.toFixed(),
+      gain: row.gain.toFixed(),
+      lotId: row.lotId,
+      acquiredAt: known ? row.acquiredAt : null,
+      term,
+      basisShortfall: row.basisShortfall,
+    };
+  });
+  const holdingPeriodGains = recordedDates
+    ? {
+        short: gains.get('short')?.toFixed() ?? null,
+        long: gains.get('long')?.toFixed() ?? null,
+        unknown: gains.get(null)?.toFixed() ?? null,
+      }
+    : null;
   return {
     hypothetical: true as const,
     asOf: body.asOf,
@@ -54,17 +120,8 @@ export function previewDisposal(input: CalculationInput, body: ProposedSale) {
     costBasis: total('costBasis'),
     gain: total('gain'),
     basisShortfall: disposals.some((row) => row.basisShortfall),
-    lines: disposals.map((row) => ({
-      quantity: row.quantity.toFixed(),
-      proceeds: row.proceeds.toFixed(),
-      sellingCosts: row.sellingCosts.toFixed(),
-      costBasis: row.costBasis.toFixed(),
-      gain: row.gain.toFixed(),
-      lotId: row.lotId,
-      acquiredAt: row.acquiredAt,
-      term: row.term,
-      basisShortfall: row.basisShortfall,
-    })),
+    holdingPeriodGains,
+    lines,
     issues: result.issues.map(({ kind, asset, message }) => ({ kind, asset, message })),
   };
 }
