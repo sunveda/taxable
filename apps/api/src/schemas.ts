@@ -15,6 +15,12 @@ export const ErrorSchema = z
     error: z.object({
       code: z.string().openapi({ example: 'not_found' }),
       message: z.string(),
+      line: z
+        .number()
+        .int()
+        .positive()
+        .optional()
+        .describe('Starting source line of an incomplete CSV record'),
     }),
   })
   .openapi('Error');
