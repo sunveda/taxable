@@ -167,8 +167,8 @@ export const krakenLedgersCsv: CsvImporter = {
     });
 
     // 2. Rows that are not real arrivals or departures.
-    const internal = findStakingMoves(rows);
     const pendingDuplicates = findPendingDuplicates(rows);
+    const internal = findStakingMoves(rows, pendingDuplicates);
 
     // 3. Group by refid, keeping file order.
     const groups = new Map<string, Row[]>();
@@ -435,9 +435,9 @@ function findPendingDuplicates(rows: readonly Row[]): Set<Row> {
  * spot-side row is paired with the closest staking row of the same quantity (≤ 2% apart,
  * spot side first when staking, staking side first when unstaking, within 14 days).
  */
-function findStakingMoves(rows: readonly Row[]): Set<Row> {
+function findStakingMoves(rows: readonly Row[], pendingDuplicates: ReadonlySet<Row>): Set<Row> {
   const internal = new Set<Row>();
-  const funding = rows.filter((r) => FUNDING.has(r.type));
+  const funding = rows.filter((r) => FUNDING.has(r.type) && !pendingDuplicates.has(r));
   const ms = new Map(funding.map((r) => [r, Date.parse(r.time)]));
   for (const s of funding.filter((r) => r.staked)) {
     internal.add(s);

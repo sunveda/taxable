@@ -327,6 +327,44 @@ describe('Kraken ledgers', () => {
     expect(r.warnings.map((w) => [w.line, w.code])).toEqual([[10, 'unsupported_type']]);
     expect(r.stats).toEqual({ rows: 9, imported: 5, skipped: 3 });
   });
+
+  it('matches one spot withdrawal for one credited staking deposit', () => {
+    const result = importCsv(
+      [
+        'txid,refid,time,type,asset,amount,fee',
+        'W,W,2025-02-01 08:00:00,withdrawal,DOT,-10,0.01',
+        ',S,2025-02-01 08:01:00,deposit,DOT.S,10,0',
+        'I,I,2025-02-01 10:00:00,withdrawal,DOT,-10,0',
+        'C,S,2025-02-01 10:01:00,deposit,DOT.S,10,0',
+      ].join('\n'),
+      { accountId: 'wallet' },
+    );
+    expect(result.events).toMatchObject([
+      {
+        id: 'kraken:wallet:W',
+        kind: 'external_withdrawal',
+        sent: { asset: 'DOT', quantity: '10' },
+      },
+      { id: 'kraken:wallet:W:fee', kind: 'fee', fee: { asset: 'DOT', quantity: '0.01' } },
+    ]);
+    expect(result.stats).toEqual({ rows: 4, imported: 1, skipped: 3 });
+    expect(result.warnings).toEqual([]);
+  });
+
+  it('matches an unstaking withdrawal to the credited spot deposit when a pending twin is closer', () => {
+    const result = importCsv(
+      [
+        'txid,refid,time,type,asset,amount,fee',
+        'S,S,2025-02-01 10:00:00,withdrawal,DOT.S,-10,0',
+        ',D,2025-02-01 10:01:00,deposit,DOT,10,0',
+        'C,D,2025-02-01 10:02:00,deposit,DOT,10,0',
+      ].join('\n'),
+      { accountId: 'wallet' },
+    );
+    expect(result.events).toEqual([]);
+    expect(result.stats).toEqual({ rows: 3, imported: 0, skipped: 3 });
+    expect(result.warnings).toEqual([]);
+  });
 });
 
 describe('Japan: 業界標準フォーマット', () => {
