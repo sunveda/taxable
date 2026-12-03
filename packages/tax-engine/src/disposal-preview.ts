@@ -1,7 +1,7 @@
 import { fiatAsset, sum, ZERO, type Decimal, type TradeEvent } from '@svdt/domain';
 import { calculate } from './engine';
 import { indexLots } from './lot-history';
-import type { CalculationInput, CalculationResult, Override } from './types';
+import type { AverageBasis, CalculationInput, CalculationResult, Override } from './types';
 
 export interface ProposedSale {
   accountId: string;
@@ -14,6 +14,23 @@ export interface ProposedSale {
 }
 
 export type DisposalPreview = ReturnType<typeof previewDisposal>;
+
+function serializeAverageBasis(basis: AverageBasis): AverageBasis<string> {
+  if (basis.method === 'MOVING_AVERAGE')
+    return {
+      method: basis.method,
+      poolQuantity: basis.poolQuantity.toFixed(),
+      poolCost: basis.poolCost.toFixed(),
+    };
+  return {
+    method: basis.method,
+    openingQuantity: basis.openingQuantity.toFixed(),
+    openingCost: basis.openingCost.toFixed(),
+    acquiredQuantity: basis.acquiredQuantity.toFixed(),
+    acquiredCost: basis.acquiredCost.toFixed(),
+    unitCost: basis.unitCost.toFixed(),
+  };
+}
 
 // A report can use an arrival or shortfall timestamp as a fallback. A partner preview
 // should only label a holding period when the underlying acquisition date is recorded.
@@ -96,6 +113,7 @@ export function previewDisposal(input: CalculationInput, body: ProposedSale) {
       acquiredAt: known ? row.acquiredAt : null,
       term,
       basisShortfall: row.basisShortfall,
+      ...(row.averageBasis && { averageBasis: serializeAverageBasis(row.averageBasis) }),
     };
   });
   const holdingPeriodGains = recordedDates

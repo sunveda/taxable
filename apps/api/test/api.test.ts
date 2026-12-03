@@ -214,8 +214,76 @@ describe('hypothetical disposal preview', () => {
       costBasis: '100',
       gain: '300',
       basisShortfall: false,
-      lines: [{ lotId: null, term: null }],
+      lines: [
+        {
+          lotId: null,
+          term: null,
+          averageBasis: {
+            method: 'TOTAL_AVERAGE',
+            openingQuantity: '0',
+            openingCost: '0',
+            acquiredQuantity: '2',
+            acquiredCost: '200',
+            unitCost: '100',
+          },
+        },
+      ],
     });
+  });
+
+  it('explains both Japanese methods using only the cost allocated to supported units', async () => {
+    const owner = await newUser();
+    const csv = [
+      header,
+      '2024-12-01T00:00:00Z,trade,JPY,200.00000000000002,BTC,2,opening',
+      '2025-01-05T00:00:00Z,trade,BTC,1,JPY,300,earlier-sale',
+      '2025-02-01T00:00:00Z,trade,JPY,400.00000000000004,BTC,1,bought',
+      '2025-12-01T00:00:00Z,trade,JPY,9000,BTC,1,future',
+    ].join('\n');
+    expect((await importCsv(owner, csv, 'wallet')).status).toBe(201);
+    const proposal = {
+      jurisdiction: 'jp',
+      currency: 'JPY',
+      quantity: '3',
+      proceeds: '900',
+      sellingFee: '0',
+    };
+    for (const [method, basis, evidence] of [
+      [
+        'MOVING_AVERAGE',
+        '500.00000000000005',
+        { poolQuantity: '2', poolCost: '500.00000000000005' },
+      ],
+      [
+        'TOTAL_AVERAGE',
+        '400.00000000000004',
+        {
+          openingQuantity: '2',
+          openingCost: '200.00000000000002',
+          acquiredQuantity: '1',
+          acquiredCost: '400.00000000000004',
+          unitCost: '200.00000000000002',
+        },
+      ],
+    ] as const) {
+      const response = await simulate(owner, { ...proposal, methods: { default: method } });
+      expect(response.status).toBe(200);
+      const result = (await response.json()) as { lines: Record<string, unknown>[] };
+      expect(result).toMatchObject({
+        costBasis: basis,
+        basisShortfall: true,
+        lines: [
+          {
+            quantity: '2',
+            costBasis: basis,
+            basisShortfall: false,
+            averageBasis: { method, ...evidence },
+          },
+          { quantity: '1', costBasis: '0', basisShortfall: true },
+        ],
+      });
+      expect(result.lines[1]).not.toHaveProperty('averageBasis');
+    }
   });
 
   it('follows an undated deposit across accounts and applies only the current recorded acquisition date', async () => {
