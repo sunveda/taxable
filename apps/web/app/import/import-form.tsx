@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useState } from 'react';
+import { useActionState, useMemo, useState } from 'react';
 import type { ImportWarning } from '../../lib/api-types';
 import { importFile, type ImportState } from '../actions';
 import { t, type Lang } from '../../lib/i18n';
@@ -96,12 +96,43 @@ export function ImportForm({
 function WarningList({ warnings, lang }: { warnings: ImportWarning[]; lang: Lang }) {
   const tr = t(lang).importPage;
   const [page, setPage] = useState(0);
+  const [code, setCode] = useState('');
+  const groups = useMemo(() => {
+    const groups = new Map<string, ImportWarning[]>();
+    for (const warning of warnings) {
+      const group = groups.get(warning.code);
+      if (group) group.push(warning);
+      else groups.set(warning.code, [warning]);
+    }
+    return groups;
+  }, [warnings]);
+  const matching = code ? (groups.get(code) ?? []) : warnings;
   const start = page * WARNINGS_PER_PAGE;
-  const end = Math.min(start + WARNINGS_PER_PAGE, warnings.length);
+  const end = Math.min(start + WARNINGS_PER_PAGE, matching.length);
+  const names = new Map<string, string>(Object.entries(tr.warningTypeNames));
   return (
     <>
       <h3>{tr.warnings}</h3>
-      {warnings.length > WARNINGS_PER_PAGE && (
+      {groups.size > 1 && (
+        <label>
+          {tr.warningType}
+          <select
+            value={code}
+            onChange={(event) => {
+              setCode(event.target.value);
+              setPage(0);
+            }}
+          >
+            <option value="">{tr.warningTypeCount(tr.allWarningTypes, warnings.length)}</option>
+            {Array.from(groups, ([value, rows]) => (
+              <option key={value} value={value}>
+                {tr.warningTypeCount(names.get(value) ?? value, rows.length)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {matching.length > WARNINGS_PER_PAGE && (
         <div className="row">
           <button
             type="button"
@@ -111,18 +142,18 @@ function WarningList({ warnings, lang }: { warnings: ImportWarning[]; lang: Lang
           >
             {tr.previousWarnings}
           </button>
-          <span>{tr.warningRange(start + 1, end, warnings.length)}</span>
+          <span>{tr.warningRange(start + 1, end, matching.length)}</span>
           <button
             type="button"
             className="secondary"
-            disabled={end === warnings.length}
+            disabled={end === matching.length}
             onClick={() => setPage(page + 1)}
           >
             {tr.nextWarnings}
           </button>
         </div>
       )}
-      <WarningRows warnings={warnings.slice(start, end)} lang={lang} />
+      <WarningRows warnings={matching.slice(start, end)} lang={lang} />
     </>
   );
 }

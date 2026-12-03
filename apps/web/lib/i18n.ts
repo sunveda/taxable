@@ -73,6 +73,7 @@ const ja = {
     noWarnings: 'この取り込みには注意事項がありません。',
     warningType: '注意事項の種類',
     allWarningTypes: 'すべての種類',
+    warningTypeCount: (label: string, count: number) => `${label}（${count}件）`,
     applyWarningFilter: '適用',
     noMatchingWarnings: 'この種類の注意事項はありません。',
     unsupportedWarningFilter:
@@ -354,6 +355,7 @@ const en: Dict = {
     noWarnings: 'This import has no warnings.',
     warningType: 'Warning type',
     allWarningTypes: 'All warning types',
+    warningTypeCount: (label: string, count: number) => `${label} (${count})`,
     applyWarningFilter: 'Apply filter',
     noMatchingWarnings: 'No warnings of this type.',
     unsupportedWarningFilter:
