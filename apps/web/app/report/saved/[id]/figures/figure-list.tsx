@@ -46,6 +46,8 @@ export function FigureList({
             .filter(
               (key) =>
                 key === current ||
+                (report.summary.model === 'jp_miscellaneous_income' &&
+                  (key === 'income' || key === 'expenses')) ||
                 sections[key].rows.length ||
                 (key === 'summary/form8949' &&
                   report.summary.model === 'us_capital_gains' &&
@@ -100,6 +102,25 @@ export function FigureList({
               </tbody>
             </table>
           </div>
+        )}
+      {report.summary.model === 'jp_miscellaneous_income' &&
+        (current === 'income' || current === 'expenses') &&
+        typeof report.summary[current === 'income' ? 'incomeTotal' : 'expenses'] === 'string' && (
+          <p>
+            <Link
+              prefetch={false}
+              href={{
+                pathname,
+                query: {
+                  path: current === 'income' ? '/summary/incomeTotal' : '/summary/expenses',
+                },
+              }}
+            >
+              {current === 'income' ? tr.taxableReceiptsTotal : tr.savedExpenseTotal} ·{' '}
+              {current === 'income' ? report.summary.incomeTotal : report.summary.expenses}{' '}
+              {report.reportingCurrency}
+            </Link>
+          </p>
         )}
       <h2>{sections[current].label}</h2>
       {offset >= rows.length ? (

@@ -6,7 +6,7 @@ import {
   type CalculateRequest,
   type SavedCalculation,
   type SavedFigure,
-  type SavedFormTotal,
+  type SavedTotal,
   type ArchivedSourceRows,
   type SavedReportComparison,
   type EventPage,
@@ -87,12 +87,7 @@ export interface Backend {
     cursor?: string,
   ): Promise<{ data: SavedCalculation[]; nextCursor: string | null }>;
   explainFigure(userId: string, reportId: string, path: string): Promise<SavedFigure>;
-  explainFormTotal(
-    userId: string,
-    reportId: string,
-    path: string,
-    offset: string,
-  ): Promise<SavedFormTotal>;
+  explainTotal(userId: string, reportId: string, path: string, offset: string): Promise<SavedTotal>;
   savedSource(userId: string, reportId: string, eventId: string): Promise<ArchivedSourceRows>;
   compareSavedReports(
     userId: string,
@@ -247,7 +242,7 @@ function httpBackend(base: string, key: string): Backend {
           '/explain?' +
           new URLSearchParams({ path }),
       ),
-    explainFormTotal: (userId, reportId, path, offset) =>
+    explainTotal: (userId, reportId, path, offset) =>
       call(
         'GET',
         u(userId) +

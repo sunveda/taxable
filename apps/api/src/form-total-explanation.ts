@@ -1,5 +1,5 @@
 import { z } from '@hono/zod-openapi';
-import { dec, ZERO } from '@svdt/domain';
+import { totalContributors } from './total-contributors';
 import type { selectFormTotal } from '@svdt/tax-engine/figure-path';
 
 export const FormTotalExplanation = z
@@ -54,21 +54,17 @@ export function explainFormTotal(
   if (!summary.form8949) throw new Error('Missing archived Form 8949 lines');
   const value = summary.form8949Totals[target.part][target.field];
   const part = target.part === 'partI' ? 'I' : 'II';
-  const lines: z.infer<typeof FormTotalExplanation>['lines'] = [];
-  let totalLines = 0;
-  let lineSum = ZERO;
-  for (const [index, line] of summary.form8949.entries()) {
-    if (line.part !== part) continue;
-    const amount = line[target.field];
-    if (totalLines >= offset && lines.length < 50)
-      lines.push({
-        path: '/summary/form8949/' + index + '/' + target.field,
-        disposalId: line.disposalId,
-        description: line.description,
-        value: amount,
-      });
-    totalLines++;
-    lineSum = lineSum.plus(dec(amount));
+  const rows = summary.form8949;
+  function* contributors() {
+    for (const [index, line] of rows.entries()) {
+      if (line.part === part)
+        yield {
+          path: '/summary/form8949/' + index + '/' + target.field,
+          disposalId: line.disposalId,
+          description: line.description,
+          value: line[target.field],
+        };
+    }
   }
   return {
     kind: 'form8949_total',
@@ -77,10 +73,6 @@ export function explainFormTotal(
     value,
     unit: reportingCurrency,
     part,
-    lineSum: lineSum.toFixed(),
-    matchesRecordedLines: lineSum.eq(dec(value)),
-    totalLines,
-    lines,
-    nextOffset: offset + lines.length < totalLines ? offset + lines.length : null,
+    ...totalContributors(value, contributors(), offset),
   };
 }

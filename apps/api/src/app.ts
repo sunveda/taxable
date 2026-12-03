@@ -1,3 +1,4 @@
+import { JapaneseTotalExplanation } from './japanese-total-explanation';
 import { FormTotalExplanation } from './form-total-explanation';
 import { hash } from 'node:crypto';
 import { ledgerExportRoute, selectionExportRoute, exportLedger } from './ledger-export';
@@ -1252,11 +1253,11 @@ export function createApp(database: Database) {
       path: '/v1/users/{userId}/calculations/{reportId}/explain',
       security,
       description:
-        'Trace a saved disposal, Form 8949 line or part total, income, expense, or lot amount to its recorded evidence. The JSON Pointer uses zero-based array indices. The report is verified before its figures are returned.',
+        'Trace a saved disposal, Form 8949 line or part total, Japanese income or expense total, income, expense, or lot amount to its recorded evidence. The JSON Pointer uses zero-based array indices. The report is verified before its figures are returned.',
       request: { params: SavedCalculationParams, query: ExplainFigureQuery },
       responses: {
         200: ok(
-          z.union([FigureExplanation, FormTotalExplanation]),
+          z.union([FigureExplanation, FormTotalExplanation, JapaneseTotalExplanation]),
           'Saved figure, lot history, source transactions and rule citations',
         ),
         400: err('Invalid report ID or unsupported figure path'),

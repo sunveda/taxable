@@ -1,37 +1,46 @@
 import Link from 'next/link';
 import { t, type Lang } from '../../../../../lib/i18n';
-import type { SavedFormTotal } from '../../../../../lib/api-types';
+import type { SavedTotal } from '../../../../../lib/api-types';
 import type { selectFormTotal } from '@svdt/tax-engine/figure-path';
 
-export function FormTotalDetail({
+export function TotalDetail({
   result,
   field,
   pathname,
   offset,
   lang,
 }: {
-  result: SavedFormTotal;
-  field: NonNullable<ReturnType<typeof selectFormTotal>>['field'];
+  result: SavedTotal;
+  field: NonNullable<ReturnType<typeof selectFormTotal>>['field'] | 'value';
   pathname: string;
   offset: number;
   lang: Lang;
 }) {
   const tr = t(lang).report;
   const path = result.path;
+  const form = result.kind === 'form8949_total';
+  const section = form ? 'summary/form8949' : result.collection;
+  const totalLabel = form
+    ? tr.partTotals
+    : result.collection === 'income'
+      ? tr.taxableReceiptsTotal
+      : tr.savedExpenseTotal;
   return (
     <>
-      <Link prefetch={false} href={{ pathname, query: { section: 'summary/form8949' } }}>
-        {tr.partTotals}
+      <Link prefetch={false} href={{ pathname, query: { section } }}>
+        {totalLabel}
       </Link>
       <p>
         {tr.reportId} <code className="figure-id">{result.reportId}</code>
       </p>
       <section className="card">
         <h2>
-          {result.part === 'I' ? tr.shortPart : tr.longPart} · {tr[field]}
+          {form
+            ? (result.part === 'I' ? tr.shortPart : tr.longPart) + ' · ' + tr[field]
+            : totalLabel}
         </h2>
         <dl className="breakdown">
-          <dt>{tr.partTotals}</dt>
+          <dt>{totalLabel}</dt>
           <dd>
             {result.value} {result.unit}
           </dd>
@@ -58,7 +67,7 @@ export function FormTotalDetail({
                   <th scope="row">
                     {line.description}
                     <br />
-                    <code>{line.disposalId}</code>
+                    <code>{'disposalId' in line ? line.disposalId : line.recordId}</code>
                   </th>
                   <td>
                     <Link prefetch={false} href={{ pathname, query: { path: line.path } }}>
