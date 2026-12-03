@@ -191,6 +191,28 @@ describe('Kraken ledgers', () => {
 });
 
 describe('Japan: 業界標準フォーマット', () => {
+  it('rejects nonzero amounts without a currency before classifying the row', () => {
+    const csv = [
+      '取引日時,取引種別,増加通貨名,増加数量,減少通貨名,減少数量,手数料通貨,手数料数量',
+      '2025/01/01 12:00:00,取引, ,2,ETH,1,,',
+      '2025/01/02 12:00:00,取引,BTC,2,,1,,',
+      '2025/01/03 12:00:00,取引,BTC,2,ETH,1,,0.1',
+      '2025/01/04 12:00:00,受取,BTC,2,,0,,0',
+    ].join('\n');
+    const result = importCsv(csv, { accountId: 'wallet' });
+    expect(result.stats).toEqual({ rows: 4, imported: 1, skipped: 0 });
+    expect(kinds(result)).toEqual(['external_deposit']);
+    expect(result.warnings).toEqual(
+      ['増加通貨名', '減少通貨名', '手数料通貨'].map((column, index) =>
+        expect.objectContaining({
+          code: 'unrecognized_row',
+          line: index + 2,
+          message: expect.stringContaining(column),
+        }),
+      ),
+    );
+  });
+
   const csv = [
     '取引日時,取引種別,取引形態,通貨ペア,増加通貨名,増加数量,減少通貨名,減少数量,約定代金,約定価格,手数料通貨,手数料数量,送付元アドレス,送付先アドレス,登録番号,社名,備考',
     '2025/01/05 10:00:00,購入,自己,btc_jpy,BTC,0.01,JPY,150000,150000,15000000,,,,,,,',
@@ -262,6 +284,30 @@ describe('Japan: bitFlyer', () => {
       received: { asset: 'ETH', quantity: '0.2', value: { amount: '100000', currency: 'JPY' } },
     });
     expect(r.warnings.map((w) => [w.line, w.code])).toEqual([[6, 'unrecognized_row']]);
+  });
+
+  it('requires the currency of a nonzero leg or charged fee, including fees with a yen value', () => {
+    const csv = [
+      '取引日時,取引種別,通貨1,通貨1数量,通貨2,通貨2数量,手数料,手数料(JPY)',
+      '2025/01/01 12:00:00,取引,,2,ETH,-1,,',
+      '2025/01/02 12:00:00,取引,BTC,2,  ,-1,,',
+      '2025/01/03 12:00:00,手数料,,0,,,0.1,200',
+      '2025/01/04 12:00:00,手数料,,0,,,0,200',
+    ].join('\n');
+    const result = importCsv(csv, { accountId: 'wallet' });
+    expect(result.stats).toEqual({ rows: 4, imported: 1, skipped: 0 });
+    expect(result.events).toMatchObject([
+      { kind: 'fee', fee: { asset: 'fiat:JPY', quantity: '200' } },
+    ]);
+    expect(result.warnings).toEqual(
+      ['通貨1', '通貨2', '通貨1'].map((column, index) =>
+        expect.objectContaining({
+          code: 'unrecognized_row',
+          line: index + 2,
+          message: expect.stringContaining(column),
+        }),
+      ),
+    );
   });
 
   it('also reads the 13-column version', () => {

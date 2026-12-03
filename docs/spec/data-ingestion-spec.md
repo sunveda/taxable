@@ -109,6 +109,7 @@ Coinbase buys, sells, sends, withdrawals, receives, deposits and income rows req
 
 ## 8. Japan-specific handling
 - **Encoding:** files may be Shift_JIS. `decodeText` tries strict UTF-8 first, then Shift_JIS. Hermes lacks Shift_JIS, so mobile uploads are decoded server-side.
+- **Missing currencies:** A nonzero quantity or fee needs its currency. If an industry-standard or bitFlyer row omits it, the importer identifies the line and column and omits the whole row. On bitFlyer, a charged fee needs 通貨1 even when the file supplies its yen value. A standalone 手数料(JPY) amount is denominated in yen.
 - **Time:** exports use JST without an offset. Importers attach `+09:00`; Japan has no DST.
 - **Labels:** 取引種別 values vary by exchange. Importers decide what happened from structure (増加/減少 columns, signed quantities). Labels are used only to recognise income (ステーキング, 貸暗号資産, エアドロップ, 報酬 …). Anything else crypto-in-only becomes a deposit with unknown basis, for the user to review.
 - **Values:** bitFlyer's 通貨1の対円レート gives a JPY value for received coins, used for income and deposits.
