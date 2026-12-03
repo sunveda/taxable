@@ -22,6 +22,8 @@ _Status: Draft v0.1 · Last updated: 2026-10-12_
   - `GET /v1/calculations/{id}/explain?path=...`: provenance graph for any figure.
   - `POST /v1/users/{id}/preview-disposal`: **pre-trade tax preview** ("selling 0.5 BTC now → est. gain $X, long-term").
   - `GET /v1/calculations/{id}/reports/{format}`: 8949 PDF, CSV, etc.
+- The saved-report explanation endpoint is `GET /v1/users/{userId}/calculations/{reportId}/explain?path=...`. Pass a zero-based JSON Pointer such as `/summary/form8949/0/gain`. It verifies the archived output and returns the exact stored decimal and unit, the selected row, its underlying disposal where applicable, its recorded lot ancestry and matched transfer legs, and citations available for the recorded rule-pack version. Missing lot references and basis shortfalls are identified as incomplete. A Japanese average-cost disposal carries its recorded pool inputs on the disposal row.
+- Supported row fields include `proceeds`, `costBasis`, `gain`, `sellingCosts`, and `quantity` for disposals, `proceeds`, `costBasis`, and `gain` for Form 8949 lines, `value` and `quantity` for income and expenses, and `quantity` and `costBasis` for lots. Event IDs come from the archive. Each `currentLedgerHref` opens the user's current imported event and source rows, which may change after re-import. An unsupported pointer returns 400, an absent report or row returns 404, and an unreadable or unverifiable archive returns 409. Aggregate figure explanations remain planned.
 - Idempotency keys on all writes. Webhooks for long-running jobs.
 
 ### 2.2 Embedded Tax Center (Phase 3)

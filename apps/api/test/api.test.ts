@@ -14,6 +14,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { digest, verifyReport } from '../src/report-provenance';
 import { compareReports } from '../src/report-comparison';
+import { FigureExplanation } from '../src/report-explanation';
 import {
   createApiKey,
   createDatabase,
@@ -1691,6 +1692,14 @@ describe('saved calculation history', () => {
     expect(await verified.text()).toBe(reportJson);
     expect((await call('GET', path + '?verify=no', { key })).status).toBe(400);
     expect((await call('GET', path + '?verify=1', { key: keyB })).status).toBe(404);
+    const explain = '/explain?path=/disposals/0/gain';
+    const historical = await call('GET', path + explain, { key });
+    expect(historical.status).toBe(200);
+    expect(await historical.json()).toMatchObject({
+      reportId: id,
+      value: '397.5',
+      lotHistory: { status: 'recorded' },
+    });
     const comparePath = `/v1/users/${userId}/calculations/${id}/compare?after=`;
     expect((await call('GET', comparePath + id, { key })).status).toBe(200);
     // A valid historical document stored under the wrong key must fail identity verification.
@@ -1725,11 +1734,148 @@ describe('saved calculation history', () => {
     const damaged = await call('GET', `/v1/users/${damagedUser}/calculations/${id}?verify=1`, {
       key,
     });
+    expect(
+      (await call('GET', `/v1/users/${damagedUser}/calculations/${id}` + explain, { key })).status,
+    ).toBe(409);
+    expect(
+      (await call('GET', `/v1/users/${userId}/calculations/${wrongId}` + explain, { key })).status,
+    ).toBe(409);
     expect(damaged.status).toBe(409);
     expect(damaged.headers.get('Content-Location')).toBeNull();
     const invalidDownload = await call('GET', comparePath + wrongId + '&download=1', { key });
     expect(invalidDownload.status).toBe(409);
     expect(invalidDownload.headers.get('Content-Disposition')).toBeNull();
+  });
+
+  it('explains archived form amounts with the original disposal, lot chain, ledger rows and rules', async () => {
+    const owner = await newUser();
+    await importCsv(
+      owner,
+      `timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,id
+2024-01-01T12:00:00Z,trade,USD,100,BTC,1,buy
+2025-01-02T12:00:00Z,withdrawal,BTC,1,,,send`,
+      'first',
+    );
+    await importCsv(
+      owner,
+      `timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,id
+2025-01-02T13:00:00Z,deposit,,,BTC,1,receive
+2025-01-03T12:00:00Z,trade,BTC,0.25,USD,45.123456789012345678,sale`,
+      'second',
+    );
+    const path = '/v1/users/' + owner + '/calculations';
+    const settings = { jurisdiction: 'us', taxYear: 2025 };
+    const calculated = await (await call('POST', path, { json: settings })).json();
+    const reportId = verifyReport(calculated).provenance.reportId;
+    expect(
+      (await call('POST', path, { json: { ...settings, archiveReportId: reportId } })).status,
+    ).toBe(200);
+    const at = (pointer: string) =>
+      path + '/' + reportId + '/explain?' + new URLSearchParams({ path: pointer });
+    const pointer = '/summary/form8949/0/proceeds';
+    const response = await call('GET', at(pointer));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    const evidence = FigureExplanation.parse(await response.json());
+    expect(evidence).toMatchObject({
+      path: pointer,
+      reportId,
+      value: '45.12',
+      unit: 'USD',
+      row: { proceeds: '45.12' },
+      disposal: { proceeds: '45.123456789012345678', eventId: 'canonical:second:sale' },
+      lotHistory: {
+        status: 'recorded',
+        lots: [{ eventId: 'canonical:first:buy' }, { origin: 'transfer' }],
+      },
+      transferMatches: [
+        { withdrawalId: 'canonical:first:send', depositId: 'canonical:second:receive' },
+      ],
+    });
+    expect(evidence.rules).toContainEqual(
+      expect.objectContaining({ id: 'us.rounding', citation: expect.any(Object) }),
+    );
+    expect(
+      evidence.rules.some(
+        (rule) => rule.citation?.source && rule.citation.reviewStatus === 'draft',
+      ),
+    ).toBe(true);
+    expect(evidence.sourceTransactions.map((s) => s.eventId).sort()).toEqual([
+      'canonical:first:buy',
+      'canonical:first:send',
+      'canonical:second:receive',
+      'canonical:second:sale',
+    ]);
+    for (const source of evidence.sourceTransactions) {
+      const result = await call('GET', source.currentLedgerHref);
+      expect(result.status).toBe(200);
+      expect(await result.json()).toMatchObject({
+        data: [{ id: source.eventId, sourceRows: { rows: [{ line: expect.any(Number) }] } }],
+      });
+    }
+    for (const [figure, value, unit] of [
+      ['/disposals/0/proceeds', '45.123456789012345678', 'USD'],
+      ['/lots/0/quantity', '1', 'BTC'],
+    ]) {
+      const r = await call('GET', at(figure!));
+      expect(r.status).toBe(200);
+      expect(await r.json()).toMatchObject({ path: figure, value, unit });
+    }
+    expect((await call('GET', at('/disposals/500/gain'))).status).toBe(404);
+    expect((await call('GET', at('/summary/form8949/0/sellingCosts'))).status).toBe(400);
+    expect((await call('GET', at('/income/00/value'))).status).toBe(400);
+    expect((await call('GET', at(pointer), { key: null })).status).toBe(401);
+    expect((await call('GET', at(pointer), { key: keyB })).status).toBe(404);
+    expect((await call('GET', at(pointer).replace(owner, await newUser()))).status).toBe(404);
+    await importCsv(owner, CSV, 'later');
+    expect(await (await call('GET', at(pointer))).json()).toEqual(evidence);
+  });
+
+  it('explains Japanese average basis, taxable income, and deductible expense rows', async () => {
+    const user = await newUser();
+    const imported = await importCsv(
+      user,
+      [
+        'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,fee_asset,fee_quantity,id,value,value_currency,income_type',
+        '2025-01-01T12:00:00Z,trade,JPY,1000,BTC,1,,,buy,,,',
+        '2025-02-01T12:00:00Z,trade,BTC,0.5,JPY,800,,,sale,,,',
+        '2025-03-01T12:00:00Z,income,,,ETH,0.1,,,reward,250,JPY,staking',
+        '2025-04-01T12:00:00Z,fee,,,,,JPY,10,charge,,,',
+      ].join('\n'),
+    );
+    expect(imported.status).toBe(201);
+    const base = '/v1/users/' + user + '/calculations';
+    const settings = { jurisdiction: 'jp', taxYear: 2025, methods: { default: 'MOVING_AVERAGE' } };
+    const report = await (await call('POST', base, { json: settings })).json();
+    const { reportId } = verifyReport(report).provenance;
+    expect(
+      (await call('POST', base, { json: { ...settings, archiveReportId: reportId } })).status,
+    ).toBe(200);
+    const explain = async (path: string) => {
+      const result = await call(
+        'GET',
+        base + '/' + reportId + '/explain?' + new URLSearchParams({ path }),
+      );
+      expect(result.status).toBe(200);
+      return FigureExplanation.parse(await result.json());
+    };
+    expect(await explain('/disposals/0/costBasis')).toMatchObject({
+      value: '500',
+      unit: 'JPY',
+      row: { averageBasis: { method: 'MOVING_AVERAGE', poolQuantity: '1', poolCost: '1000' } },
+      lotHistory: { status: 'not_applicable', lots: [] },
+    });
+    expect(await explain('/income/0/value')).toMatchObject({
+      value: '250',
+      unit: 'JPY',
+      row: { incomeType: 'staking' },
+      sourceTransactions: [{ eventId: 'canonical:coinbase:reward' }],
+    });
+    expect(await explain('/expenses/0/value')).toMatchObject({
+      value: '10',
+      unit: 'JPY',
+      sourceTransactions: [{ eventId: 'canonical:coinbase:charge' }],
+    });
   });
 
   it('requires authentication, isolates both tenants and users, and purges saved reports', async () => {
