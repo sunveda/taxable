@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import type { DisposalPreview } from '@svdt/tax-engine';
-import { Fragment, useState, useTransition } from 'react';
+import { Fragment, useEffect, useRef, useState, useTransition } from 'react';
 import { estimateSale } from './action';
 import { money } from '../../lib/format';
 import { saleCopy } from './copy';
@@ -22,10 +22,25 @@ export function SaleForm({
   const tr = saleCopy(lang);
   const [result, setResult] = useState<Awaited<ReturnType<typeof estimateSale>>>();
   const [busy, start] = useTransition();
+  const form = useRef<HTMLFormElement>(null);
+  const invalidField = result && 'error' in result ? result.field : undefined;
+  useEffect(() => {
+    if (!invalidField || busy) return;
+    const input = form.current?.elements.namedItem(invalidField);
+    if (input instanceof HTMLInputElement) input.focus();
+  }, [result, invalidField, busy]);
+  function fieldProps(name: string) {
+    return {
+      name,
+      'aria-invalid': name === invalidField || undefined,
+      'aria-describedby': name === invalidField ? 'sale-error' : undefined,
+    };
+  }
   const preview = result && 'preview' in result ? result.preview : undefined;
   return (
     <>
       <form
+        ref={form}
         method="post"
         className="card stack"
         onChange={() => setResult(undefined)}
@@ -46,22 +61,23 @@ export function SaleForm({
         <fieldset className="stack" disabled={busy} style={{ border: 0, padding: 0, minWidth: 0 }}>
           <label>
             {tr.account}
-            <input required maxLength={256} name="account" />
+            <input required maxLength={256} {...fieldProps('account')} />
           </label>
           <label>
             {tr.asset}
-            <input required maxLength={256} name="asset" placeholder="BTC" />
+            <input required maxLength={256} {...fieldProps('asset')} placeholder="BTC" />
           </label>
           <label>
             {tr.quantity}
-            <input required maxLength={128} name="quantity" inputMode="decimal" />
+            <input required maxLength={128} {...fieldProps('quantity')} inputMode="decimal" />
           </label>
           <label>
             {tr.proceeds} ({currency})
-            <input required maxLength={128} name="proceeds" inputMode="decimal" />
+            <input required maxLength={128} {...fieldProps('proceeds')} inputMode="decimal" />
           </label>
           <label>
-            {tr.fee} ({currency})<input maxLength={128} name="fee" inputMode="decimal" />
+            {tr.fee} ({currency})
+            <input maxLength={128} {...fieldProps('fee')} inputMode="decimal" />
           </label>
           <label>
             {tr.at}
@@ -69,7 +85,7 @@ export function SaleForm({
               required
               type="datetime-local"
               step="0.001"
-              name="at"
+              {...fieldProps('at')}
               defaultValue={initialTime}
             />
           </label>
@@ -78,7 +94,11 @@ export function SaleForm({
           </div>
         </fieldset>
       </form>
-      {result && 'error' in result && <p role="alert">{result.error}</p>}
+      {result && 'error' in result && (
+        <p role="alert" id="sale-error">
+          {result.error}
+        </p>
+      )}
       {preview && (
         <section className="card" aria-live="polite">
           <h2>{tr.gain}</h2>
