@@ -224,6 +224,50 @@ describe('import → fix queue → override → recalculate', () => {
 });
 
 describe('saved import warnings', () => {
+  it('filters the complete receipt by code before counting or paging', async () => {
+    const userId = await newUser();
+    const other = await newUser();
+    const rows = Array.from({ length: 55 }, (_, i) => `bad-${i},trade,USD,1,BTC,1,,,ts${i}`);
+    rows.splice(1, 0, '2025-06-01T10:00:00Z,mystery,USD,1,BTC,1,,,unknown1');
+    rows.push('2025-06-02T10:00:00Z,mystery,USD,1,BTC,1,,,unknown2');
+    const uploaded = await importCsv(userId, [CSV.trimEnd(), ...rows].join('\n'));
+    expect(uploaded.status).toBe(201);
+    const { importId, warnings } = (await uploaded.json()) as {
+      importId: string;
+      warnings: { code: string; line: number | null; message: string }[];
+    };
+    const path = (owner: string) => `/v1/users/${owner}/imports/${importId}/warnings`;
+    const expected = warnings.filter((row) => row.code === 'unknown_type');
+    expect(expected).toHaveLength(2);
+    expect(expected[1]!.line).toBeGreaterThan(50);
+    const read = async (query: string) => {
+      const res = await call('GET', path(userId) + query);
+      expect(res.status).toBe(200);
+      return await res.json();
+    };
+    expect(await read('?code=unknown_type&offset=1&limit=1')).toMatchObject({
+      code: 'unknown_type',
+      total: 2,
+      data: [expected[1]],
+    });
+    expect(await read('?code=unknown_type&offset=2')).toMatchObject({
+      code: 'unknown_type',
+      total: 2,
+      data: [],
+    });
+    expect(await read('?code=assumption')).toMatchObject({
+      code: 'assumption',
+      total: 0,
+      data: [],
+    });
+    expect(await read('')).not.toHaveProperty('code');
+    expect((await call('GET', path(userId) + '?code=unknown')).status).toBe(400);
+    expect((await call('GET', path(other) + '?code=unknown_type')).status).toBe(404);
+    expect((await call('GET', path(userId) + '?code=unknown_type', { key: keyB })).status).toBe(
+      404,
+    );
+  });
+
   it('returns original rows in bounded pages and scopes details to the owner', async () => {
     const userId = await newUser();
     const other = await newUser();

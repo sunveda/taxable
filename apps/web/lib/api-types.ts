@@ -61,6 +61,7 @@ export interface ImportWarning {
 }
 
 export interface ImportWarningPage {
+  code?: string;
   accountName: string;
   filename: string | null;
   total: number;

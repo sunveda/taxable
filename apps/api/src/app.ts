@@ -290,7 +290,8 @@ export function createApp(database: Database) {
       method: 'get',
       path: '/v1/users/{userId}/imports/{importId}/warnings',
       security,
-      description: 'Saved warnings for one import, in original order.',
+      description:
+        'Saved warnings for one import in source order. An optional warning code filters the full receipt before pagination.',
       request: { params: ImportIdParams, query: WarningPageQuery },
       responses: {
         200: ok(WarningPageSchema, 'A page of import warnings'),
@@ -301,12 +302,12 @@ export function createApp(database: Database) {
     }),
     async (c) => {
       const { userId, importId } = c.req.valid('param');
-      const { offset, limit } = c.req.valid('query');
+      const { offset, limit, code } = c.req.valid('query');
       const page = await tenant(c, (tx) =>
-        getImportWarnings(tx, c.var.caller.tenantId, userId, importId, offset, limit),
+        getImportWarnings(tx, c.var.caller.tenantId, userId, importId, offset, limit, code),
       );
       if (!page) return c.json(errorBody('not_found', 'Import not found'), 404);
-      return c.json(page, 200);
+      return c.json(code ? { ...page, code } : page, 200);
     },
   );
 
