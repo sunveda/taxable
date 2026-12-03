@@ -365,6 +365,25 @@ describe('Kraken ledgers', () => {
     expect(result.stats).toEqual({ rows: 3, imported: 0, skipped: 3 });
     expect(result.warnings).toEqual([]);
   });
+
+  it('keeps pending entries distinct across Kraken asset suffixes', () => {
+    const result = importCsv(
+      [
+        'txid,refid,time,type,asset,amount,fee',
+        ',R,2025-02-01 08:00:00,deposit,XETH,7,0',
+        ',R,2025-02-01 09:00:00,deposit,XETH.M,2,0',
+        'S,R,2025-02-01 11:00:00,deposit,ETH.S,10,0',
+        'M,M,2025-02-01 08:59:00,withdrawal,XETH,-2,0',
+        'W,W,2025-02-01 10:59:00,withdrawal,XETH,-10,0',
+      ].join('\n'),
+      { accountId: 'wallet' },
+    );
+    expect(result.events).toMatchObject([
+      { kind: 'external_deposit', received: { asset: 'ETH', quantity: '7' } },
+    ]);
+    expect(result.warnings.map(({ line, code }) => [line, code])).toEqual([[2, 'assumption']]);
+    expect(result.stats).toEqual({ rows: 5, imported: 1, skipped: 4 });
+  });
 });
 
 describe('Japan: 業界標準フォーマット', () => {

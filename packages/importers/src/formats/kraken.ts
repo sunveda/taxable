@@ -66,8 +66,8 @@ const UNSUPPORTED_TYPES = new Set(['margin', 'rollover', 'settled', 'adjustment'
 interface Row {
   line: number;
   txid: string;
-  /** Asset carried a staking/earn suffix (DOT.S, ETH2.S, USD.HOLD …). */
-  staked: boolean;
+  /** Kraken's staking/earn suffix, including the dot. Empty for spot assets. */
+  assetSuffix: string;
   refid: string;
   time: Timestamp;
   type: string;
@@ -106,7 +106,8 @@ export const krakenLedgersCsv: CsvImporter = {
     for (const { line, cells } of table.rows) {
       const refid = cells['refid'] || cells['txid'] || `line${line}`;
       const type = (cells['type'] ?? '').toLowerCase();
-      const asset = normalizeKrakenAsset(cells['asset'] ?? '');
+      const rawAsset = (cells['asset'] ?? '').trim().toUpperCase();
+      const asset = normalizeKrakenAsset(rawAsset);
       if (asset !== 'KFEE' && TRADE_TYPES.has(type)) tradeRefs.add(refid);
       const time = parseTimestamp(cells['time'], 'Z');
       const amount = parseAmount(cells['amount']);
@@ -133,7 +134,7 @@ export const krakenLedgersCsv: CsvImporter = {
       parsedRows.push({
         line,
         txid: cells['txid'] ?? '',
-        staked: (cells['asset'] ?? '').includes('.'),
+        assetSuffix: rawAsset.match(/\..*$/)?.[0] ?? '',
         refid,
         time,
         type,
@@ -415,16 +416,12 @@ const STAKING_WINDOW_MS = 14 * 24 * 3_600_000;
  * type and asset.
  */
 function findPendingDuplicates(rows: readonly Row[]): Set<Row> {
+  const fundingKey = (r: Row) => `${r.refid}|${r.type}|${r.asset}${r.assetSuffix}`;
   const credited = new Set(
-    rows
-      .filter((r) => FUNDING.has(r.type) && r.txid !== '')
-      .map((r) => `${r.refid}|${r.type}|${r.asset}`),
+    rows.filter((r) => FUNDING.has(r.type) && r.txid !== '').map(fundingKey),
   );
   return new Set(
-    rows.filter(
-      (r) =>
-        FUNDING.has(r.type) && r.txid === '' && credited.has(`${r.refid}|${r.type}|${r.asset}`),
-    ),
+    rows.filter((r) => FUNDING.has(r.type) && r.txid === '' && credited.has(fundingKey(r))),
   );
 }
 
@@ -439,13 +436,13 @@ function findStakingMoves(rows: readonly Row[], pendingDuplicates: ReadonlySet<R
   const internal = new Set<Row>();
   const funding = rows.filter((r) => FUNDING.has(r.type) && !pendingDuplicates.has(r));
   const ms = new Map(funding.map((r) => [r, Date.parse(r.time)]));
-  for (const s of funding.filter((r) => r.staked)) {
+  for (const s of funding.filter((r) => r.assetSuffix)) {
     internal.add(s);
     const wantType = s.type === 'deposit' ? 'withdrawal' : 'deposit';
     let best: Row | null = null;
     let bestGap = Infinity;
     for (const c of funding) {
-      if (c.staked || internal.has(c) || c.type !== wantType || c.asset !== s.asset) continue;
+      if (c.assetSuffix || internal.has(c) || c.type !== wantType || c.asset !== s.asset) continue;
       // Staking: spot withdrawal precedes the staking deposit. Unstaking: the reverse.
       const gap = s.type === 'deposit' ? ms.get(s)! - ms.get(c)! : ms.get(c)! - ms.get(s)!;
       if (gap < 0 || gap > STAKING_WINDOW_MS) continue;
