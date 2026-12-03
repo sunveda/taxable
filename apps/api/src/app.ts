@@ -1083,7 +1083,43 @@ export function createApp(database: Database) {
         'Preview a hypothetical crypto sale for fiat. Supply total gross proceeds and an optional fiat selling fee in the reporting currency. Only ledger activity, opening positions and quotes through asOf are used. The projection writes no event or report.',
       request: {
         params: UserIdParams,
-        body: { content: { 'application/json': { schema: DisposalPreviewBody } } },
+        body: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: DisposalPreviewBody,
+              examples: {
+                usFifo: {
+                  summary: 'US FIFO sale with a USD selling fee',
+                  value: {
+                    jurisdiction: 'us',
+                    methods: { default: 'FIFO' },
+                    accountId: 'wallet',
+                    asset: 'BTC',
+                    quantity: '0.25',
+                    proceeds: '250',
+                    currency: 'USD',
+                    sellingFee: '2.50',
+                    asOf: '2025-06-01T12:00:00Z',
+                  },
+                },
+                jpMovingAverage: {
+                  summary: 'Japanese moving-average sale in JPY',
+                  value: {
+                    jurisdiction: 'jp',
+                    methods: { default: 'MOVING_AVERAGE' },
+                    accountId: 'wallet',
+                    asset: 'ETH',
+                    quantity: '0.5',
+                    proceeds: '30000',
+                    currency: 'JPY',
+                    asOf: '2025-06-01T21:00:00+09:00',
+                  },
+                },
+              },
+            },
+          },
+        },
       },
       responses: {
         200: ok(DisposalPreviewResult, 'Provisional sale, lot allocations and calculation issues'),

@@ -122,6 +122,48 @@ describe('hypothetical disposal preview', () => {
       json: { ...proposal, ...changes },
     });
 
+  it('executes both published OpenAPI examples with a seeded ledger', async () => {
+    const route = '/v1/users/{userId}/preview-disposal';
+    type Examples = Record<'usFifo' | 'jpMovingAverage', { value: unknown }>;
+    type RequestBody = {
+      required: boolean;
+      content: { 'application/json': { examples: Examples } };
+    };
+    const document = (await (await call('GET', '/v1/openapi.json', { key: null })).json()) as {
+      paths: Record<typeof route, { post: { requestBody: RequestBody } }>;
+    };
+    const request = document.paths[route].post.requestBody;
+    expect(request.required).toBe(true);
+    const examples = request.content['application/json'].examples;
+    const owner = await newUser();
+    const url = route.replace('{userId}', owner);
+    expect((await call('POST', url)).status).toBe(400);
+    const imported = await importCsv(
+      owner,
+      [
+        header,
+        '2025-01-01T00:00:00Z,trade,USD,400,BTC,1,us-buy',
+        '2025-01-01T00:00:00Z,trade,JPY,40000,ETH,1,jp-buy',
+      ].join('\n'),
+      'wallet',
+    );
+    expect(imported.status).toBe(201);
+    for (const [example, expected] of [
+      [
+        examples.usFifo,
+        { reportingCurrency: 'USD', costBasis: '100', sellingCosts: '2.5', gain: '147.5' },
+      ],
+      [
+        examples.jpMovingAverage,
+        { reportingCurrency: 'JPY', costBasis: '20000', sellingCosts: '0', gain: '10000' },
+      ],
+    ] as const) {
+      const response = await call('POST', url, { json: example.value });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ hypothetical: true, ...expected });
+    }
+  });
+
   it('quotes FIFO lot terms and fees after same-instant sales without changing the ledger or archive', async () => {
     const owner = await newUser();
     expect(
