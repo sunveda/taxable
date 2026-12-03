@@ -57,6 +57,75 @@ describe('canonical CSV', () => {
 });
 
 describe('Coinbase', () => {
+  const feeHeader =
+    'ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Subtotal,Notes,Fees and/or Spread';
+  const feeRow = (id: string, type: string, currency: string, fee: string) =>
+    [
+      id,
+      '2025-01-02 10:00:00 UTC',
+      type,
+      'ETH',
+      '1',
+      currency,
+      '20',
+      'Converted 1 ETH to 2 SOL',
+      fee,
+    ].join(',');
+
+  it.each([
+    ['Buy', 'USD', 'unreadable', 'Fees and/or Spread'],
+    ['Advanced Trade Sell', 'USD', 'unreadable', 'Fees and/or Spread'],
+    ['Convert', 'USD', 'unreadable', 'Fees and/or Spread'],
+    ['Convert', '', '0.25', 'Price Currency'],
+  ])(
+    'reports an unusable %s trade fee without losing adjacent trades',
+    (type, currency, fee, column) => {
+      const result = importCsv(
+        [
+          feeHeader,
+          feeRow('first', 'Sell', 'USD', '-0.50'),
+          feeRow('bad', type, currency, fee),
+          feeRow('last', 'Buy', 'USD', ''),
+        ].join('\n'),
+        { accountId: 'cb' },
+      );
+      expect(result.warnings).toEqual([
+        { line: 3, code: 'invalid_number', message: expect.stringContaining(column) },
+      ]);
+      expect(result.stats).toEqual({ rows: 3, imported: 2, skipped: 0 });
+      expect(result.events.map((event) => event.id)).toEqual([
+        'coinbase:cb:first',
+        'coinbase:cb:last',
+      ]);
+      expect(result.events[0]).toMatchObject({ fee: { asset: 'fiat:USD', quantity: '0.5' } });
+      expect(result.events[1]).not.toHaveProperty('fee');
+    },
+  );
+
+  it('accepts conversions with a zero or absent fee even without a price currency', () => {
+    for (const fee of ['0', '']) {
+      const result = importCsv([feeHeader, feeRow('convert', 'Convert', '', fee)].join('\n'), {
+        accountId: 'cb',
+      });
+      expect(result.warnings).toEqual([]);
+      expect(result.events[0]).toMatchObject({
+        kind: 'trade',
+        received: { asset: 'SOL', quantity: '2' },
+      });
+      expect(result.events[0]).not.toHaveProperty('fee');
+    }
+    const noFeeColumn = importCsv(
+      [
+        feeHeader.replace(',Fees and/or Spread', ''),
+        feeRow('buy', 'Buy', 'USD', '').slice(0, -1),
+      ].join('\n'),
+      { accountId: 'cb' },
+    );
+    expect(noFeeColumn.warnings).toEqual([]);
+    expect(noFeeColumn.events).toHaveLength(1);
+    expect(noFeeColumn.events[0]).not.toHaveProperty('fee');
+  });
+
   const csv = [
     'Transactions',
     'User,Jane Doe,00000000-0000-0000-0000-000000000000',

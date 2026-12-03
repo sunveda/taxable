@@ -2,7 +2,7 @@ import type { AssetAmount, LedgerEvent } from '@svdt/domain';
 import { isFiatTicker, normalizeTicker } from '../assets';
 import type { CsvTable } from '../csv';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from '../types';
-import { parseAmount, parseTimestamp, RowIds } from '../values';
+import { parseAmount, parseAmountOrZero, parseTimestamp, RowIds } from '../values';
 import { countLines } from './canonical';
 
 /**
@@ -78,7 +78,6 @@ export const coinbaseCsv: CsvImporter = {
       const priceCurrency = (cells['Price Currency'] ?? '').trim();
       const price = parseAmount(cells['Price at Transaction']);
       const subtotal = parseAmount(cells['Subtotal'])?.abs() ?? null;
-      const fees = parseAmount(cells['Fees and/or Spread'])?.abs() ?? null;
       if (!qty) return warn('invalid_number', 'Quantity Transacted is missing or not a number.');
       const id = cells['ID'] ? `coinbase:${accountId}:${cells['ID']}` : rowIds.next(cells);
       const sourceRef = `line ${line}`;
@@ -89,23 +88,31 @@ export const coinbaseCsv: CsvImporter = {
         rowValue && isFiatTicker(priceCurrency)
           ? { ...a, value: { amount: rowValue.toFixed(), currency: priceCurrency.toUpperCase() } }
           : a;
-      const feeAmount: AssetAmount | undefined =
-        fees && !fees.isZero() && priceCurrency
-          ? { asset: normalizeTicker(priceCurrency), quantity: fees.toFixed() }
-          : undefined;
-      const feePart = feeAmount ? { fee: feeAmount } : {};
       const base = { asset, quantity: qty.toFixed() };
 
       if (INTERNAL.has(t) || ((t === 'deposit' || t === 'withdrawal') && isFiatTicker(assetRaw))) {
         skipped++;
         return;
       }
-      if (BUY.has(t) || SELL.has(t)) {
+      const isBuy = BUY.has(t);
+      const isBuyOrSell = isBuy || SELL.has(t);
+      let fee: AssetAmount | undefined;
+      if (isBuyOrSell || t === 'convert') {
+        const fees = parseAmountOrZero(cells['Fees and/or Spread']);
+        if (!fees) return warn('invalid_number', 'Fees and/or Spread is not a number.');
+        if (!fees.isZero()) {
+          if (!priceCurrency)
+            return warn('invalid_number', 'A nonzero Fees and/or Spread needs a Price Currency.');
+          fee = { asset: normalizeTicker(priceCurrency), quantity: fees.abs().toFixed() };
+        }
+      }
+      const feePart = fee ? { fee } : {};
+      if (isBuyOrSell) {
         if (!rowValue || !priceCurrency)
           return warn('invalid_number', `${type} row has no Subtotal or price.`);
         const counter = { asset: normalizeTicker(priceCurrency), quantity: rowValue.toFixed() };
         events.push(
-          BUY.has(t)
+          isBuy
             ? {
                 kind: 'trade',
                 id,
