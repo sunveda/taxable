@@ -69,6 +69,12 @@ const ja = {
     skipped: (n: number) => `スキップ ${n}件`,
     conflicts: (n: number) => `別の口座と重複したため未登録 ${n}件`,
     warnings: '注意が必要な行',
+    savedWarnings: (count: number) => `注意事項 ${count}件（新しいタブ）`,
+    noWarnings: 'この取り込みには注意事項がありません。',
+    previousWarnings: '前の注意事項',
+    nextWarnings: '次の注意事項',
+    warningRange: (first: number, last: number, total: number) =>
+      `全${total}件中 ${first}〜${last}件`,
     line: (n: number | null) => (n === null ? 'ファイル全体' : `${n}行目`),
     history: '取り込み履歴',
     downloadMatchingImports: '該当する取り込み履歴をすべてダウンロード（JSON）',
@@ -329,6 +335,13 @@ const en: Dict = {
     skipped: (n: number) => `${n} skipped`,
     conflicts: (n: number) => `${n} not saved: id already used by another account`,
     warnings: 'Rows that need attention',
+    savedWarnings: (count: number) =>
+      `${count} warning${count === 1 ? '' : 's'} (opens in a new tab)`,
+    noWarnings: 'This import has no warnings.',
+    previousWarnings: 'Previous warnings',
+    nextWarnings: 'Next warnings',
+    warningRange: (first: number, last: number, total: number) =>
+      `Warnings ${first}–${last} of ${total}`,
     line: (n: number | null) => (n === null ? 'File' : `Line ${n}`),
     history: 'Past imports',
     downloadMatchingImports: 'Download matching imports (JSON)',

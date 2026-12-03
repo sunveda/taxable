@@ -223,6 +223,49 @@ describe('import → fix queue → override → recalculate', () => {
   });
 });
 
+describe('saved import warnings', () => {
+  it('returns original rows in bounded pages and scopes details to the owner', async () => {
+    const userId = await newUser();
+    const other = await newUser();
+    const csv =
+      CSV.trimEnd() +
+      '\n' +
+      Array.from({ length: 53 }, (_, i) => `bad-${i},trade,USD,1,BTC,1,,,bad${i}`).join('\n');
+    const uploaded = await importCsv(userId, csv);
+    expect(uploaded.status).toBe(201);
+    const { importId, warnings } = (await uploaded.json()) as {
+      importId: string;
+      warnings: unknown[];
+    };
+    expect(warnings).toHaveLength(53);
+    const path = (id: string) => `/v1/users/${id}/imports/${importId}/warnings`;
+    const first = await call('GET', path(userId));
+    expect(first.status).toBe(200);
+    expect(await first.json()).toEqual({
+      accountName: 'coinbase',
+      filename: 'history.csv',
+      total: 53,
+      data: warnings.slice(0, 50),
+    });
+    expect(await (await call('GET', path(userId) + '?offset=50&limit=2')).json()).toMatchObject({
+      total: 53,
+      data: warnings.slice(50, 52),
+    });
+    expect(await (await call('GET', path(userId) + '?offset=100')).json()).toMatchObject({
+      total: 53,
+      data: [],
+    });
+    expect((await call('GET', path(userId) + '?limit=101')).status).toBe(400);
+    expect((await call('GET', path(other))).status).toBe(404);
+    expect((await call('GET', path(userId), { key: keyB })).status).toBe(404);
+    const summary = (await (await call('GET', `/v1/users/${userId}/imports`)).json()) as {
+      data: Record<string, unknown>[];
+    };
+    expect(summary.data[0]).toMatchObject({ id: importId, warningCount: 53 });
+    expect(summary.data[0]).not.toHaveProperty('warnings');
+  });
+});
+
 describe('validation and errors', () => {
   it('rejects bad input with 400 and a readable message', async () => {
     const userId = await newUser();

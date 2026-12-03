@@ -39,7 +39,7 @@ export default async function ImportPage() {
         <ImportForm lang={session.lang} formats={formats} accounts={accounts} />
       </section>
       <section className="card">
-        <h2>{tr.history}</h2>
+        <h2 id="history">{tr.history}</h2>
         {imports === null ? (
           <HistoryUnavailable lang={session.lang} />
         ) : (

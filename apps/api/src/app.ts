@@ -4,6 +4,7 @@ import {
   authenticate,
   createUser,
   getUser,
+  getImportWarnings,
   listEvents,
   listImports,
   listOverrides,
@@ -36,6 +37,9 @@ import {
   EventPageSchema,
   EventsQuery,
   ImportQuery,
+  ImportIdParams,
+  WarningPageQuery,
+  WarningPageSchema,
   ImportListSchema,
   ImportSchema,
   OkSchema,
@@ -278,6 +282,31 @@ export function createApp(database: Database) {
       });
       if (!rows) return c.json(noUser, 404);
       return c.json({ data: rows }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/v1/users/{userId}/imports/{importId}/warnings',
+      security,
+      description: 'Saved warnings for one import, in original order.',
+      request: { params: ImportIdParams, query: WarningPageQuery },
+      responses: {
+        200: ok(WarningPageSchema, 'A page of import warnings'),
+        400: err('Invalid request'),
+        401: err('Missing or invalid API key'),
+        404: err('Import not found'),
+      },
+    }),
+    async (c) => {
+      const { userId, importId } = c.req.valid('param');
+      const { offset, limit } = c.req.valid('query');
+      const page = await tenant(c, (tx) =>
+        getImportWarnings(tx, c.var.caller.tenantId, userId, importId, offset, limit),
+      );
+      if (!page) return c.json(errorBody('not_found', 'Import not found'), 404);
+      return c.json(page, 200);
     },
   );
 

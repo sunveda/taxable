@@ -151,7 +151,14 @@ export function ImportHistory({
                   <td className="num">{tr.imported(receipt.stats.imported)}</td>
                   <td className="num">
                     {receipt.warningCount ? (
-                      <span className="badge warn">{receipt.warningCount}</span>
+                      <a
+                        className="badge warn"
+                        href={`/import/warnings/${encodeURIComponent(receipt.id)}`}
+                        target="_blank"
+                        rel="noopener"
+                      >
+                        {tr.savedWarnings(receipt.warningCount)}
+                      </a>
                     ) : (
                       '0'
                     )}
