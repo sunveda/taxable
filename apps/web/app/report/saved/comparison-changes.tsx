@@ -1,3 +1,4 @@
+import { selectFigure } from '@svdt/tax-engine/figure-path';
 import Link from 'next/link';
 import type { SavedReportComparison } from '../../../lib/api-types';
 import { t, type Lang } from '../../../lib/i18n';
@@ -8,14 +9,29 @@ export function ComparisonChanges({
   pathname,
   query,
   offset,
+  savedAfter,
 }: {
   result: SavedReportComparison;
   lang: Lang;
   pathname: string;
   query: Record<string, string>;
   offset: string;
+  savedAfter: boolean;
 }) {
   const tr = t(lang).report;
+  function value(id: string | undefined, path: string, amount: unknown) {
+    const text = <code>{JSON.stringify(amount)}</code>;
+    return id && typeof amount === 'string' && selectFigure(path) ? (
+      <Link
+        prefetch={false}
+        href={{ pathname: '/report/saved/' + id + '/figures', query: { path } }}
+      >
+        {text}
+      </Link>
+    ) : (
+      text
+    );
+  }
   return (
     <>
       <h2>{tr.inputsChanged}</h2>
@@ -49,14 +65,14 @@ export function ComparisonChanges({
                     {change.change === 'added' ? (
                       <em>{tr.absent}</em>
                     ) : (
-                      <code>{JSON.stringify(change.before)}</code>
+                      value(result.before, change.path, change.before)
                     )}
                   </td>
                   <td>
                     {change.change === 'removed' ? (
                       <em>{tr.absent}</em>
                     ) : (
-                      <code>{JSON.stringify(change.after)}</code>
+                      value(savedAfter ? result.after : undefined, change.path, change.after)
                     )}
                   </td>
                 </tr>

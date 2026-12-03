@@ -4,6 +4,7 @@ import type { LedgerEvent } from '@svdt/domain';
 import type { TransferMatch } from '@svdt/importers';
 import type { CalculationResult } from '@svdt/tax-engine';
 import { traceLotHistory } from '@svdt/tax-engine';
+import { selectFigure } from '@svdt/tax-engine/figure-path';
 import { verifyReport } from './report-provenance';
 
 const row = z.record(z.string(), z.unknown());
@@ -55,23 +56,6 @@ export function collectSavedSources(
       .filter(({ event }) => referenced.has(event.id) && event.sourceRef)
       .map(({ event, importId }) => [event.id, { importId, sourceRef: event.sourceRef! }] as const),
   );
-}
-
-const fieldsByCollection = {
-  disposals: ['proceeds', 'costBasis', 'gain', 'sellingCosts', 'quantity'],
-  'summary/form8949': ['proceeds', 'costBasis', 'gain'],
-  income: ['value', 'quantity'],
-  expenses: ['value', 'quantity'],
-  lots: ['costBasis', 'quantity'],
-} as const;
-
-function selectFigure(path: string) {
-  const parsed = /^\/(.+)\/(0|[1-9]\d*)\/([a-zA-Z]+)$/.exec(path);
-  if (!parsed || !Object.hasOwn(fieldsByCollection, parsed[1]!)) return null;
-  const collection = parsed[1] as keyof typeof fieldsByCollection;
-  const field = parsed[3]!;
-  const fields: readonly string[] = fieldsByCollection[collection];
-  return fields.includes(field) ? { collection, index: Number(parsed[2]), field } : null;
 }
 
 export const ExplainFigureQuery = z.object({

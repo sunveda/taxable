@@ -230,6 +230,34 @@ export interface Calculation {
   summary: Summary;
 }
 
+export interface SavedFigure {
+  reportId: string;
+  path: string;
+  value: string;
+  unit: string;
+  reportingCurrency: string;
+  row: Record<string, unknown>;
+  disposal: Disposal | null;
+  lotHistory: { status: 'recorded' | 'incomplete' | 'not_applicable'; lots: Lot[] };
+  sourceTransactions: { eventId: string; archivedSourceHref: string | null }[];
+  rulePack: Calculation['rulePack'];
+  rules: {
+    id: string;
+    citation: {
+      summary: string;
+      source: string;
+      url?: string;
+      reviewStatus: 'draft' | 'reviewed';
+    } | null;
+  }[];
+}
+export interface ArchivedSourceRows {
+  eventId: string;
+  filename: string | null;
+  sha256: string;
+  sourceRows: NonNullable<EventRow['sourceRows']>;
+}
+
 export interface SavedReportComparison {
   before: string;
   after: string;

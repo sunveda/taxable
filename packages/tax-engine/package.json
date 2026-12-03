@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./figure-path": "./src/figure-path.ts",
     "./report-provenance": "./src/report-provenance.ts"
   },
   "scripts": {
