@@ -1,5 +1,8 @@
 import { z } from '@hono/zod-openapi';
 import { getRulePack } from '@svdt/rule-packs';
+import type { LedgerEvent } from '@svdt/domain';
+import type { TransferMatch } from '@svdt/importers';
+import type { CalculationResult } from '@svdt/tax-engine';
 import { traceLotHistory } from '@svdt/tax-engine';
 import { verifyReport } from './report-provenance';
 
@@ -30,6 +33,29 @@ const archive = z.object({
   summary: z.object({ form8949: z.array(z.looseObject({ disposalId: z.string() })).optional() }),
   transferMatches: z.array(match),
 });
+
+/** Preserve only import references reachable from the report's recorded rows. */
+export function collectSavedSources(
+  ledger: readonly { event: LedgerEvent; importId: string }[],
+  report: Pick<CalculationResult, 'disposals' | 'income' | 'expenses' | 'lots'>,
+  matches: readonly Pick<TransferMatch, 'transferId' | 'withdrawalId' | 'depositId'>[],
+) {
+  const referenced = new Set<string>();
+  for (const rows of [report.disposals, report.income, report.expenses, report.lots]) {
+    for (const row of rows) if (row.eventId !== null) referenced.add(row.eventId);
+  }
+  for (const item of matches) {
+    if (referenced.has(item.transferId)) {
+      referenced.add(item.withdrawalId);
+      referenced.add(item.depositId);
+    }
+  }
+  return Object.fromEntries(
+    ledger
+      .filter(({ event }) => referenced.has(event.id) && event.sourceRef)
+      .map(({ event, importId }) => [event.id, { importId, sourceRef: event.sourceRef! }] as const),
+  );
+}
 
 const fieldsByCollection = {
   disposals: ['proceeds', 'costBasis', 'gain', 'sellingCosts', 'quantity'],
@@ -72,7 +98,13 @@ export const FigureExplanation = z
       status: z.enum(['recorded', 'incomplete', 'not_applicable']),
       lots: z.array(row),
     }),
-    sourceTransactions: z.array(z.object({ eventId: z.string(), currentLedgerHref: z.string() })),
+    sourceTransactions: z.array(
+      z.object({
+        eventId: z.string(),
+        currentLedgerHref: z.string(),
+        archivedSourceHref: z.string().nullable(),
+      }),
+    ),
     transferMatches: z.array(match),
     rulePack: archive.shape.rulePack,
     rules: z.array(
@@ -97,6 +129,7 @@ export function explainSavedFigure(
   reportId: string,
   userId: string,
   path: string,
+  sourceRefs: Record<string, unknown> | null,
 ): z.infer<typeof FigureExplanation> | null {
   const { payload } = verifyReport(raw, reportId);
   const report = archive.parse(payload);
@@ -160,6 +193,15 @@ export function explainSavedFigure(
     transferMatches,
     sourceTransactions: [...eventIds].map((eventId) => ({
       eventId,
+      archivedSourceHref:
+        sourceRefs && Object.hasOwn(sourceRefs, eventId)
+          ? '/v1/users/' +
+            encodeURIComponent(userId) +
+            '/calculations/' +
+            reportId +
+            '/sources?' +
+            new URLSearchParams({ eventId })
+          : null,
       currentLedgerHref:
         '/v1/users/' +
         encodeURIComponent(userId) +

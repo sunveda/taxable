@@ -21,6 +21,20 @@ export async function getSavedCalculation(tx: Tx, tenantId: string, userId: stri
   return row;
 }
 
+/** Source references are only needed for a provenance lookup. Keep report downloads and comparisons small. */
+export async function getSavedCalculationEvidence(
+  tx: Tx,
+  tenantId: string,
+  userId: string,
+  id: string,
+) {
+  const [row] = await tx
+    .select({ reportJson: reports.reportJson, sourceRefs: reports.sourceRefs })
+    .from(reports)
+    .where(and(eq(reports.tenantId, tenantId), eq(reports.userId, userId), eq(reports.id, id)));
+  return row;
+}
+
 export function listSavedCalculations(tx: Tx, tenantId: string, userId: string, cursor?: string) {
   return tx
     .select({

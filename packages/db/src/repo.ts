@@ -215,7 +215,12 @@ export async function saveImport(tx: Tx, input: SaveImportInput): Promise<SaveIm
 
 export async function getImportSource(tx: Tx, tenantId: string, userId: string, importId: string) {
   const [source] = await tx
-    .select({ filename: imports.filename, content: rawBlobs.content })
+    .select({
+      filename: imports.filename,
+      importerId: imports.importerId,
+      sha256: imports.sha256,
+      content: rawBlobs.content,
+    })
     .from(imports)
     .innerJoin(
       rawBlobs,
@@ -376,12 +381,17 @@ export async function listImports(tx: Tx, tenantId: string, userId: string): Pro
 
 /** The user's whole normalized ledger, for a calculation. */
 export async function loadLedger(tx: Tx, tenantId: string, userId: string): Promise<LedgerEvent[]> {
+  return (await loadLedgerWithImports(tx, tenantId, userId)).map((row) => row.event);
+}
+
+/** Capture import ownership and the normalized event in the same ordered query. */
+export async function loadLedgerWithImports(tx: Tx, tenantId: string, userId: string) {
   const rows = await tx
-    .select({ payload: events.payload })
+    .select({ payload: events.payload, importId: events.importId })
     .from(events)
     .where(and(eq(events.tenantId, tenantId), eq(events.userId, userId)))
     .orderBy(asc(events.occurredAt), asc(events.id));
-  return rows.map((r) => r.payload as LedgerEvent);
+  return rows.map((row) => ({ event: row.payload as LedgerEvent, importId: row.importId }));
 }
 
 // --- Overrides --------------------------------------------------------------------------

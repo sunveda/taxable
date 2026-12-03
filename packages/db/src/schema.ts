@@ -170,6 +170,8 @@ export const savedCalculations = svdt.table(
     taxYear: integer('tax_year').notNull(),
     savedAt: ts('saved_at').notNull().defaultNow(),
     reportJson: text('report_json').notNull(),
+    sourceRefs:
+      jsonb('source_refs').$type<Record<string, { importId: string; sourceRef: string }>>(),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.userId, t.id] })],
 );

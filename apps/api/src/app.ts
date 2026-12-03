@@ -1,8 +1,14 @@
+import { hash } from 'node:crypto';
 import { ledgerExportRoute, selectionExportRoute, exportLedger } from './ledger-export';
 import { normalizeOpeningBalances } from './opening-balances';
 import { normalizeQuotes } from './price-snapshots';
 import { compareSavedReports } from './report-comparison';
-import { ExplainFigureQuery, FigureExplanation, explainSavedFigure } from './report-explanation';
+import {
+  collectSavedSources,
+  ExplainFigureQuery,
+  FigureExplanation,
+  explainSavedFigure,
+} from './report-explanation';
 import { reportCorrectionHistory } from '@svdt/tax-engine/report-provenance';
 import { digest, sealReport, verifyReport } from './report-provenance';
 import { unreportedSalesWorksheet, WorksheetInputError } from './unreported-sales';
@@ -21,6 +27,7 @@ import {
   saveCalculation,
   listSavedCalculations,
   getSavedCalculation,
+  getSavedCalculationEvidence,
   savePriceSnapshot,
   listBrokerStatements,
   saveBrokerStatement,
@@ -29,7 +36,7 @@ import {
   listEvents,
   listImports,
   listOverrides,
-  loadLedger,
+  loadLedgerWithImports,
   overrideTargetExists,
   purgeUser,
   saveImport,
@@ -75,6 +82,8 @@ import {
   SavedCalculationPage,
   SavedCalculationParams,
   SavedCalculationQuery,
+  SavedSourceQuery,
+  SavedSourceRows,
   OpeningBalanceBody,
   OpeningBalanceMeta,
   OpeningBalanceParams,
@@ -857,7 +866,12 @@ export function createApp(database: Database) {
   );
 
   // --- Calculations -----------------------------------------------------------------------
-  async function computeReport(c: Context<Env>, userId: string, body: z.infer<typeof PreviewBody>) {
+  async function computeReport(
+    c: Context<Env>,
+    userId: string,
+    body: z.infer<typeof PreviewBody>,
+    captureSources = false,
+  ) {
     const { tenantId } = c.var.caller;
     if (body.unreportedSales) {
       c.header('Cache-Control', 'private, no-store');
@@ -910,7 +924,7 @@ export function createApp(database: Database) {
                 body.taxYear,
               )
             : [],
-          ledger: await loadLedger(tx, tenantId, userId),
+          ledger: await loadLedgerWithImports(tx, tenantId, userId),
           overrides: await listOverrides(tx, tenantId, userId),
         };
       },
@@ -934,7 +948,8 @@ export function createApp(database: Database) {
         errorBody('statement_scope', 'Use the tax year of the selected statement'),
         422,
       );
-    const matched = matchTransfers(data.ledger);
+    const ledger = data.ledger.map((row) => row.event);
+    const matched = matchTransfers(ledger);
     const overrides: Override[] = data.overrides.map((o) => ({
       id: o.id,
       eventId: o.eventId,
@@ -1002,7 +1017,7 @@ export function createApp(database: Database) {
           : null,
       };
       const sealed = sealReport(payload, {
-        ledger: data.ledger,
+        ledger,
         overrides,
         prices: input.prices ?? [],
         openingPositions: data.openingBalance
@@ -1018,7 +1033,12 @@ export function createApp(database: Database) {
         },
         brokerEvidence,
       });
-      return { report: sealed };
+      return {
+        report: sealed,
+        sourceRefs: captureSources
+          ? collectSavedSources(data.ledger, result, report.transferMatches)
+          : null,
+      };
     } catch (e) {
       if (e instanceof WorksheetInputError)
         return c.json(errorBody('worksheet_review', e.message), 422);
@@ -1056,7 +1076,7 @@ export function createApp(database: Database) {
       const { userId } = c.req.valid('param');
       const body = c.req.valid('json');
       const { tenantId } = c.var.caller;
-      const computed = await computeReport(c, userId, body);
+      const computed = await computeReport(c, userId, body, !!body.archiveReportId);
       if (!('report' in computed)) return computed;
       const sealed = computed.report;
       if (body.archiveReportId) {
@@ -1076,6 +1096,7 @@ export function createApp(database: Database) {
             jurisdiction: body.jurisdiction,
             taxYear: sealed.taxYear,
             reportJson: JSON.stringify(sealed),
+            sourceRefs: computed.sourceRefs,
           }),
         );
         if (!saved) return c.json(noUser, 404);
@@ -1248,7 +1269,7 @@ export function createApp(database: Database) {
       const { userId, reportId } = c.req.valid('param');
       const { path } = c.req.valid('query');
       const saved = await tenant(c, (tx) =>
-        getSavedCalculation(tx, c.var.caller.tenantId, userId, reportId),
+        getSavedCalculationEvidence(tx, c.var.caller.tenantId, userId, reportId),
       );
       if (!saved) return c.json(errorBody('not_found', 'No such saved report'), 404);
       try {
@@ -1257,6 +1278,7 @@ export function createApp(database: Database) {
           reportId,
           userId,
           path,
+          saved.sourceRefs,
         );
         if (!explanation)
           return c.json(errorBody('not_found', 'No such figure in the saved report'), 404);
@@ -1270,6 +1292,68 @@ export function createApp(database: Database) {
           409,
         );
       }
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/v1/users/{userId}/calculations/{reportId}/sources',
+      security,
+      description:
+        'Read the original CSV rows for an event referenced by a saved figure, using the import recorded when the archive was first saved.',
+      request: { params: SavedCalculationParams, query: SavedSourceQuery },
+      responses: {
+        200: ok(SavedSourceRows, 'Source rows at archive time'),
+        400: err('Invalid request'),
+        401: err('Authentication required'),
+        404: err('No archived source for this event'),
+        409: err('Unreadable archive or source'),
+      },
+    }),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      const { userId, reportId } = c.req.valid('param');
+      const { eventId } = c.req.valid('query');
+      const { tenantId } = c.var.caller;
+      const saved = await tenant(c, (tx) =>
+        getSavedCalculationEvidence(tx, tenantId, userId, reportId),
+      );
+      if (!saved) return c.json(errorBody('not_found', 'No such saved report'), 404);
+      try {
+        verifyReport(JSON.parse(saved.reportJson), reportId);
+      } catch {
+        return c.json(
+          errorBody(
+            'invalid_saved_calculation',
+            'The saved calculation could not be verified or read',
+          ),
+          409,
+        );
+      }
+      if (!saved.sourceRefs || !Object.hasOwn(saved.sourceRefs, eventId))
+        return c.json(errorBody('not_found', 'No archived source for this event'), 404);
+      const reference = saved.sourceRefs[eventId]!;
+      const source = await tenant(c, (tx) =>
+        getImportSource(tx, tenantId, userId, reference.importId),
+      );
+      const valid = source && hash('sha256', source.content) === source.sha256;
+      const rows = valid && readSourceRows(source.content, source.importerId, reference.sourceRef);
+      if (!source || !rows)
+        return c.json(
+          errorBody('invalid_saved_source', 'The archived source rows could not be read'),
+          409,
+        );
+      return c.json(
+        {
+          eventId,
+          importId: reference.importId,
+          filename: source.filename,
+          sha256: source.sha256,
+          sourceRows: rows,
+        },
+        200,
+      );
     },
   );
 

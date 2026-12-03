@@ -131,6 +131,8 @@ describe('meta', () => {
         '/v1/users/{userId}/overrides',
         '/v1/users/{userId}/calculations',
         '/v1/users/{userId}/calculations/{reportId}/compare',
+        '/v1/users/{userId}/calculations/{reportId}/explain',
+        '/v1/users/{userId}/calculations/{reportId}/sources',
       ]),
     );
   });
@@ -1698,8 +1700,12 @@ describe('saved calculation history', () => {
     expect(await historical.json()).toMatchObject({
       reportId: id,
       value: '397.5',
+      sourceTransactions: [{ archivedSourceHref: null }, { archivedSourceHref: null }],
       lotHistory: { status: 'recorded' },
     });
+    expect(
+      (await call('GET', path + '/sources?eventId=canonical:coinbase:t2', { key })).status,
+    ).toBe(404);
     const comparePath = `/v1/users/${userId}/calculations/${id}/compare?after=`;
     expect((await call('GET', comparePath + id, { key })).status).toBe(200);
     // A valid historical document stored under the wrong key must fail identity verification.
@@ -1807,6 +1813,13 @@ describe('saved calculation history', () => {
       'canonical:second:sale',
     ]);
     for (const source of evidence.sourceTransactions) {
+      expect(source.archivedSourceHref).toBeTruthy();
+      const saved = await call('GET', source.archivedSourceHref!);
+      expect(saved.status).toBe(200);
+      expect(await saved.json()).toMatchObject({
+        eventId: source.eventId,
+        sourceRows: { rows: [{ line: expect.any(Number) }] },
+      });
       const result = await call('GET', source.currentLedgerHref);
       expect(result.status).toBe(200);
       expect(await result.json()).toMatchObject({
@@ -1829,6 +1842,78 @@ describe('saved calculation history', () => {
     expect((await call('GET', at(pointer).replace(owner, await newUser()))).status).toBe(404);
     await importCsv(owner, CSV, 'later');
     expect(await (await call('GET', at(pointer))).json()).toEqual(evidence);
+  });
+
+  it('keeps the first archived import after a correction, retry and user purge', async () => {
+    const owner = await newUser();
+    const csv = [
+      'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,id,memo',
+      '2024-01-01T12:00:00Z,trade,USD,100,BTC,1,buy,purchase',
+      '2025-02-05T10:00:00Z,trade,BTC,1,USD,310,sell,"desk A, original"',
+    ].join('\n');
+    const imported = ImportSchema.parse(await (await importCsv(owner, csv)).json());
+    const path = '/v1/users/' + owner + '/calculations';
+    const settings = { jurisdiction: 'us', taxYear: 2025 };
+    const current = async () =>
+      verifyReport(await (await call('POST', path, { json: settings })).json()).provenance.reportId;
+    const save = (id: string) => call('POST', path, { json: { ...settings, archiveReportId: id } });
+    const first = await current();
+    expect((await save(first)).status).toBe(200);
+    const report = path + '/' + first;
+    const eventId = 'canonical:coinbase:sell';
+    const explanation = FigureExplanation.parse(
+      await (await call('GET', report + '/explain?path=/disposals/0/proceeds')).json(),
+    );
+    const source = explanation.sourceTransactions.find((row) => row.eventId === eventId)!;
+    const url = source.archivedSourceHref!;
+    const before = await call('GET', url);
+    expect(before.status).toBe(200);
+    expect(before.headers.get('Cache-Control')).toBe('private, no-store');
+    const bytes = await before.text();
+    expect(JSON.parse(bytes)).toMatchObject({
+      eventId,
+      importId: imported.importId,
+      sha256: imported.sha256,
+      filename: 'history.csv',
+      sourceRows: {
+        header: csv.split('\n')[0]!.split(','),
+        rows: [
+          {
+            line: 3,
+            fields: [
+              '2025-02-05T10:00:00Z',
+              'trade',
+              'BTC',
+              '1',
+              'USD',
+              '310',
+              'sell',
+              'desk A, original',
+            ],
+          },
+        ],
+      },
+    });
+    // The memo is ignored by the importer. A retry can match the same calculation even though the raw bytes changed.
+    const memo = csv.replace('desk A, original', 'desk B, updated');
+    await importCsv(owner, memo);
+    expect(await current()).toBe(first);
+    expect((await save(first)).status).toBe(200);
+    expect(await (await call('GET', url)).text()).toBe(bytes);
+    expect(await (await call('GET', source.currentLedgerHref)).text()).toContain('desk B, updated');
+    // A changed amount yields a new archive, whose reference resolves independently.
+    await importCsv(owner, memo.replace('USD,310', 'USD,350'));
+    const updated = await current();
+    expect(updated).not.toBe(first);
+    expect((await save(updated)).status).toBe(200);
+    expect(await (await call('GET', url.replace(first, updated))).text()).toContain('"350"');
+    expect(await (await call('GET', url)).text()).toBe(bytes);
+    expect((await call('GET', url, { key: null })).status).toBe(401);
+    expect((await call('GET', url, { key: keyB })).status).toBe(404);
+    expect((await call('GET', url.replace(owner, await newUser()))).status).toBe(404);
+    expect((await call('GET', report + '/sources?eventId=constructor')).status).toBe(404);
+    await call('DELETE', '/v1/users/' + owner);
+    expect((await call('GET', url)).status).toBe(404);
   });
 
   it('explains Japanese average basis, taxable income, and deductible expense rows', async () => {
