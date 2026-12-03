@@ -42,6 +42,7 @@ matchTransfers(events, { windowHours?, maxFeeRatio? })
 
 - One module per source. Parsing is pure; network fetch (API sync, indexers) will be a separate layer so it can be mocked.
 - API and on-chain importers will emit the same `LedgerEvent`s.
+- Coinbase conversion notes describe both sides as `Converted X A to Y B`. Each quantity must be positive. Use a decimal point for fractions and optional three-digit comma groups for thousands. An invalid amount produces a source-line warning and the row is excluded.
 - **Warnings** carry a line number and a code: `unknown_type`, `unsupported_type`, `invalid_number`, `invalid_timestamp`, `unrecognized_row`, `assumption`. A row is never dropped without one, except intentional skips (fiat deposits, internal moves), which are counted in `stats.skipped`.
 
 ### 3.1 Format verification policy
