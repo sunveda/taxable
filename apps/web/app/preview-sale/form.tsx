@@ -1,6 +1,7 @@
 'use client';
 import { Fragment, useState, useTransition } from 'react';
 import { estimateSale } from './action';
+import { money } from '../../lib/format';
 import { saleCopy } from './copy';
 import { t, type Lang } from '../../lib/i18n';
 import { AverageBasisEvidence } from '../report/average-basis';
@@ -179,7 +180,13 @@ export function SaleForm({
               </summary>
               <ul>
                 {preview.issues.map((issue, i) => (
-                  <li key={i}>{issue.message}</li>
+                  <li key={i}>
+                    {t(lang).issue(
+                      issue,
+                      (value) => money(value, preview.reportingCurrency),
+                      'preview',
+                    )}
+                  </li>
                 ))}
               </ul>
             </details>

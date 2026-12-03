@@ -140,6 +140,14 @@ export function previewDisposal(input: CalculationInput, body: ProposedSale) {
     basisShortfall: disposals.some((row) => row.basisShortfall),
     holdingPeriodGains,
     lines,
-    issues: result.issues.map(({ kind, asset, message }) => ({ kind, asset, message })),
+    issues: result.issues.map(({ kind, asset, message, params }) => ({
+      kind,
+      asset,
+      params,
+      message:
+        kind === 'missing_acquisition_date'
+          ? `The acquisition date for the deposit of ${params['quantity']} ${asset} is unknown. If this sale uses those units, their holding period is unknown.`
+          : message,
+    })),
   };
 }
