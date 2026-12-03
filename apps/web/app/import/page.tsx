@@ -4,6 +4,7 @@ import { getBackend } from '../../lib/backend';
 import { dateTime } from '../../lib/format';
 import { t } from '../../lib/i18n';
 import { getSession } from '../../lib/session';
+import { HistoryUnavailable } from './history-unavailable';
 import { ImportForm } from './import-form';
 
 export const metadata: Metadata = { title: 'Import' };
@@ -13,7 +14,7 @@ export default async function ImportPage() {
   const tr = t(session.lang).importPage;
   const imports = await getBackend()
     .listImports(session.userId)
-    .catch(() => []);
+    .catch(() => null);
   // Formats for this country's users first.
   const formats = [...csvImporters]
     .sort(
@@ -36,12 +37,14 @@ export default async function ImportPage() {
         <ImportForm
           lang={session.lang}
           formats={formats}
-          accounts={[...new Set(imports.map((i) => i.accountName))]}
+          accounts={[...new Set(imports?.map((i) => i.accountName))]}
         />
       </section>
       <section className="card">
         <h2>{tr.history}</h2>
-        {imports.length === 0 ? (
+        {imports === null ? (
+          <HistoryUnavailable lang={session.lang} />
+        ) : imports.length === 0 ? (
           <p className="empty">{tr.noHistory}</p>
         ) : (
           <div className="table-wrap">

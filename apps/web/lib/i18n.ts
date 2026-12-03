@@ -71,6 +71,9 @@ const ja = {
     warnings: '注意が必要な行',
     line: (n: number | null) => (n === null ? 'ファイル全体' : `${n}行目`),
     history: '取り込み履歴',
+    historyUnavailable: '取り込み履歴を読み込めませんでした。',
+    retryHistory: '履歴を再読み込み',
+    reloadingHistory: '履歴を読み込み中…',
     noHistory: 'まだ取り込みはありません。',
     unverifiedNote:
       'この形式は実際のエクスポートでの検証前です。結果を取引所の記録と照らし合わせてください。',
@@ -314,6 +317,9 @@ const en: Dict = {
     warnings: 'Rows that need attention',
     line: (n: number | null) => (n === null ? 'File' : `Line ${n}`),
     history: 'Past imports',
+    historyUnavailable: 'Your import history could not be loaded.',
+    retryHistory: 'Retry loading history',
+    reloadingHistory: 'Loading history…',
     noHistory: 'No imports yet.',
     unverifiedNote:
       "This format hasn't been checked against real exports yet. Compare the result with your exchange's records.",
