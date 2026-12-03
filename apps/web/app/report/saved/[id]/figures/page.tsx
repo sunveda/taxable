@@ -96,7 +96,7 @@ export default async function SavedFigures({
         {header}
         <TotalDetail
           result={result}
-          field={total?.field ?? 'value'}
+          field={total?.field ?? (record?.collection === 'disposals' ? record.field : 'value')}
           pathname={pathname}
           offset={Number(offset)}
           lang={lang}

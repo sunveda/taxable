@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { t, type Lang } from '../../../../../lib/i18n';
 import type { SavedTotal } from '../../../../../lib/api-types';
-import { selectIncomeCategory, type selectFormTotal } from '@svdt/tax-engine/figure-path';
+import { selectIncomeCategory, type disposalTotalFields } from '@svdt/tax-engine/figure-path';
 
 export function TotalDetail({
   result,
@@ -11,7 +11,7 @@ export function TotalDetail({
   lang,
 }: {
   result: SavedTotal;
-  field: NonNullable<ReturnType<typeof selectFormTotal>>['field'] | 'value';
+  field: (typeof disposalTotalFields)[number] | 'value';
   pathname: string;
   offset: number;
   lang: Lang;
@@ -25,9 +25,11 @@ export function TotalDetail({
     ? tr.partTotals
     : result.kind === 'us_ordinary_income'
       ? tr.usOrdinaryIncome
-      : result.collection === 'income'
-        ? tr.taxableReceiptsTotal
-        : tr.savedExpenseTotal;
+      : result.collection === 'disposals'
+        ? tr.savedDisposalTotals
+        : result.collection === 'income'
+          ? tr.taxableReceiptsTotal
+          : tr.savedExpenseTotal;
   return (
     <>
       <Link prefetch={false} href={{ pathname, query: { section } }}>
@@ -40,9 +42,11 @@ export function TotalDetail({
         <h2>
           {form
             ? (result.part === 'I' ? tr.shortPart : tr.longPart) + ' · ' + tr[field]
-            : category
-              ? totalLabel + ' · ' + tr.incomeCategory[category]
-              : totalLabel}
+            : result.collection === 'disposals'
+              ? totalLabel + ' · ' + tr[field]
+              : category
+                ? totalLabel + ' · ' + tr.incomeCategory[category]
+                : totalLabel}
         </h2>
         <dl className="breakdown">
           <dt>{totalLabel}</dt>

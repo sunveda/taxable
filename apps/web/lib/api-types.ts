@@ -267,7 +267,7 @@ export interface SavedFormTotal {
 
 export type SavedJapaneseTotal = Omit<SavedFormTotal, 'kind' | 'part' | 'lines'> & {
   kind: 'jp_record_total';
-  collection: 'income' | 'expenses';
+  collection: 'income' | 'expenses' | 'disposals';
   lines: { path: string; recordId: string; description: string; value: string }[];
 };
 export type SavedUsOrdinaryIncome = Omit<SavedJapaneseTotal, 'kind' | 'collection'> & {

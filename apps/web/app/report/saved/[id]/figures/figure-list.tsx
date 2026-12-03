@@ -1,5 +1,7 @@
+import { Fragment } from 'react';
 import Link from 'next/link';
 import {
+  disposalTotalFields,
   fieldsByCollection,
   selectIncomeCategory,
   type FigureField,
@@ -41,6 +43,8 @@ export function FigureList({
       : (keys.find((key) => sections[key].rows.length) ?? 'disposals');
   const rows = sections[current].rows;
   const fields = fieldsByCollection[current];
+  const disposalTotals =
+    report.summary.model === 'jp_miscellaneous_income' ? report.summary.disposals : undefined;
 
   return (
     <>
@@ -110,6 +114,31 @@ export function FigureList({
             </table>
           </div>
         )}
+      {current === 'disposals' && disposalTotals && (
+        <section>
+          <h2>{tr.savedDisposalTotals}</h2>
+          <dl className="breakdown">
+            {disposalTotalFields.map((field) => {
+              const amount = disposalTotals[field];
+              return (
+                typeof amount === 'string' && (
+                  <Fragment key={field}>
+                    <dt>{tr[field]}</dt>
+                    <dd>
+                      <Link
+                        prefetch={false}
+                        href={{ pathname, query: { path: '/summary/disposals/' + field } }}
+                      >
+                        {amount} {report.reportingCurrency}
+                      </Link>
+                    </dd>
+                  </Fragment>
+                )
+              );
+            })}
+          </dl>
+        </section>
+      )}
       {current === 'income' &&
         report.summary.model === 'us_capital_gains' &&
         typeof report.summary.ordinaryIncome === 'string' && (
