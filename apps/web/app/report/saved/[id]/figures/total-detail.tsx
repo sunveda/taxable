@@ -8,12 +8,14 @@ export function TotalDetail({
   field,
   pathname,
   offset,
+  listOffset,
   lang,
 }: {
   result: SavedTotal;
   field: (typeof disposalTotalFields)[number] | 'value';
   pathname: string;
   offset: number;
+  listOffset: string;
   lang: Lang;
 }) {
   const tr = t(lang).report;
@@ -43,9 +45,13 @@ export function TotalDetail({
   }
   return (
     <>
-      <Link prefetch={false} href={{ pathname, query: { section } }}>
-        {totalLabel}
-      </Link>
+      <a
+        href={
+          pathname + '?' + new URLSearchParams({ section, offset: listOffset }) + '#figure-' + path
+        }
+      >
+        {tr.backToFigures}
+      </a>
       <p>
         {tr.reportId} <code className="figure-id">{result.reportId}</code>
       </p>
@@ -91,7 +97,7 @@ export function TotalDetail({
             </thead>
             <tbody>
               {result.lines.map((line) => (
-                <tr key={line.path} id={'contributor-' + line.path}>
+                <tr key={line.path}>
                   <th scope="row">
                     {line.description}
                     <br />
@@ -100,7 +106,11 @@ export function TotalDetail({
                   <td>
                     <Link
                       prefetch={false}
-                      href={{ pathname, query: { path: line.path, fromTotal: path, offset } }}
+                      id={'contributor-' + line.path}
+                      href={{
+                        pathname,
+                        query: { path: line.path, fromTotal: path, offset, listOffset },
+                      }}
                     >
                       {line.value} {result.unit}
                     </Link>
@@ -117,13 +127,16 @@ export function TotalDetail({
         {offset > 0 && (
           <Link
             prefetch={false}
-            href={{ pathname, query: { path, offset: Math.max(0, offset - 50) } }}
+            href={{ pathname, query: { path, offset: Math.max(0, offset - 50), listOffset } }}
           >
             {tr.previousRows}
           </Link>
         )}{' '}
         {result.nextOffset !== null && (
-          <Link prefetch={false} href={{ pathname, query: { path, offset: result.nextOffset } }}>
+          <Link
+            prefetch={false}
+            href={{ pathname, query: { path, offset: result.nextOffset, listOffset } }}
+          >
             {tr.nextRows}
           </Link>
         )}
