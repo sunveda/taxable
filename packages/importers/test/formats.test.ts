@@ -305,6 +305,31 @@ describe('Kraken ledgers', () => {
     },
   );
 
+  it('links independent movements and fees to their own physical line when references are shared', () => {
+    const result = importCsv(
+      [
+        '"export\rnotes"',
+        'txid,refid,time,type,asset,amount,fee',
+        ',F,2025-02-01 00:00:00,deposit,XETH,2,0',
+        'A,F,2025-02-01 00:01:00,deposit,XETH,2,0',
+        'T1,T,2025-02-01 00:00:00,spend,ZUSD,-100,0',
+        'B,F,2025-02-01 00:02:00,withdrawal,XXBT,-1,0.01',
+        'T2,T,2025-02-01 00:00:00,receive,XETH,1,0',
+        'C,F,2025-02-01 00:03:00,staking,XETH,0.1,0',
+      ].join('\r\n'),
+      { accountId: 'wallet' },
+    );
+    expect(result.events.map(({ id, sourceRef }) => [id, sourceRef])).toEqual([
+      ['kraken:wallet:A', 'lines 5'],
+      ['kraken:wallet:B', 'lines 7'],
+      ['kraken:wallet:B:fee', 'lines 7'],
+      ['kraken:wallet:C', 'lines 9'],
+      ['kraken:wallet:T', 'lines 6,8'],
+    ]);
+    expect(result.stats).toEqual({ rows: 6, imported: 5, skipped: 1 });
+    expect(result.warnings).toEqual([]);
+  });
+
   it('groups trade rows by refid and maps ledger types', () => {
     const r = importCsv(csv, { accountId: 'kraken' });
     expect(r.importer.id).toBe('kraken.ledgers.csv.v1');

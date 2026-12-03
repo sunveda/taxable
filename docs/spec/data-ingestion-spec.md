@@ -104,6 +104,7 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 Coinbase buys, sells, sends, withdrawals, receives, deposits and income rows require an `Asset` value. If it is blank, the importer reports the source line and omits that row. Conversions identify both assets in the `Notes` field.
 
 ## 7a. Kraken ledger specifics
+- Each independently imported movement and any separate withdrawal fee point to the physical CSV line that produced them. A trade points to all rows in its reference group, in file order.
 - A ledger row needs an asset ticker, including before any staking suffix. If a trade reference contains an invalid asset, timestamp, amount or fee, the importer flags the affected lines and omits that entire trade. Independent funding rows continue to import.
 - If a reference mixes trade and non-trade rows, the importer flags that reference before matching staking movements. Fee-credit rows do not determine the reference's type or the trade timestamp.
 - Crypto deposits and income use the quantity received after the ledger fee. On trades with fees on both legs, the received-leg fee is deducted from the incoming quantity. If the resulting quantity is zero or negative, the importer flags the affected lines and omits the event.
