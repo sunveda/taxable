@@ -1,7 +1,7 @@
 'use server';
 import { getBackend } from '../../lib/backend';
 import { getSession } from '../../lib/session';
-import { saleSettings } from './settings';
+import { saleInputLabel, saleSettings } from './settings';
 import { saleCopy } from './copy';
 import type { DisposalPreview } from '@svdt/tax-engine';
 import { isFiat } from '@svdt/domain';
@@ -14,16 +14,15 @@ export async function estimateSale(
   const session = await getSession();
   const tr = saleCopy(session.lang);
   const field = (key: string) => form.get(key)?.toString().trim() ?? '';
-  const accountId = field('account'),
-    asset = field('asset'),
+  const accountId = saleInputLabel(form.get('account')),
+    asset = saleInputLabel(form.get('asset')),
     quantity = field('quantity'),
     proceeds = field('proceeds'),
     sellingFee = field('fee'),
     at = field('at');
-  const label = /^[^\p{Cc}\p{Cs}]{1,256}$/u;
   const decimal = (s: string) => s.length <= 128 && /^\d+(\.\d+)?$/.test(s);
-  if (!label.test(accountId)) return { field: 'account', error: tr.invalidAccount };
-  if (!label.test(asset) || isFiat(asset)) return { field: 'asset', error: tr.invalidAsset };
+  if (!accountId) return { field: 'account', error: tr.invalidAccount };
+  if (!asset || isFiat(asset)) return { field: 'asset', error: tr.invalidAsset };
   if (!decimal(quantity) || !/[1-9]/.test(quantity))
     return { field: 'quantity', error: tr.invalidQuantity };
   if (!decimal(proceeds) || !/[1-9]/.test(proceeds))
