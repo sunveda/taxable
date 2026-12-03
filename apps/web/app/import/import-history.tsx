@@ -9,13 +9,7 @@ export function ImportHistory({
   accounts,
   lang,
 }: {
-  imports: (Pick<
-    ImportSummary,
-    'id' | 'accountName' | 'filename' | 'importerId' | 'warningCount'
-  > & {
-    displayDate: string;
-    imported: number;
-  })[];
+  imports: { receipt: ImportSummary; displayDate: string }[];
   accounts: string[];
   lang: Lang;
 }) {
@@ -24,50 +18,71 @@ export function ImportHistory({
   const [account, setAccount] = useState('');
   const [warningsOnly, setWarningsOnly] = useState(false);
   const filtered = imports.filter(
-    (entry) =>
-      (!account || entry.accountName === account) && (!warningsOnly || entry.warningCount > 0),
+    ({ receipt }) =>
+      (!account || receipt.accountName === account) && (!warningsOnly || receipt.warningCount > 0),
   );
+
+  function downloadReceipts() {
+    const report = {
+      format: 'svdt.import-history.v1',
+      filters: { accountName: account || null, warningsOnly },
+      imports: filtered.map(({ receipt }) => receipt),
+    };
+    const file = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'svdt-import-history.json';
+    link.click();
+    // Give the browser time to start reading the download before releasing its URL.
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 
   return (
     <>
-      <div className="row">
-        <label>
-          {tr.historyAccount}
-          <select
-            ref={accountSelect}
-            value={account}
-            onChange={(event) => setAccount(event.target.value)}
-          >
-            <option value="">{tr.allAccounts}</option>
-            {accounts.map((name) => (
-              <option key={name}>{name}</option>
-            ))}
-          </select>
-        </label>
-        <label className="history-checkbox">
-          <input
-            type="checkbox"
-            checked={warningsOnly}
-            onChange={(event) => setWarningsOnly(event.target.checked)}
-          />
-          {tr.warningFilter}
-        </label>
-        {(account || warningsOnly) && (
-          <button
-            type="button"
-            onClick={() => {
-              setAccount('');
-              setWarningsOnly(false);
-              accountSelect.current?.focus();
-            }}
-          >
-            {tr.clearFilters}
-          </button>
-        )}
-      </div>
+      {imports.length > 0 && (
+        <div className="row">
+          <label>
+            {tr.historyAccount}
+            <select
+              ref={accountSelect}
+              value={account}
+              onChange={(event) => setAccount(event.target.value)}
+            >
+              <option value="">{tr.allAccounts}</option>
+              {accounts.map((name) => (
+                <option key={name}>{name}</option>
+              ))}
+            </select>
+          </label>
+          <label className="history-checkbox">
+            <input
+              type="checkbox"
+              checked={warningsOnly}
+              onChange={(event) => setWarningsOnly(event.target.checked)}
+            />
+            {tr.warningFilter}
+          </label>
+          {(account || warningsOnly) && (
+            <button
+              type="button"
+              onClick={() => {
+                setAccount('');
+                setWarningsOnly(false);
+                accountSelect.current?.focus();
+              }}
+            >
+              {tr.clearFilters}
+            </button>
+          )}
+        </div>
+      )}
       <p className="muted small" role="status">
-        {tr.matchingImports(filtered.length, imports.length)}
+        {imports.length ? tr.matchingImports(filtered.length, imports.length) : tr.noHistory}
       </p>
+      <button type="button" onClick={downloadReceipts}>
+        {tr.downloadMatchingImports}
+      </button>
       {filtered.length > 0 && (
         <div className="table-wrap">
           <table>
@@ -83,20 +98,20 @@ export function ImportHistory({
               </tr>
             </thead>
             <tbody>
-              {filtered.map((entry) => (
-                <tr key={entry.id}>
-                  <td>{entry.displayDate}</td>
+              {filtered.map(({ receipt, displayDate }) => (
+                <tr key={receipt.id}>
+                  <td>{displayDate}</td>
                   <td>
-                    <strong>{entry.accountName}</strong>
-                    <div className="small muted">{entry.filename ?? '—'}</div>
+                    <strong>{receipt.accountName}</strong>
+                    <div className="small muted">{receipt.filename ?? '—'}</div>
                   </td>
                   <td>
-                    <code>{entry.importerId}</code>
+                    <code>{receipt.importerId}</code>
                   </td>
-                  <td className="num">{tr.imported(entry.imported)}</td>
+                  <td className="num">{tr.imported(receipt.stats.imported)}</td>
                   <td className="num">
-                    {entry.warningCount ? (
-                      <span className="badge warn">{entry.warningCount}</span>
+                    {receipt.warningCount ? (
+                      <span className="badge warn">{receipt.warningCount}</span>
                     ) : (
                       '0'
                     )}
