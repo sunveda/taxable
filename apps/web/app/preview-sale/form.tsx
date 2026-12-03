@@ -3,7 +3,7 @@ import Link from 'next/link';
 import type { DisposalPreview } from '@svdt/tax-engine';
 import { Fragment, useEffect, useRef, useState, useTransition } from 'react';
 import { estimateSale } from './action';
-import { money } from '../../lib/format';
+import { date, money } from '../../lib/format';
 import { saleCopy } from './copy';
 import { t, type Lang } from '../../lib/i18n';
 import { SourceLinks } from '../source-links';
@@ -128,6 +128,23 @@ export function SaleForm({
             {preview.asOf}
           </p>
           <SaleAmounts amounts={preview} currency={preview.reportingCurrency} lang={lang} />
+          <details>
+            <summary>{tr.calculationInputs}</summary>
+            <dl className="breakdown">
+              <dt>{t(lang).settings.taxYear}</dt>
+              <dd>{preview.taxYear}</dd>
+              <dt>{tr.localSaleDate}</dt>
+              <dd>
+                {date(preview.asOf, lang, preview.timeZone)} · {preview.timeZone}
+              </dd>
+              {preview.costBasisMethod && (
+                <>
+                  <dt>{t(lang).settings.method}</dt>
+                  <dd>{t(lang).method[preview.costBasisMethod]}</dd>
+                </>
+              )}
+            </dl>
+          </details>
           {preview.holdingPeriodGains && (
             <section>
               <h3>{tr.termGains}</h3>

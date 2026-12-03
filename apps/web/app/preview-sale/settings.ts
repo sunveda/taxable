@@ -2,6 +2,7 @@ import 'server-only';
 import { hash } from 'node:crypto';
 import type { Session } from '../../lib/session';
 import type { Backend } from '../../lib/backend';
+import type { BasisCurrency } from '../../lib/opening-balances';
 import { selectedSnapshots } from '../../lib/calculation-inputs';
 
 export function saleInputLabel(value: unknown): string {
@@ -10,12 +11,13 @@ export function saleInputLabel(value: unknown): string {
 }
 
 export function saleSettings(session: Session, mode: Backend['mode']) {
+  const currency: BasisCurrency = session.jurisdiction === 'us' ? 'USD' : 'JPY';
   const inputs = {
     jurisdiction: session.jurisdiction,
     methods: { default: session.method },
     ...(session.timeZone && { timeZone: session.timeZone }),
     ...selectedSnapshots(session, session.jurisdiction, mode),
-    currency: session.jurisdiction === 'us' ? 'USD' : 'JPY',
+    currency,
   };
   const revision = hash('sha256', JSON.stringify([mode, session.userId, inputs]));
   return { inputs, revision };

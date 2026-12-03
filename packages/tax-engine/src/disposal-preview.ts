@@ -150,6 +150,7 @@ export function previewDisposal(
     asOf: body.asOf,
     jurisdiction: result.rulePack.id,
     taxYear: result.taxYear,
+    costBasisMethod: result.methods[body.asset] ?? null,
     reportingCurrency: result.reportingCurrency,
     timeZone: result.timeZone,
     accountId: body.accountId,

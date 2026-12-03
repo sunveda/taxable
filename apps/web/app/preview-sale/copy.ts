@@ -2,6 +2,8 @@ import type { Lang } from '../../lib/i18n';
 
 const en = {
   title: 'Preview a sale',
+  calculationInputs: 'Calculation inputs',
+  localSaleDate: 'Local sale date',
   average: 'Later purchases in the same year can change the full-year average cost.',
   changed: 'Your calculation settings changed. Reload the page and review the inputs.',
   intro:
@@ -48,6 +50,8 @@ const en = {
 };
 const ja: typeof en = {
   title: '売却を試算',
+  calculationInputs: '試算の計算条件',
+  localSaleDate: '売却日（現地日付）',
   average: '同じ年に追加で購入すると、年間の平均取得原価が変わることがあります。',
   changed: '計算設定が変わりました。ページを再読み込みして入力内容をご確認ください。',
   intro: '売却予定時点までの取引履歴から損益を試算します。試算しても取引は登録されません。',
