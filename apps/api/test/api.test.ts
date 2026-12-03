@@ -14,7 +14,8 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { digest, verifyReport } from '../src/report-provenance';
 import { compareReports } from '../src/report-comparison';
-import { FigureExplanation } from '../src/report-explanation';
+import { FigureExplanation, explainSavedFigure } from '../src/report-explanation';
+import { FormTotalExplanation } from '../src/form-total-explanation';
 import {
   createApiKey,
   createDatabase,
@@ -1842,6 +1843,123 @@ describe('saved calculation history', () => {
     expect((await call('GET', at(pointer).replace(owner, await newUser()))).status).toBe(404);
     await importCsv(owner, CSV, 'later');
     expect(await (await call('GET', at(pointer))).json()).toEqual(evidence);
+  });
+
+  it('traces a Form 8949 part total through every contributing rounded line', async () => {
+    const owner = await newUser();
+    const header = 'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,id';
+    await importCsv(
+      owner,
+      [
+        header,
+        '2023-01-02T12:00:00Z,trade,USD,51,BTC,51,buy',
+        ...Array.from(
+          { length: 51 },
+          (_, i) => '2025-03-03T12:00:00Z,trade,BTC,1,USD,1.014,sale' + i,
+        ),
+      ].join('\n'),
+      'long',
+    );
+    await importCsv(
+      owner,
+      [
+        header,
+        '2025-01-02T12:00:00Z,trade,USD,1,ETH,1,buy',
+        '2025-02-01T12:00:00Z,trade,ETH,1,USD,0.7,sale',
+      ].join('\n'),
+      'short',
+    );
+    const base = '/v1/users/' + owner + '/calculations';
+    const settings = { jurisdiction: 'us', taxYear: 2025 };
+    const report = await (await call('POST', base, { json: settings })).json();
+    const { reportId } = verifyReport(report).provenance;
+    expect(
+      (await call('POST', base, { json: { ...settings, archiveReportId: reportId } })).status,
+    ).toBe(200);
+    const at = (path: string, offset?: string) =>
+      base +
+      '/' +
+      reportId +
+      '/explain?' +
+      new URLSearchParams({ path, ...(offset && { offset }) });
+    const path = '/summary/form8949Totals/partII/gain';
+    const first = FormTotalExplanation.parse(await (await call('GET', at(path))).json());
+    expect(first).toMatchObject({
+      path,
+      part: 'II',
+      unit: 'USD',
+      value: '0.51',
+      lineSum: '0.51',
+      matchesRecordedLines: true,
+      totalLines: 51,
+      nextOffset: 50,
+    });
+    expect(first.lines.length).toBe(50);
+    const last = FormTotalExplanation.parse(await (await call('GET', at(path, '50'))).json());
+    expect(last).toMatchObject({
+      value: '0.51',
+      lineSum: '0.51',
+      nextOffset: null,
+      lines: [{ value: '0.01' }],
+    });
+    const all = [...first.lines, ...last.lines];
+    expect(new Set(all.map((x) => x.path)).size).toBe(51);
+    for (const line of [all[0]!, all[50]!]) {
+      const source = FigureExplanation.parse(await (await call('GET', at(line.path))).json());
+      expect(source).toMatchObject({
+        value: line.value,
+        disposal: { id: line.disposalId, gain: '0.014' },
+      });
+    }
+    expect(
+      await (await call('GET', at('/summary/form8949Totals/partI/gain'))).json(),
+    ).toMatchObject({ part: 'I', totalLines: 1, value: '-0.3', lineSum: '-0.3' });
+    expect((await call('GET', at(path, '-1'))).status).toBe(400);
+    expect((await call('GET', at('/disposals/0/gain', '1'))).status).toBe(400);
+    expect((await call('GET', at(path), { key: keyB })).status).toBe(404);
+    expect((await call('GET', at('/summary/form8949Totals/partIII/gain'))).status).toBe(400);
+  });
+
+  it('shows a saved total mismatch and distinguishes an empty part from missing evidence', async () => {
+    const original = JSON.parse(
+      await readFile(
+        new URL('./fixtures/us-2025-calculation-v0.4.0.json', import.meta.url),
+        'utf8',
+      ),
+    );
+    const { provenance, ...payload } = original;
+    const path = '/summary/form8949Totals/partI/gain';
+    expect(explainSavedFigure(original, provenance.reportId, 'user', path, null)).toMatchObject({
+      matchesRecordedLines: true,
+    });
+    expect(
+      explainSavedFigure(
+        original,
+        provenance.reportId,
+        'user',
+        path.replace('partI', 'partII'),
+        null,
+      ),
+    ).toMatchObject({ value: '0', lineSum: '0', totalLines: 0, lines: [], nextOffset: null });
+    // A valid archived envelope can preserve an internally inconsistent historical result.
+    payload.summary.form8949Totals.partI.gain = '400.00';
+    function reseal() {
+      const manifest = {
+        format: provenance.format,
+        inputs: provenance.inputs,
+        outputHash: digest(payload),
+      };
+      return { ...payload, provenance: { ...manifest, reportId: digest(manifest) } };
+    }
+    let archived = reseal();
+    expect(
+      explainSavedFigure(archived, archived.provenance.reportId, 'user', path, null),
+    ).toMatchObject({ value: '400.00', lineSum: '397.5', matchesRecordedLines: false });
+    delete payload.summary.form8949;
+    archived = reseal();
+    expect(() =>
+      explainSavedFigure(archived, archived.provenance.reportId, 'user', path, null),
+    ).toThrow();
   });
 
   it('keeps the first archived import after a correction, retry and user purge', async () => {

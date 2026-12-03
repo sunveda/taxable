@@ -251,6 +251,20 @@ export interface SavedFigure {
     } | null;
   }[];
 }
+export interface SavedFormTotal {
+  kind: 'form8949_total';
+  reportId: string;
+  path: string;
+  part: 'I' | 'II';
+  value: string;
+  unit: string;
+  lineSum: string;
+  matchesRecordedLines: boolean;
+  totalLines: number;
+  nextOffset: number | null;
+  lines: { path: string; disposalId: string; description: string; value: string }[];
+}
+
 export interface ArchivedSourceRows {
   eventId: string;
   filename: string | null;

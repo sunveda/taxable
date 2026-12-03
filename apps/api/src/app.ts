@@ -1,3 +1,4 @@
+import { FormTotalExplanation } from './form-total-explanation';
 import { hash } from 'node:crypto';
 import { ledgerExportRoute, selectionExportRoute, exportLedger } from './ledger-export';
 import { normalizeOpeningBalances } from './opening-balances';
@@ -12,7 +13,7 @@ import {
 import { reportCorrectionHistory } from '@svdt/tax-engine/report-provenance';
 import { digest, sealReport, verifyReport } from './report-provenance';
 import { unreportedSalesWorksheet, WorksheetInputError } from './unreported-sales';
-import { createRoute, OpenAPIHono, type z } from '@hono/zod-openapi';
+import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import {
   addOverride,
   brokerStatementsForWorksheet,
@@ -1251,11 +1252,11 @@ export function createApp(database: Database) {
       path: '/v1/users/{userId}/calculations/{reportId}/explain',
       security,
       description:
-        'Trace a saved disposal, Form 8949 line, income, expense, or lot amount to its recorded evidence. The JSON Pointer uses zero-based array indices. The report is verified before its figures are returned.',
+        'Trace a saved disposal, Form 8949 line or part total, income, expense, or lot amount to its recorded evidence. The JSON Pointer uses zero-based array indices. The report is verified before its figures are returned.',
       request: { params: SavedCalculationParams, query: ExplainFigureQuery },
       responses: {
         200: ok(
-          FigureExplanation,
+          z.union([FigureExplanation, FormTotalExplanation]),
           'Saved figure, lot history, source transactions and rule citations',
         ),
         400: err('Invalid report ID or unsupported figure path'),
@@ -1267,7 +1268,7 @@ export function createApp(database: Database) {
     async (c) => {
       c.header('Cache-Control', 'private, no-store');
       const { userId, reportId } = c.req.valid('param');
-      const { path } = c.req.valid('query');
+      const { path, offset } = c.req.valid('query');
       const saved = await tenant(c, (tx) =>
         getSavedCalculationEvidence(tx, c.var.caller.tenantId, userId, reportId),
       );
@@ -1279,6 +1280,7 @@ export function createApp(database: Database) {
           userId,
           path,
           saved.sourceRefs,
+          Number(offset ?? 0),
         );
         if (!explanation)
           return c.json(errorBody('not_found', 'No such figure in the saved report'), 404);
