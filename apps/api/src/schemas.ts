@@ -436,6 +436,11 @@ export const DisposalPreviewResult = z
     asOf: z.string(),
     jurisdiction: z.enum(['us', 'jp']),
     taxYear: z.number(),
+    costBasisMethod: methodEnum
+      .nullable()
+      .describe(
+        'Method used by the engine for the proposed asset, after rule-pack validation. Null if no method was resolved.',
+      ),
     reportingCurrency: z.string(),
     timeZone: z.string(),
     accountId: z.string(),

@@ -227,6 +227,39 @@ describe('hypothetical disposal preview', () => {
     expect(await (await call('GET', archive)).json()).toMatchObject({ data: [] });
   });
 
+  it('reports the effective asset method and tax year at the same instant across jurisdictions', async () => {
+    const owner = await newUser();
+    const asOf = '2024-12-31T15:05:00Z';
+    const us = await simulate(owner, {
+      asOf,
+      timeZone: 'America/Los_Angeles',
+      methods: {
+        default: 'FIFO',
+        byAsset: { BTC: 'HIFO' },
+      },
+    });
+    expect(us.status).toBe(200);
+    expect(await us.json()).toMatchObject({
+      costBasisMethod: 'HIFO',
+      taxYear: 2024,
+      timeZone: 'America/Los_Angeles',
+    });
+    const jp = await simulate(owner, {
+      asOf,
+      jurisdiction: 'jp',
+      currency: 'JPY',
+      timeZone: 'America/Los_Angeles',
+      methods: { default: 'FIFO' },
+    });
+    expect(jp.status).toBe(200);
+    expect(await jp.json()).toMatchObject({
+      costBasisMethod: 'TOTAL_AVERAGE',
+      taxYear: 2025,
+      timeZone: 'Asia/Tokyo',
+      issues: expect.arrayContaining([expect.objectContaining({ kind: 'method_not_allowed' })]),
+    });
+  });
+
   it('uses the Tokyo tax year and excludes later purchases from the Japanese total average', async () => {
     const owner = await newUser();
     expect(

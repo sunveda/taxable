@@ -4,6 +4,7 @@ import { saleInputLabel, saleSettings } from './settings';
 import { t } from '../../lib/i18n';
 import { getSession } from '../../lib/session';
 import { saleCopy } from './copy';
+import { CalculationInputLinks } from '../calculation-input-links';
 import { SaleForm } from './form';
 
 export default async function PreviewSale({
@@ -17,7 +18,8 @@ export default async function PreviewSale({
   const cryptoAsset = isFiat(asset) ? '' : asset;
   const session = await getSession();
   const tr = saleCopy(session.lang);
-  const { inputs, revision } = saleSettings(session, getBackend().mode);
+  const { mode } = getBackend();
+  const { inputs, revision } = saleSettings(session, mode);
   return (
     <>
       <h1>{tr.title}</h1>
@@ -27,6 +29,9 @@ export default async function PreviewSale({
         {t(session.lang).method[session.method]}
       </p>
       {session.method === 'TOTAL_AVERAGE' && <p>{tr.average}</p>}
+      {mode === 'api' && (
+        <CalculationInputLinks session={session} currency={inputs.currency} selectedOnly />
+      )}
       <SaleForm
         key={JSON.stringify([revision, account, cryptoAsset])}
         initialAccount={account}
