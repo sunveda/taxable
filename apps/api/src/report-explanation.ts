@@ -1,4 +1,5 @@
 import {
+  explainJapaneseDisposalTotal,
   explainJapaneseTotal,
   type JapaneseTotalExplanation,
   explainUsOrdinaryIncome,
@@ -145,6 +146,8 @@ export function explainSavedFigure(
   const record = selectRecordTotal(path);
   if (record?.kind === 'us_ordinary_income')
     return explainUsOrdinaryIncome(payload, reportId, path, offset);
+  if (record?.collection === 'disposals')
+    return explainJapaneseDisposalTotal(payload, reportId, path, record.field, offset);
   if (record) return explainJapaneseTotal(payload, reportId, path, record.collection, offset);
   const total = selectFormTotal(path);
   if (total) return explainFormTotal(payload, reportId, path, total, offset);

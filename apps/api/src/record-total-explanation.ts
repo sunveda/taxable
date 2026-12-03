@@ -1,5 +1,5 @@
 import { z } from '@hono/zod-openapi';
-import { selectIncomeCategory } from '@svdt/tax-engine/figure-path';
+import { selectIncomeCategory, type disposalTotalFields } from '@svdt/tax-engine/figure-path';
 import { totalContributors } from './total-contributors';
 
 const savedHeader = z.object({
@@ -41,7 +41,7 @@ const RecordTotal = z.object({
 
 export const JapaneseTotalExplanation = RecordTotal.extend({
   kind: z.literal('jp_record_total'),
-  collection: z.enum(['income', 'expenses']),
+  collection: z.enum(['income', 'expenses', 'disposals']),
 }).openapi('SavedJapaneseRecordTotal');
 
 function* recordContributors(
@@ -126,5 +126,51 @@ export function explainJapaneseTotal(
     unit: reportingCurrency,
     collection,
     ...totalContributors(value, recordContributors(payload, collection, category), offset),
+  };
+}
+
+const disposalAmounts = z.object({
+  proceeds: z.string(),
+  sellingCosts: z.string(),
+  costBasis: z.string(),
+  gain: z.string(),
+});
+const disposalSummary = z.object({
+  summary: z.object({ disposals: disposalAmounts.partial().optional() }),
+});
+const savedDisposals = z.object({
+  disposals: z.array(disposalAmounts.extend({ id: z.string(), asset: z.string() })),
+});
+
+export function explainJapaneseDisposalTotal(
+  payload: unknown,
+  reportId: string,
+  path: string,
+  field: (typeof disposalTotalFields)[number],
+  offset: number,
+): z.infer<typeof JapaneseTotalExplanation> | null {
+  const { reportingCurrency, summary } = savedHeader.parse(payload);
+  if (summary.model !== 'jp_miscellaneous_income') return null;
+  const value = disposalSummary.parse(payload).summary.disposals?.[field];
+  if (value === undefined) return null;
+  const rows = savedDisposals.parse(payload).disposals;
+  function* contributors() {
+    for (const [index, row] of rows.entries()) {
+      yield {
+        path: '/disposals/' + index + '/' + field,
+        recordId: row.id,
+        description: row.asset,
+        value: row[field],
+      };
+    }
+  }
+  return {
+    kind: 'jp_record_total',
+    collection: 'disposals',
+    reportId,
+    path,
+    value,
+    unit: reportingCurrency,
+    ...totalContributors(value, contributors(), offset),
   };
 }

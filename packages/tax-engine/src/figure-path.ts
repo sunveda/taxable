@@ -56,7 +56,11 @@ export function selectJapaneseTotal(path: string) {
   return null;
 }
 
+export const disposalTotalFields = ['proceeds', 'sellingCosts', 'costBasis', 'gain'] as const;
+
 export function selectRecordTotal(path: string) {
+  const field = disposalTotalFields.find((name) => path === '/summary/disposals/' + name);
+  if (field) return { kind: 'jp_record_total', collection: 'disposals', field } as const;
   if (path === '/summary/ordinaryIncome')
     return { kind: 'us_ordinary_income', collection: 'income' } as const;
   const collection = selectJapaneseTotal(path);

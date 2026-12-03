@@ -16,6 +16,7 @@ import { digest, verifyReport } from '../src/report-provenance';
 import { compareReports } from '../src/report-comparison';
 import { FigureExplanation, explainSavedFigure } from '../src/report-explanation';
 import {
+  explainJapaneseDisposalTotal,
   explainJapaneseTotal,
   JapaneseTotalExplanation,
   explainUsOrdinaryIncome,
@@ -2688,6 +2689,100 @@ describe('saved calculation history', () => {
     ).toBeNull();
   });
 
+  it('traces each Japanese disposal subtotal across pages of saved rows, including a loss', async () => {
+    const owner = await newUser();
+    const sales = Array.from({ length: 51 }, (_, i) => {
+      const second = String(i).padStart(2, '0');
+      return (
+        '2025-03-01T12:00:' +
+        second +
+        'Z,trade,BTC,1,JPY,' +
+        (i === 50 ? '95.25,JPY,0.75' : '100.5,JPY,0.5') +
+        ',s' +
+        second
+      );
+    });
+    const csv = [
+      'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,fee_asset,fee_quantity,id',
+      '2025-01-01T00:00:00Z,trade,JPY,5100,BTC,51,,,buy',
+      ...sales,
+    ].join('\n');
+    expect((await importCsv(owner, csv)).status).toBe(201);
+    const base = '/v1/users/' + owner + '/calculations';
+    const settings = { jurisdiction: 'jp', taxYear: 2025 };
+    const result = await (await call('POST', base, { json: settings })).json();
+    const { reportId } = verifyReport(result).provenance;
+    expect(
+      (await call('POST', base, { json: { ...settings, archiveReportId: reportId } })).status,
+    ).toBe(200);
+    const url = base + '/' + reportId + '/explain?path=';
+    for (const [field, value, lastValue] of [
+      ['gain', '-5.5', '-5.5'],
+      ['proceeds', '5120.25', '95.25'],
+      ['sellingCosts', '25.75', '0.75'],
+      ['costBasis', '5100', '100'],
+    ]) {
+      const path = '/summary/disposals/' + field;
+      const read = async (offset: number) => {
+        const response = await call('GET', url + path + '&offset=' + offset);
+        expect(response.status).toBe(200);
+        return JapaneseTotalExplanation.parse(await response.json());
+      };
+      const first = await read(0);
+      expect(first).toMatchObject({
+        kind: 'jp_record_total',
+        collection: 'disposals',
+        unit: 'JPY',
+        value,
+        lineSum: value,
+        matchesRecordedLines: true,
+        totalLines: 51,
+        nextOffset: 50,
+      });
+      expect(first.lines).toHaveLength(50);
+      const last = await read(50);
+      expect(last).toMatchObject({
+        lineSum: value,
+        nextOffset: null,
+        lines: [{ path: '/disposals/50/' + field, value: lastValue }],
+      });
+      expect(await (await call('GET', url + last.lines[0]!.path)).json()).toMatchObject({
+        value: lastValue,
+        unit: 'JPY',
+      });
+    }
+    expect((await call('GET', url + '/summary/disposals/quantity')).status).toBe(400);
+    expect((await call('GET', url + '/summary/disposals/gain', { key: keyB })).status).toBe(404);
+  });
+
+  it('distinguishes an absent Japanese disposal total from stored zero and an inconsistent total', () => {
+    const at = (disposals: Record<string, string> | undefined) =>
+      explainJapaneseDisposalTotal(
+        {
+          reportingCurrency: 'JPY',
+          summary: { model: 'jp_miscellaneous_income', disposals },
+          disposals: [],
+        },
+        'report',
+        '/summary/disposals/gain',
+        'gain',
+        0,
+      );
+    expect(at(undefined)).toBeNull();
+    expect(at({ gain: '0' })).toMatchObject({
+      value: '0',
+      lineSum: '0',
+      totalLines: 0,
+      lines: [],
+      matchesRecordedLines: true,
+    });
+    expect(at({ gain: '-0.01' })).toMatchObject({
+      value: '-0.01',
+      lineSum: '0',
+      matchesRecordedLines: false,
+    });
+  });
+
   it('traces US ordinary income before rounding to taxable receipts from the archived ledger', async () => {
     const owner = await newUser();
     const header =
@@ -2723,6 +2818,7 @@ describe('saved calculation history', () => {
     });
     expect((await call('GET', url + '/summary/ordinaryIncome', { key: keyB })).status).toBe(404);
     expect((await call('GET', url + '/summary/incomeTotal')).status).toBe(404);
+    expect((await call('GET', url + '/summary/disposals/gain')).status).toBe(404);
   });
 
   it('preserves original indices across non-taxable receipts and missing older rounding metadata', () => {
