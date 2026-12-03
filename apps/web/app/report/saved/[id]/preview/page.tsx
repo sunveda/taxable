@@ -66,6 +66,11 @@ export default async function PreviewReport({
               <code>{result.after}</code>
             </dd>
           </dl>
+          <p>
+            <a href={pathname + '/download?' + new URLSearchParams({ after: result.after })}>
+              {tr.downloadPreview}
+            </a>
+          </p>
           <ComparisonChanges
             savedAfter={false}
             result={result}

@@ -1227,7 +1227,7 @@ export function createApp(database: Database) {
       path: '/v1/users/{userId}/calculations/{reportId}/preview',
       security,
       description:
-        'Preview a fresh calculation against a saved report for the same tax year and jurisdiction. Supply the returned after ID for subsequent pages. Reading a preview never archives a report.',
+        'Preview a fresh calculation against a saved report for the same tax year and jurisdiction. Supply the returned after ID for subsequent pages or use download=1 with that ID and no offset for the complete preview attachment. Reading a preview never archives a report.',
       request: {
         params: SavedCalculationParams,
         query: PreviewQuery,
@@ -1245,7 +1245,7 @@ export function createApp(database: Database) {
     async (c) => {
       c.header('Cache-Control', 'private, no-store');
       const { userId, reportId } = c.req.valid('param');
-      const { after, offset } = c.req.valid('query');
+      const { after, offset, download } = c.req.valid('query');
       const body = c.req.valid('json');
       const saved = await tenant(c, (tx) =>
         getSavedCalculation(tx, c.var.caller.tenantId, userId, reportId),
@@ -1268,15 +1268,18 @@ export function createApp(database: Database) {
           409,
         );
       try {
-        return c.json(
-          compareSavedReports(
-            JSON.parse(saved.reportJson),
-            computed.report,
-            { before: reportId, after: current },
-            Number(offset ?? 0),
-          ),
-          200,
+        const result = compareSavedReports(
+          JSON.parse(saved.reportJson),
+          computed.report,
+          { before: reportId, after: current },
+          download ? null : Number(offset ?? 0),
         );
+        if (download)
+          c.header(
+            'Content-Disposition',
+            `attachment; filename="svdt-preview-${reportId}-${current}.json"`,
+          );
+        return c.json(result, 200);
       } catch {
         return c.json(
           errorBody('invalid_saved_calculation', 'A saved calculation failed verification'),
