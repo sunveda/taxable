@@ -237,13 +237,6 @@ export const krakenLedgersCsv: CsvImporter = {
           skipped++;
           continue;
         }
-        if ((r.type === 'deposit' || r.type === 'withdrawal') && r.txid === '') {
-          warnings.push({
-            line: r.line,
-            code: 'assumption',
-            message: `Kraken ${r.type} has no txid and no credited row; treated as completed.`,
-          });
-        }
         if (UNSUPPORTED_TYPES.has(r.type)) {
           warnings.push({
             line: r.line,
@@ -267,6 +260,7 @@ export const krakenLedgersCsv: CsvImporter = {
                 sourceRef,
               });
               imported++;
+              notePendingFunding(r, warnings);
             }
             break;
           case 'withdrawal':
@@ -282,6 +276,7 @@ export const krakenLedgersCsv: CsvImporter = {
               });
               if (!r.fee.isZero()) events.push(feeEvent(`${rowId}:fee`, r, accountId, sourceRef));
               imported++;
+              notePendingFunding(r, warnings);
             }
             break;
           case 'staking':
@@ -352,6 +347,15 @@ export const krakenLedgersCsv: CsvImporter = {
     return { events, warnings, stats: { rows: table.rows.length, imported, skipped } };
   },
 };
+
+function notePendingFunding(row: Row, warnings: ImportWarning[]): void {
+  if (row.txid !== '') return;
+  warnings.push({
+    line: row.line,
+    code: 'assumption',
+    message: `Kraken ${row.type} has no txid and no credited row; treated as completed.`,
+  });
+}
 
 function netReceipt(row: Row, warnings: ImportWarning[]): AssetAmount | null {
   const net = row.amount.minus(row.fee);

@@ -215,7 +215,7 @@ describe('Kraken ledgers', () => {
     const result = importCsv(
       [
         'txid,refid,time,type,asset,amount,fee',
-        row('D1', 'D1', 'deposit', 'XETH', '1', '1'),
+        row('', 'D1', 'deposit', 'XETH', '1', '1'),
         row('S1', 'S1', 'staking', 'XXBT', '0.01', '0.02'),
         row('T1', 'T', 'spend', 'ZUSD', '-100', '1'),
         row('T2', 'T', 'receive', 'XETH', '0.5', '0.6'),
