@@ -65,6 +65,7 @@ const UNSUPPORTED_TYPES = new Set(['margin', 'rollover', 'settled', 'adjustment'
 
 interface Row {
   line: number;
+  idLine: number;
   txid: string;
   /** Kraken's staking/earn suffix, including the dot. Empty for spot assets. */
   assetSuffix: string;
@@ -103,8 +104,8 @@ export const krakenLedgersCsv: CsvImporter = {
     const parsedRows: Row[] = [];
     const tradeRefs = new Set<string>();
     const rejectedRefs = new Set<string>();
-    for (const { line, cells } of table.rows) {
-      const refid = cells['refid'] || cells['txid'] || `line${line}`;
+    for (const { line, legacyIdLine: idLine = line, cells } of table.rows) {
+      const refid = cells['refid'] || cells['txid'] || `line${idLine}`;
       const type = (cells['type'] ?? '').toLowerCase();
       const rawAsset = (cells['asset'] ?? '').trim().toUpperCase();
       const asset = normalizeKrakenAsset(rawAsset);
@@ -133,6 +134,7 @@ export const krakenLedgersCsv: CsvImporter = {
       }
       parsedRows.push({
         line,
+        idLine,
         txid: cells['txid'] ?? '',
         assetSuffix: rawAsset.match(/\..*$/)?.[0] ?? '',
         refid,
@@ -238,7 +240,7 @@ export const krakenLedgersCsv: CsvImporter = {
       }
 
       for (const r of real) {
-        const rowId = `kraken:${accountId}:${r.txid || `${refid}:${r.line}`}`;
+        const rowId = `kraken:${accountId}:${r.txid || `${refid}:${r.idLine}`}`;
         const amount: AssetAmount = { asset: r.asset, quantity: r.amount.abs().toFixed() };
         const fiatRow = isFiat(r.asset);
         if (
