@@ -51,6 +51,7 @@ export function previewDisposal(
       sellingCosts: row.sellingCosts.toFixed(),
       costBasis: row.costBasis.toFixed(),
       gain: row.gain.toFixed(),
+      lotId: row.lotId,
       acquiredAt: row.acquiredAt,
       term: row.term,
       basisShortfall: row.basisShortfall,

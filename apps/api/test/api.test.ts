@@ -156,8 +156,20 @@ describe('hypothetical disposal preview', () => {
       gain: '235',
       basisShortfall: false,
       lines: [
-        { quantity: '1', costBasis: '100', sellingCosts: '10', term: 'long' },
-        { quantity: '0.5', costBasis: '100', sellingCosts: '5', term: 'short' },
+        {
+          lotId: 'canonical:wallet:old#0',
+          quantity: '1',
+          costBasis: '100',
+          sellingCosts: '10',
+          term: 'long',
+        },
+        {
+          lotId: 'canonical:wallet:recent#0',
+          quantity: '0.5',
+          costBasis: '100',
+          sellingCosts: '5',
+          term: 'short',
+        },
       ],
     });
     expect(await (await simulate(owner)).json()).toEqual(result);
@@ -196,7 +208,7 @@ describe('hypothetical disposal preview', () => {
       costBasis: '100',
       gain: '300',
       basisShortfall: false,
-      lines: [{ term: null }],
+      lines: [{ lotId: null, term: null }],
     });
   });
 
@@ -270,6 +282,7 @@ describe('hypothetical disposal preview', () => {
     const openingBalanceId = OpeningBalanceMeta.parse(await opening.json()).id;
     expect(await (await simulate(owner, { openingBalanceId })).json()).toMatchObject({
       basisShortfall: true,
+      lines: [{ lotId: null, basisShortfall: true }],
       issues: expect.arrayContaining([
         expect.objectContaining({ kind: 'negative_balance', asset: 'BTC' }),
       ]),

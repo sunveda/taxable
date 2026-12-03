@@ -454,6 +454,7 @@ export const DisposalPreviewResult = z
         costBasis: z.string(),
         gain: z.string(),
         term: z.enum(['long', 'short']).nullable(),
+        lotId: z.string().nullable(),
         acquiredAt: z.string().nullable(),
         basisShortfall: z.boolean(),
       }),
