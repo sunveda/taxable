@@ -611,3 +611,10 @@ code {
   text-align: center;
   padding: 32px 16px;
 }
+
+.history-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: center;
+}
