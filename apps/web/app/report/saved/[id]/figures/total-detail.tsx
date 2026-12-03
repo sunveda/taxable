@@ -76,14 +76,17 @@ export function TotalDetail({
             </thead>
             <tbody>
               {result.lines.map((line) => (
-                <tr key={line.path}>
+                <tr key={line.path} id={'contributor-' + line.path}>
                   <th scope="row">
                     {line.description}
                     <br />
                     <code>{'disposalId' in line ? line.disposalId : line.recordId}</code>
                   </th>
                   <td>
-                    <Link prefetch={false} href={{ pathname, query: { path: line.path } }}>
+                    <Link
+                      prefetch={false}
+                      href={{ pathname, query: { path: line.path, fromTotal: path, offset } }}
+                    >
                       {line.value} {result.unit}
                     </Link>
                   </td>

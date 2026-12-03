@@ -19,10 +19,16 @@ export default async function SavedFigures({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ path?: string; section?: string; offset?: string; event?: string }>;
+  searchParams: Promise<{
+    path?: string;
+    section?: string;
+    offset?: string;
+    event?: string;
+    fromTotal?: string;
+  }>;
 }) {
   const { id } = await params;
-  const { path, section, offset = '0', event } = await searchParams;
+  const { path, section, offset = '0', event, fromTotal } = await searchParams;
   const { userId, lang } = await getSession();
   const backend = getBackend();
   const labels = t(lang);
@@ -102,6 +108,13 @@ export default async function SavedFigures({
   if (!selected) return invalid;
   const figure = await backend.explainFigure(userId, id, path).catch(() => null);
   if (!figure || figure.reportId !== id || figure.path !== path) return invalid;
+  const returnContext =
+    typeof fromTotal === 'string' &&
+    (selectFormTotal(fromTotal) || selectRecordTotal(fromTotal)) &&
+    typeof offset === 'string' &&
+    /^(0|[1-9]\d{0,9})$/.test(offset)
+      ? { fromTotal, offset }
+      : null;
   const sourceRef = figure.sourceTransactions.find((s) => s.eventId === event);
   let source: ArchivedSourceRows | null = null;
   if (event && sourceRef?.archivedSourceHref)
@@ -111,6 +124,21 @@ export default async function SavedFigures({
     <>
       {header}
       <p>
+        {returnContext && (
+          <>
+            <Link
+              prefetch={false}
+              href={{
+                pathname,
+                query: { path: returnContext.fromTotal, offset: returnContext.offset },
+                hash: 'contributor-' + path,
+              }}
+            >
+              {tr.backToTotal}
+            </Link>
+            {' · '}
+          </>
+        )}
         <Link
           prefetch={false}
           href={{
@@ -188,7 +216,7 @@ export default async function SavedFigures({
                       prefetch={false}
                       href={{
                         pathname,
-                        query: { path, event: row.eventId },
+                        query: { path, event: row.eventId, ...returnContext },
                         hash: 'original-rows',
                       }}
                     >
