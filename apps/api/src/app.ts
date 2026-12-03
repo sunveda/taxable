@@ -45,6 +45,7 @@ import {
   decodeText,
   importCsv,
   matchTransfers,
+  reportTransferMatches,
   readSourceRows,
   UnknownFormatError,
   UnclosedCsvQuoteError,
@@ -957,7 +958,7 @@ export function createApp(database: Database) {
         ...(body.timeZone ? { timeZone: body.timeZone } : {}),
       };
       const result = calculate(input);
-      const report = { ...result, transferMatches: matched.matches };
+      const report = { ...result, transferMatches: reportTransferMatches(matched.matches, result) };
       let unreportedSalesWorksheetResult: ReturnType<typeof unreportedSalesWorksheet> | undefined;
       if (body.unreportedSales) {
         if (body.unreportedSales.replacements?.some((r) => r.previousId === body.brokerStatementId))

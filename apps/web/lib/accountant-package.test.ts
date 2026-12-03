@@ -25,6 +25,76 @@ function rows(csv: string) {
   );
 }
 describe('accountant package', () => {
+  it('keeps transfer evidence at source precision and distinguishes an old match from a zero fee', async () => {
+    const user = 'accountant-transfer-match';
+    for (const [account, line] of [
+      ['cold', '2025-05-01T10:00:00Z,withdrawal,BTC,0.123456789012345678,,,w'],
+      ['=wallet', '2025-05-01T09:50:00Z,deposit,,,BTC,0.123456789012345678,d'],
+    ] as const) {
+      await demoBackend.importCsv(user, {
+        account,
+        filename: 'transfer.csv',
+        importerId: 'svdt.canonical.v1',
+        content: new TextEncoder().encode(
+          'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,id\n' + line,
+        ),
+      });
+    }
+    const calc = await demoBackend.calculate(user, { jurisdiction: 'us', taxYear: 2025 });
+    const match = calc.transferMatches.find((m) => m.withdrawalId === 'canonical:cold:w')!;
+    expect(match.evidence?.feeQuantity).toBe('0');
+    const json = JSON.stringify(calc);
+    const files = await unpack(json, true);
+    expect(files['calculation.json']).toBe(json);
+    const transfer = rows(files['transfer-matches.csv']!).find(
+      (row) => row.transferId === match.transferId,
+    );
+    expect(transfer).toMatchObject({
+      asset: 'BTC',
+      evidenceStatus: 'recorded',
+      fromAccountId: 'cold',
+      toAccountId: "'=wallet",
+      withdrawnAt: '2025-05-01T10:00:00Z',
+      depositedAt: '2025-05-01T09:50:00Z',
+      sentQuantity: '0.123456789012345678',
+      receivedQuantity: '0.123456789012345678',
+      feeQuantity: '0',
+    });
+    const nextYear = await demoBackend.calculate(user, { jurisdiction: 'us', taxYear: 2026 });
+    const outside = nextYear.transferMatches.find((m) => m.transferId === match.transferId);
+    expect(outside?.evidence).toBeNull();
+    const later = await unpack(JSON.stringify(nextYear), true);
+    expect(
+      rows(later['transfer-matches.csv']!).find((r) => r.transferId === match.transferId),
+    ).toMatchObject({
+      evidenceStatus: 'outside_report_year',
+      sentQuantity: '',
+      feeQuantity: '',
+    });
+    const { withdrawalId, depositId, transferId } = match;
+    const oldJson = JSON.stringify({
+      ...JSON.parse(fixture),
+      transferMatches: [{ withdrawalId, depositId, transferId }],
+    });
+    const legacy = await unpack(oldJson);
+    expect(legacy['calculation.json']).toBe(oldJson);
+    expect(rows(legacy['transfer-matches.csv']!)).toEqual([
+      {
+        withdrawalId,
+        depositId,
+        transferId,
+        asset: '',
+        evidenceStatus: 'unrecorded',
+        fromAccountId: '',
+        toAccountId: '',
+        withdrawnAt: '',
+        depositedAt: '',
+        sentQuantity: '',
+        receivedQuantity: '',
+        feeQuantity: '',
+      },
+    ]);
+  });
   it('exports the action, evidence and outcome for each correction and undo', async () => {
     const user = 'accountant-correction-history';
     await demoBackend.importCsv(user, {

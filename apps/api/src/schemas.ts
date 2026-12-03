@@ -610,7 +610,23 @@ export const CalculationSchema = z
       )
       .optional(),
     transferMatches: z.array(
-      z.object({ withdrawalId: z.string(), depositId: z.string(), transferId: z.string() }),
+      z.object({
+        withdrawalId: z.string(),
+        depositId: z.string(),
+        transferId: z.string(),
+        evidence: z
+          .object({
+            asset: z.string(),
+            fromAccountId: z.string(),
+            toAccountId: z.string(),
+            withdrawnAt: z.string(),
+            depositedAt: z.string(),
+            sentQuantity: z.string(),
+            receivedQuantity: z.string(),
+            feeQuantity: z.string(),
+          })
+          .nullish(),
+      }),
     ),
     summary: json,
   })

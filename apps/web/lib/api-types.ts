@@ -1,6 +1,7 @@
 import type { Reconciliation, UnreportedRequest, UnreportedWorksheet } from './broker-statements';
 import type { AverageBasis, Override, ValuationSource } from '@svdt/tax-engine';
 import type { LedgerEvent } from '@svdt/domain';
+import type { TransferMatch } from '@svdt/importers';
 import type { CalculationProvenance } from '@svdt/tax-engine/report-provenance';
 
 /**
@@ -222,7 +223,10 @@ export interface Calculation {
   issues: Issue[];
   correctionHistory?: Override[];
   overrides: { overrideId: string; eventId: string; status: string; reason?: string }[];
-  transferMatches: { withdrawalId: string; depositId: string; transferId: string }[];
+  // Archived reports created before match evidence contain only the three IDs.
+  transferMatches: (Omit<TransferMatch, 'evidence'> & {
+    evidence?: TransferMatch['evidence'] | null;
+  })[];
   summary: Summary;
 }
 

@@ -8,7 +8,12 @@ import type { CsvImporter, ImportContext, ImportResult } from './types';
 
 export * from './types';
 export { decodeText };
-export { matchTransfers, type MatchOptions, type TransferMatch } from './match-transfers';
+export {
+  matchTransfers,
+  reportTransferMatches,
+  type MatchOptions,
+  type TransferMatch,
+} from './match-transfers';
 export {
   parseCsvRecords,
   toTable,
