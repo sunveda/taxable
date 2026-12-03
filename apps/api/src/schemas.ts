@@ -1,4 +1,4 @@
-import { ledgerEventKinds, overrideNoteMaxLength } from '@svdt/domain';
+import { isFiat, ledgerEventKinds, overrideNoteMaxLength } from '@svdt/domain';
 import { z } from '@hono/zod-openapi';
 
 /** Request/response schemas. The OpenAPI 3.1 document is generated from these (ADR-0011). */
@@ -410,6 +410,59 @@ export const CalculateBody = z
       .openapi({ example: 'America/New_York' }),
   })
   .openapi('CalculateRequest');
+
+export const DisposalPreviewBody = CalculateBody.pick({
+  jurisdiction: true,
+  methods: true,
+  timeZone: true,
+  openingBalanceId: true,
+  priceSnapshotId: true,
+})
+  .extend({
+    asOf: preciseInstant,
+    accountId: inputLabel,
+    asset: inputLabel.refine((asset) => !isFiat(asset), 'Choose a crypto asset'),
+    quantity: decimal.max(128).refine((s) => /[1-9]/.test(s), 'Quantity must be positive'),
+    proceeds: decimal.max(128).refine((s) => /[1-9]/.test(s), 'Proceeds must be positive'),
+    currency: basisCurrency,
+    sellingFee: decimal.max(128).optional(),
+  })
+  .strict()
+  .openapi('DisposalPreviewRequest');
+
+export const DisposalPreviewResult = z
+  .object({
+    hypothetical: z.literal(true),
+    asOf: z.string(),
+    jurisdiction: z.enum(['us', 'jp']),
+    taxYear: z.number(),
+    reportingCurrency: z.string(),
+    timeZone: z.string(),
+    accountId: z.string(),
+    asset: z.string(),
+    quantity: z.string(),
+    proceeds: z.string(),
+    sellingCosts: z.string(),
+    costBasis: z.string(),
+    gain: z.string(),
+    basisShortfall: z.boolean(),
+    lines: z.array(
+      z.object({
+        quantity: z.string(),
+        proceeds: z.string(),
+        sellingCosts: z.string(),
+        costBasis: z.string(),
+        gain: z.string(),
+        term: z.enum(['long', 'short']).nullable(),
+        acquiredAt: z.string().nullable(),
+        basisShortfall: z.boolean(),
+      }),
+    ),
+    issues: z.array(
+      z.object({ kind: z.string(), asset: z.string().nullable(), message: z.string() }),
+    ),
+  })
+  .openapi('DisposalPreview');
 
 const json = z.record(z.string(), z.unknown());
 

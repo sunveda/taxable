@@ -104,6 +104,183 @@ const calculate = async (userId: string, key = keyA): Promise<Calc> => {
   return (await res.json()) as Calc;
 };
 
+describe('hypothetical disposal preview', () => {
+  const header = 'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,id';
+  const proposal = {
+    jurisdiction: 'us',
+    accountId: 'wallet',
+    asset: 'BTC',
+    quantity: '1.5',
+    proceeds: '450',
+    currency: 'USD',
+    sellingFee: '15',
+    asOf: '2025-06-01T12:00:00Z',
+  };
+  const simulate = (owner: string, changes = {}, key = keyA) =>
+    call('POST', '/v1/users/' + owner + '/preview-disposal', {
+      key,
+      json: { ...proposal, ...changes },
+    });
+
+  it('quotes FIFO lot terms and fees after same-instant sales without changing the ledger or archive', async () => {
+    const owner = await newUser();
+    expect(
+      (
+        await importCsv(
+          owner,
+          [
+            header,
+            '2023-01-01T12:00:00Z,trade,USD,200,BTC,2,old',
+            '2025-01-01T12:00:00Z,trade,USD,200,BTC,1,recent',
+            '2025-06-01T12:00:00Z,trade,BTC,1,USD,250,zz-sale',
+            '2025-07-01T12:00:00Z,trade,USD,8000,BTC,1,later',
+          ].join('\n'),
+          'wallet',
+        )
+      ).status,
+    ).toBe(201);
+    const events = '/v1/users/' + owner + '/events';
+    const archive = '/v1/users/' + owner + '/calculations';
+    const ledgerBefore = await (await call('GET', events)).json();
+    const reportBefore = await calculate(owner);
+    const preview = await simulate(owner);
+    expect(preview.status).toBe(200);
+    expect(preview.headers.get('Cache-Control')).toContain('no-store');
+    const result = await preview.json();
+    expect(result).toMatchObject({
+      hypothetical: true,
+      taxYear: 2025,
+      proceeds: '450',
+      sellingCosts: '15',
+      costBasis: '200',
+      gain: '235',
+      basisShortfall: false,
+      lines: [
+        { quantity: '1', costBasis: '100', sellingCosts: '10', term: 'long' },
+        { quantity: '0.5', costBasis: '100', sellingCosts: '5', term: 'short' },
+      ],
+    });
+    expect(await (await simulate(owner)).json()).toEqual(result);
+    expect(await (await call('GET', events)).json()).toEqual(ledgerBefore);
+    expect(await calculate(owner)).toEqual(reportBefore);
+    expect(await (await call('GET', archive)).json()).toMatchObject({ data: [] });
+  });
+
+  it('uses the Tokyo tax year and excludes later purchases from the Japanese total average', async () => {
+    const owner = await newUser();
+    expect(
+      (
+        await importCsv(
+          owner,
+          [
+            header,
+            '2024-12-31T15:00:00Z,trade,JPY,200,BTC,2,first',
+            '2024-12-31T16:00:00Z,trade,JPY,1800,BTC,2,later',
+          ].join('\n'),
+          'wallet',
+        )
+      ).status,
+    ).toBe(201);
+    const response = await simulate(owner, {
+      jurisdiction: 'jp',
+      asOf: '2024-12-31T15:05:00Z',
+      quantity: '1',
+      proceeds: '400',
+      sellingFee: '0',
+      currency: 'JPY',
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      taxYear: 2025,
+      timeZone: 'Asia/Tokyo',
+      costBasis: '100',
+      gain: '300',
+      basisShortfall: false,
+      lines: [{ term: null }],
+    });
+  });
+
+  it('uses the selected price snapshot and current price corrections for earned assets', async () => {
+    const owner = await newUser();
+    expect(
+      (
+        await importCsv(
+          owner,
+          'timestamp,type,received_asset,received_quantity,income_type,id\n2025-04-02T10:00:00Z,income,BTC,2,staking,reward',
+          'wallet',
+        )
+      ).status,
+    ).toBe(201);
+    const snapshot = await call('POST', '/v1/users/' + owner + '/price-snapshots', {
+      json: {
+        quotes: [
+          {
+            asset: 'BTC',
+            currency: 'USD',
+            source: 'fixture',
+            timestamp: '2025-04-02T10:00:00Z',
+            unitPrice: '30',
+          },
+        ],
+      },
+    });
+    expect(snapshot.status).toBe(201);
+    const priceSnapshotId = PriceSnapshotMeta.parse(await snapshot.json()).id;
+    expect(await (await simulate(owner, { priceSnapshotId })).json()).toMatchObject({
+      costBasis: '45',
+      gain: '390',
+    });
+    const correction = await call('POST', '/v1/users/' + owner + '/overrides', {
+      json: {
+        eventId: 'canonical:wallet:reward',
+        action: { type: 'set_unit_price', asset: 'BTC', unitPrice: '50' },
+      },
+    });
+    expect(correction.status).toBe(201);
+    expect(await (await simulate(owner, { priceSnapshotId })).json()).toMatchObject({
+      costBasis: '75',
+      gain: '360',
+    });
+    expect((await simulate(await newUser(), { priceSnapshotId })).status).toBe(404);
+  });
+
+  it('respects ownership, validates the proposal and flags incomplete basis', async () => {
+    const owner = await newUser();
+    expect((await simulate(owner, {}, keyB)).status).toBe(404);
+    for (const change of [
+      { quantity: '0' },
+      { proceeds: '-1' },
+      { sellingFee: '-2' },
+      { asset: 'fiat:USD' },
+      { archiveReportId: '0'.repeat(64) },
+    ])
+      expect((await simulate(owner, change)).status).toBe(400);
+    expect((await simulate(owner, { currency: 'JPY' })).status).toBe(422);
+    expect((await simulate(owner, { asOf: '1900-01-01T12:00:00Z' })).status).toBe(422);
+    const position = {
+      accountId: 'wallet',
+      asset: 'BTC',
+      asOf: '2025-07-01T12:00:00Z',
+      lots: [{ acquiredAt: '2024-01-01T12:00:00Z', costBasis: '60', quantity: '1.5' }],
+    };
+    const opening = await call('POST', '/v1/users/' + owner + '/opening-balances', {
+      json: { currency: 'USD', positions: [position] },
+    });
+    expect(opening.status).toBe(201);
+    const openingBalanceId = OpeningBalanceMeta.parse(await opening.json()).id;
+    expect(await (await simulate(owner, { openingBalanceId })).json()).toMatchObject({
+      basisShortfall: true,
+      issues: expect.arrayContaining([
+        expect.objectContaining({ kind: 'negative_balance', asset: 'BTC' }),
+      ]),
+    });
+    expect(
+      await (await simulate(owner, { openingBalanceId, asOf: position.asOf })).json(),
+    ).toMatchObject({ basisShortfall: false, costBasis: '60' });
+    expect((await simulate(await newUser(), { openingBalanceId })).status).toBe(404);
+  });
+});
+
 describe('meta', () => {
   it('serves health and an OpenAPI 3.1 document without auth', async () => {
     expect(await (await call('GET', '/v1/health', { key: null })).json()).toEqual({ ok: true });
@@ -136,6 +313,7 @@ describe('meta', () => {
         '/v1/users',
         '/v1/users/{userId}/imports',
         '/v1/users/{userId}/overrides',
+        '/v1/users/{userId}/preview-disposal',
         '/v1/users/{userId}/calculations',
         '/v1/users/{userId}/calculations/{reportId}/compare',
         '/v1/users/{userId}/calculations/{reportId}/explain',
