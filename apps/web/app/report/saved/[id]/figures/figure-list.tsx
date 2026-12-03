@@ -1,5 +1,9 @@
 import Link from 'next/link';
-import { fieldsByCollection, type FigureField } from '@svdt/tax-engine/figure-path';
+import {
+  fieldsByCollection,
+  selectIncomeCategory,
+  type FigureField,
+} from '@svdt/tax-engine/figure-path';
 import type { Calculation } from '../../../../../lib/api-types';
 import { t, type Lang } from '../../../../../lib/i18n';
 
@@ -121,6 +125,36 @@ export function FigureList({
               {report.reportingCurrency}
             </Link>
           </p>
+        )}
+      {current === 'income' &&
+        report.summary.model === 'jp_miscellaneous_income' &&
+        report.summary.income &&
+        Object.keys(report.summary.income).length > 0 && (
+          <table>
+            <caption>{tr.taxableReceiptsByCategory}</caption>
+            <tbody>
+              {Object.entries(report.summary.income).map(([category, amount]) => {
+                const path = '/summary/income/' + category;
+                const supported = selectIncomeCategory(path);
+                return (
+                  <tr key={category}>
+                    <th scope="row">{supported ? tr.incomeCategory[supported] : category}</th>
+                    <td>
+                      {supported ? (
+                        <Link prefetch={false} href={{ pathname, query: { path } }}>
+                          {amount} {report.reportingCurrency}
+                        </Link>
+                      ) : (
+                        <>
+                          {amount} {report.reportingCurrency}
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         )}
       <h2>{sections[current].label}</h2>
       {offset >= rows.length ? (

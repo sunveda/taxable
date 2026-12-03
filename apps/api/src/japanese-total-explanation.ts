@@ -1,4 +1,5 @@
 import { z } from '@hono/zod-openapi';
+import { selectIncomeCategory } from '@svdt/tax-engine/figure-path';
 import { totalContributors } from './total-contributors';
 
 const savedHeader = z.object({
@@ -11,6 +12,12 @@ const savedHeader = z.object({
 });
 const savedRow = z.object({ id: z.string(), asset: z.string(), value: z.string() });
 const savedIncome = z.object({ income: z.array(savedRow.extend({ taxable: z.boolean() })) });
+const categoryArchive = z.object({
+  summary: z.object({ income: z.record(z.string(), z.string()).optional() }),
+});
+const categorizedIncomes = z.object({
+  income: z.array(savedRow.extend({ taxable: z.boolean(), incomeType: z.string() })),
+});
 const savedExpenses = z.object({ expenses: z.array(savedRow) });
 
 export const JapaneseTotalExplanation = z
@@ -45,15 +52,22 @@ export function explainJapaneseTotal(
 ) {
   const { reportingCurrency, summary } = savedHeader.parse(payload);
   if (summary.model !== 'jp_miscellaneous_income') return null;
-  const value = collection === 'income' ? summary.incomeTotal : summary.expenses;
+  const category = selectIncomeCategory(path);
+  const value = category
+    ? categoryArchive.parse(payload).summary.income?.[category]
+    : collection === 'income'
+      ? summary.incomeTotal
+      : summary.expenses;
   if (value === undefined) return null;
   function* contributors() {
-    const rows =
-      collection === 'income'
+    const rows = category
+      ? categorizedIncomes.parse(payload).income
+      : collection === 'income'
         ? savedIncome.parse(payload).income
         : savedExpenses.parse(payload).expenses;
     for (const [index, row] of rows.entries()) {
       if ('taxable' in row && !row.taxable) continue;
+      if (category && (!('incomeType' in row) || row.incomeType !== category)) continue;
       yield {
         path: '/' + collection + '/' + index + '/value',
         recordId: row.id,
