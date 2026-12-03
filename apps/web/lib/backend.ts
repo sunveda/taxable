@@ -5,6 +5,8 @@ import {
   type Calculation,
   type CalculateRequest,
   type SavedCalculation,
+  type SavedFigure,
+  type ArchivedSourceRows,
   type SavedReportComparison,
   type EventPage,
   type ImportResult,
@@ -83,6 +85,8 @@ export interface Backend {
     userId: string,
     cursor?: string,
   ): Promise<{ data: SavedCalculation[]; nextCursor: string | null }>;
+  explainFigure(userId: string, reportId: string, path: string): Promise<SavedFigure>;
+  savedSource(userId: string, reportId: string, eventId: string): Promise<ArchivedSourceRows>;
   compareSavedReports(
     userId: string,
     before: string,
@@ -226,6 +230,24 @@ function httpBackend(base: string, key: string): Backend {
       call(
         'GET',
         u(userId) + '/calculations' + (cursor ? '?' + new URLSearchParams({ cursor }) : ''),
+      ),
+    explainFigure: (userId, reportId, path) =>
+      call(
+        'GET',
+        u(userId) +
+          '/calculations/' +
+          encodeURIComponent(reportId) +
+          '/explain?' +
+          new URLSearchParams({ path }),
+      ),
+    savedSource: (userId, reportId, eventId) =>
+      call(
+        'GET',
+        u(userId) +
+          '/calculations/' +
+          encodeURIComponent(reportId) +
+          '/sources?' +
+          new URLSearchParams({ eventId }),
       ),
     compareSavedReports: (userId, before, after, offset) =>
       call(

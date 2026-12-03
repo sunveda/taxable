@@ -67,6 +67,7 @@ export default async function PreviewReport({
             </dd>
           </dl>
           <ComparisonChanges
+            savedAfter={false}
             result={result}
             lang={session.lang}
             pathname={pathname}

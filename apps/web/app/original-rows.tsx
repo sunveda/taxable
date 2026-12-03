@@ -1,0 +1,52 @@
+import type { EventRow } from '../lib/api-types';
+import { t, type Lang } from '../lib/i18n';
+
+export function OriginalRows({
+  row,
+  lang,
+}: {
+  row: Pick<EventRow, 'filename' | 'sourceRows'>;
+  lang: Lang;
+}) {
+  const tr = t(lang).tx;
+  const source = row.sourceRows;
+  const width =
+    source?.rows.reduce((n, record) => Math.max(n, record.fields.length), source.header.length) ??
+    0;
+  return (
+    <section className="card">
+      <h2>{tr.originalRows}</h2>
+      {source ? (
+        <div className="table-wrap">
+          <table>
+            {row.filename && <caption>{row.filename}</caption>}
+            <thead>
+              <tr>
+                <th scope="col">{tr.csvLine}</th>
+                {Array.from({ length: width }, (_, i) => (
+                  <th key={i} scope="col">
+                    {source.header[i] || tr.csvColumn(i + 1)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {source.rows.map((record) => (
+                <tr key={record.line}>
+                  <th scope="row">{record.line}</th>
+                  {record.fields.map((field, i) => (
+                    <td key={i} style={{ whiteSpace: 'pre-wrap' }}>
+                      {field}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="empty">{tr.sourceUnavailable}</p>
+      )}
+    </section>
+  );
+}

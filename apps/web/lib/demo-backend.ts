@@ -108,6 +108,12 @@ export const demoBackend: Backend = {
   async previewReport() {
     throw new ApiError(404, 'not_found', 'No such saved report');
   },
+  async explainFigure() {
+    throw new ApiError(404, 'not_found', 'No such saved report');
+  },
+  async savedSource() {
+    throw new ApiError(404, 'not_found', 'No such saved source');
+  },
   async compareSavedReports() {
     throw new ApiError(404, 'not_found', 'No such saved report');
   },

@@ -642,3 +642,24 @@ code {
 .report-download code {
   overflow-wrap: anywhere;
 }
+
+.figure-sections ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.figure-sections [aria-current='page'] {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.figure-json {
+  overflow-x: auto;
+}
+
+.figure-id {
+  overflow-wrap: anywhere;
+}

@@ -68,6 +68,7 @@ export default async function CompareReports({
             </a>
           </p>
           <ComparisonChanges
+            savedAfter={true}
             result={result}
             lang={session.lang}
             pathname={pathname}
