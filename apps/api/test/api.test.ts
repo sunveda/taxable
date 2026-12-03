@@ -21,6 +21,8 @@ import {
   JapaneseTotalExplanation,
   explainUsOrdinaryIncome,
   UsOrdinaryIncomeExplanation,
+  UsTermTotalExplanation,
+  explainUsTermTotal,
 } from '../src/record-total-explanation';
 import { FormTotalExplanation } from '../src/form-total-explanation';
 import {
@@ -2751,8 +2753,113 @@ describe('saved calculation history', () => {
         unit: 'JPY',
       });
     }
+    expect((await call('GET', url + '/summary/shortTerm/gain')).status).toBe(404);
     expect((await call('GET', url + '/summary/disposals/quantity')).status).toBe(400);
     expect((await call('GET', url + '/summary/disposals/gain', { key: keyB })).status).toBe(404);
+  });
+
+  it('traces unrounded US holding-period totals across original disposal indices', async () => {
+    const owner = await newUser();
+    const csv = [
+      'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,fee_asset,fee_quantity,id',
+      '2023-01-01T00:00:00Z,trade,USD,1,ETH,1,,,lt-buy',
+      '2025-01-01T00:00:00Z,trade,USD,51,BTC,51,,,st-buy',
+      '2025-03-01T12:00:25.500Z,trade,ETH,1,USD,0.875,USD,0.005,lt-sale',
+      ...Array.from({ length: 51 }, (_, index) => {
+        const sec = String(index).padStart(2, '0');
+        return '2025-03-01T12:00:' + sec + 'Z,trade,BTC,1,USD,1.005,USD,0.004,s' + sec;
+      }),
+    ].join('\n');
+    expect((await importCsv(owner, csv)).status).toBe(201);
+    const base = '/v1/users/' + owner + '/calculations';
+    const settings = { jurisdiction: 'us', taxYear: 2025 };
+    const result = await (await call('POST', base, { json: settings })).json();
+    const { reportId } = verifyReport(result).provenance;
+    expect(
+      (await call('POST', base, { json: { ...settings, archiveReportId: reportId } })).status,
+    ).toBe(200);
+    const url = base + '/' + reportId + '/explain?path=';
+    for (const [field, shortValue, longValue] of [
+      ['proceeds', '51.255', '0.875'],
+      ['sellingCosts', '0.204', '0.005'],
+      ['costBasis', '51', '1'],
+      ['gain', '0.051', '-0.13'],
+    ]) {
+      const longPath = '/summary/longTerm/' + field;
+      const long = UsTermTotalExplanation.parse(await (await call('GET', url + longPath)).json());
+      expect(long).toMatchObject({
+        path: longPath,
+        bucket: 'longTerm',
+        value: longValue,
+        lineSum: longValue,
+        totalLines: 1,
+        matchesRecordedLines: true,
+        nextOffset: null,
+      });
+      const longRow = await (await call('GET', url + long.lines[0]!.path)).json();
+      expect(longRow).toMatchObject({ value: longValue, disposal: { asset: 'ETH', term: 'long' } });
+      const shortPath = '/summary/shortTerm/' + field;
+      const first = UsTermTotalExplanation.parse(await (await call('GET', url + shortPath)).json());
+      expect(first).toMatchObject({
+        bucket: 'shortTerm',
+        value: shortValue,
+        lineSum: shortValue,
+        totalLines: 51,
+        nextOffset: 50,
+      });
+      expect(first.lines).toHaveLength(50);
+      expect(first.lines.map((line) => line.path)).not.toContain(long.lines[0]!.path);
+      const last = UsTermTotalExplanation.parse(
+        await (await call('GET', url + shortPath + '&offset=50')).json(),
+      );
+      expect(last).toMatchObject({
+        lineSum: shortValue,
+        nextOffset: null,
+        lines: [{ path: '/disposals/51/' + field }],
+      });
+    }
+    const form = await (await call('GET', url + '/summary/form8949Totals/partI/gain')).json();
+    expect(FormTotalExplanation.parse(form).value).toBe('0');
+    expect((await call('GET', url + '/summary/shortTerm/quantity')).status).toBe(400);
+    expect((await call('GET', url + '/summary/shortTerm/gain', { key: keyB })).status).toBe(404);
+  });
+
+  it('preserves recorded zero, missing subtotals and the stored non-long grouping', () => {
+    const row = {
+      id: 'missing-basis',
+      asset: 'ETH',
+      term: null,
+      gain: '1',
+      proceeds: '1',
+      sellingCosts: '0',
+      costBasis: '0',
+    };
+    const explain = (bucket: 'longTerm' | 'shortTerm', gain?: string) =>
+      explainUsTermTotal(
+        {
+          reportingCurrency: 'USD',
+          summary: { model: 'us_capital_gains', [bucket]: { gain } },
+          disposals: [row],
+        },
+        'archive',
+        '/summary/' + bucket + '/gain',
+        bucket,
+        'gain',
+        0,
+      );
+    expect(explain('longTerm')).toBeNull();
+    expect(explain('longTerm', '0')).toMatchObject({
+      value: '0',
+      lineSum: '0',
+      totalLines: 0,
+      matchesRecordedLines: true,
+    });
+    expect(explain('shortTerm', '2')).toMatchObject({
+      value: '2',
+      lineSum: '1',
+      totalLines: 1,
+      matchesRecordedLines: false,
+    });
   });
 
   it('distinguishes an absent Japanese disposal total from stored zero and an inconsistent total', () => {

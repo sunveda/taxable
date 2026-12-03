@@ -58,7 +58,13 @@ export function selectJapaneseTotal(path: string) {
 
 export const disposalTotalFields = ['proceeds', 'sellingCosts', 'costBasis', 'gain'] as const;
 
+export const usTermBuckets = ['shortTerm', 'longTerm'] as const;
+
 export function selectRecordTotal(path: string) {
+  for (const bucket of usTermBuckets) {
+    const field = disposalTotalFields.find((name) => path === '/summary/' + bucket + '/' + name);
+    if (field) return { kind: 'us_term_total', collection: 'disposals', bucket, field } as const;
+  }
   const field = disposalTotalFields.find((name) => path === '/summary/disposals/' + name);
   if (field) return { kind: 'jp_record_total', collection: 'disposals', field } as const;
   if (path === '/summary/ordinaryIncome')

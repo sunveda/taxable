@@ -2,6 +2,7 @@ import { Fragment } from 'react';
 import Link from 'next/link';
 import {
   disposalTotalFields,
+  usTermBuckets,
   fieldsByCollection,
   selectIncomeCategory,
   type FigureField,
@@ -43,12 +44,17 @@ export function FigureList({
       : (keys.find((key) => sections[key].rows.length) ?? 'disposals');
   const rows = sections[current].rows;
   const fields = fieldsByCollection[current];
-  const disposalTotals =
-    report.summary.model === 'jp_miscellaneous_income' ? report.summary.disposals : undefined;
-
-  const recordedDisposalFields = disposalTotalFields.filter(
-    (field) => typeof disposalTotals?.[field] === 'string',
-  );
+  const { summary } = report;
+  const disposalGroups =
+    summary.model === 'jp_miscellaneous_income'
+      ? [{ key: 'disposals', title: tr.savedDisposalTotals, amounts: summary.disposals }]
+      : usTermBuckets.map((key) => ({ key, title: tr[key], amounts: summary[key] }));
+  const recordedGroups = disposalGroups
+    .map((group) => ({
+      ...group,
+      fields: disposalTotalFields.filter((field) => typeof group.amounts?.[field] === 'string'),
+    }))
+    .filter((group) => group.fields.length > 0);
 
   return (
     <>
@@ -58,7 +64,7 @@ export function FigureList({
             .filter(
               (key) =>
                 key === current ||
-                (key === 'disposals' && recordedDisposalFields.length > 0) ||
+                (key === 'disposals' && recordedGroups.length > 0) ||
                 (key === 'income' &&
                   report.summary.model === 'us_capital_gains' &&
                   typeof report.summary.ordinaryIncome === 'string') ||
@@ -119,29 +125,34 @@ export function FigureList({
             </table>
           </div>
         )}
-      {current === 'disposals' && disposalTotals && recordedDisposalFields.length > 0 && (
-        <section>
-          <h2>{tr.savedDisposalTotals}</h2>
-          <dl className="breakdown">
-            {recordedDisposalFields.map((field) => (
-              <Fragment key={field}>
-                <dt>{tr[field]}</dt>
-                <dd>
-                  <Link
-                    prefetch={false}
-                    href={{ pathname, query: { path: '/summary/disposals/' + field } }}
-                    aria-label={
-                      tr[field] + ' · ' + disposalTotals[field] + ' ' + report.reportingCurrency
-                    }
-                  >
-                    {disposalTotals[field]} {report.reportingCurrency}
-                  </Link>
-                </dd>
-              </Fragment>
-            ))}
-          </dl>
-        </section>
-      )}
+      {current === 'disposals' &&
+        recordedGroups.map(({ key, title, amounts, fields }) => (
+          <section key={key}>
+            <h2>{title}</h2>
+            <dl className="breakdown">
+              {fields.map((field) => (
+                <Fragment key={field}>
+                  <dt>{tr[field]}</dt>
+                  <dd>
+                    <Link
+                      prefetch={false}
+                      href={{ pathname, query: { path: '/summary/' + key + '/' + field } }}
+                      aria-label={
+                        (key === 'disposals' ? tr[field] : title + ' · ' + tr[field]) +
+                        ' · ' +
+                        amounts[field] +
+                        ' ' +
+                        report.reportingCurrency
+                      }
+                    >
+                      {amounts[field]} {report.reportingCurrency}
+                    </Link>
+                  </dd>
+                </Fragment>
+              ))}
+            </dl>
+          </section>
+        ))}
       {current === 'income' &&
         report.summary.model === 'us_capital_gains' &&
         typeof report.summary.ordinaryIncome === 'string' && (
