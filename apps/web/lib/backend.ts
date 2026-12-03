@@ -1,4 +1,5 @@
 import 'server-only';
+import type { WarningCode } from '@svdt/importers';
 import {
   ApiError,
   type Calculation,
@@ -32,6 +33,7 @@ export interface Backend {
     importId: string,
     offset: number,
     limit: number,
+    code?: WarningCode,
   ): Promise<ImportWarningPage>;
   listImports(userId: string): Promise<ImportSummary[]>;
   listEvents(userId: string, opts: { limit: number; cursor?: string }): Promise<EventPage>;
@@ -97,11 +99,11 @@ function httpBackend(base: string, key: string): Backend {
       if (importerId) q.set('importerId', importerId);
       return call('POST', `${u(userId)}/imports?${q}`, { bytes: content, type: 'text/csv' });
     },
-    getImportWarnings: (userId, importId, offset, limit) =>
-      call(
-        'GET',
-        `${u(userId)}/imports/${encodeURIComponent(importId)}/warnings?offset=${offset}&limit=${limit}`,
-      ),
+    getImportWarnings: (userId, importId, offset, limit, code) => {
+      const query = new URLSearchParams({ offset: String(offset), limit: String(limit) });
+      if (code) query.set('code', code);
+      return call('GET', `${u(userId)}/imports/${encodeURIComponent(importId)}/warnings?${query}`);
+    },
     listImports: async (userId) =>
       (await call<{ data: ImportSummary[] }>('GET', `${u(userId)}/imports`)).data,
     listEvents: (userId, { limit, cursor }) => {

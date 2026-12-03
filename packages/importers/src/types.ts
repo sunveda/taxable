@@ -1,13 +1,15 @@
 import type { AccountId, LedgerEvent } from '@svdt/domain';
 import type { CsvTable } from './csv';
 
-export type WarningCode =
-  | 'unknown_type'
-  | 'unsupported_type'
-  | 'invalid_number'
-  | 'invalid_timestamp'
-  | 'unrecognized_row'
-  | 'assumption';
+export const warningCodes = [
+  'unknown_type',
+  'unsupported_type',
+  'invalid_number',
+  'invalid_timestamp',
+  'unrecognized_row',
+  'assumption',
+] as const;
+export type WarningCode = (typeof warningCodes)[number];
 
 /** A row we couldn't import as-is. Rows are never dropped silently. */
 export interface ImportWarning {

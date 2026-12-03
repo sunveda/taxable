@@ -119,11 +119,13 @@ export const demoBackend: Backend = {
     };
   },
 
-  async getImportWarnings(userId, importId, offset, limit) {
+  async getImportWarnings(userId, importId, offset, limit, code) {
     const record = store(userId).imports.find((item) => item.id === importId);
     if (!record) throw new ApiError(404, 'not_found', 'Import not found');
-    const warnings = record.warnings ?? [];
+    const all = record.warnings ?? [];
+    const warnings = code ? all.filter((warning) => warning.code === code) : all;
     return {
+      ...(code ? { code } : {}),
       accountName: record.accountName,
       filename: record.filename,
       total: warnings.length,

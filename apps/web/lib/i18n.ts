@@ -71,6 +71,20 @@ const ja = {
     warnings: '注意が必要な行',
     savedWarnings: (count: number) => `注意事項 ${count}件（新しいタブ）`,
     noWarnings: 'この取り込みには注意事項がありません。',
+    warningType: '注意事項の種類',
+    allWarningTypes: 'すべての種類',
+    applyWarningFilter: '適用',
+    noMatchingWarnings: 'この種類の注意事項はありません。',
+    unsupportedWarningFilter:
+      'このAPIでは種類別の注意事項を確認できません。すべての種類を選んでください。',
+    warningTypeNames: {
+      unknown_type: '不明な取引種別',
+      unsupported_type: '未対応の取引種別',
+      invalid_number: '無効な数値',
+      invalid_timestamp: '無効な日時',
+      unrecognized_row: '認識できない行',
+      assumption: '仮定を使用',
+    },
     previousWarnings: '前の注意事項',
     nextWarnings: '次の注意事項',
     warningRange: (first: number, last: number, total: number) =>
@@ -338,6 +352,20 @@ const en: Dict = {
     savedWarnings: (count: number) =>
       `${count} warning${count === 1 ? '' : 's'} (opens in a new tab)`,
     noWarnings: 'This import has no warnings.',
+    warningType: 'Warning type',
+    allWarningTypes: 'All warning types',
+    applyWarningFilter: 'Apply filter',
+    noMatchingWarnings: 'No warnings of this type.',
+    unsupportedWarningFilter:
+      'This API could not confirm the warning filter. Select all warning types to view the receipt.',
+    warningTypeNames: {
+      unknown_type: 'Unknown transaction type',
+      unsupported_type: 'Unsupported transaction type',
+      invalid_number: 'Invalid number',
+      invalid_timestamp: 'Invalid timestamp',
+      unrecognized_row: 'Unrecognized row',
+      assumption: 'Assumption',
+    },
     previousWarnings: 'Previous warnings',
     nextWarnings: 'Next warnings',
     warningRange: (first: number, last: number, total: number) =>
