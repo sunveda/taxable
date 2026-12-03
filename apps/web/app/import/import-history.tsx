@@ -4,6 +4,8 @@ import { useRef, useState } from 'react';
 import type { ImportSummary } from '../../lib/api-types';
 import { t, type Lang } from '../../lib/i18n';
 
+const pageSize = 25;
+
 export function ImportHistory({
   imports,
   accounts,
@@ -17,10 +19,17 @@ export function ImportHistory({
   const accountSelect = useRef<HTMLSelectElement>(null);
   const [account, setAccount] = useState('');
   const [warningsOnly, setWarningsOnly] = useState(false);
+  const [pageIndex, setPageIndex] = useState(0);
   const filtered = imports.filter(
     ({ receipt }) =>
       (!account || receipt.accountName === account) && (!warningsOnly || receipt.warningCount > 0),
   );
+
+  // A refreshed history can have fewer matching rows than the previous one.
+  const pageCount = Math.ceil(filtered.length / pageSize);
+  const currentPage = Math.min(pageIndex, Math.max(0, pageCount - 1));
+  const start = currentPage * pageSize;
+  const visible = filtered.slice(start, start + pageSize);
 
   function downloadReceipts() {
     const report = {
@@ -47,7 +56,10 @@ export function ImportHistory({
             <select
               ref={accountSelect}
               value={account}
-              onChange={(event) => setAccount(event.target.value)}
+              onChange={(event) => {
+                setAccount(event.target.value);
+                setPageIndex(0);
+              }}
             >
               <option value="">{tr.allAccounts}</option>
               {accounts.map((name) => (
@@ -59,7 +71,10 @@ export function ImportHistory({
             <input
               type="checkbox"
               checked={warningsOnly}
-              onChange={(event) => setWarningsOnly(event.target.checked)}
+              onChange={(event) => {
+                setWarningsOnly(event.target.checked);
+                setPageIndex(0);
+              }}
             />
             {tr.warningFilter}
           </label>
@@ -67,6 +82,7 @@ export function ImportHistory({
             <button
               type="button"
               onClick={() => {
+                setPageIndex(0);
                 setAccount('');
                 setWarningsOnly(false);
                 accountSelect.current?.focus();
@@ -78,11 +94,35 @@ export function ImportHistory({
         </div>
       )}
       <p className="muted small" role="status">
-        {imports.length ? tr.matchingImports(filtered.length, imports.length) : tr.noHistory}
+        {pageCount > 1
+          ? tr.historyRange(start + 1, start + visible.length, filtered.length, imports.length)
+          : imports.length
+            ? tr.matchingImports(filtered.length, imports.length)
+            : tr.noHistory}
       </p>
-      <button type="button" onClick={downloadReceipts}>
-        {tr.downloadMatchingImports}
-      </button>
+      <div className="row">
+        {pageCount > 1 && (
+          <nav className="row" aria-label={tr.historyPages}>
+            <button
+              type="button"
+              disabled={currentPage === 0}
+              onClick={() => setPageIndex(currentPage - 1)}
+            >
+              {tr.previousPage}
+            </button>
+            <button
+              type="button"
+              disabled={currentPage + 1 === pageCount}
+              onClick={() => setPageIndex(currentPage + 1)}
+            >
+              {tr.nextPage}
+            </button>
+          </nav>
+        )}
+        <button type="button" onClick={downloadReceipts}>
+          {tr.downloadMatchingImports}
+        </button>
+      </div>
       {filtered.length > 0 && (
         <div className="table-wrap">
           <table>
@@ -98,7 +138,7 @@ export function ImportHistory({
               </tr>
             </thead>
             <tbody>
-              {filtered.map(({ receipt, displayDate }) => (
+              {visible.map(({ receipt, displayDate }) => (
                 <tr key={receipt.id}>
                   <td>{displayDate}</td>
                   <td>
