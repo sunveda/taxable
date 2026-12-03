@@ -319,15 +319,16 @@ export async function getImportWarnings(
   const matching = code
     ? sql`jsonb_path_query_array(${warningArray}, '$[*] ? (@.code == $code)', jsonb_build_object('code', ${code}::text))`
     : warningArray;
-  const range = `$[${offset} to ${offset + limit - 1}]`;
   const [row] = await tx
     .select({
       accountName: imports.accountName,
       filename: imports.filename,
       total: sql<number>`jsonb_array_length(${matching})`,
-      data: sql<
-        { line: number | null; code: string; message: string }[]
-      >`jsonb_path_query_array(${matching}, ${range}::jsonpath)`,
+      data: sql<{ line: number | null; code: string; message: string }[]>`to_jsonb(array(
+        select item from jsonb_array_elements(${matching}) with ordinality as w(item, position)
+        order by case when jsonb_typeof(item->'line') = 'number' then (item->>'line')::numeric end nulls last, position
+        limit ${limit} offset ${offset}
+      ))`,
     })
     .from(imports)
     .where(
