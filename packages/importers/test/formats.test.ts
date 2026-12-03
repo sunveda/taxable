@@ -166,6 +166,43 @@ describe('Kraken ledgers', () => {
     '"L9","M1","2024-04-03 00:00:00","margin","","currency","ZUSD","spot / main",-5.0000,0.0000,5785.0000',
   ].join('\n');
 
+  it.each([
+    ['2025-01-01 00:00:00', '', '0', 'unrecognized_row'],
+    ['2025-01-01 00:00:00', '.S', '0', 'unrecognized_row'],
+    ['2025-01-01 00:00:00', 'KFEE', 'bad', 'invalid_number'],
+    ['invalid-time', 'KFEE', '0', 'invalid_timestamp'],
+  ])(
+    'withholds the entire trade when a ledger row is unusable (%s %s %s)',
+    (time, asset, fee, code) => {
+      const csv = [
+        'txid,refid,time,type,asset,amount,fee',
+        'A,T,2025-01-01 00:00:00,spend,ZUSD,-150,0',
+        'B,T,2025-01-01 00:00:00,receive,XXBT,0.01,0',
+        ['C', 'T', time, 'trade', asset, '0', fee].join(','),
+        'D,F,2025-01-01 00:00:00,deposit,,1,0',
+        'E,F,2025-01-01 00:00:00,deposit,XETH,2,0',
+      ].join('\n');
+      const result = importCsv(csv, { accountId: 'wallet' });
+      expect(result.events).toMatchObject([
+        {
+          id: 'kraken:wallet:E',
+          kind: 'external_deposit',
+          received: { asset: 'ETH', quantity: '2' },
+        },
+      ]);
+      expect(result.stats).toEqual({ rows: 5, imported: 1, skipped: 0 });
+      const warnings = [...result.warnings].sort((a, b) => a.line! - b.line!);
+      expect(warnings.map((w) => [w.line, w.code])).toEqual([
+        [2, 'unrecognized_row'],
+        [3, 'unrecognized_row'],
+        [4, code],
+        [5, 'unrecognized_row'],
+      ]);
+      expect(warnings[0]?.message).toContain('Trade T');
+      expect(warnings[3]?.message).toContain('asset');
+    },
+  );
+
   it('groups trade rows by refid and maps ledger types', () => {
     const r = importCsv(csv, { accountId: 'kraken' });
     expect(r.importer.id).toBe('kraken.ledgers.csv.v1');

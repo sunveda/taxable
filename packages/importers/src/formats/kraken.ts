@@ -60,6 +60,7 @@ const INTERNAL_SUBTYPES = new Set([
   'autoallocation',
 ]);
 
+const TRADE_TYPES = new Set(['trade', 'spend', 'receive']);
 const UNSUPPORTED_TYPES = new Set(['margin', 'rollover', 'settled', 'adjustment']);
 
 interface Row {
@@ -99,12 +100,19 @@ export const krakenLedgersCsv: CsvImporter = {
     let imported = 0;
 
     // 1. Read rows.
-    const rows: Row[] = [];
+    const parsedRows: Row[] = [];
+    const tradeRefs = new Set<string>();
+    const rejectedRefs = new Set<string>();
     for (const { line, cells } of table.rows) {
+      const refid = cells['refid'] || cells['txid'] || `line${line}`;
+      const type = (cells['type'] ?? '').toLowerCase();
+      if (TRADE_TYPES.has(type)) tradeRefs.add(refid);
+      const asset = normalizeKrakenAsset(cells['asset'] ?? '');
       const time = parseTimestamp(cells['time'], 'Z');
       const amount = parseAmount(cells['amount']);
       const fee = parseAmountOrZero(cells['fee']);
       if (!time) {
+        rejectedRefs.add(refid);
         warnings.push({
           line,
           code: 'invalid_timestamp',
@@ -113,22 +121,40 @@ export const krakenLedgersCsv: CsvImporter = {
         continue;
       }
       if (!amount || !fee) {
+        rejectedRefs.add(refid);
         warnings.push({ line, code: 'invalid_number', message: 'amount/fee is not a number.' });
         continue;
       }
-      rows.push({
+      if (!asset) {
+        rejectedRefs.add(refid);
+        warnings.push({ line, code: 'unrecognized_row', message: 'Missing Kraken asset ticker.' });
+        continue;
+      }
+      parsedRows.push({
         line,
         txid: cells['txid'] ?? '',
         staked: (cells['asset'] ?? '').includes('.'),
-        refid: cells['refid'] || cells['txid'] || `line${line}`,
+        refid,
         time,
-        type: (cells['type'] ?? '').toLowerCase(),
+        type,
         subtype: (cells['subtype'] ?? '').toLowerCase(),
-        asset: normalizeKrakenAsset(cells['asset'] ?? ''),
+        asset,
         amount,
         fee,
       });
     }
+
+    // A trade is one event across rows. Dropping one row could hide a leg or its fee.
+    // Standalone funding movements can share a reference and are validated individually.
+    const rows = parsedRows.filter((r) => {
+      if (!tradeRefs.has(r.refid) || !rejectedRefs.has(r.refid)) return true;
+      warnings.push({
+        line: r.line,
+        code: 'unrecognized_row',
+        message: `Trade ${r.refid} has an invalid ledger row. Correct all rows for this reference.`,
+      });
+      return false;
+    });
 
     // 2. Rows that are not real arrivals or departures.
     const internal = findStakingMoves(rows);
@@ -157,7 +183,7 @@ export const krakenLedgersCsv: CsvImporter = {
         continue;
       }
 
-      if (type === 'trade' || type === 'spend' || type === 'receive') {
+      if (TRADE_TYPES.has(type)) {
         const out = real.filter((g) => g.amount.isNegative());
         const inn = real.filter((g) => g.amount.isPositive());
         if (out.length !== 1 || inn.length !== 1) {

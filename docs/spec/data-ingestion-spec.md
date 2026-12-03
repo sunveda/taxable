@@ -104,6 +104,7 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 Coinbase buys, sells, sends, withdrawals, receives, deposits and income rows require an `Asset` value. If it is blank, the importer reports the source line and omits that row. Conversions identify both assets in the `Notes` field.
 
 ## 7a. Kraken ledger specifics
+- A ledger row needs an asset ticker, including before any staking suffix. If a trade reference contains an invalid asset, timestamp, amount or fee, the importer flags the affected lines and omits that entire trade. Independent funding rows continue to import.
 - **Pending + credited rows.** Kraken lists a funding movement twice: pending (blank `txid`) and credited (with `txid`). A blank-`txid` deposit or withdrawal is skipped when the same `refid` has a credited row of the same type and asset. Without a credited twin it is imported, with an `assumption` warning.
 - **Spot ↔ staking.** Rows on staking assets (`DOT.S`, `ETH2.S`, …) are internal. The spot-side withdrawal or deposit is paired with the closest staking row of the same quantity (≤ 2% apart, within 14 days) and skipped too, so staking never strips basis.
 
