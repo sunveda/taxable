@@ -136,6 +136,21 @@ export const EventsQuery = z.object({
     .openapi({ param: { name: 'cursor', in: 'query' } }),
 });
 
+export const SourceRows = z.object({
+  header: z.array(z.string()),
+  rows: z.array(z.object({ line: z.number().int().positive(), fields: z.array(z.string()) })),
+});
+export const SavedSourceQuery = z.object({ eventId: z.string().min(1) });
+export const SavedSourceRows = z
+  .object({
+    eventId: z.string(),
+    importId: z.uuid(),
+    filename: z.string().nullable(),
+    sha256: z.string(),
+    sourceRows: SourceRows,
+  })
+  .openapi('SavedSourceRows');
+
 export const EventPageSchema = z
   .object({
     data: z.array(
@@ -147,15 +162,7 @@ export const EventPageSchema = z
         importId: z.string(),
         filename: z.string().nullable(),
         event: z.record(z.string(), z.unknown()).openapi({ description: 'A LedgerEvent.' }),
-        sourceRows: z
-          .object({
-            header: z.array(z.string()),
-            rows: z.array(
-              z.object({ line: z.number().int().positive(), fields: z.array(z.string()) }),
-            ),
-          })
-          .nullable()
-          .optional(),
+        sourceRows: SourceRows.nullable().optional(),
       }),
     ),
     nextCursor: z.string().nullable(),
