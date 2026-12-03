@@ -54,6 +54,16 @@ it('uses the server workspace and passes exact decimals, UTC time and selected s
     asOf: '2025-12-31T23:59:00Z',
   });
 });
+it.each(['07', '07.1', '07.01', '07.001'])(
+  'preserves seconds and fractions in a sale time ending in %s',
+  async (seconds) => {
+    const form = proposedSale();
+    const at = '2025-12-31T23:59:' + seconds;
+    form.set('at', at);
+    await estimateSale(form);
+    expect(previewSale).toHaveBeenCalledWith('owner', expect.objectContaining({ asOf: at + 'Z' }));
+  },
+);
 it('asks for refreshed inputs when another tab changes the selected basis', async () => {
   readSession.mockResolvedValue({ ...workspace, openingIds: { USD: null, JPY: null } });
   expect(await estimateSale(proposedSale())).toMatchObject({
@@ -63,6 +73,11 @@ it('asks for refreshed inputs when another tab changes the selected basis', asyn
 });
 it.each([
   ['at', '2025-02-30T12:00'],
+  ['at', '2025-02-30T12:00:01.001'],
+  ['at', '2025-12-31T24:00:00'],
+  ['at', '2025-12-31T23:59:60'],
+  ['at', '2025-12-31T23:59:00.0001'],
+  ['at', '2025-12-31T23:59:00+09:00'],
   ['quantity', '0.0'],
   ['asset', 'fiat:USD'],
   ['fee', '-1'],

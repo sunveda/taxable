@@ -62,7 +62,13 @@ export function SaleForm({
           </label>
           <label>
             {tr.at}
-            <input required type="datetime-local" name="at" defaultValue={initialTime} />
+            <input
+              required
+              type="datetime-local"
+              step="0.001"
+              name="at"
+              defaultValue={initialTime}
+            />
           </label>
           <div>
             <button>{busy ? tr.busy : tr.submit}</button>
