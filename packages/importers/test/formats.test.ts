@@ -203,6 +203,47 @@ describe('Kraken ledgers', () => {
     },
   );
 
+  it('warns instead of importing a nonpositive receipt after Kraken deducts its fee', () => {
+    const row = (
+      id: string,
+      ref: string,
+      type: string,
+      asset: string,
+      amount: string,
+      fee: string,
+    ) => [id, ref, '2025-01-01 00:00:00', type, asset, amount, fee].join(',');
+    const result = importCsv(
+      [
+        'txid,refid,time,type,asset,amount,fee',
+        row('D1', 'D1', 'deposit', 'XETH', '1', '1'),
+        row('S1', 'S1', 'staking', 'XXBT', '0.01', '0.02'),
+        row('T1', 'T', 'spend', 'ZUSD', '-100', '1'),
+        row('T2', 'T', 'receive', 'XETH', '0.5', '0.6'),
+        row('D2', 'D2', 'deposit', 'XETH', '1.000000000000000001', '1'),
+        row('S2', 'S2', 'staking', 'XXBT', '0.25', '0.01'),
+        row('T3', 'V', 'spend', 'ZUSD', '-100', '1'),
+        row('T4', 'V', 'receive', 'XETH', '0.5', '0.49'),
+      ].join('\n'),
+      { accountId: 'wallet' },
+    );
+    expect(result.stats).toEqual({ rows: 8, imported: 4, skipped: 0 });
+    expect(result.warnings.map(({ line, code }) => [line, code])).toEqual([
+      [2, 'invalid_number'],
+      [3, 'invalid_number'],
+      [4, 'invalid_number'],
+      [5, 'invalid_number'],
+    ]);
+    expect(result.events).toMatchObject([
+      { kind: 'external_deposit', received: { asset: 'ETH', quantity: '0.000000000000000001' } },
+      { kind: 'income', received: { asset: 'BTC', quantity: '0.24' } },
+      {
+        kind: 'trade',
+        received: { asset: 'ETH', quantity: '0.01' },
+        fee: { asset: 'fiat:USD', quantity: '1' },
+      },
+    ]);
+  });
+
   it('groups trade rows by refid and maps ledger types', () => {
     const r = importCsv(csv, { accountId: 'kraken' });
     expect(r.importer.id).toBe('kraken.ledgers.csv.v1');

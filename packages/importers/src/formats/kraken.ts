@@ -202,6 +202,13 @@ export const krakenLedgersCsv: CsvImporter = {
         const both = !sent.fee.isZero() && !recv.fee.isZero();
         const kept = !sent.fee.isZero() ? sent : !recv.fee.isZero() ? recv : null;
         const recvQty = both ? recv.amount.minus(recv.fee) : recv.amount;
+        if (!recvQty.greaterThan(0)) {
+          warnAll(
+            'invalid_number',
+            `Trade ${refid} must have a positive received quantity after fees.`,
+          );
+          continue;
+        }
         events.push({
           kind: 'trade',
           id,
@@ -249,13 +256,14 @@ export const krakenLedgersCsv: CsvImporter = {
           case 'deposit':
             if (fiatRow) skipped++;
             else {
-              const net = r.amount.minus(r.fee);
+              const received = netReceipt(r, warnings);
+              if (!received) break;
               events.push({
                 kind: 'external_deposit',
                 id: rowId,
                 timestamp: r.time,
                 accountId,
-                received: { asset: r.asset, quantity: net.toFixed() },
+                received,
                 sourceRef,
               });
               imported++;
@@ -280,7 +288,7 @@ export const krakenLedgersCsv: CsvImporter = {
           case 'earn':
           case 'dividend':
           case 'credit':
-          case 'nft_rebate':
+          case 'nft_rebate': {
             if (!r.amount.isPositive()) {
               warnings.push({
                 line: r.line,
@@ -289,17 +297,20 @@ export const krakenLedgersCsv: CsvImporter = {
               });
               break;
             }
+            const received = netReceipt(r, warnings);
+            if (!received) break;
             events.push({
               kind: 'income',
               id: rowId,
               timestamp: r.time,
               accountId,
               incomeType: r.type === 'staking' || r.type === 'earn' ? 'staking' : 'other',
-              received: { asset: r.asset, quantity: r.amount.minus(r.fee).toFixed() },
+              received,
               sourceRef,
             });
             imported++;
             break;
+          }
           case 'transfer':
             if (r.amount.isPositive() && !fiatRow) {
               // Often an airdrop or fork credit; we can't tell which, so it becomes a deposit
@@ -341,6 +352,17 @@ export const krakenLedgersCsv: CsvImporter = {
     return { events, warnings, stats: { rows: table.rows.length, imported, skipped } };
   },
 };
+
+function netReceipt(row: Row, warnings: ImportWarning[]): AssetAmount | null {
+  const net = row.amount.minus(row.fee);
+  if (net.greaterThan(0)) return { asset: row.asset, quantity: net.toFixed() };
+  warnings.push({
+    line: row.line,
+    code: 'invalid_number',
+    message: `Kraken ${row.type} must have a positive received quantity after fees.`,
+  });
+  return null;
+}
 
 function feeEvent(id: string, r: Row, accountId: string, sourceRef: string): LedgerEvent {
   return {
