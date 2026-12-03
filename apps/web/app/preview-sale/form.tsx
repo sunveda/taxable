@@ -1,5 +1,5 @@
 'use client';
-import { useState, useTransition } from 'react';
+import { Fragment, useState, useTransition } from 'react';
 import { estimateSale } from './action';
 import { saleCopy } from './copy';
 import type { Lang } from '../../lib/i18n';
@@ -95,6 +95,24 @@ export function SaleForm({
               {preview.costBasis} {preview.reportingCurrency}
             </dd>
           </dl>
+          {preview.holdingPeriodGains && (
+            <section>
+              <h3>{tr.termGains}</h3>
+              <dl className="breakdown">
+                {(['short', 'long', 'unknown'] as const).map((term) => {
+                  const gain = preview.holdingPeriodGains?.[term];
+                  return gain != null ? (
+                    <Fragment key={term}>
+                      <dt>{tr[term]}</dt>
+                      <dd>
+                        {gain} {preview.reportingCurrency}
+                      </dd>
+                    </Fragment>
+                  ) : null;
+                })}
+              </dl>
+            </section>
+          )}
           {preview.basisShortfall && <p className="notice warn">{tr.shortfall}</p>}
           <div style={{ overflowX: 'auto' }}>
             <table>
@@ -115,7 +133,13 @@ export function SaleForm({
                     <td>{line.quantity}</td>
                     <td>{line.costBasis}</td>
                     <td>{line.gain}</td>
-                    <td>{line.term ? tr[line.term] : tr.none}</td>
+                    <td>
+                      {line.term
+                        ? tr[line.term]
+                        : preview.jurisdiction === 'us'
+                          ? tr.unknown
+                          : tr.none}
+                    </td>
                   </tr>
                 ))}
               </tbody>
