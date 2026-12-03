@@ -46,6 +46,10 @@ export function FigureList({
   const disposalTotals =
     report.summary.model === 'jp_miscellaneous_income' ? report.summary.disposals : undefined;
 
+  const recordedDisposalFields = disposalTotalFields.filter(
+    (field) => typeof disposalTotals?.[field] === 'string',
+  );
+
   return (
     <>
       <nav className="figure-sections" aria-label={tr.figures}>
@@ -54,6 +58,7 @@ export function FigureList({
             .filter(
               (key) =>
                 key === current ||
+                (key === 'disposals' && recordedDisposalFields.length > 0) ||
                 (key === 'income' &&
                   report.summary.model === 'us_capital_gains' &&
                   typeof report.summary.ordinaryIncome === 'string') ||
@@ -114,28 +119,26 @@ export function FigureList({
             </table>
           </div>
         )}
-      {current === 'disposals' && disposalTotals && (
+      {current === 'disposals' && disposalTotals && recordedDisposalFields.length > 0 && (
         <section>
           <h2>{tr.savedDisposalTotals}</h2>
           <dl className="breakdown">
-            {disposalTotalFields.map((field) => {
-              const amount = disposalTotals[field];
-              return (
-                typeof amount === 'string' && (
-                  <Fragment key={field}>
-                    <dt>{tr[field]}</dt>
-                    <dd>
-                      <Link
-                        prefetch={false}
-                        href={{ pathname, query: { path: '/summary/disposals/' + field } }}
-                      >
-                        {amount} {report.reportingCurrency}
-                      </Link>
-                    </dd>
-                  </Fragment>
-                )
-              );
-            })}
+            {recordedDisposalFields.map((field) => (
+              <Fragment key={field}>
+                <dt>{tr[field]}</dt>
+                <dd>
+                  <Link
+                    prefetch={false}
+                    href={{ pathname, query: { path: '/summary/disposals/' + field } }}
+                    aria-label={
+                      tr[field] + ' · ' + disposalTotals[field] + ' ' + report.reportingCurrency
+                    }
+                  >
+                    {disposalTotals[field]} {report.reportingCurrency}
+                  </Link>
+                </dd>
+              </Fragment>
+            ))}
           </dl>
         </section>
       )}
