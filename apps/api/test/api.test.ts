@@ -224,6 +224,32 @@ describe('import → fix queue → override → recalculate', () => {
 });
 
 describe('saved import warnings', () => {
+  it('returns warnings from both Kraken parsing passes in CSV line order', async () => {
+    const userId = await newUser();
+    const ledger = [
+      'refid,time,type,asset,amount,fee',
+      'group,2025-01-01 00:00:00,mystery,ETH,1,0',
+      'other,invalid,staking,ETH,2,0',
+      'group,2025-01-02 00:00:00,mystery,ETH,3,0',
+    ].join('\n');
+    const res = await importCsv(userId, ledger, 'kraken');
+    expect(res.status).toBe(201);
+    const { warnings, importId } = (await res.json()) as {
+      warnings: { line: number; code: string }[];
+      importId: string;
+    };
+    expect(warnings.map(({ line, code }) => [line, code])).toEqual([
+      [2, 'unknown_type'],
+      [3, 'invalid_timestamp'],
+      [4, 'unknown_type'],
+    ]);
+    const saved = await call(
+      'GET',
+      `/v1/users/${userId}/imports/${importId}/warnings?offset=1&limit=1`,
+    );
+    expect(await saved.json()).toMatchObject({ total: 3, data: [warnings[1]] });
+  });
+
   it('filters the complete receipt by code before counting or paging', async () => {
     const userId = await newUser();
     const other = await newUser();

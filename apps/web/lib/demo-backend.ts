@@ -1,4 +1,9 @@
-import { importCsv as parseCsv, decodeText, matchTransfers } from '@svdt/importers';
+import {
+  compareWarningLines,
+  importCsv as parseCsv,
+  decodeText,
+  matchTransfers,
+} from '@svdt/importers';
 import type { LedgerEvent as EngineEvent } from '@svdt/domain';
 import { getRulePack } from '@svdt/rule-packs';
 import { calculate, type Override } from '@svdt/tax-engine';
@@ -123,7 +128,9 @@ export const demoBackend: Backend = {
     const record = store(userId).imports.find((item) => item.id === importId);
     if (!record) throw new ApiError(404, 'not_found', 'Import not found');
     const all = record.warnings ?? [];
-    const warnings = code ? all.filter((warning) => warning.code === code) : all;
+    const warnings = (code ? all.filter((warning) => warning.code === code) : [...all]).sort(
+      compareWarningLines,
+    );
     return {
       ...(code ? { code } : {}),
       accountName: record.accountName,
