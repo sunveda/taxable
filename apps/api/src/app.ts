@@ -2,6 +2,7 @@ import { ledgerExportRoute, selectionExportRoute, exportLedger } from './ledger-
 import { normalizeOpeningBalances } from './opening-balances';
 import { normalizeQuotes } from './price-snapshots';
 import { compareSavedReports } from './report-comparison';
+import { ExplainFigureQuery, FigureExplanation, explainSavedFigure } from './report-explanation';
 import { reportCorrectionHistory } from '@svdt/tax-engine/report-provenance';
 import { digest, sealReport, verifyReport } from './report-provenance';
 import { unreportedSalesWorksheet, WorksheetInputError } from './unreported-sales';
@@ -1220,6 +1221,55 @@ export function createApp(database: Database) {
       return c.newResponse(row.reportJson, 200, {
         'Content-Type': 'application/json',
       }) as ReturnType<typeof c.json<z.infer<typeof CalculationSchema>, 200>>;
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/v1/users/{userId}/calculations/{reportId}/explain',
+      security,
+      description:
+        'Trace a saved disposal, Form 8949 line, income, expense, or lot amount to its recorded evidence. The JSON Pointer uses zero-based array indices. The report is verified before its figures are returned.',
+      request: { params: SavedCalculationParams, query: ExplainFigureQuery },
+      responses: {
+        200: ok(
+          FigureExplanation,
+          'Saved figure, lot history, source transactions and rule citations',
+        ),
+        400: err('Invalid report ID or unsupported figure path'),
+        401: err('Authentication required'),
+        404: err('No such saved report or figure'),
+        409: err('Saved calculation failed verification or could not be read'),
+      },
+    }),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      const { userId, reportId } = c.req.valid('param');
+      const { path } = c.req.valid('query');
+      const saved = await tenant(c, (tx) =>
+        getSavedCalculation(tx, c.var.caller.tenantId, userId, reportId),
+      );
+      if (!saved) return c.json(errorBody('not_found', 'No such saved report'), 404);
+      try {
+        const explanation = explainSavedFigure(
+          JSON.parse(saved.reportJson),
+          reportId,
+          userId,
+          path,
+        );
+        if (!explanation)
+          return c.json(errorBody('not_found', 'No such figure in the saved report'), 404);
+        return c.json(explanation, 200);
+      } catch {
+        return c.json(
+          errorBody(
+            'invalid_saved_calculation',
+            'The saved calculation could not be verified or read',
+          ),
+          409,
+        );
+      }
     },
   );
 

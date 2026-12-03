@@ -1,0 +1,180 @@
+import { z } from '@hono/zod-openapi';
+import { getRulePack } from '@svdt/rule-packs';
+import { traceLotHistory } from '@svdt/tax-engine';
+import { verifyReport } from './report-provenance';
+
+const row = z.record(z.string(), z.unknown());
+const sourceRow = z.looseObject({
+  id: z.string(),
+  eventId: z.string(),
+  ruleRefs: z.array(z.string()),
+});
+const lot = z.looseObject({
+  id: z.string(),
+  eventId: z.string().nullable(),
+  parentLotId: z.string().nullable(),
+  ruleRefs: z.array(z.string()),
+});
+const match = z.looseObject({
+  transferId: z.string(),
+  withdrawalId: z.string(),
+  depositId: z.string(),
+});
+const archive = z.object({
+  reportingCurrency: z.string(),
+  rulePack: z.object({ id: z.string(), version: z.string(), status: z.string() }),
+  disposals: z.array(sourceRow.extend({ lotId: z.string().nullable() })),
+  income: z.array(sourceRow),
+  expenses: z.array(sourceRow),
+  lots: z.array(lot),
+  summary: z.object({ form8949: z.array(z.looseObject({ disposalId: z.string() })).optional() }),
+  transferMatches: z.array(match),
+});
+
+const fieldsByCollection = {
+  disposals: ['proceeds', 'costBasis', 'gain', 'sellingCosts', 'quantity'],
+  'summary/form8949': ['proceeds', 'costBasis', 'gain'],
+  income: ['value', 'quantity'],
+  expenses: ['value', 'quantity'],
+  lots: ['costBasis', 'quantity'],
+} as const;
+
+function selectFigure(path: string) {
+  const parsed = /^\/(.+)\/(0|[1-9]\d*)\/([a-zA-Z]+)$/.exec(path);
+  if (!parsed || !Object.hasOwn(fieldsByCollection, parsed[1]!)) return null;
+  const collection = parsed[1] as keyof typeof fieldsByCollection;
+  const field = parsed[3]!;
+  const fields: readonly string[] = fieldsByCollection[collection];
+  return fields.includes(field) ? { collection, index: Number(parsed[2]), field } : null;
+}
+
+export const ExplainFigureQuery = z.object({
+  path: z
+    .string()
+    .max(160)
+    .refine(
+      (path) => selectFigure(path) !== null,
+      'Expected a JSON Pointer to a supported saved row amount',
+    )
+    .openapi({ example: '/summary/form8949/0/gain' }),
+});
+
+export const FigureExplanation = z
+  .object({
+    reportId: z.string(),
+    path: z.string(),
+    value: z.string(),
+    unit: z.string(),
+    reportingCurrency: z.string(),
+    row: row,
+    disposal: row.nullable(),
+    lotHistory: z.object({
+      status: z.enum(['recorded', 'incomplete', 'not_applicable']),
+      lots: z.array(row),
+    }),
+    sourceTransactions: z.array(z.object({ eventId: z.string(), currentLedgerHref: z.string() })),
+    transferMatches: z.array(match),
+    rulePack: archive.shape.rulePack,
+    rules: z.array(
+      z.object({
+        id: z.string(),
+        citation: z
+          .object({
+            summary: z.string(),
+            source: z.string(),
+            url: z.string().optional(),
+            reviewStatus: z.enum(['draft', 'reviewed']),
+          })
+          .nullable(),
+      }),
+    ),
+  })
+  .openapi('SavedFigureExplanation');
+
+/** Follow references from the verified output. Never rerun the engine to explain an archived figure. */
+export function explainSavedFigure(
+  raw: unknown,
+  reportId: string,
+  userId: string,
+  path: string,
+): z.infer<typeof FigureExplanation> | null {
+  const { payload } = verifyReport(raw, reportId);
+  const report = archive.parse(payload);
+  const target = selectFigure(path);
+  if (!target) return null;
+  const { collection, index, field } = target;
+  const form = collection === 'summary/form8949';
+  const selected = form ? report.summary.form8949?.[index] : report[collection][index];
+  if (!selected || typeof selected[field] !== 'string') return null;
+  const value = selected[field];
+
+  let disposal;
+  if (form) {
+    const candidates = report.disposals.filter((entry) => entry.id === selected.disposalId);
+    if (candidates.length === 1) disposal = candidates[0];
+  } else if (collection === 'disposals') {
+    disposal = report.disposals[index];
+  }
+  const originatingRow = form ? disposal : report[collection][index];
+  const lotId = collection === 'lots' ? report.lots[index]!.id : disposal?.lotId;
+  const { trail, complete } =
+    lotId != null ? traceLotHistory(report.lots, lotId) : { trail: [], complete: true };
+  let status: 'recorded' | 'incomplete' | 'not_applicable' = 'not_applicable';
+  if (
+    (form && !disposal) ||
+    !complete ||
+    disposal?.basisShortfall === true ||
+    trail.some((entry) => entry.origin === 'shortfall')
+  )
+    status = 'incomplete';
+  else if (lotId != null) status = 'recorded';
+  const eventIds = new Set<string>();
+  const ruleIds = new Set<string>();
+  if (originatingRow) {
+    if (typeof originatingRow.eventId === 'string') eventIds.add(originatingRow.eventId);
+    for (const id of originatingRow.ruleRefs) ruleIds.add(id);
+  }
+  for (const entry of trail) {
+    if (entry.eventId !== null) eventIds.add(entry.eventId);
+    for (const id of entry.ruleRefs) ruleIds.add(id);
+  }
+  const transferMatches = report.transferMatches.filter((m) => eventIds.has(m.transferId));
+  for (const m of transferMatches) {
+    eventIds.delete(m.transferId);
+    eventIds.add(m.withdrawalId);
+    eventIds.add(m.depositId);
+  }
+  const packId = report.rulePack.id;
+  const pack = packId === 'us' || packId === 'jp' ? getRulePack(packId) : undefined;
+  const versionedPack = pack?.version === report.rulePack.version ? pack : undefined;
+  if (form && versionedPack) ruleIds.add(versionedPack.reportRounding.rule);
+  return {
+    reportId,
+    path,
+    value,
+    unit: field === 'quantity' ? z.string().parse(selected.asset) : report.reportingCurrency,
+    reportingCurrency: report.reportingCurrency,
+    row: selected,
+    disposal: disposal ?? null,
+    lotHistory: { status, lots: trail },
+    transferMatches,
+    sourceTransactions: [...eventIds].map((eventId) => ({
+      eventId,
+      currentLedgerHref:
+        '/v1/users/' +
+        encodeURIComponent(userId) +
+        '/events?' +
+        new URLSearchParams({ eventId, includeSourceRows: 'true' }),
+    })),
+    rulePack: report.rulePack,
+    rules: [...ruleIds].map((id) => {
+      const rule =
+        versionedPack && Object.hasOwn(versionedPack.rules, id)
+          ? versionedPack.rules[id]
+          : undefined;
+      if (!rule) return { id, citation: null };
+      const { summary, source, url, reviewStatus } = rule;
+      return { id, citation: { summary, source, url, reviewStatus } };
+    }),
+  };
+}
