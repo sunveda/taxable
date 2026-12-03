@@ -79,6 +79,8 @@ it.each([
   ['at', '2025-12-31T23:59:00.0001'],
   ['at', '2025-12-31T23:59:00+09:00'],
   ['account', '   '],
+  ['account', '🪙'.repeat(129)],
+  ['asset', '  fiat:USD  '],
   ['quantity', '0.0'],
   ['asset', 'fiat:USD'],
   ['fee', '-1'],

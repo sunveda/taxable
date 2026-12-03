@@ -1,14 +1,10 @@
 import { isFiat } from '@svdt/domain';
 import { getBackend } from '../../lib/backend';
-import { saleSettings } from './settings';
+import { saleInputLabel, saleSettings } from './settings';
 import { t } from '../../lib/i18n';
 import { getSession } from '../../lib/session';
 import { saleCopy } from './copy';
 import { SaleForm } from './form';
-
-function initialLabel(value: string | string[] | undefined) {
-  return typeof value === 'string' && /^[^\p{Cc}\p{Cs}]{1,256}$/u.test(value) ? value : '';
-}
 
 export default async function PreviewSale({
   searchParams,
@@ -16,8 +12,8 @@ export default async function PreviewSale({
   searchParams: Promise<{ account?: string | string[]; asset?: string | string[] }>;
 }) {
   const params = await searchParams;
-  const account = initialLabel(params.account);
-  const asset = initialLabel(params.asset);
+  const account = saleInputLabel(params.account);
+  const asset = saleInputLabel(params.asset);
   const cryptoAsset = isFiat(asset) ? '' : asset;
   const session = await getSession();
   const tr = saleCopy(session.lang);
