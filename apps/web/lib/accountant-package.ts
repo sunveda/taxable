@@ -239,6 +239,7 @@ export function accountantPackage(
     'summary.csv uses the field names in the calculation summary. Amounts use the report currency.',
     'price-suggestions.csv lists proposed corrections from this calculation. issueId links to issues.csv. The original quote and provider are listed separately from the suggested price. Confidence is the engine’s estimate.',
     'disposals.csv shows gross proceeds and selling costs separately. issues.csv lists items to review.',
+    'For balance warnings in issues.csv, balanceReason identifies the recorded cause, accountId identifies the affected wallet, and shortfallQuantity is the missing quantity in units of the asset. Blank fields have no recorded value.',
     'valuations.csv links each disposal and income row to its recorded valuation, quote or correction. An unrecorded source means the report supplied no evidence for that field.',
     ...(ledgerLines
       ? [
@@ -258,6 +259,7 @@ export function accountantPackage(
     'calculation.json は計算結果の原本です。summary.csv の金額は上記の通貨で表示されます。',
     'price-suggestions.csv には、この計算で提示された価格修正案を記載しています。issueId は issues.csv に対応します。提案単価とは別に、参考価格と出典を記載しています。confidence はエンジンが算出した確信度です。',
     'disposals.csv の売却額と売却費用は別の列です。issues.csv には確認が必要な項目があります。',
+    'issues.csv の残高警告では、balanceReason は記録された原因、accountId は対象ウォレット、shortfallQuantity は不足している資産の数量です。未記録の項目は空欄です。',
     '表計算ソフトでは識別子と高精度の数値を文字列として読み込んでください。',
     'valuations.csv では譲渡・所得の各金額と、使用した価格・為替・修正を照合できます。unrecorded は元のレポートに評価根拠の記録がないことを表します。',
     '元のインポートファイルと取引台帳は別途ダウンロードできます。',
@@ -410,11 +412,17 @@ export function accountantPackage(
       ],
     ),
     'issues.csv': table(
-      calc.issues.map((i) => ({
-        ...i,
-        impactMin: i.impactKnown ? i.impact.min : null,
-        impactMax: i.impactKnown ? i.impact.max : null,
-      })),
+      calc.issues.map((i) => {
+        const balance = i.kind === 'negative_balance' ? i.params : undefined;
+        return {
+          ...i,
+          impactMin: i.impactKnown ? i.impact.min : null,
+          impactMax: i.impactKnown ? i.impact.max : null,
+          balanceReason: balance?.['reason'],
+          accountId: balance?.['accountId'],
+          shortfallQuantity: balance?.['shortfall'],
+        };
+      }),
       [
         'id',
         'kind',
@@ -425,6 +433,9 @@ export function accountantPackage(
         'impactKnown',
         'impactMin',
         'impactMax',
+        'balanceReason',
+        'accountId',
+        'shortfallQuantity',
       ],
     ),
     'overrides.csv': table(correctionRows, [

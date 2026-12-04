@@ -25,6 +25,32 @@ function rows(csv: string) {
   );
 }
 describe('accountant package', () => {
+  it('exports only recorded balance warning details and preserves shortfall precision', async () => {
+    const calc: Calculation = JSON.parse(fixture);
+    const base = calc.issues[0]!;
+    const wallet = 'broker, 東京';
+    const quantity = '0.100000000000000001';
+    const params = { reason: 'disposal_source_balance', accountId: wallet, shortfall: quantity };
+    calc.issues = [
+      { ...base, id: 'wallet', kind: 'negative_balance', params },
+      { ...base, id: 'pool', kind: 'negative_balance', params: { shortfall: '0.02' } },
+      { ...base, id: 'other', kind: 'missing_price', params },
+    ];
+    const json = JSON.stringify(calc);
+    const files = await unpack(json);
+    expect(files['calculation.json']).toBe(json);
+    expect(rows(files['issues.csv']!)).toMatchObject([
+      {
+        id: 'wallet',
+        balanceReason: params.reason,
+        accountId: wallet,
+        shortfallQuantity: quantity,
+      },
+      { id: 'pool', balanceReason: '', accountId: '', shortfallQuantity: '0.02' },
+      { id: 'other', balanceReason: '', accountId: '', shortfallQuantity: '' },
+    ]);
+  });
+
   it('exports the price proposed for each issue and the original direct or FX quote', async () => {
     const calc: Calculation = JSON.parse(fixture);
     const base = calc.issues[0]!;
