@@ -129,6 +129,27 @@ export function parseCsvRecords(
   return records;
 }
 
+/** Only headings interpreted by this importer must be unambiguous. */
+export function assertUniqueColumns(
+  table: CsvTable,
+  recognized: ReadonlySet<string>,
+  format: string,
+): void {
+  const seen = new Set<string>();
+  for (const column of table.header) {
+    if (!recognized.has(column)) continue;
+    if (seen.has(column)) {
+      throw new CsvInputError(
+        'duplicate_csv_column',
+        `Duplicate ${format} CSV column "${column}" on line ${table.headerLine}.`,
+        table.headerLine,
+        column,
+      );
+    }
+    seen.add(column);
+  }
+}
+
 /** Header cells are compared after trimming and collapsing whitespace. */
 export function normalizeHeader(cell: string): string {
   return cell.trim().replace(/\s+/g, ' ');
