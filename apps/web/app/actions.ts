@@ -3,7 +3,7 @@ import { getRulePack, resolveTimeZone } from '@svdt/rule-packs';
 import { maxImportBytes } from '../lib/upload-limits';
 
 import { csvImporters } from '@svdt/importers';
-import { overrideNoteMaxLength } from '@svdt/domain';
+import { formatLocalDate, localDate, overrideNoteMaxLength } from '@svdt/domain';
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { ApiError, type ImportResult, type OverrideAction } from '../lib/api-types';
@@ -148,14 +148,28 @@ export async function addOverride(
   return null;
 }
 
-/** `YYYY-MM-DD` of an instant in a time zone. */
-function localDay(instant: string, zone: string): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: zone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date(instant));
+function acquisitionInstant(
+  day: string,
+  jurisdiction: 'jp' | 'us',
+  zone: string,
+  receivedAt: string,
+) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const midnight = day + 'T00:00:00Z';
+  const midnightMs = Date.parse(midnight);
+  if (!Number.isFinite(midnightMs) || !new Date(midnightMs).toISOString().startsWith(day + 'T'))
+    return null;
+
+  const onSelectedDay = (instant: string) => formatLocalDate(localDate(instant, zone)) === day;
+  // Keep the existing anchor when it falls on this day. Noon UTC is already tomorrow in UTC+12 to +14.
+  const anchor = day + (jurisdiction === 'jp' ? 'T00:00:00+09:00' : 'T12:00:00Z');
+  const instant = [anchor, midnight].find(onSelectedDay);
+  const receivedMs = Date.parse(receivedAt);
+  if (Number.isFinite(receivedMs) && (!instant || receivedMs < Date.parse(instant))) {
+    const receipt = new Date(receivedMs).toISOString();
+    if (onSelectedDay(receipt)) return receipt;
+  }
+  return instant ?? null;
 }
 
 function parseAction(
@@ -180,23 +194,14 @@ function parseAction(
       const costBasis = num('costBasis');
       if (!costBasis || !DECIMAL.test(costBasis)) return null;
       const day = String(form.get('acquiredAt') ?? '');
-      // A calendar date: midnight in Japan; noon UTC for the US, which is that same date in
-      // every US time zone.
-      const time = jurisdiction === 'jp' ? 'T00:00:00+09:00' : 'T12:00:00Z';
-      let acquiredAt = /^\d{4}-\d\d-\d\d$/.test(day) ? `${day}${time}` : undefined;
-      // Bought on the day the coins arrived: noon UTC can fall after the arrival itself,
-      // which the engine rejects (acquired_after_receipt), so use the arrival instant.
-      // The engine still checks the date against the real event.
-      const receivedAt = String(form.get('receivedAt') ?? '');
-      if (
-        acquiredAt &&
-        !Number.isNaN(Date.parse(receivedAt)) &&
-        Date.parse(acquiredAt) > Date.parse(receivedAt) &&
-        localDay(receivedAt, zone) === day
-      ) {
-        acquiredAt = receivedAt;
-      }
-      return { type, costBasis, ...(acquiredAt ? { acquiredAt } : {}) };
+      if (!day) return { type, costBasis };
+      const acquiredAt = acquisitionInstant(
+        day,
+        jurisdiction,
+        zone,
+        String(form.get('receivedAt') ?? ''),
+      );
+      return acquiredAt ? { type, costBasis, acquiredAt } : null;
     }
     case 'classify_withdrawal': {
       const as = form.get('as');
