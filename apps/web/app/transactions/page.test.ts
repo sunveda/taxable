@@ -79,3 +79,13 @@ it('dates a year-boundary transaction in the workspace time zone', async () => {
   const html = renderToStaticMarkup(await Transactions({ searchParams: Promise.resolve({}) }));
   expect(html).toContain('Dec 31, 2025');
 });
+
+it('returns from an event to the selected transaction wallet', async () => {
+  listEvents.mockResolvedValueOnce({ data: [], nextCursor: null });
+  const html = renderToStaticMarkup(
+    await Transactions({ searchParams: Promise.resolve({ eventId: 'sale', wallet: 'A & B' }) }),
+  );
+  expect(html).toMatch(
+    /href="\/transactions\?wallet=A\+%26\+B"[^>]*>Back to filtered transactions</,
+  );
+});

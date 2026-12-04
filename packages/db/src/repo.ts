@@ -342,6 +342,9 @@ function activeEventScope(tenantId: string, userId: string, filters: EventFilter
     eq(events.userId, userId),
     isNull(events.supersededByImportId),
     filters.account === undefined ? undefined : eq(events.accountName, filters.account),
+    filters.wallet === undefined
+      ? undefined
+      : sql`case when ${events.kind} = 'transfer' then ${filters.wallet} in (${events.payload}->>'fromAccountId', ${events.payload}->>'toAccountId') else ${events.payload}->>'accountId' = ${filters.wallet} end`,
     filters.kind === undefined ? undefined : eq(events.kind, filters.kind),
     filters.eventId === undefined ? undefined : eq(events.id, filters.eventId),
   );
@@ -376,11 +379,8 @@ export async function listEvents(
   tx: Tx,
   tenantId: string,
   userId: string,
-  opts: {
+  opts: EventFilters & {
     limit?: number;
-    account?: string;
-    kind?: LedgerEvent['kind'];
-    eventId?: string;
     after?: { occurredAt: string; id: string };
   },
 ): Promise<EventRow[]> {

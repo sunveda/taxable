@@ -85,6 +85,7 @@ export interface Backend {
       includeTotal?: boolean;
       eventId?: string;
       account?: string;
+      wallet?: string;
       kind?: LedgerEvent['kind'];
     },
   ): Promise<EventPage>;
@@ -212,9 +213,17 @@ function httpBackend(base: string, key: string): Backend {
       request('GET', `${u(userId)}/broker-statements/${encodeURIComponent(id)}/source`),
     getStatement: (userId, id) =>
       call('GET', `${u(userId)}/broker-statements/${encodeURIComponent(id)}`),
-    exportLedger: (userId, format, filters) => {
+    exportLedger: async (userId, format, filters) => {
       const q = new URLSearchParams({ format, ...filters });
-      return request('GET', `${u(userId)}/ledger-export${filters ? '/selection' : ''}?${q}`);
+      const file = await request(
+        'GET',
+        `${u(userId)}/ledger-export${filters ? '/selection' : ''}?${q}`,
+      );
+      if (filters?.wallet && file.headers.get('X-Svdt-Wallet-Filter') !== 'applied') {
+        void file.body?.cancel().catch(() => {});
+        throw new ApiError(502, 'unsupported_filter', 'This API cannot export a wallet selection.');
+      }
+      return file;
     },
     importCsv: (userId, { account, filename, importerId, content }) => {
       const q = new URLSearchParams({ account });
@@ -230,21 +239,28 @@ function httpBackend(base: string, key: string): Backend {
     },
     listImports: async (userId) =>
       (await call<{ data: ImportSummary[] }>('GET', `${u(userId)}/imports`)).data,
-    listEvents: async (userId, { limit, cursor, eventId, account, kind, includeTotal }) => {
+    listEvents: async (userId, { limit, cursor, eventId, account, wallet, kind, includeTotal }) => {
       const q = new URLSearchParams({ limit: String(limit) });
       if (includeTotal) q.set('includeTotal', 'true');
       if (account) q.set('account', account);
+      if (wallet) q.set('wallet', wallet);
       if (kind) q.set('kind', kind);
       if (cursor) q.set('cursor', cursor);
       if (eventId) {
         q.set('eventId', eventId);
         q.set('includeSourceRows', 'true');
       }
-      const page = await call<EventPage>('GET', `${u(userId)}/events?${q}`);
+      const response = await request('GET', `${u(userId)}/events?${q}`);
+      const page: EventPage = await response.json();
+      if (wallet && response.headers.get('X-Svdt-Wallet-Filter') !== 'applied') delete page.total;
       // Older servers ignore unknown query parameters. Keep their page cursor usable,
       // but never show a different account, kind, or event as a match.
-      if (!eventId && !account && !kind) return page;
-      const filters = { ...(account && { account }), ...(kind && { kind }) };
+      if (!eventId && !account && !wallet && !kind) return page;
+      const filters = {
+        ...(account && { account }),
+        ...(wallet && { wallet }),
+        ...(kind && { kind }),
+      };
       return {
         ...page,
         data: page.data.filter(

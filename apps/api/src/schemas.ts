@@ -149,6 +149,11 @@ export const LedgerSummarySchema = z
   .openapi('LedgerSummary');
 
 export const EventsQuery = z.object({
+  wallet: z
+    .string()
+    .min(1)
+    .optional()
+    .openapi({ description: 'Exact transaction wallet, including either side of a transfer.' }),
   includeTotal: z.enum(['true', 'false']).optional().openapi({
     description: 'Include the number of active events matching the filters across all pages.',
   }),
