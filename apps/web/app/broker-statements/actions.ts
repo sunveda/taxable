@@ -1,4 +1,5 @@
 'use server';
+import { maxStatementBytes } from '../../lib/upload-limits';
 import { redirect } from 'next/navigation';
 import { ApiError } from '../../lib/api-types';
 import { getBackend } from '../../lib/backend';
@@ -13,7 +14,7 @@ export async function uploadStatement(_previous: string, form: FormData): Promis
   const account = String(form.get('account') ?? '').trim();
   const year = Number(form.get('year'));
   if (!statementAccount.test(account) || !validStatementYear(year)) return tr.invalid;
-  if (!(file instanceof File) || !file.size || file.size > 1024 * 1024) return tr.badFile;
+  if (!(file instanceof File) || !file.size || file.size > maxStatementBytes) return tr.badFile;
   let id: string;
   try {
     const backend = getBackend();

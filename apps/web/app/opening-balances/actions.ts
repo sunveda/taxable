@@ -1,4 +1,5 @@
 'use server';
+import { maxImportBytes } from '../../lib/upload-limits';
 import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { ApiError, snapshotIdPattern } from '../../lib/api-types';
@@ -6,7 +7,6 @@ import { getBackend } from '../../lib/backend';
 import { openingCopy, type OpeningDeclaration } from '../../lib/opening-balances';
 import { getSession, openingCookie } from '../../lib/session';
 
-const limit = 4 * 1024 * 1024;
 type FormResult = { href: string } | { error: string };
 
 export async function saveDeclaration(form: FormData): Promise<FormResult> {
@@ -18,7 +18,8 @@ export async function saveDeclaration(form: FormData): Promise<FormResult> {
     let content: Uint8Array;
     if (form.has('file')) {
       const file = form.get('file');
-      if (!(file instanceof File) || !file.size || file.size > limit) return { error: tr.badFile };
+      if (!(file instanceof File) || !file.size || file.size > maxImportBytes)
+        return { error: tr.badFile };
       content = new Uint8Array(await file.arrayBuffer());
     } else {
       const currency = form.get('currency');
@@ -42,7 +43,7 @@ export async function saveDeclaration(form: FormData): Promise<FormResult> {
       content = new TextEncoder().encode(
         JSON.stringify({ currency, positions: [...positions.values()] }),
       );
-      if (content.length > limit) return { error: tr.badFile };
+      if (content.length > maxImportBytes) return { error: tr.badFile };
     }
     const saved = await backend.saveOpening(session.userId, content);
     if (!snapshotIdPattern.test(saved.id)) return { error: tr.unavailable };

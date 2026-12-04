@@ -1,4 +1,5 @@
 'use client';
+import { UploadFileInput } from '../upload-file-input';
 import { useState, useRef } from 'react';
 import { priceCopy } from '../../lib/price-snapshots';
 import type { Lang } from '../../lib/i18n';
@@ -102,18 +103,7 @@ export function QuoteForms({ lang, currency }: { lang: Lang; currency: string })
         <SnapshotForm label={tr.save} submitAction={savePrices} failureMessage={tr.unavailable}>
           <label>
             {tr.file}
-            <input
-              name="file"
-              type="file"
-              required
-              accept=".json,application/json"
-              onChange={(e) => {
-                const input = e.currentTarget;
-                input.setCustomValidity(
-                  (input.files?.[0]?.size ?? 0) > 4 * 1024 * 1024 ? tr.badFile : '',
-                );
-              }}
-            />
+            <UploadFileInput accept=".json,application/json" tooLarge={tr.badFile} />
           </label>
         </SnapshotForm>
       </section>

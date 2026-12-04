@@ -6,6 +6,7 @@ import type { ImportWarning } from '../../lib/api-types';
 import { importFile, type ImportState } from '../actions';
 import { t, type Lang } from '../../lib/i18n';
 import { WarningRows, WARNINGS_PER_PAGE } from './warning-rows';
+import { UploadFileInput } from '../upload-file-input';
 import { SubmitButton } from '../submit-button';
 
 export function ImportForm({
@@ -26,7 +27,7 @@ export function ImportForm({
       <form action={action} className="stack">
         <label>
           {tr.file}
-          <input type="file" name="file" accept=".csv,text/csv" required />
+          <UploadFileInput accept=".csv,text/csv" tooLarge={tr.errors.tooLarge} />
         </label>
         <label>
           {tr.account} <span className="hint">{tr.accountHint}</span>

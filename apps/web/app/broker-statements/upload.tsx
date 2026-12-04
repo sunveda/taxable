@@ -1,4 +1,6 @@
 'use client';
+import { UploadFileInput } from '../upload-file-input';
+import { maxStatementBytes } from '../../lib/upload-limits';
 import { useActionState } from 'react';
 import type { Lang } from '../../lib/i18n';
 import { SubmitButton } from '../submit-button';
@@ -28,15 +30,10 @@ export function StatementUpload({
       </label>
       <label>
         {tr.file}
-        <input
-          name="file"
-          type="file"
+        <UploadFileInput
           accept=".csv,text/csv"
-          required
-          onChange={(e) => {
-            const input = e.currentTarget;
-            input.setCustomValidity((input.files?.[0]?.size ?? 0) > 1024 * 1024 ? tr.badFile : '');
-          }}
+          tooLarge={tr.badFile}
+          maxBytes={maxStatementBytes}
         />
       </label>
       <div>
