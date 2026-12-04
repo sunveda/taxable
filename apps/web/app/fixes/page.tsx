@@ -8,6 +8,7 @@ import { dateTime } from '../../lib/format';
 import { t } from '../../lib/i18n';
 import { CorrectionForm } from '../correction-form';
 import { IssueList } from '../issues';
+import { SourceLinks } from '../source-links';
 import { YearSwitcher } from '../year-switcher';
 
 export const metadata: Metadata = { title: 'Fix queue' };
@@ -19,6 +20,7 @@ export default async function Fixes() {
     .listOverrides(session.userId)
     .catch(() => null);
   const status = new Map(calc?.overrides.map((o) => [o.overrideId, o]) ?? []);
+  const matches = new Map(calc?.transferMatches.map((match) => [match.transferId, match]));
   // History can contain a newer undo than the calculation. Only its own transaction counts.
   const revoked = new Set(
     (overrides ?? []).flatMap((o) =>
@@ -81,7 +83,11 @@ export default async function Fixes() {
                       <td>
                         {tr.fixes.action(o.action, calc?.reportingCurrency ?? '', tz)}
                         <div className="small muted">
-                          <code>{o.eventId}</code>
+                          {s && s.status !== 'event_not_found' ? (
+                            <SourceLinks id={o.eventId} match={matches.get(o.eventId)} />
+                          ) : (
+                            <code>{o.eventId}</code>
+                          )}
                         </div>
                         {o.note && (
                           <div className="correction-history-note">
