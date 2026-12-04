@@ -79,6 +79,7 @@ export default async function SavedFigures({
   if (event && sourceRef?.archivedSourceHref)
     source = await backend.savedSource(userId, id, event).catch(() => null);
   const disposal = figure.disposal;
+  const selectedSource = source?.eventId === event ? source : null;
   return (
     <>
       {header}
@@ -152,11 +153,15 @@ export default async function SavedFigures({
           <ul>
             {figure.sourceTransactions.map((row) => (
               <li key={row.eventId}>
-                <code>{row.eventId}</code>
+                <code className="figure-id">{row.eventId}</code>
                 {' · '}
                 {row.archivedSourceHref && (
                   <>
                     <Link
+                      id={selectedSource?.eventId === row.eventId ? 'selected-source' : undefined}
+                      aria-current={
+                        selectedSource?.eventId === row.eventId ? 'location' : undefined
+                      }
                       prefetch={false}
                       href={{
                         pathname,
@@ -182,11 +187,27 @@ export default async function SavedFigures({
       )}
       {event !== undefined && (
         <div id="original-rows">
-          {source && source.eventId === event ? (
+          {selectedSource ? (
             <>
-              <OriginalRows row={source} lang={lang} />
               <p>
-                SHA-256 <code className="figure-id">{source.sha256}</code>
+                <a href="#selected-source">
+                  {tr.sourceTransaction} <code className="figure-id">{selectedSource.eventId}</code>
+                </a>
+              </p>
+              <OriginalRows row={selectedSource} lang={lang} />
+              <p>
+                <a
+                  href={
+                    `/report/saved/${id}/source-evidence?` +
+                    new URLSearchParams({ eventId: selectedSource.eventId, path: figure.path })
+                  }
+                >
+                  {tr.downloadSource}
+                </a>
+              </p>
+              {figure.sourceTransactions.length > 1 && <p>{tr.downloadSourceScope}</p>}
+              <p>
+                SHA-256 <code className="figure-id">{selectedSource.sha256}</code>
               </p>
             </>
           ) : (

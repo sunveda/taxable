@@ -188,6 +188,10 @@ const ja = {
     nextRows: '次の明細',
     savedRow: '保存された明細',
     savedSource: '保存時のCSV行',
+    sourceTransaction: '根拠となる取引',
+    downloadSource: '保存時のCSV行をダウンロード（JSON）',
+    downloadSourceScope:
+      'このファイルには、選択した取引のCSV行と、この金額の根拠となる取引の一覧が含まれます。',
     currentEvent: '現在の取引',
     sourceError: '保存時のCSV行を取得できませんでした。',
     unroundedDisposal: '丸め前の譲渡明細',
@@ -569,6 +573,10 @@ const en: Dict = {
     nextRows: 'Next rows',
     savedRow: 'Saved row',
     savedSource: 'CSV rows at time of save',
+    sourceTransaction: 'Source transaction',
+    downloadSource: 'Download archived CSV rows (JSON)',
+    downloadSourceScope:
+      'The file includes CSV rows for the selected transaction and lists the transactions behind this figure.',
     currentEvent: 'Current transaction',
     sourceError: 'The archived CSV rows could not be loaded.',
     unroundedDisposal: 'Underlying disposal before rounding',

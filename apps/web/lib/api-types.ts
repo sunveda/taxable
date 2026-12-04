@@ -253,6 +253,7 @@ export interface SavedFigure {
 }
 export interface ArchivedSourceRows {
   eventId: string;
+  importId: string;
   filename: string | null;
   sha256: string;
   sourceRows: NonNullable<EventRow['sourceRows']>;
