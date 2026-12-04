@@ -1,12 +1,18 @@
 import { hash } from 'node:crypto';
-import { ApiError } from '../../../../lib/api-types';
+import { statementFileStem, statementIdPattern } from '../../../../lib/broker-statements';
+import { ApiError, snapshotIdPattern } from '../../../../lib/api-types';
 import { getBackend } from '../../../../lib/backend';
 import { getSession } from '../../../../lib/session';
 
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const headers = { 'Cache-Control': 'private, no-store' };
-  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) {
+  const checksums = new URL(request.url).searchParams.getAll('sha256');
+  if (
+    !statementIdPattern.test(id) ||
+    checksums.length > 1 ||
+    (checksums[0] !== undefined && !snapshotIdPattern.test(checksums[0]))
+  ) {
     return new Response(null, { status: 400, headers });
   }
   const session = await getSession();
@@ -15,7 +21,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const file = await backend.getStatementSource(session.userId, id);
     const bytes = await file.arrayBuffer();
     const sha256 = hash('sha256', new Uint8Array(bytes));
-    if (sha256 !== file.headers.get('X-Content-SHA256')) {
+    if (
+      sha256 !== file.headers.get('X-Content-SHA256') ||
+      (checksums[0] !== undefined && checksums[0] !== sha256)
+    ) {
       return new Response(
         session.lang === 'ja'
           ? 'ファイルのチェックサムが明細と一致しません。'
@@ -27,7 +36,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       headers: {
         ...headers,
         'Content-Type': 'application/octet-stream',
-        'Content-Disposition': `attachment; filename="${backend.mode === 'demo' ? 'demo-' : ''}broker-statement-${id}.csv"`,
+        'Content-Disposition': `attachment; filename="${statementFileStem(id, backend.mode === 'demo')}.csv"`,
         'X-Content-SHA256': sha256,
         'X-Content-Type-Options': 'nosniff',
       },

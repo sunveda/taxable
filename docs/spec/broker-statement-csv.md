@@ -10,6 +10,8 @@ The comparison runs a US calculation for the statement year and account evidence
 
 The comparison download includes the selected statement ID and calculation provenance. The accountant ZIP includes the normalized broker statement, its original upload digest, and CSVs for the reported source lines, the comparison, unpaired ledger disposals, and the draft worksheet when available. Rows that require review include their reason and leave worksheet amounts blank.
 
+On the statement page, **Verify this statement offline** provides the normalized JSON and a command with the selected statement ID, full SHA-256 and both download filenames. Download the original CSV from the same page. Both links check the checksum shown for that snapshot. The files remain available when ledger comparison is unavailable. Run the command from the project root after setting the download folder. The verifier checks the original bytes and every normalized row. The demo filenames start with `demo-`.
+
 ## Prepare a CSV
 
 Start with the [synthetic example](../examples/broker-statement-1099-da.csv). Create one UTF-8 CSV per ledger account and statement year. Use the ledger account alias. Omit taxpayer IDs, names, addresses and broker account numbers. Include the seven required headers in any order. Each file can contain up to 1,000 rows and 1 MiB.
