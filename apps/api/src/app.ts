@@ -34,6 +34,7 @@ import {
   saveBrokerStatement,
   getImportSource,
   getUser,
+  getLedgerSummary,
   listEvents,
   listImports,
   listOverrides,
@@ -106,6 +107,7 @@ import {
   ImportQuery,
   ImportListSchema,
   ImportSchema,
+  LedgerSummarySchema,
   OkSchema,
   OverrideListSchema,
   OverrideSchema,
@@ -538,6 +540,33 @@ export function createApp(database: Database) {
       });
       if (!rows) return c.json(noUser, 404);
       return c.json({ data: rows }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/v1/users/{userId}/ledger-summary',
+      security,
+      description:
+        'Current normalized transaction count and distinct upload accounts across all years.',
+      request: { params: UserIdParams },
+      responses: {
+        200: ok(LedgerSummarySchema, 'Current ledger counts'),
+        401: err('Missing or invalid API key'),
+        404: err('No such user'),
+      },
+    }),
+    async (c) => {
+      const { userId } = c.req.valid('param');
+      const { tenantId } = c.var.caller;
+      const summary = await tenant(c, async (tx) => {
+        if (!(await getUser(tx, tenantId, userId))) return null;
+        return getLedgerSummary(tx, tenantId, userId);
+      });
+      if (!summary) return c.json(noUser, 404);
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(summary, 200);
     },
   );
 

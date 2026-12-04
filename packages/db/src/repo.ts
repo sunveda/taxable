@@ -1,6 +1,18 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { LedgerEvent } from '@svdt/domain';
-import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  countDistinct,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  or,
+  sql,
+} from 'drizzle-orm';
 import type { Database, Tx } from './client';
 import { accounts, events, imports, overrides, rawBlobs, tenants, users } from './schema';
 
@@ -316,6 +328,23 @@ export interface EventRow {
   importerId: string;
   filename: string | null;
   event: LedgerEvent;
+}
+
+export async function getLedgerSummary(tx: Tx, tenantId: string, userId: string) {
+  const [summary] = await tx
+    .select({
+      eventCount: count(),
+      sourceAccountCount: countDistinct(events.accountName),
+    })
+    .from(events)
+    .where(
+      and(
+        eq(events.tenantId, tenantId),
+        eq(events.userId, userId),
+        isNull(events.supersededByImportId),
+      ),
+    );
+  return summary!;
 }
 
 /** Keyset pagination by (occurred_at, id). */

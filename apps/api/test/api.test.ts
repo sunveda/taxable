@@ -2047,6 +2047,33 @@ describe('saved calculation history', () => {
     expect(await ids()).toContain(feeId);
   });
 
+  it('counts current ledger events and source accounts across retries, corrections and years', async () => {
+    const owner = await newUser();
+    const path = '/v1/users/' + owner + '/ledger-summary';
+    const summary = async () => {
+      const response = await call('GET', path);
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    expect((await call('GET', path, { key: null })).status).toBe(401);
+    expect((await call('GET', path, { key: keyB })).status).toBe(404);
+    expect(await summary()).toEqual({ eventCount: 0, sourceAccountCount: 0 });
+    const header = 'timestamp,type,id,sent_asset,sent_quantity,fee_asset,fee_quantity';
+    const row = '2024-01-01T00:00:00Z,withdrawal,out,ETH,1,';
+    const upload = (fee: string) => importCsv(owner, [header, row + fee].join('\n'), 'wallet');
+    await upload('BTC,0.001');
+    await upload('BTC,0.001');
+    expect(await summary()).toEqual({ eventCount: 2, sourceAccountCount: 1 });
+    await upload(',');
+    await importCsv(
+      owner,
+      'timestamp,type,id,received_asset,received_quantity,account\n2025-01-01T00:00:00Z,income,paid,BTC,1,wallet',
+      'exchange',
+    );
+    await importCsv(owner, header + '\n' + row + 'BTC,-1', 'rejected');
+    expect(await summary()).toEqual({ eventCount: 2, sourceAccountCount: 2 });
+  });
+
   it('counts a fee once when a withdrawal is corrected to a transfer', async () => {
     const owner = await newUser();
     const header =

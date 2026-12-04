@@ -66,6 +66,7 @@ export interface Backend {
     format: 'json' | 'csv',
     filters?: LedgerEventFilters,
   ): Promise<Response>;
+  getLedgerSummary(userId: string): Promise<{ eventCount: number; sourceAccountCount: number }>;
   listImports(userId: string): Promise<ImportSummary[]>;
   listEvents(
     userId: string,
@@ -203,6 +204,7 @@ function httpBackend(base: string, key: string): Backend {
       if (importerId) q.set('importerId', importerId);
       return call('POST', `${u(userId)}/imports?${q}`, { bytes: content, type: 'text/csv' });
     },
+    getLedgerSummary: (userId) => call('GET', `${u(userId)}/ledger-summary`),
     listImports: async (userId) =>
       (await call<{ data: ImportSummary[] }>('GET', `${u(userId)}/imports`)).data,
     listEvents: async (userId, { limit, cursor, eventId, account, kind }) => {

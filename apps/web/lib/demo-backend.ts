@@ -253,6 +253,13 @@ export const demoBackend: Backend = {
     };
   },
 
+  async getLedgerSummary(userId) {
+    const { events } = store(userId);
+    const accounts = new Set<string>();
+    for (const row of events.values()) accounts.add(row.accountName);
+    return { eventCount: events.size, sourceAccountCount: accounts.size };
+  },
+
   async listImports(userId) {
     return store(userId).imports;
   },

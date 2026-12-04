@@ -116,6 +116,13 @@ export const ImportListSchema = z
   })
   .openapi('ImportList');
 
+export const LedgerSummarySchema = z
+  .object({
+    eventCount: z.number().int().nonnegative(),
+    sourceAccountCount: z.number().int().nonnegative(),
+  })
+  .openapi('LedgerSummary');
+
 export const EventsQuery = z.object({
   account: z.string().min(1).optional().openapi({ description: 'Exact source account name.' }),
   kind: z
