@@ -113,6 +113,31 @@ describe('matchTransfers', () => {
 });
 
 describe('end to end: import → match → calculate', () => {
+  it('retains a deposit with a stated acquisition date and matches the next eligible deposit', () => {
+    const header =
+      'timestamp,type,account,sent_asset,sent_quantity,received_asset,received_quantity,acquired_at,id';
+    const acquiredAt = '2023-06-01T00:00:00Z';
+    const csv = [
+      header,
+      '2025-02-01T12:00:00Z,withdrawal,exchange,BTC,1,,,,send',
+      `2025-02-01T12:01:00Z,deposit,vault,,,BTC,1,${acquiredAt},dated`,
+      '2025-02-01T12:10:00Z,deposit,other,,,BTC,1,,received',
+    ].join('\n');
+    const imported = importCsv(csv, { accountId: 'source' });
+    expect(imported.warnings).toEqual([]);
+    const { events, matches } = matchTransfers(imported.events);
+    expect(matches.map((match) => match.depositId)).toEqual(['canonical:source:received']);
+
+    const report = calculate({ rulePack: us, taxYear: 2025, events });
+    const eventId = 'canonical:source:dated';
+    expect(report.lots).toContainEqual(
+      expect.objectContaining({ eventId, acquiredAt, origin: 'external_deposit' }),
+    );
+    expect(report.issues).toContainEqual(
+      expect.objectContaining({ kind: 'missing_basis', eventIds: [eventId] }),
+    );
+  });
+
   it('US: basis and holding period follow coins from Coinbase to Kraken', () => {
     const coinbase = importCsv(
       [
