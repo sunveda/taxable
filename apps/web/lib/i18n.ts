@@ -194,7 +194,7 @@ const ja = {
     verifyOffline: '根拠ファイルをオフラインで検証する',
     downloadVerificationReport: 'この数値を含む保存済み計算をダウンロード（JSON）',
     verifyOfflineFiles:
-      '根拠と計算のJSONを同じフォルダーに保存してください。プロジェクトのルートで、files を保存先、csv を元の CSV ファイルのパスに合わせて実行します。',
+      'このコマンドは、選択した数値の根拠と元の CSV の両方を照合します。根拠と計算のJSONを同じフォルダーに保存してください。プロジェクトのルートで、files を保存先、csv を元の CSV ファイルのパスに合わせて実行します。',
     downloadSourceScope:
       'このファイルには、選択した取引のCSV行と、この金額の根拠となる取引の一覧が含まれます。',
     currentEvent: '現在の取引',
@@ -585,7 +585,7 @@ const en: Dict = {
     verifyOffline: 'Verify the evidence offline',
     downloadVerificationReport: 'Download the saved calculation for this figure (JSON)',
     verifyOfflineFiles:
-      'Save the evidence and calculation JSON files in the same folder. From the project root, set files to that folder and csv to the original CSV path, then run the check.',
+      'This command checks the evidence for your selected figure and the original CSV. Save both JSON files in the same folder. From the project root, set files to that folder and csv to the original CSV path, then run the check.',
     downloadSourceScope:
       'The file includes CSV rows for the selected transaction and lists the transactions behind this figure.',
     currentEvent: 'Current transaction',

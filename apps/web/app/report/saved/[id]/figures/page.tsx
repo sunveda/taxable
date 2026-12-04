@@ -8,6 +8,9 @@ import {
   type Calculation,
 } from '../../../../../lib/api-types';
 import { savedReportFilename, sourceEvidenceFilename } from '../download-filenames';
+import { hash } from 'node:crypto';
+import { canonicalJson } from '@svdt/tax-engine/report-provenance';
+import { sourceEvidenceDocument } from '../source-evidence/document';
 import { getSession } from '../../../../../lib/session';
 import { t } from '../../../../../lib/i18n';
 import { AverageBasisEvidence } from '../../../average-basis';
@@ -87,6 +90,9 @@ export default async function SavedFigures({
     snapshotIdPattern.test(source.sha256)
       ? source
       : null;
+  const evidenceDigest =
+    selectedSource &&
+    hash('sha256', canonicalJson(sourceEvidenceDocument(id, selectedSource, figure)));
   return (
     <>
       {header}
@@ -231,7 +237,7 @@ export default async function SavedFigures({
                       'csv="$files/original.csv"',
                       `evidence="$files/${sourceEvidenceFilename(id, selectedSource.eventId, figure.path)}"`,
                       `report="$files/${savedReportFilename(id)}"`,
-                      `pnpm --filter @svdt/api --silent report check-evidence "$evidence" "$report" "$csv" ${id} ${selectedSource.sha256}`,
+                      `pnpm --filter @svdt/api --silent report check-evidence "$evidence" "$report" "$csv" ${id} ${selectedSource.sha256} ${evidenceDigest}`,
                     ].join('\n')}
                   </code>
                 </pre>

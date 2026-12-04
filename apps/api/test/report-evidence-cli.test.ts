@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { digest } from '../src/report-provenance';
 import { expect, it } from 'vitest';
 
 // This integration test starts a new Node process for each CLI invocation.
@@ -16,7 +17,8 @@ it('prints one result only when the report ID, figure and original CSV all match
   const header =
     'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,fee_asset,fee_quantity,id';
   const row = '2025-01-02T10:00:00Z,trade,USD,1000,BTC,0.02,USD,5,t1';
-  const csv = header + '\n' + row;
+  const otherRow = row.replace('t1', 't2');
+  const csv = [header, row, otherRow].join('\n');
   const sha256 = hash('sha256', csv);
   const evidence = {
     reportId,
@@ -67,6 +69,22 @@ it('prints one result only when the report ID, figure and original CSV all match
       recordStartLines: [2],
     });
     expect(run(reportId, sha256).stdout).toBe(valid.stdout);
+    const evidenceHash = digest(evidence);
+    writeFileSync(
+      evidencePath,
+      JSON.stringify(Object.fromEntries(Object.entries(evidence).reverse()), null, 2),
+    );
+    expect(run(reportId, sha256, evidenceHash).stdout).toBe(valid.stdout);
+    writeFileSync(
+      evidencePath,
+      JSON.stringify({
+        ...evidence,
+        sourceRows: { header: header.split(','), rows: [{ line: 3, fields: otherRow.split(',') }] },
+      }),
+    );
+    expect(run(reportId, sha256).status).toBe(0);
+    expectFailure(reportId, /evidence document/, sha256, evidenceHash);
+    writeFileSync(evidencePath, JSON.stringify(evidence));
     expectFailure('0'.repeat(64), /expected ID/);
     writeFileSync(evidencePath, JSON.stringify({ ...evidence, figure: { ...figure, value: '1' } }));
     expectFailure(reportId, /exact value/);
