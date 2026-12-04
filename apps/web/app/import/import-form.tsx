@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useActionState, useState } from 'react';
 import type { ImportWarning } from '../../lib/api-types';
 import { importFile, type ImportState } from '../actions';
@@ -129,6 +130,17 @@ function WarningList({ warnings, lang }: { warnings: ImportWarning[]; lang: Lang
           <li key={start + i}>
             <strong>{tr.line(warning.line)}</strong> · <code>{warning.code}</code> ·{' '}
             {warning.message}
+            {warning.previousEventIds?.map((eventId) => (
+              <div key={eventId}>
+                <Link
+                  prefetch={false}
+                  style={{ overflowWrap: 'anywhere' }}
+                  href={{ pathname: '/transactions', query: { eventId } }}
+                >
+                  {tr.previousEntry(eventId)}
+                </Link>
+              </div>
+            ))}
           </li>
         ))}
       </ul>

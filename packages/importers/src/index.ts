@@ -88,6 +88,25 @@ export {
   type LedgerExportRow,
 } from './ledger-export';
 
+/** Return receipt links only when both a historical event ID and its recorded source line match. */
+export async function linkEarlierImportEntries(
+  { warnings, priorEventIdsByLine }: ImportResult,
+  findEntries: (ids: string[]) => Promise<{ id: string; sourceRef?: string | null | undefined }[]>,
+): Promise<ImportResult['warnings']> {
+  if (!priorEventIdsByLine?.size) return warnings;
+  const candidates = Array.from(priorEventIdsByLine.values()).flat();
+  const existing = new Map(
+    (await findEntries(candidates)).map(({ id, sourceRef }) => [id, sourceRef]),
+  );
+  return warnings.map((warning) => {
+    if (warning.line === null) return warning;
+    const ids = priorEventIdsByLine
+      .get(warning.line)
+      ?.filter((id) => existing.get(id) === `line ${warning.line}`);
+    return ids?.length ? { ...warning, previousEventIds: ids } : warning;
+  });
+}
+
 /** Original decoded CSV fields at the physical record starts named by this ledger event. */
 export function readSourceRows(
   content: Uint8Array,

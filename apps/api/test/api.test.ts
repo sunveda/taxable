@@ -21,6 +21,7 @@ import {
   createTenant,
   migrate,
   saveCalculation,
+  saveImport,
   withTenant,
   type Database,
 } from '@svdt/db';
@@ -1849,6 +1850,58 @@ describe('saved calculation history', () => {
     const invalidDownload = await call('GET', comparePath + wrongId + '&download=1', { key });
     expect(invalidDownload.status).toBe(409);
     expect(invalidDownload.headers.get('Content-Disposition')).toBeNull();
+  });
+
+  it('links a re-upload warning only to ledger entries backed by that source line, file and account', async () => {
+    const { key, tenantId } = await createApiKey(database, 'direct', 'legacy-file-review');
+    const owner = await newUser(key);
+    const csv = [
+      '取引日時,取引種別,通貨1,通貨1数量,通貨2,通貨2数量,手数料,備考',
+      '2025/01/01 12:00:00,送付,BTC,-1,,,0.01,AssetLock Start',
+      '2025/01/02 12:00:00,受取,BTC,2,,,,AssetLock End',
+    ].join('\n');
+    // IDs produced by the previous bitFlyer importer for this fixture.
+    const first = 'bitflyer:wallet:25z2al276nx';
+    const second = 'bitflyer:wallet:usj46x3wzo';
+    const amount = { asset: 'BTC', quantity: '1' };
+    const event = { accountId: 'wallet', timestamp: '2025-01-01T03:00:00Z', sourceRef: 'line 2' };
+    await withTenant(database, tenantId, (tx) =>
+      saveImport(tx, {
+        tenantId,
+        userId: owner,
+        accountName: 'wallet',
+        importerId: 'bitflyer.trade-history.csv.v1',
+        content: Buffer.from(csv),
+        filename: 'before.csv',
+        encoding: 'utf-8',
+        stats: { rows: 2, imported: 2, skipped: 0 },
+        warnings: [],
+        events: [
+          { ...event, id: 'unrelated', kind: 'external_deposit', received: amount },
+          { ...event, id: second + ':fee', kind: 'fee', fee: amount },
+          { ...event, id: first, kind: 'external_withdrawal', sent: amount },
+          { ...event, id: first + ':fee', kind: 'fee', fee: { ...amount, quantity: '0.01' } },
+          {
+            ...event,
+            id: second,
+            sourceRef: 'line 3',
+            kind: 'external_deposit',
+            received: amount,
+          },
+        ],
+      }),
+    );
+    const warnings = async (user: string, value: string, account: string) => {
+      const response = await importCsv(user, value, account, key);
+      expect(response.status).toBe(201);
+      return ImportSchema.parse(await response.json()).warnings.map((w) => w.previousEventIds);
+    };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect(await warnings(owner, csv, 'wallet')).toEqual([[first, first + ':fee'], [second]]);
+    }
+    expect(await warnings(owner, csv + '\n', 'wallet')).toEqual([undefined, undefined]);
+    expect(await warnings(owner, csv, 'other-wallet')).toEqual([undefined, undefined]);
+    expect(await warnings(await newUser(key), csv, 'wallet')).toEqual([undefined, undefined]);
   });
 
   it('archives the stated fiat value and physical row of a Coinbase reward from a mixed upload', async () => {

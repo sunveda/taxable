@@ -69,6 +69,7 @@ const ja = {
     skipped: (n: number) => `スキップ ${n}件`,
     conflicts: (n: number) => `別の口座と重複したため未登録 ${n}件`,
     warnings: '注意が必要な行',
+    previousEntry: (id: string) => `過去の台帳記録を確認（${id}）`,
     previousWarnings: '前の注意事項',
     nextWarnings: '次の注意事項',
     warningRange: (first: number, last: number, total: number) =>
@@ -464,6 +465,7 @@ const en: Dict = {
     skipped: (n: number) => `${n} skipped`,
     conflicts: (n: number) => `${n} not saved: id already used by another account`,
     warnings: 'Rows that need attention',
+    previousEntry: (id: string) => `Review earlier ledger entry (${id})`,
     previousWarnings: 'Previous warnings',
     nextWarnings: 'Next warnings',
     warningRange: (first: number, last: number, total: number) =>

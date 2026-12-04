@@ -257,11 +257,14 @@ export const bitflyerCsv: CsvImporter = {
     const events: LedgerEvent[] = [];
     const warnings: ImportWarning[] = [];
     let skipped = 0;
+    const priorEventIdsByLine = new Map<number, readonly string[]>();
     const ids = new RowIds(`bitflyer:${ctx.accountId}`);
 
     for (const { line, cells } of table.rows) {
       const remark = cells['備考'];
       if (isAssetLockRemark(remark)) {
+        const id = ids.next(cells);
+        priorEventIdsByLine.set(line, [id, id + ':fee']);
         warnings.push({
           line,
           code: 'unsupported_type',
@@ -396,6 +399,7 @@ export const bitflyerCsv: CsvImporter = {
     return {
       events,
       warnings,
+      ...(priorEventIdsByLine.size ? { priorEventIdsByLine } : {}),
       stats: {
         rows: table.rows.length,
         imported: table.rows.length - skipped - countLines(warnings),

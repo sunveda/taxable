@@ -1,5 +1,5 @@
 import { matchesLedgerFilters } from '@svdt/domain';
-import { hash } from 'node:crypto';
+import { hash, randomUUID } from 'node:crypto';
 import {
   importCsv as parseCsv,
   ledgerExportFormat,
@@ -8,6 +8,7 @@ import {
   writeLedgerSelection,
   readSourceRows,
   decodeText,
+  linkEarlierImportEntries,
   matchTransfers,
   reportTransferMatches,
   UnclosedCsvQuoteError,
@@ -82,8 +83,7 @@ function seed(s: Store): void {
 // A file is shared by its accepted event rows and released when those rows are replaced.
 const csvSources = (g.__svdtCsvSources ??= new WeakMap<EventRow, Uint8Array>());
 
-let seq = 0;
-const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${(++seq).toString(36)}`;
+const newId = (prefix: string) => `${prefix}-${randomUUID()}`;
 
 const sampleCsv = [
   'kind,asset,quantity,date_sold,proceeds_usd,basis_usd,coverage,date_acquired,basis_reported',
@@ -206,6 +206,26 @@ export const demoBackend: Backend = {
       warningCount: parsed.warnings.length,
       createdAt: new Date().toISOString(),
     });
+    const warnings = await linkEarlierImportEntries(parsed, async (ids) => {
+      const matches = new Map<Uint8Array, boolean>();
+      const earlier = [];
+      const bytes = Buffer.from(source.buffer, source.byteOffset, source.byteLength);
+      for (const id of ids) {
+        const row = s.events.get(id);
+        if (
+          !row ||
+          row.importId === importId ||
+          row.accountName !== account ||
+          row.importerId !== parsed.importer.id
+        )
+          continue;
+        const original = csvSources.get(row);
+        if (!original) continue;
+        if (!matches.has(original)) matches.set(original, bytes.equals(original));
+        if (matches.get(original)) earlier.push({ id: row.id, sourceRef: row.event.sourceRef });
+      }
+      return earlier;
+    });
     return {
       importId,
       importer: {
@@ -215,7 +235,7 @@ export const demoBackend: Backend = {
       },
       encoding,
       stats: parsed.stats,
-      warnings: parsed.warnings,
+      warnings,
       upserted,
       conflicts,
     };

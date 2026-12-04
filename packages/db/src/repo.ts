@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { LedgerEvent } from '@svdt/domain';
-import { and, asc, desc, eq, gt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, ne, or, sql } from 'drizzle-orm';
 import type { Database, Tx } from './client';
 import { accounts, events, imports, overrides, rawBlobs, tenants, users } from './schema';
 
@@ -211,6 +211,45 @@ export async function saveImport(tx: Tx, input: SaveImportInput): Promise<SaveIm
     for (const e of chunk) if (!ok.has(e.id)) conflicts.push(e.id);
   }
   return { importId, sha256, upserted, conflicts };
+}
+
+/** Remaining ledger entries backed by an earlier receipt for the same file and account. */
+export async function listEarlierSourceEvents(
+  tx: Tx,
+  tenantId: string,
+  userId: string,
+  accountName: string,
+  importerId: string,
+  saved: Pick<SaveImportResult, 'importId' | 'sha256'>,
+  ids: string[],
+) {
+  const matches: { id: string; sourceRef: string | null }[] = [];
+  for (let start = 0; start < ids.length; start += CHUNK) {
+    const rows = await tx
+      .select({ id: events.id, sourceRef: sql<string | null>`${events.payload}->>'sourceRef'` })
+      .from(events)
+      .innerJoin(
+        imports,
+        and(
+          eq(imports.tenantId, events.tenantId),
+          eq(imports.userId, events.userId),
+          eq(imports.id, events.importId),
+        ),
+      )
+      .where(
+        and(
+          eq(events.tenantId, tenantId),
+          eq(events.userId, userId),
+          eq(events.accountName, accountName),
+          eq(events.importerId, importerId),
+          eq(imports.sha256, saved.sha256),
+          ne(events.importId, saved.importId),
+          inArray(events.id, ids.slice(start, start + CHUNK)),
+        ),
+      );
+    matches.push(...rows);
+  }
+  return matches;
 }
 
 export async function getImportSource(tx: Tx, tenantId: string, userId: string, importId: string) {
