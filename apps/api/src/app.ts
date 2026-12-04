@@ -59,6 +59,7 @@ import {
   generatedWithdrawalFees,
   importCsv,
   linkEarlierImportEntries,
+  canLinkImportWarning,
   matchTransfers,
   reportTransferMatches,
   readSourceRows,
@@ -517,8 +518,8 @@ export function createApp(database: Database) {
           importerId: parsed.importer.id,
           stats: parsed.stats,
           warnings: parsed.warnings,
-          ...(parsed.importer.id === 'bitflyer.trade-history.csv.v1' && {
-            warningCandidates: parsed.priorEventIdsByLine ?? new Map(),
+          ...(parsed.priorEventIdsByLine && {
+            warningCandidates: parsed.priorEventIdsByLine,
           }),
           events: parsed.events,
           ...(parsed.canonicalSourceRows && {
@@ -627,10 +628,7 @@ export function createApp(database: Database) {
         const saved = await getImportWarnings(tx, tenantId, userId, importId, offset, limit, code);
         if (!saved) return null;
         const { importerId, sha256, warningCandidates, ...page } = saved;
-        if (
-          importerId !== 'bitflyer.trade-history.csv.v1' ||
-          !page.data.some((warning) => warning.code === 'unsupported_type')
-        )
+        if (!page.data.some((warning) => canLinkImportWarning(importerId, warning.code)))
           return page;
         let candidates: ReadonlyMap<number, readonly string[]> | null = warningCandidates;
         if (candidates === null) {
@@ -655,7 +653,7 @@ export function createApp(database: Database) {
           }
         }
         const data = await linkEarlierImportEntries(
-          { warnings: page.data, priorEventIdsByLine: candidates },
+          { importer: { id: importerId }, warnings: page.data, priorEventIdsByLine: candidates },
           (ids) =>
             listEarlierSourceEvents(
               tx,

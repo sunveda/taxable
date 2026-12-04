@@ -33,7 +33,7 @@ export interface ImportResult {
   warnings: ImportWarning[];
   /** Data rows read, rows turned into events, and rows intentionally skipped (e.g. fiat deposits). */
   stats: { rows: number; imported: number; skipped: number };
-  /** Candidate IDs earlier importers could generate for a currently excluded physical line. */
+  /** Candidate IDs for excluded rows. An empty map records that the importer checked every row. */
   priorEventIdsByLine?: ReadonlyMap<number, readonly string[]>;
 }
 

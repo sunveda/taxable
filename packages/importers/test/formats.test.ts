@@ -586,6 +586,8 @@ describe('Coinbase', () => {
       [6, 'invalid_number'],
       [7, 'invalid_number'],
     ]);
+    expect(result.priorEventIdsByLine?.get(3)).toEqual(['coinbase:cb:comma-decimal']);
+    expect(result.priorEventIdsByLine?.has(2)).toBe(false);
     expect(result.stats).toEqual({ rows: 7, imported: 2, skipped: 0 });
   });
 });

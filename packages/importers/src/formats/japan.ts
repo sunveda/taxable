@@ -440,7 +440,7 @@ export const bitflyerCsv: CsvImporter = {
     return {
       events,
       warnings,
-      ...(priorEventIdsByLine.size ? { priorEventIdsByLine } : {}),
+      priorEventIdsByLine,
       stats: {
         rows: table.rows.length,
         imported: table.rows.length - skipped - countLines(warnings),

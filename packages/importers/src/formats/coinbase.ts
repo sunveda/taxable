@@ -88,6 +88,7 @@ export const coinbaseCsv: CsvImporter = {
 
     const events: LedgerEvent[] = [];
     const warnings: ImportWarning[] = [];
+    const priorEventIdsByLine = new Map<number, readonly string[]>();
     let skipped = 0;
     const accountId = ctx.accountId;
     // Rows without an ID get a content hash, which stays stable across overlapping exports
@@ -207,18 +208,22 @@ export const coinbaseCsv: CsvImporter = {
           : a;
       if (t === 'convert') {
         const m = CONVERT_NOTE.exec(cells['Notes'] ?? '');
-        if (!m)
+        if (!m) {
+          priorEventIdsByLine.set(line, [id]);
           return warn(
             'unrecognized_row',
             'Convert row: Notes must describe one conversion as "Converted X A to Y B".',
           );
+        }
         const sentQty = conversionQuantity(m[1]!);
         const recvQty = conversionQuantity(m[3]!);
-        if (!sentQty || !recvQty)
+        if (!sentQty || !recvQty) {
+          priorEventIdsByLine.set(line, [id]);
           return warn(
             'invalid_number',
             `Convert row: the ${!sentQty ? 'sent' : 'received'} amount in Notes must be positive. Use a decimal point and commas only for thousands.`,
           );
+        }
         events.push({
           kind: 'trade',
           id,
@@ -270,6 +275,7 @@ export const coinbaseCsv: CsvImporter = {
     return {
       events,
       warnings,
+      priorEventIdsByLine,
       stats: {
         rows: table.rows.length,
         imported: table.rows.length - skipped - countLines(warnings),
