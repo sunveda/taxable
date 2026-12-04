@@ -144,6 +144,7 @@ export const SavedSourceQuery = z.object({ eventId: z.string().min(1) });
 export const SavedSourceRows = z
   .object({
     eventId: z.string(),
+    importerId: z.string().optional(),
     importId: z.uuid(),
     filename: z.string().nullable(),
     sha256: z.string(),

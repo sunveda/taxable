@@ -7,6 +7,7 @@ import { krakenLedgersCsv } from './formats/kraken';
 import type { CsvImporter, ImportContext, ImportResult } from './types';
 
 export * from './types';
+export { bitflyerAssetLockLines } from './formats/japan';
 export { decodeText };
 export {
   matchTransfers,

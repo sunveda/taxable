@@ -1890,6 +1890,7 @@ describe('saved calculation history', () => {
     expect(saved.status).toBe(200);
     expect(await saved.json()).toMatchObject({
       importId: receipt.importId,
+      importerId: receipt.importer.id,
       sourceRows: {
         rows: [
           {

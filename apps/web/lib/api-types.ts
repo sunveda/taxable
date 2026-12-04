@@ -252,6 +252,7 @@ export interface SavedFigure {
   }[];
 }
 export interface ArchivedSourceRows {
+  importerId?: string;
   eventId: string;
   importId: string;
   filename: string | null;

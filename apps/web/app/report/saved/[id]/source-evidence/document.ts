@@ -16,5 +16,7 @@ export function sourceEvidenceDocument(
       hasArchivedRows: Boolean(archivedSourceHref),
     })),
   };
-  return { ...source, reportId, figure };
+  // These fields form the downloadable evidence and its historical digest.
+  const { eventId, importId, filename, sha256, sourceRows } = source;
+  return { eventId, importId, filename, sha256, sourceRows, reportId, figure };
 }

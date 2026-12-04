@@ -69,6 +69,10 @@ const ja = {
     skipped: (n: number) => `スキップ ${n}件`,
     conflicts: (n: number) => `別の口座と重複したため未登録 ${n}件`,
     warnings: '注意が必要な行',
+    previousWarnings: '前の注意事項',
+    nextWarnings: '次の注意事項',
+    warningRange: (first: number, last: number, total: number) =>
+      `全${total}件中 ${first}〜${last}件`,
     line: (n: number | null) => (n === null ? 'ファイル全体' : `${n}行目`),
     history: '取り込み履歴',
     noHistory: 'まだ取り込みはありません。',
@@ -108,6 +112,8 @@ const ja = {
     missing: '取込元の取引が見つかりませんでした。',
     sourceLines: (lines: string) => `${lines} 行目`,
     originalRows: '元のCSV行',
+    assetLockReview: (line: number) =>
+      `CSVの${line}行目はbitFlyerのアセットロックによる移転です。この台帳の分類と手数料を確認してください。`,
     csvLine: '行番号',
     csvColumn: (n: number) => `列 ${n}`,
     sourceUnavailable: 'この取引に対応する元のCSV行を表示できません。',
@@ -458,6 +464,10 @@ const en: Dict = {
     skipped: (n: number) => `${n} skipped`,
     conflicts: (n: number) => `${n} not saved: id already used by another account`,
     warnings: 'Rows that need attention',
+    previousWarnings: 'Previous warnings',
+    nextWarnings: 'Next warnings',
+    warningRange: (first: number, last: number, total: number) =>
+      `Warnings ${first}–${last} of ${total}`,
     line: (n: number | null) => (n === null ? 'File' : `Line ${n}`),
     history: 'Past imports',
     noHistory: 'No imports yet.',
@@ -498,6 +508,8 @@ const en: Dict = {
     missing: 'This source transaction could not be found.',
     sourceLines: (lines: string) => `Line${lines.includes(',') ? 's' : ''} ${lines}`,
     originalRows: 'Original CSV rows',
+    assetLockReview: (line: number) =>
+      `CSV line ${line} records a bitFlyer AssetLock movement. Review the ledger classification and any fee.`,
     csvLine: 'Line',
     csvColumn: (n: number) => `Column ${n}`,
     sourceUnavailable: 'Original CSV rows are unavailable for this transaction.',
