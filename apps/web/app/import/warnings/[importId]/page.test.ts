@@ -65,3 +65,17 @@ it('offers a download only after the backend confirms the requested warning filt
   getImportWarnings.mockResolvedValueOnce({ ...result, code: 'invalid_timestamp' });
   expect(renderToStaticMarkup(await read())).toContain('Download this warning page (JSON)');
 });
+
+it('gives warnings on the same source line distinct fragment targets across saved pages', async () => {
+  const warning = { line: 60, code: 'invalid_timestamp', message: 'Fixture' };
+  getImportWarnings.mockResolvedValueOnce({
+    accountName: 'wallet',
+    filename: 'history.csv',
+    code: warning.code,
+    total: 52,
+    data: [warning, { ...warning, message: 'Second warning' }],
+  });
+  const html = renderToStaticMarkup(await read());
+  expect(html).toContain('id="warning-51"');
+  expect(html).toContain('id="warning-52"');
+});

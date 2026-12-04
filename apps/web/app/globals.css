@@ -598,10 +598,12 @@ button.link {
   color: var(--warn);
 }
 
+li[id^='warning-'],
 tr[id^='disposal-'] {
   scroll-margin-top: 7rem;
 }
 
+li[id^='warning-']:target,
 tr[id^='disposal-']:target {
   background: var(--accent-soft);
 }

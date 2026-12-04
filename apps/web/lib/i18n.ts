@@ -75,6 +75,10 @@ const ja = {
     accountTransactions: (account: string) => `「${account}」の取引を見る`,
     previousEntry: (id: string) => `過去の台帳記録を確認（${id}）`,
     onlyEarlierEntryWarnings: (n: number) => `過去の台帳記録にリンクする注意事項のみ表示（${n}件）`,
+    openSavedWarning: (line: number | null) =>
+      line === null
+        ? '保存済みのファイル全体の注意事項を開く（新しいタブ）'
+        : `保存済みの${line}行目の注意事項を開く（新しいタブ）`,
     savedWarnings: (count: number) => `注意事項 ${count}件（新しいタブ）`,
     noWarnings: 'この取り込みには注意事項がありません。',
     warningType: '注意事項の種類',
@@ -522,6 +526,10 @@ const en: Dict = {
     previousEntry: (id: string) => `Review earlier ledger entry (${id})`,
     onlyEarlierEntryWarnings: (n: number) =>
       `Only show warnings with earlier ledger entries (${n})`,
+    openSavedWarning: (line: number | null) =>
+      line === null
+        ? 'Open saved file warning (new tab)'
+        : `Open saved warning at line ${line} (new tab)`,
     savedWarnings: (count: number) =>
       `${count} warning${count === 1 ? '' : 's'} (opens in a new tab)`,
     noWarnings: 'This import has no warnings.',

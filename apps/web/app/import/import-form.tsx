@@ -100,6 +100,7 @@ export function ImportForm({
           {state.result.warnings.length ? (
             <WarningList
               key={state.result.importId}
+              importId={state.result.importId}
               warnings={state.result.warnings}
               account={state.account}
               lang={lang}
@@ -112,10 +113,12 @@ export function ImportForm({
 }
 
 function WarningList({
+  importId,
   warnings,
   account,
   lang,
 }: {
+  importId: string;
   warnings: ImportWarning[];
   account: string;
   lang: Lang;
@@ -138,6 +141,17 @@ function WarningList({
   const names = new Map<string, string>(Object.entries(tr.warningTypeNames));
   const start = page * WARNINGS_PER_PAGE;
   const end = Math.min(start + WARNINGS_PER_PAGE, visibleWarnings.length);
+  const first = visibleWarnings[start];
+  const savedCode = names.has(code) ? code : '';
+  // Saved receipts can filter by type. Their row numbers also count unlinked warnings.
+  const savedWarnings = savedCode
+    ? warnings.filter((warning) => warning.code === savedCode)
+    : warnings;
+  const savedIndex = first ? savedWarnings.indexOf(first) : -1;
+  const savedQuery = new URLSearchParams({
+    page: String(Math.floor(savedIndex / WARNINGS_PER_PAGE) + 1),
+  });
+  if (savedCode) savedQuery.set('code', savedCode);
   return (
     <>
       <h3>{tr.warnings}</h3>
@@ -196,6 +210,17 @@ function WarningList({
             {tr.nextWarnings}
           </button>
         </div>
+      )}
+      {first && savedIndex >= 0 && (
+        <p>
+          <a
+            href={`/import/warnings/${encodeURIComponent(importId)}?${savedQuery}#warning-${savedIndex + 1}`}
+            target="_blank"
+            rel="noopener"
+          >
+            {tr.openSavedWarning(first.line)}
+          </a>
+        </p>
       )}
       <WarningRows warnings={visibleWarnings.slice(start, end)} account={account} lang={lang} />
     </>
