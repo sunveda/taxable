@@ -52,11 +52,41 @@ describe('canonical CSV column names', () => {
     expect([...generatedWithdrawalFees(oldBasis, 'wallet')]).toEqual([
       ['line 2', 'canonical:wallet:w1:fee'],
     ]);
+    expect([...generatedWithdrawalFees(bytes(header, [...row, 'surplus']), 'wallet')]).toEqual([
+      ['line 2', 'canonical:wallet:w1:fee'],
+    ]);
     expect(generatedWithdrawalFees(ambiguous, 'wallet').size).toBe(0);
     expect(readSourceRows(ambiguous, 'svdt.canonical.v1', 'line 2')).toMatchObject({
       header: [...header, 'fee_quantity'],
       rows: [{ line: 2, fields: [...row, '0.2'] }],
     });
+  });
+
+  it('warns instead of truncating a canonical quantity at an unquoted comma', () => {
+    const header = 'timestamp,type,received_asset,received_quantity';
+    const row = '2025-01-01T00:00:00Z,deposit,BTC,';
+    const source = [
+      '"two',
+      'line preamble"',
+      header,
+      row + '1,234',
+      row + '1,,',
+      row + '"1,234"',
+    ].join('\n');
+    const result = importCsv(source, { accountId: 'wallet' });
+    expect(result.stats).toEqual({ rows: 3, imported: 2, skipped: 0 });
+    expect(result.warnings).toMatchObject([{ line: 4, code: 'unrecognized_row' }]);
+    expect(result.events).toMatchObject([
+      { id: expect.stringMatching(/:2$/), received: { quantity: '1' }, sourceRef: 'line 5' },
+      { received: { quantity: '1234' }, sourceRef: 'line 6' },
+    ]);
+    expect(
+      readSourceRows(
+        Uint8Array.from(source, (ch) => ch.charCodeAt(0)),
+        result.importer.id,
+        'line 4',
+      )?.rows[0]?.fields.slice(-2),
+    ).toEqual(['1', '234']);
   });
 
   it('ignores repeated extension headings and unnamed columns', () => {
