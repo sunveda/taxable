@@ -41,3 +41,51 @@ it('shows the actual number of withdrawn fees removed by a corrected demo import
   expect((await upload(correction)).supersededWithdrawalFees).toBe(0);
   expect((await lookup()).data).toHaveLength(1);
 });
+
+it('continues after the last visible event when imports change the preceding page', async () => {
+  const user = 'changing-pages';
+  const account = 'pagination';
+  const list = (cursor?: string) =>
+    demoBackend.listEvents(user, {
+      account,
+      kind: 'income',
+      limit: 2,
+      includeTotal: true,
+      ...(cursor && { cursor }),
+    });
+  const upload = (lines: string[]) =>
+    demoBackend.importCsv(user, {
+      account,
+      filename: 'changes.csv',
+      content: new TextEncoder().encode(
+        [
+          'timestamp,type,id,sent_asset,sent_quantity,received_asset,received_quantity',
+          ...lines.map((line) => '2025-01-01T00:00:00Z,' + line),
+        ].join('\n'),
+      ),
+    });
+  const income = (id: string) => 'income,' + id + ',,,ETH,1';
+  const withdrawal = (id: string) => 'withdrawal,' + id + ',ETH,1,,';
+  await upload(['b', 'c', 'd', 'e'].map(income));
+  const first = await list();
+  expect(first.data.map((row) => row.id)).toEqual([
+    'canonical:pagination:b',
+    'canonical:pagination:c',
+  ]);
+  expect(first.nextCursor).toBeTruthy();
+  const cursor = first.nextCursor!;
+  await upload([income('a')]);
+  const nextIds = ['canonical:pagination:d', 'canonical:pagination:e'];
+  const next = await list(cursor);
+  expect(next.total).toBe(5);
+  expect(next.data.map((row) => row.id)).toEqual(nextIds);
+  await upload([withdrawal('b'), withdrawal('c')]);
+  const corrected = await list(cursor);
+  expect(corrected.total).toBe(3);
+  expect(corrected.data.map((row) => row.id)).toEqual(nextIds);
+  expect(corrected.nextCursor).toBeNull();
+  const legacy = await list('2');
+  expect(legacy.data.map((row) => row.id)).toEqual(['canonical:pagination:e']);
+  await upload([withdrawal('d'), withdrawal('e')]);
+  expect(await list(cursor)).toMatchObject({ data: [], total: 1, nextCursor: null });
+});

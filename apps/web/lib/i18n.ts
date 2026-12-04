@@ -116,6 +116,9 @@ const ja = {
     csvLine: '行番号',
     csvColumn: (n: number) => `列 ${n}`,
     sourceUnavailable: 'この取引に対応する元のCSV行を表示できません。',
+    pagination: '取引一覧のページ切り替え',
+    firstPage: '最初のページに戻る',
+    pageEmpty: 'このページに表示する取引はありません。',
     more: 'さらに表示',
     empty: '取引がありません。',
     kinds: {
@@ -512,6 +515,9 @@ const en: Dict = {
     csvLine: 'Line',
     csvColumn: (n: number) => `Column ${n}`,
     sourceUnavailable: 'Original CSV rows are unavailable for this transaction.',
+    pagination: 'Transaction pages',
+    firstPage: 'Back to first page',
+    pageEmpty: 'There are no transactions on this page.',
     more: 'Show more',
     empty: 'No transactions.',
     kinds: {

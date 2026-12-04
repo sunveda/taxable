@@ -98,7 +98,7 @@ export default async function Transactions({
         )}
         {page.data.length === 0 ? (
           <p className="empty">
-            {eventId ? tr.missing : account || kind ? tr.noMatches : tr.empty}
+            {eventId ? tr.missing : cursor ? tr.pageEmpty : filtered ? tr.noMatches : tr.empty}
           </p>
         ) : (
           <div className="table-wrap">
@@ -162,16 +162,26 @@ export default async function Transactions({
             </table>
           </div>
         )}
-        {!eventId && page.nextCursor ? (
-          <p style={{ marginTop: 16 }}>
-            <Link
-              href={{ pathname: '/transactions', query: { ...filters, cursor: page.nextCursor } }}
-              className="button secondary"
-            >
-              {tr.more}
-            </Link>
-          </p>
-        ) : null}
+        {!eventId && (cursor || page.nextCursor) && (
+          <nav className="row" aria-label={tr.pagination} style={{ marginTop: 16 }}>
+            {cursor && (
+              <Link
+                href={{ pathname: '/transactions', query: filters }}
+                className="button secondary"
+              >
+                {tr.firstPage}
+              </Link>
+            )}
+            {page.nextCursor && (
+              <Link
+                href={{ pathname: '/transactions', query: { ...filters, cursor: page.nextCursor } }}
+                className="button secondary"
+              >
+                {tr.more}
+              </Link>
+            )}
+          </nav>
+        )}
       </section>
       {eventId && page.data[0] && <OriginalRows row={page.data[0]} lang={session.lang} />}
     </>

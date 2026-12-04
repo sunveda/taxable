@@ -283,9 +283,10 @@ export const demoBackend: Backend = {
       };
     }
     const rows = eventId ? [] : sortedEvents(s).filter(accepts);
-    const start = cursor ? Number(cursor) : 0;
-    const data = rows.slice(start, start + limit);
-    const next = start + limit < rows.length ? String(start + limit) : null;
+    const remaining = cursor ? eventsAfterCursor(rows, cursor) : rows;
+    const data = remaining.slice(0, limit);
+    const last = data.at(-1);
+    const next = remaining.length > limit && last ? `${last.occurredAt}/${last.id}` : null;
     return { data, nextCursor: next, ...(includeTotal && { total: rows.length }) };
   },
 
@@ -412,8 +413,22 @@ function targetExists(s: Store, eventId: string): boolean {
   return false;
 }
 
+type EventPosition = Pick<EventRow, 'occurredAt' | 'id'>;
+
+function compareEventPositions(a: EventPosition, b: EventPosition): number {
+  return a.occurredAt.localeCompare(b.occurredAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
+function eventsAfterCursor(rows: EventRow[], cursor: string): EventRow[] {
+  // Links from older demo versions used a numeric offset.
+  if (/^\d+$/.test(cursor)) return rows.slice(Number(cursor));
+  const separator = cursor.indexOf('/');
+  if (separator < 0) return [];
+  const boundary = { occurredAt: cursor.slice(0, separator), id: cursor.slice(separator + 1) };
+  const start = rows.findIndex((row) => compareEventPositions(row, boundary) > 0);
+  return start < 0 ? [] : rows.slice(start);
+}
+
 function sortedEvents(s: Store): EventRow[] {
-  return [...s.events.values()].sort(
-    (a, b) => a.occurredAt.localeCompare(b.occurredAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-  );
+  return [...s.events.values()].sort(compareEventPositions);
 }
