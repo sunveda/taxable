@@ -25,7 +25,7 @@ try {
   } else if (command === 'compare' && args.length === 2) {
     const [before, after] = await Promise.all(args.map(read));
     console.log(JSON.stringify(compareReports(before, after), null, 2));
-  } else if (command === 'check-evidence' && args.length >= 4 && args.length <= 6) {
+  } else if (command === 'check-evidence' && args.length >= 4 && args.length <= 7) {
     const [evidence, report, csv] = await Promise.all([
       read(args[0]!),
       read(args[1]!),
@@ -33,7 +33,7 @@ try {
     ]);
     const figure = checkFigureEvidence(evidence, report);
     if (figure.reportId !== args[3]) throw new Error('The report ID differs from the expected ID.');
-    const source = checkSourceCsv(evidence, csv);
+    const source = checkSourceCsv(evidence, csv, args[6]);
     if (args[4] !== undefined && source.sha256 !== args[4])
       throw new Error('The original file differs from the expected CSV SHA-256.');
     if (args[5] !== undefined && digest(evidence) !== args[5])
@@ -74,12 +74,12 @@ try {
   } else if (command === 'check-broker-statement' && args.length === 4) {
     const [snapshot, csv] = await Promise.all([read(args[0]!), localFile(args[1]!)]);
     console.log(JSON.stringify(checkBrokerStatement(snapshot, csv, args[2]!, args[3]!)));
-  } else if (command === 'check-source-csv' && args.length === 2) {
+  } else if (command === 'check-source-csv' && (args.length === 2 || args.length === 3)) {
     const [evidence, csv] = await Promise.all([read(args[0]!), localFile(args[1]!)]);
-    console.log(JSON.stringify(checkSourceCsv(evidence, csv)));
+    console.log(JSON.stringify(checkSourceCsv(evidence, csv, args[2])));
   } else {
     throw new Error(
-      'Usage: report verify FILE [EXPECTED_REPORT_ID] | report compare BEFORE AFTER | report check-broker-statement SNAPSHOTS.json ORIGINAL.csv EXPECTED_STATEMENT_ID EXPECTED_CSV_SHA256 | report check-report-broker-statement REPORT.json SNAPSHOTS.json ORIGINAL.csv EXPECTED_REPORT_ID STATEMENT_ID [SOURCE_LINES.csv] | report check-report-broker-history REPORT.json HISTORY.csv EXPECTED_REPORT_ID | report check-report-broker-worksheet PACKAGE_DIR ORIGINALS_DIR EXPECTED_REPORT_ID | report check-source-csv EVIDENCE.json ORIGINAL.csv | report check-figure EVIDENCE.json REPORT.json | report check-evidence EVIDENCE.json REPORT.json ORIGINAL.csv EXPECTED_REPORT_ID [EXPECTED_CSV_SHA256 [EXPECTED_EVIDENCE_SHA256]]',
+      'Usage: report verify FILE [EXPECTED_REPORT_ID] | report compare BEFORE AFTER | report check-broker-statement SNAPSHOTS.json ORIGINAL.csv EXPECTED_STATEMENT_ID EXPECTED_CSV_SHA256 | report check-report-broker-statement REPORT.json SNAPSHOTS.json ORIGINAL.csv EXPECTED_REPORT_ID STATEMENT_ID [SOURCE_LINES.csv] | report check-report-broker-history REPORT.json HISTORY.csv EXPECTED_REPORT_ID | report check-report-broker-worksheet PACKAGE_DIR ORIGINALS_DIR EXPECTED_REPORT_ID | report check-source-csv EVIDENCE.json ORIGINAL.csv [EXPECTED_IMPORTER_ID] | report check-figure EVIDENCE.json REPORT.json | report check-evidence EVIDENCE.json REPORT.json ORIGINAL.csv EXPECTED_REPORT_ID [EXPECTED_CSV_SHA256 [EXPECTED_EVIDENCE_SHA256 [EXPECTED_IMPORTER_ID]]]',
     );
   }
 } catch (error) {

@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { csvImporters, decodeText, findHeaderIndex, parseCsvRecords } from '@svdt/importers';
 import { SavedSourceRows } from './schemas';
 
-export function checkSourceCsv(evidence: unknown, bytes: Uint8Array) {
+export function checkSourceCsv(evidence: unknown, bytes: Uint8Array, expectedImporterId?: string) {
   const parsed = SavedSourceRows.safeParse(evidence);
   if (!parsed.success || !parsed.data.sourceRows.rows.length)
     throw new Error('Expected exported source evidence with at least one CSV row.');
@@ -11,8 +11,22 @@ export function checkSourceCsv(evidence: unknown, bytes: Uint8Array) {
   if (hash('sha256', bytes) !== sha256)
     throw new Error('CSV SHA-256 does not match the source evidence.');
 
+  const recordedImporterId = parsed.data.importerId;
+  if (
+    expectedImporterId !== undefined &&
+    recordedImporterId !== undefined &&
+    expectedImporterId !== recordedImporterId
+  )
+    throw new Error('The recorded importer differs from the expected importer.');
+  const importerId = expectedImporterId ?? recordedImporterId;
+  const candidates =
+    importerId === undefined
+      ? csvImporters
+      : csvImporters.filter((format) => format.id === importerId);
+  if (!candidates.length) throw new Error('Unknown CSV importer in the source evidence check.');
+
   const records = parseCsvRecords(decodeText(bytes).text);
-  const header = csvImporters
+  const header = candidates
     .map(({ requiredColumns }) => records[findHeaderIndex(records, requiredColumns)])
     .find((record) => record && isDeepStrictEqual(record.fields, sourceRows.header));
   if (!header) throw new Error('Archived CSV header does not match the original file.');
@@ -23,6 +37,7 @@ export function checkSourceCsv(evidence: unknown, bytes: Uint8Array) {
     throw new Error('Archived CSV lines or fields do not match the original file.');
   return {
     sha256,
+    ...(importerId !== undefined ? { importerId } : {}),
     rowCount: matching.length,
     recordStartLines: matching.map((record) => record.line),
   };
