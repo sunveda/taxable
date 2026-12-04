@@ -142,7 +142,7 @@ To check the original CSV against a downloaded evidence file, run this command o
 pnpm --filter @svdt/api --silent report check-source-csv evidence.json original.csv
 ```
 
-The command prints the matching SHA-256, the number of checked rows and their one-based physical start lines in file order. For example, `"recordStartLines": [4, 7]` points to the two records beginning on lines 4 and 7. A quoted field can span multiple physical lines. It exits with a failure if the file bytes, positional headers, record start lines or listed cells differ. It works with event-only and figure-linked downloads. Its scope is the supplied CSV and the rows listed in the evidence. To verify the saved calculation, use the separate report verification command with an independently retained report ID.
+The command prints the matching SHA-256, the number of checked rows and their one-based physical start lines in file order. For example, `"recordStartLines": [4, 7]` points to the two records beginning on lines 4 and 7. A quoted field can span multiple physical lines. Each newly imported Kraken staking reward points to its own record, even when rewards share a reference ID. A trade can point to several records. Existing archives keep the line references recorded at the time of saving. It exits with a failure if the file bytes, positional headers, record start lines or listed cells differ. It works with event-only and figure-linked downloads. Its scope is the supplied CSV and the rows listed in the evidence. To verify the saved calculation, use the separate report verification command with an independently retained report ID.
 
 Use the saved calculation JSON to check the figure in an evidence download.
 
