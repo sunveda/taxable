@@ -582,7 +582,7 @@ const en: Dict = {
     verifyOffline: 'Verify the evidence offline',
     downloadVerificationReport: 'Download the saved calculation for this figure (JSON)',
     verifyOfflineFiles:
-      'Save the evidence and calculation JSON files in the same folder. From the project root, set files to that folder and csv to the original CSV path, then run these commands.',
+      'Save the evidence and calculation JSON files in the same folder. From the project root, set files to that folder and csv to the original CSV path, then run the check.',
     downloadSourceScope:
       'The file includes CSV rows for the selected transaction and lists the transactions behind this figure.',
     currentEvent: 'Current transaction',

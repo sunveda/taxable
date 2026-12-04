@@ -126,7 +126,15 @@ Partners can call `POST /v1/users/{userId}/calculations/{beforeId}/preview` with
 
 In **Saved figures and evidence**, open **CSV rows at time of save** for a supporting transaction. **Download archived CSV rows (JSON)** saves the selected figure’s path, exact value and unit alongside the report ID, event ID, import ID, source filename and SHA-256, original headers, and recorded rows with their physical line numbers. The figure also includes the saved rule-pack version and status, rule IDs and any matching citations. A historical rule without a matching citation retains its ID and a null citation. The figure lists each linked source event ID and whether the saved explanation has an archive reference for it. The file contains the CSV cells for the selected event. The transaction ID above the CSV rows links back to its entry in the source list. From there, open another transaction to inspect or download its cells. A transaction supporting several figures can be downloaded separately for each figure. The SHA-256 identifies the original source file.
 
-On the archived CSV rows screen, expand **Verify the evidence offline** to download the matching calculation and see commands that use both JSON download filenames. Set the folder and original CSV path for your machine.
+On the archived CSV rows screen, expand **Verify the evidence offline** to download the matching calculation and get a single command with both JSON download filenames and the selected report ID. Set the folder and original CSV path for your machine.
+
+The combined check takes the figure evidence, saved calculation, original CSV and expected report ID. Run it from the repository root.
+
+```sh
+pnpm --filter @svdt/api --silent report check-evidence evidence.json report.json original.csv EXPECTED_REPORT_ID
+```
+
+Use the report ID shown for the selected calculation or one you retained separately. A successful check prints a single JSON object with the figure path, value, unit, report and transaction IDs, original CSV SHA-256 and checked row count. Any mismatch exits nonzero and leaves standard output empty.
 
 To check the original CSV against a downloaded evidence file, run this command offline from the repository root. Pass the original export, including its encoding and line endings.
 

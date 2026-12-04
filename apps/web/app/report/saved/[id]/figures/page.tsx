@@ -223,8 +223,7 @@ export default async function SavedFigures({
                       'csv="$files/original.csv"',
                       `evidence="$files/${sourceEvidenceFilename(id, selectedSource.eventId, figure.path)}"`,
                       `report="$files/${savedReportFilename(id)}"`,
-                      'pnpm --filter @svdt/api --silent report check-figure "$evidence" "$report"',
-                      'pnpm --filter @svdt/api --silent report check-source-csv "$evidence" "$csv"',
+                      `pnpm --filter @svdt/api --silent report check-evidence "$evidence" "$report" "$csv" ${id}`,
                     ].join('\n')}
                   </code>
                 </pre>
