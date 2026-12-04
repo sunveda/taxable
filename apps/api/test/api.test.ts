@@ -1910,6 +1910,26 @@ describe('saved calculation history', () => {
     });
   });
 
+  it('uses canonical fiat income and deposit basis when calculating a US report', async () => {
+    const owner = await newUser();
+    const csv = [
+      'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,value,value_currency,cost_basis,cost_basis_currency',
+      '2025-01-01T00:00:00Z,deposit,,,ETH,1,,,600,fiat:USD',
+      '2025-02-01T00:00:00Z,trade,ETH,1,USD,800,,,,',
+      '2025-03-01T00:00:00Z,income,,,BTC,0.1,100,fiat:USD,,',
+    ].join('\n');
+    const uploaded = await importCsv(owner, csv, 'wallet');
+    expect(uploaded.status).toBe(201);
+    expect(ImportSchema.parse(await uploaded.json()).warnings).toEqual([]);
+    const report = await call('POST', `/v1/users/${owner}/calculations`, {
+      json: { jurisdiction: 'us', taxYear: 2025 },
+    });
+    expect(report.status).toBe(200);
+    const { income, disposals } = CalculationSchema.parse(await report.json());
+    expect(income).toMatchObject([{ value: '100' }]);
+    expect(disposals).toMatchObject([{ costBasis: '600', proceeds: '800', gain: '200' }]);
+  });
+
   it('opens the original Kraken reward row from a saved income figure after a corrected import', async () => {
     const owner = await newUser();
     const header = 'txid,refid,time,type,asset,amount,fee';

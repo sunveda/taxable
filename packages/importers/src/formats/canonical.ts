@@ -1,6 +1,6 @@
 import { parseInstant, type AssetAmount, type IncomeType, type LedgerEvent } from '@svdt/domain';
 import { ledgerExportFormat } from '../ledger-export';
-import { normalizeTicker } from '../assets';
+import { normalizeTicker, normalizeValueCurrency } from '../assets';
 import type { CsvTable } from '../csv';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from '../types';
 import { parseAmount, parseTimestamp, RowIds } from '../values';
@@ -85,7 +85,9 @@ export const canonicalCsv: CsvImporter = {
       const withValue = (a: AssetAmount): AssetAmount => {
         const v = parseAmount(cells['value']);
         const cur = cells['value_currency'];
-        return v && cur ? { ...a, value: { amount: v.toFixed(), currency: cur.toUpperCase() } } : a;
+        return v && cur
+          ? { ...a, value: { amount: v.toFixed(), currency: normalizeValueCurrency(cur) } }
+          : a;
       };
       const sent = amount('sent_asset', 'sent_quantity');
       const received = amount('received_asset', 'received_quantity');
@@ -141,7 +143,7 @@ export const canonicalCsv: CsvImporter = {
           invalidLeg = true;
           break;
         }
-        leg.value = { amount: value.toFixed(), currency: currency.toUpperCase() };
+        leg.value = { amount: value.toFixed(), currency: normalizeValueCurrency(currency) };
       }
       if (invalidLeg) continue;
       const feePart = fee ? { fee } : {};
@@ -225,7 +227,12 @@ export const canonicalCsv: CsvImporter = {
             accountId,
             received: withValue(received),
             ...(basis && basisCurrency
-              ? { costBasis: { amount: basis.toFixed(), currency: basisCurrency.toUpperCase() } }
+              ? {
+                  costBasis: {
+                    amount: basis.toFixed(),
+                    currency: normalizeValueCurrency(basisCurrency),
+                  },
+                }
               : {}),
             ...(acquiredAt ? { acquiredAt } : {}),
             sourceRef,

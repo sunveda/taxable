@@ -80,6 +80,24 @@ describe('portable ledger CSV', () => {
     expect(result.events[0]?.sourceRef).toBe('line 2');
   });
 
+  it('reads explicit fiat denominations on all four money fields without changing asset identity', () => {
+    const csv = [
+      'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,fee_asset,fee_quantity,value,value_currency,sent_value,sent_value_currency,fee_value,fee_value_currency,cost_basis,cost_basis_currency',
+      timestamp + ',trade,MNT,2,fiat:MNT,5,ETH,0.25,10,FiAt:usd,11,fiat:MNT,2,fiat:jpy,,',
+      timestamp + ',deposit,,,ETH,2,,,,,,,,,125.50,fiat:USD',
+    ].join('\n');
+    const result = importCsv(csv, { accountId: 'wallet' });
+    expect(result.warnings).toEqual([]);
+    expect(result.events).toMatchObject([
+      {
+        sent: { asset: 'MNT', value: { amount: '11', currency: 'MNT' } },
+        received: { asset: 'fiat:MNT', value: { amount: '10', currency: 'USD' } },
+        fee: { value: { amount: '2', currency: 'JPY' } },
+      },
+      { costBasis: { amount: '125.5', currency: 'USD' } },
+    ]);
+  });
+
   it('rejects incomplete independent valuations', () => {
     const base =
       'timestamp,type,account,sent_asset,sent_quantity,received_asset,received_quantity,fee_value,fee_value_currency\n';

@@ -11,6 +11,7 @@ the format the [ledger download](#downloading-the-ledger) writes.
 - `timestamp`: ISO-8601. An offset is recommended (`2025-01-02T10:00:00Z`, `2025-01-02T19:00:00+09:00`); if it's missing, UTC is assumed.
 - **Quantities are positive.** The direction comes from the column (`sent_*` vs `received_*`).
 - **Assets** are tickers (`BTC`, `ETH`, `USDC`). Common fiat currencies use their ISO code (`USD`, `JPY`, `NZD`, `MXN`; the list is `packages/importers/src/assets.ts`). Write any other fiat currency as `fiat:XXX` (e.g. `fiat:MNT`): some ISO codes are also crypto tickers, so a bare unknown code is read as crypto.
+- **Valuations and cost basis** accept a currency code such as `USD` or its explicit form `fiat:USD`. Both record the amount in USD. This also applies to the separate sent-leg and fee valuations.
 - `account` is optional; the account chosen at upload is the default.
 - `id` is optional but recommended. Re-importing rows with the same `id` doesn't duplicate them. Without an `id`, a hash of the row's content is used.
 
@@ -70,3 +71,5 @@ The CSV uses the v1 import columns plus these export fields.
 | `ledger_format`, `text_encoding` | `svdt-ledger-v1` marks normalized asset IDs. `apostrophe-v1` adds one leading apostrophe to spreadsheet-sensitive text, including literal leading apostrophes. The importer removes that escape. |
 
 Re-importing exported rows retains recognized stored event IDs. A fresh ledger can accept several transaction accounts in one file. On an existing ledger, upload under the original source account to update its rows. IDs already owned by another upload account are reported as conflicts. The new import records its own file and line references. Keep the JSON archive for the original source links and corrections.
+
+If an earlier import treated an explicit valuation or cost-basis currency such as `fiat:USD` as unknown, import the same file under the original source account and calculate a new report. Previously saved reports retain the figures recorded at the time.
