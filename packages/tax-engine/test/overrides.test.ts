@@ -75,6 +75,7 @@ describe('suggested resolutions', () => {
       unitPrice: '25',
     });
     expect(proposal.referenceQuote).toEqual(fx);
+    expect(proposal.message).toContain('25 USD per XYZ, derived from the nearest exchange rate');
   });
 
   it('offers no price suggestion when there is no quote at all', () => {

@@ -165,6 +165,10 @@ function missingPrice(
   };
   if (estimate) params['estimate'] = estimate.toFixed();
   const unitPrice = detail?.unitPrice?.toFixed();
+  const quoteDescription =
+    detail?.quote.asset === amount.asset
+      ? 'the nearest known price'
+      : 'derived from the nearest exchange rate';
   return {
     type: 'issue',
     kind: 'missing_price',
@@ -189,7 +193,7 @@ function missingPrice(
             },
             referenceQuote: reportQuote(detail.quote),
             confidence: priceConfidence(detail.ageMs),
-            message: `Use ${unitPrice} ${ctx.reportingCurrency} per ${amount.asset}, the nearest known price (quoted ${detail.quote.timestamp}).`,
+            message: `Use ${unitPrice} ${ctx.reportingCurrency} per ${amount.asset}, ${quoteDescription} (quoted ${detail.quote.timestamp}).`,
             params: { unitPrice, quotedAt: detail.quote.timestamp },
           },
         }
