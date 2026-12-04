@@ -140,6 +140,8 @@ Use the saved calculation JSON to check the figure in an evidence download.
 pnpm --filter @svdt/api --silent report check-figure evidence.json report.json
 ```
 
-This verifies the calculation’s content hash and report ID, finds the figure by its recorded path, compares its exact value and unit, and follows the saved transaction history to check that the selected event supports that figure. If the download includes a rule-pack identity or a list of linked transaction IDs, the command checks those too. Success prints the report ID, event ID, path, value and unit. Earlier event-only downloads can still use `check-source-csv`.
+This verifies the calculation’s content hash and report ID, finds the figure by its recorded path, compares its exact value and unit, and follows the saved transaction history to check that the selected event supports that figure. If the download includes a rule-pack identity, rule IDs or linked transaction IDs, the command checks those too. Success prints the report ID, event ID, path, value and unit. Earlier event-only downloads can still use `check-source-csv`.
+
+For Form 8949, the matching installed rule pack supplies the rounding rule. If an older download lists an additional rule that the saved calculation alone cannot confirm, the command exits with the required pack ID and version. Earlier downloads that omit a rule list still support the amount and transaction checks.
 
 Archive availability flags and citation text come from outside the calculation JSON. Use `check-source-csv` to check the listed raw cells against the original CSV, and `verify` with an independently retained report ID to confirm the expected calculation.

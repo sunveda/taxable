@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { digest, verifyReport } from '../src/report-provenance';
 import { checkFigureEvidence } from '../src/report-figure-evidence';
 
 const report = JSON.parse(
@@ -16,6 +17,12 @@ const figure = {
     hasArchivedRows: true,
   })),
 };
+const recordedRules = [
+  'us.trade_fee',
+  'us.basis.methods',
+  'us.basis.per_wallet',
+  'us.holding_period',
+];
 const evidence = { reportId: report.provenance.reportId, eventId, figure };
 
 describe('offline figure evidence', () => {
@@ -52,5 +59,57 @@ describe('offline figure evidence', () => {
 
   it('checks the saved calculation digest before reporting a matching figure', () => {
     expect(() => checkFigureEvidence(evidence, { ...report, taxYear: 0 })).toThrow(/output hash/);
+  });
+});
+
+describe('offline rule references', () => {
+  const checkRules = (ids: string[]) =>
+    checkFigureEvidence(
+      {
+        ...evidence,
+        figure: { ...figure, rules: ids.map((id) => ({ id, citation: null })) },
+      },
+      report,
+    );
+
+  it('recognizes the recorded references and matching Form 8949 rounding rule in any order', () => {
+    expect(checkRules(['us.rounding', ...recordedRules].reverse())).toMatchObject({
+      value: '397.5',
+    });
+  });
+
+  it.each([
+    ['missing rounding', recordedRules],
+    ['missing recorded rule', [...recordedRules.slice(1), 'us.rounding']],
+    ['unrelated rule', [...recordedRules, 'jp.rounding']],
+    ['duplicate', [...recordedRules, 'us.rounding', 'us.rounding']],
+    ['empty', []],
+  ] as const)('rejects a %s rule list', (_, ids) => {
+    expect(() => checkRules([...ids])).toThrow(/rule IDs/i);
+  });
+
+  it('checks recorded historical IDs and identifies an unavailable Form 8949 rounding rule', () => {
+    const { payload, provenance } = verifyReport(report);
+    const rulePack = { ...report.rulePack, version: 'historical-fixture' };
+    const historicalPayload = { ...payload, rulePack };
+    const base = {
+      format: provenance.format,
+      inputs: provenance.inputs,
+      outputHash: digest(historicalPayload),
+    };
+    const reportId = digest(base);
+    const historical = { ...historicalPayload, provenance: { ...base, reportId } };
+    const check = (ids: string[]) =>
+      checkFigureEvidence(
+        {
+          ...evidence,
+          reportId,
+          figure: { ...figure, rulePack, rules: ids.map((id) => ({ id })) },
+        },
+        historical,
+      );
+    expect(check(recordedRules)).toMatchObject({ reportId });
+    expect(() => check([...recordedRules, 'past.rounding'])).toThrow(/historical-fixture/);
+    expect(() => check(recordedRules.slice(1))).toThrow(/rule IDs/i);
   });
 });
