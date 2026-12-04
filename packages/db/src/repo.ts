@@ -133,6 +133,7 @@ export interface SaveImportInput {
   importerId: string;
   stats: unknown;
   warnings: unknown;
+  warningCandidates?: ReadonlyMap<number, readonly string[]>;
   /** Replacement source events and how to identify a previous withdrawal’s generated fee. */
   withdrawalFeeCorrection?: {
     sourceEventIds: readonly string[];
@@ -178,6 +179,9 @@ export async function saveImport(tx: Tx, input: SaveImportInput): Promise<SaveIm
       importerId: input.importerId,
       stats: input.stats,
       warnings: input.warnings,
+      warningCandidates: input.warningCandidates
+        ? Object.fromEntries(input.warningCandidates)
+        : null,
     })
     .returning({ id: imports.id });
   const importId = imp!.id;
@@ -496,23 +500,40 @@ export async function getImportWarnings(
   const matching = code
     ? sql`jsonb_path_query_array(${warningArray}, '$[*] ? (@.code == $code)', jsonb_build_object('code', ${code}::text))`
     : warningArray;
+  type Warning = { line: number | null; code: string; message: string };
   const [row] = await tx
     .select({
       accountName: imports.accountName,
       filename: imports.filename,
       importerId: imports.importerId,
+      sha256: imports.sha256,
+      hasCandidates: sql<boolean>`${imports.warningCandidates} is not null`,
       total: sql<number>`jsonb_array_length(${matching})`,
-      data: sql<{ line: number | null; code: string; message: string }[]>`to_jsonb(array(
-        select item from jsonb_array_elements(${matching}) with ordinality as w(item, position)
-        order by case when jsonb_typeof(item->'line') = 'number' then (item->>'line')::numeric end nulls last, position
-        limit ${limit} offset ${offset}
+      // Join after pagination so only this page’s candidate IDs leave the database.
+      entries: sql<[Warning, string[] | null][]>`to_jsonb(array(
+        select jsonb_build_array(page.item, candidate.value)
+        from (
+          select item, position, case when jsonb_typeof(item->'line') = 'number' then (item->>'line')::numeric end as line
+          from jsonb_array_elements(${matching}) with ordinality as w(item, position)
+          order by line nulls last, position
+          limit ${limit} offset ${offset}
+        ) as page
+        left join jsonb_each(${imports.warningCandidates}) candidate on candidate.key = page.item->>'line'
+        order by page.line nulls last, page.position
       ))`,
     })
     .from(imports)
     .where(
       and(eq(imports.tenantId, tenantId), eq(imports.userId, userId), eq(imports.id, importId)),
     );
-  return row;
+  if (!row) return undefined;
+  const { entries, hasCandidates, ...receipt } = row;
+  const candidates = new Map<number, readonly string[]>();
+  const data = entries.map(([warning, ids]) => {
+    if (warning.line !== null && ids) candidates.set(warning.line, ids);
+    return warning;
+  });
+  return { ...receipt, data, warningCandidates: hasCandidates ? candidates : null };
 }
 
 /** Newest first. */

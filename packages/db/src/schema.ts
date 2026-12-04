@@ -77,6 +77,7 @@ export const imports = svdt.table(
     importerId: text('importer_id').notNull(),
     stats: jsonb('stats').notNull(),
     warnings: jsonb('warnings').notNull(),
+    warningCandidates: jsonb('warning_candidates').$type<Record<string, readonly string[]>>(),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
