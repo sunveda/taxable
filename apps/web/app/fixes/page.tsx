@@ -73,7 +73,7 @@ export default async function Fixes() {
                         {dateTime(o.createdAt, session.lang, tz)}
                       </td>
                       <td>
-                        {tr.fixes.action(o.action, calc?.reportingCurrency ?? '')}
+                        {tr.fixes.action(o.action, calc?.reportingCurrency ?? '', tz)}
                         <div className="small muted">
                           <code>{o.eventId}</code>
                         </div>

@@ -1,3 +1,4 @@
+import { formatLocalDate, localDate } from '@svdt/domain';
 import type { Issue, Jurisdiction, Method, OverrideAction } from './api-types';
 
 /** UI text in Japanese (default; first launch market) and English. */
@@ -227,12 +228,12 @@ const ja = {
     noOverrides: 'まだ修正はありません。',
     empty: '要確認の項目はありません。',
     undo: '取り消す',
-    action(a: OverrideAction, currency: string): string {
+    action(a: OverrideAction, currency: string, timeZone: string): string {
       switch (a.type) {
         case 'set_unit_price':
           return `${a.asset} の単価を ${a.unitPrice} ${currency} に設定`;
         case 'set_cost_basis':
-          return `取得価額を ${a.costBasis} ${currency} に設定${a.acquiredAt ? `（取得日 ${a.acquiredAt.slice(0, 10)}）` : ''}`;
+          return `取得価額を ${a.costBasis} ${currency} に設定${a.acquiredAt ? `（取得日 ${formatLocalDate(localDate(a.acquiredAt, timeZone))}）` : ''}`;
         case 'classify_withdrawal':
           return a.as === 'own_wallet'
             ? '自分のウォレットへの移動として確定'
@@ -686,12 +687,12 @@ const en: Dict = {
     noOverrides: 'No corrections yet.',
     empty: 'Nothing to fix.',
     undo: 'Undo',
-    action(a: OverrideAction, currency: string): string {
+    action(a: OverrideAction, currency: string, timeZone: string): string {
       switch (a.type) {
         case 'set_unit_price':
           return `Set ${a.asset} price to ${a.unitPrice} ${currency}`;
         case 'set_cost_basis':
-          return `Set cost basis to ${a.costBasis} ${currency}${a.acquiredAt ? ` (acquired ${a.acquiredAt.slice(0, 10)})` : ''}`;
+          return `Set cost basis to ${a.costBasis} ${currency}${a.acquiredAt ? ` (acquired ${formatLocalDate(localDate(a.acquiredAt, timeZone))})` : ''}`;
         case 'classify_withdrawal':
           return a.as === 'own_wallet'
             ? 'Confirmed: moved to my own wallet'
