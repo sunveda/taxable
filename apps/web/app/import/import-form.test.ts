@@ -3,6 +3,7 @@ import type * as ReactModule from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import { ImportForm } from './import-form';
+import type { ImportWarning } from '../../lib/api-types';
 import type { ImportState } from '../actions';
 
 const { receipt } = vi.hoisted(() => ({ receipt: vi.fn<() => ImportState>() }));
@@ -12,7 +13,7 @@ vi.mock('react', async (original) => ({
   useActionState: () => [receipt(), () => {}, false],
 }));
 
-it('uses the submitted account for both the ledger and an earlier event on the receipt', () => {
+function renderReceipt(warnings: ImportWarning[]) {
   receipt.mockReturnValue({
     status: 'done',
     account: 'wallet-2',
@@ -21,17 +22,41 @@ it('uses the submitted account for both the ledger and an earlier event on the r
       importer: { id: 'bitflyer.trade-history.csv.v1', name: 'bitFlyer', status: 'unverified' },
       encoding: 'utf-8',
       stats: { rows: 1, imported: 0, skipped: 0 },
-      warnings: [
-        { line: 2, code: 'unsupported_type', message: 'AssetLock', previousEventIds: ['old:2'] },
-      ],
+      warnings,
       upserted: 0,
       supersededWithdrawalFees: 0,
       conflicts: [],
     },
   });
-  const html = renderToStaticMarkup(
+  return renderToStaticMarkup(
     createElement(ImportForm, { lang: 'en', formats: [], accounts: ['other'] }),
   );
+}
+
+const linked = {
+  line: 2,
+  code: 'unsupported_type',
+  message: 'AssetLock',
+  previousEventIds: ['old:2', 'old:2:fee'],
+};
+const unlinked = { line: 3, code: 'invalid_number', message: 'Invalid amount' };
+
+it('uses the submitted account for both the ledger and an earlier event on the receipt', () => {
+  const html = renderReceipt([linked]);
   expect(html).toContain('href="/transactions?account=wallet-2"');
   expect(html).toContain('href="/transactions?account=wallet-2&amp;eventId=old%3A2"');
 });
+
+it('counts linked warnings once even when they have multiple earlier entries', () => {
+  const html = renderReceipt([unlinked, linked]);
+  expect(html).toContain('Only show warnings with earlier ledger entries (1)');
+  expect(html).toContain('Invalid amount');
+  expect(html).toContain('old:2:fee');
+});
+
+it.each([{ warnings: [linked] }, { warnings: [unlinked] }, { warnings: [] }])(
+  'omits the filter for a single warning group',
+  ({ warnings }) => {
+    expect(renderReceipt(warnings)).not.toContain('type="checkbox"');
+  },
+);
