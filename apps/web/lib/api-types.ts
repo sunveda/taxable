@@ -1,6 +1,6 @@
 import type { Reconciliation, UnreportedRequest, UnreportedWorksheet } from './broker-statements';
 import type { AverageBasis, Override, ValuationSource } from '@svdt/tax-engine';
-import type { LedgerEvent } from '@svdt/domain';
+import type { LedgerEvent, PriceQuote } from '@svdt/domain';
 import type { TransferMatch } from '@svdt/importers';
 import type { CalculationProvenance } from '@svdt/tax-engine/report-provenance';
 
@@ -85,6 +85,7 @@ export interface OverrideRow {
 }
 
 export interface SuggestedResolution {
+  referenceQuote?: PriceQuote;
   override: { eventId: string; action: OverrideAction };
   confidence: number;
   message: string;

@@ -205,6 +205,8 @@ const ja = {
     unitPrice: '単価（1単位あたり）',
     costBasis: '取得価額（合計）',
     quotedAt: '参考価格の日時',
+    quoteSource: '価格の出典',
+    fxQuoteSource: '換算に使った為替レートの出典',
     acquiredAt: '取得日（任意）',
     proceeds: '売却・支払額（任意）',
     save: '保存',
@@ -449,6 +451,8 @@ const ja = {
     if (!s) return null;
     const a = s.override.action;
     if (a.type === 'set_unit_price') {
+      if (s.referenceQuote && s.referenceQuote.asset !== a.asset)
+        return `最も近い時点の為替レートから換算した価格 ${a.unitPrice} ${currency}/${a.asset} を使う`;
       return `最も近い時点の価格 ${a.unitPrice} ${currency}/${a.asset} を使う`;
     }
     if (a.type === 'classify_withdrawal' && a.as === 'own_wallet') {
@@ -665,6 +669,8 @@ const en: Dict = {
     unitPrice: 'Price per unit',
     costBasis: 'Total cost basis',
     quotedAt: 'Quoted at',
+    quoteSource: 'Price source',
+    fxQuoteSource: 'Exchange rate source',
     acquiredAt: 'Acquired on (optional)',
     proceeds: 'Proceeds (optional)',
     save: 'Save',
@@ -879,7 +885,14 @@ const en: Dict = {
     return i.message;
   },
   suggestion(i: Issue, currency: string, hasQuoteTime: boolean): string | null {
-    const action = i.suggestedResolution?.override.action;
+    const proposal = i.suggestedResolution;
+    const action = proposal?.override.action;
+    if (
+      action?.type === 'set_unit_price' &&
+      proposal?.referenceQuote &&
+      proposal.referenceQuote.asset !== action.asset
+    )
+      return `Use ${action.unitPrice} ${currency} per ${action.asset}, derived from the nearest exchange rate.`;
     if (hasQuoteTime && action?.type === 'set_unit_price')
       return `Use ${action.unitPrice} ${currency} per ${action.asset}, the nearest known price.`;
     return i.suggestedResolution?.message ?? null;

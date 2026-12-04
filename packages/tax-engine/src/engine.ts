@@ -42,7 +42,7 @@ import type {
 } from './types';
 import { Valuer } from './valuation';
 
-export const ENGINE_VERSION = '0.7.0';
+export const ENGINE_VERSION = '0.8.0';
 
 // Colons delimit opening lot IDs. Escape percent first to keep literal escape sequences distinct.
 const openingIdPart = (value: string) => value.replaceAll('%', '%25').replaceAll(':', '%3A');

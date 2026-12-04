@@ -1,12 +1,13 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
+import type { PriceQuote } from '@svdt/domain';
 import type { Issue } from '../lib/api-types';
 import { IssueList } from './issues';
 
 vi.mock('./actions', () => ({ addOverride: vi.fn() }));
 
 const instant = '2026-01-01T07:30:45.123Z';
-function render(lang: 'en' | 'ja', zone: string, quotedAt?: string) {
+function render(lang: 'en' | 'ja', zone: string, quotedAt?: string, referenceQuote?: PriceQuote) {
   const issue: Issue = {
     id: 'missing-price',
     kind: 'missing_price',
@@ -22,6 +23,7 @@ function render(lang: 'en' | 'ja', zone: string, quotedAt?: string) {
         eventId: 'deposit',
         action: { type: 'set_unit_price', asset: 'BTC', unitPrice: '50' },
       },
+      ...(referenceQuote && { referenceQuote }),
       confidence: 0.4,
       params: quotedAt === undefined ? {} : { quotedAt },
       message: 'Suggested price from an earlier calculation.',
@@ -50,3 +52,21 @@ it.each([undefined, 'invalid'])(
     expect(html).toContain('Suggested price from an earlier calculation.');
   },
 );
+
+it.each([
+  ['en', 'BTC', 'Price source', '1 BTC = 50.000 USD'],
+  ['ja', 'fiat:EUR', '換算に使った為替レートの出典', '1 EUR = 1.25 USD'],
+] as const)('shows the original reference quote for %s and %s', (lang, asset, label, rate) => {
+  const html = render(lang, 'UTC', undefined, {
+    source: 'Synthetic desk',
+    timestamp: instant,
+    currency: 'USD',
+    asset,
+    unitPrice: asset === 'BTC' ? '50.000' : '1.25',
+  });
+  expect(html).toContain(label);
+  expect(html).toContain('Synthetic desk');
+  expect(html).toContain(rate);
+  expect(html).toContain('dateTime="' + instant + '"');
+  expect(html).toContain('name="unitPrice" value="50"');
+});

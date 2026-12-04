@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { Calculation, Issue } from '../lib/api-types';
-import { money, swing } from '../lib/format';
+import { asset, money, swing } from '../lib/format';
 import { t, type Lang } from '../lib/i18n';
 import { SourceLinks } from './source-links';
 import { CorrectionForm } from './correction-form';
@@ -59,10 +59,10 @@ function IssueItem({
   const amount = swing(issue.impact);
   const eventId = issue.eventIds[0];
   const resolution = issue.suggestedResolution;
-  const stamp =
-    resolution?.override.action.type === 'set_unit_price'
-      ? resolution.params?.['quotedAt']
-      : undefined;
+  const priceAction =
+    resolution?.override.action.type === 'set_unit_price' ? resolution.override.action : undefined;
+  const quote = priceAction ? resolution?.referenceQuote : undefined;
+  const stamp = priceAction ? (quote?.timestamp ?? resolution?.params?.['quotedAt']) : undefined;
   const quoteTime =
     stamp && /(Z|[+-]\d{2}:\d{2})$/i.test(stamp) && Number.isFinite(Date.parse(stamp))
       ? stamp
@@ -105,6 +105,14 @@ function IssueItem({
                 {tr.fixes.confidence(issue.suggestedResolution.confidence)}
               </span>
             </div>
+            {quote && priceAction && (
+              <div className="small muted">
+                {quote.asset === priceAction.asset ? tr.fixes.quoteSource : tr.fixes.fxQuoteSource}
+                {' · '}
+                {quote.source}
+                {' · '}1 {asset(quote.asset)} = {quote.unitPrice} {quote.currency}
+              </div>
+            )}
             {quoteTime && (
               <div className="small muted">
                 {tr.fixes.quotedAt}{' '}

@@ -25,7 +25,7 @@ export interface Estimate {
   value: Decimal;
   /** Value per unit; `null` for a zero quantity converted from a stated value. */
   unitPrice: Decimal | null;
-  quotedAt: Timestamp;
+  quote: PriceQuote;
   /** Distance in time between the quote and the event. */
   ageMs: number;
 }
@@ -36,7 +36,13 @@ interface IndexedQuote {
 }
 
 /** A provider row may carry additional fields outside the public quote contract. */
-function reportQuote({ asset, currency, unitPrice, source, timestamp }: PriceQuote): PriceQuote {
+export function reportQuote({
+  asset,
+  currency,
+  unitPrice,
+  source,
+  timestamp,
+}: PriceQuote): PriceQuote {
   return { asset, currency, unitPrice, source, timestamp };
 }
 
@@ -125,7 +131,7 @@ export class Valuer {
       return {
         value: quantity.times(dec(near.unitPrice)),
         unitPrice: dec(near.unitPrice),
-        quotedAt: near.timestamp,
+        quote: near,
         ageMs: Math.abs(parseInstant(near.timestamp) - parseInstant(at)),
       };
     }
@@ -137,7 +143,7 @@ export class Valuer {
       value,
       // Rounded: a converted price is a suggestion to show, not an exact figure.
       unitPrice: quantity.isZero() ? null : value.dividedBy(quantity).toSignificantDigits(18),
-      quotedAt: fx.timestamp,
+      quote: fx,
       ageMs: Math.abs(parseInstant(fx.timestamp) - parseInstant(at)),
     };
   }
