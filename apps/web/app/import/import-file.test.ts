@@ -1,0 +1,36 @@
+import { expect, it, vi } from 'vitest';
+import { ApiError } from '../../lib/api-types';
+import { importFile } from '../actions';
+
+const { importCsv } = vi.hoisted(() => ({ importCsv: vi.fn() }));
+vi.mock('../../lib/backend', () => ({ getBackend: () => ({ importCsv }) }));
+vi.mock('../../lib/session', () => ({ getSession: async () => ({ userId: 'owner' }) }));
+
+it('uses the latest submitted destination for both local and backend failures', async () => {
+  const form = new FormData();
+  const importerId = 'kraken.ledgers.csv.v1';
+  form.set('importerId', importerId);
+  form.set('account', 'wallet-A');
+  const empty = await importFile({ status: 'idle' }, form);
+  expect(empty).toEqual({ status: 'error', error: 'noFile', account: 'wallet-A', importerId });
+  expect(importCsv).not.toHaveBeenCalled();
+
+  form.set('account', 'wallet-B');
+  form.set('file', new File(['refid,fee,fee'], 'ledger.csv'));
+  importCsv.mockRejectedValueOnce(
+    new ApiError(422, 'duplicate_csv_column', 'Duplicate fee', 1, 'fee'),
+  );
+  const failed = await importFile(empty, form);
+  expect(failed).toEqual({
+    status: 'error',
+    error: 'duplicateColumn',
+    account: 'wallet-B',
+    importerId,
+    line: 1,
+    detail: 'fee',
+  });
+  expect(importCsv).toHaveBeenCalledWith(
+    'owner',
+    expect.objectContaining({ account: 'wallet-B', importerId }),
+  );
+});

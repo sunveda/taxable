@@ -1,5 +1,6 @@
 'use server';
 
+import { csvImporters } from '@svdt/importers';
 import { overrideNoteMaxLength } from '@svdt/domain';
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
@@ -73,7 +74,8 @@ export type ImportState =
         | 'generic';
       detail?: string;
       line?: number;
-      importerId?: string;
+      account: string;
+      importerId: string;
     }
   | { status: 'done'; account: string; result: ImportResult };
 
@@ -82,9 +84,14 @@ export async function importFile(_prev: ImportState, form: FormData): Promise<Im
   const file = form.get('file');
   const account = String(form.get('account') ?? '').trim();
   const importerId = String(form.get('importerId') ?? '');
-  if (!(file instanceof File) || file.size === 0) return { status: 'error', error: 'noFile' };
-  if (!ACCOUNT.test(account)) return { status: 'error', error: 'badAccount' };
-  if (file.size > MAX_BYTES) return { status: 'error', error: 'tooLarge' };
+  const retry = {
+    status: 'error' as const,
+    account: ACCOUNT.test(account) ? account : '',
+    importerId: csvImporters.find((format) => format.id === importerId)?.id ?? '',
+  };
+  if (!(file instanceof File) || file.size === 0) return { ...retry, error: 'noFile' };
+  if (!retry.account) return { ...retry, error: 'badAccount' };
+  if (file.size > MAX_BYTES) return { ...retry, error: 'tooLarge' };
   try {
     const result = await getBackend().importCsv(session.userId, {
       account,
@@ -100,17 +107,17 @@ export async function importFile(_prev: ImportState, form: FormData): Promise<Im
       (e.code === 'unclosed_csv_quote' || e.code === 'duplicate_csv_column')
     ) {
       return {
-        status: 'error',
+        ...retry,
         error: e.code === 'duplicate_csv_column' ? 'duplicateColumn' : 'unclosedQuote',
         ...(e.column ? { detail: e.column } : {}),
         ...(e.line !== undefined ? { line: e.line } : {}),
       };
     }
     if (e instanceof ApiError && e.code === 'unknown_format') {
-      return { status: 'error', error: 'unknownFormat', importerId };
+      return { ...retry, error: 'unknownFormat' };
     }
-    if (e instanceof ApiError && e.status === 413) return { status: 'error', error: 'tooLarge' };
-    return { status: 'error', error: 'generic', detail: e instanceof Error ? e.message : '' };
+    if (e instanceof ApiError && e.status === 413) return { ...retry, error: 'tooLarge' };
+    return { ...retry, error: 'generic', detail: e instanceof Error ? e.message : '' };
   }
 }
 
