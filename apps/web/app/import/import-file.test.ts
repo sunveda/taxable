@@ -34,3 +34,16 @@ it('uses the latest submitted destination for both local and backend failures', 
     expect.objectContaining({ account: 'wallet-B', importerId }),
   );
 });
+
+it('still enforces the transaction size limit for submissions that bypass the browser check', async () => {
+  importCsv.mockClear();
+  const form = new FormData();
+  form.set('account', 'wallet');
+  form.set('file', new File([new Uint8Array(4 * 1024 * 1024 + 1)], 'large.csv'));
+  expect(await importFile({ status: 'idle' }, form)).toMatchObject({
+    status: 'error',
+    error: 'tooLarge',
+    account: 'wallet',
+  });
+  expect(importCsv).not.toHaveBeenCalled();
+});

@@ -1,4 +1,5 @@
 'use server';
+import { maxImportBytes } from '../../lib/upload-limits';
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { ApiError, snapshotIdPattern } from '../../lib/api-types';
@@ -6,7 +7,6 @@ import { getBackend } from '../../lib/backend';
 import { priceCopy } from '../../lib/price-snapshots';
 import { getSession, priceCookie } from '../../lib/session';
 
-const maxBytes = 4 * 1024 * 1024;
 type Result = { href: string } | { error: string };
 export async function savePrices(form: FormData): Promise<Result> {
   const session = await getSession();
@@ -17,7 +17,7 @@ export async function savePrices(form: FormData): Promise<Result> {
     let bytes: Uint8Array;
     if (form.has('file')) {
       const file = form.get('file');
-      if (!(file instanceof File) || !file.size || file.size > maxBytes)
+      if (!(file instanceof File) || !file.size || file.size > maxImportBytes)
         return { error: tr.badFile };
       bytes = new Uint8Array(await file.arrayBuffer());
     } else {
@@ -32,7 +32,7 @@ export async function savePrices(form: FormData): Promise<Result> {
         };
       });
       bytes = new TextEncoder().encode(JSON.stringify({ quotes }));
-      if (bytes.length > maxBytes) return { error: tr.badFile };
+      if (bytes.length > maxImportBytes) return { error: tr.badFile };
     }
     const snapshot = await backend.savePrices(session.userId, bytes);
     if (!snapshotIdPattern.test(snapshot.id)) return { error: tr.unavailable };

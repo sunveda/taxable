@@ -1,4 +1,5 @@
 'use server';
+import { maxImportBytes } from '../lib/upload-limits';
 
 import { csvImporters } from '@svdt/importers';
 import { overrideNoteMaxLength } from '@svdt/domain';
@@ -15,8 +16,6 @@ import { getSession, isTimeZone, METHODS, taxYears } from '../lib/session';
  */
 
 const YEAR = 60 * 60 * 24 * 365;
-// Matches the API limit (apps/api/src/app.ts): hosting platforms cap request bodies near 4.5 MB.
-const MAX_BYTES = 4 * 1024 * 1024;
 const ACCOUNT = /^[A-Za-z0-9._-]{1,64}$/;
 const DECIMAL = /^\d+(\.\d+)?$/;
 
@@ -92,7 +91,7 @@ export async function importFile(_prev: ImportState, form: FormData): Promise<Im
   };
   if (!(file instanceof File) || file.size === 0) return { ...retry, error: 'noFile' };
   if (!retry.account) return { ...retry, error: 'badAccount' };
-  if (file.size > MAX_BYTES) return { ...retry, error: 'tooLarge' };
+  if (file.size > maxImportBytes) return { ...retry, error: 'tooLarge' };
   try {
     const result = await getBackend().importCsv(session.userId, {
       account,

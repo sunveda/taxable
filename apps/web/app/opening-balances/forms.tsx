@@ -1,4 +1,5 @@
 'use client';
+import { UploadFileInput } from '../upload-file-input';
 import { SnapshotForm } from '../snapshot-form';
 import { useRef, useState } from 'react';
 import { openingCopy, type BasisCurrency } from '../../lib/opening-balances';
@@ -130,18 +131,7 @@ export function NewDeclaration({ lang, currency }: { lang: Lang; currency: Basis
         >
           <label>
             {tr.file}
-            <input
-              type="file"
-              name="file"
-              accept=".json,application/json"
-              required
-              onChange={(e) => {
-                const input = e.currentTarget;
-                input.setCustomValidity(
-                  (input.files?.[0]?.size ?? 0) > 4 * 1024 * 1024 ? tr.badFile : '',
-                );
-              }}
-            />
+            <UploadFileInput accept=".json,application/json" tooLarge={tr.badFile} />
           </label>
         </SnapshotForm>
       </section>
