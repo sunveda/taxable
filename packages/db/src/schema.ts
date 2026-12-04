@@ -83,6 +83,16 @@ export const imports = svdt.table(
   (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
 );
 
+export const importWriteCounts = svdt.table(
+  'import_write_counts',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    importId: uuid('import_id').notNull(),
+    upserted: integer('upserted').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.importId] })],
+);
+
 export const events = svdt.table(
   'events',
   {

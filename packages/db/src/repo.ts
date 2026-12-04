@@ -14,7 +14,16 @@ import {
   sql,
 } from 'drizzle-orm';
 import type { Database, Tx } from './client';
-import { accounts, events, imports, overrides, rawBlobs, tenants, users } from './schema';
+import {
+  accounts,
+  events,
+  imports,
+  importWriteCounts,
+  overrides,
+  rawBlobs,
+  tenants,
+  users,
+} from './schema';
 
 /**
  * Data access. Every function takes a transaction from `withTenant` and still filters by
@@ -247,6 +256,7 @@ export async function saveImport(tx: Tx, input: SaveImportInput): Promise<SaveIm
       input.withdrawalFeeCorrection.generatedFees,
     );
   }
+  await tx.insert(importWriteCounts).values({ tenantId, importId, upserted });
   return { importId, sha256, upserted, supersededWithdrawalFees, conflicts };
 }
 
@@ -480,6 +490,7 @@ export interface ImportRow {
   filename: string | null;
   importerId: string;
   stats: { rows: number; imported: number; skipped: number };
+  upserted?: number;
   warningCount: number;
   createdAt: string;
 }
@@ -545,14 +556,23 @@ export async function listImports(tx: Tx, tenantId: string, userId: string): Pro
       filename: imports.filename,
       importerId: imports.importerId,
       stats: imports.stats,
+      upserted: importWriteCounts.upserted,
       warningCount,
       createdAt: imports.createdAt,
     })
     .from(imports)
+    .leftJoin(
+      importWriteCounts,
+      and(
+        eq(importWriteCounts.tenantId, imports.tenantId),
+        eq(importWriteCounts.importId, imports.id),
+      ),
+    )
     .where(and(eq(imports.tenantId, tenantId), eq(imports.userId, userId)))
     .orderBy(desc(imports.createdAt), desc(imports.id));
-  return rows.map(({ stats, createdAt, ...r }) => ({
+  return rows.map(({ stats, upserted, createdAt, ...r }) => ({
     ...r,
+    ...(upserted !== null && { upserted }),
     stats: stats as ImportRow['stats'],
     createdAt: createdAt.toISOString(),
   }));

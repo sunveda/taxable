@@ -70,6 +70,7 @@ export default async function ImportPage() {
                   imported: entry.stats.imported,
                   skipped: entry.stats.skipped,
                 },
+                ...(entry.upserted !== undefined && { upserted: entry.upserted }),
                 warningCount: entry.warningCount,
               },
               displayDate: dateTime(entry.createdAt, session.lang, tz),

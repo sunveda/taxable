@@ -123,13 +123,18 @@ export function ImportHistory({
           <table>
             <thead>
               <tr>
-                {[tr.historyDate, tr.account, tr.format, tr.historyRows, tr.historyWarnings].map(
-                  (label) => (
-                    <th key={label} scope="col">
-                      {label}
-                    </th>
-                  ),
-                )}
+                {[
+                  tr.historyDate,
+                  tr.account,
+                  tr.format,
+                  tr.historyRows,
+                  tr.historySaved,
+                  tr.historyWarnings,
+                ].map((label) => (
+                  <th key={label} scope="col">
+                    {label}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -150,6 +155,7 @@ export function ImportHistory({
                     <code>{receipt.importerId}</code>
                   </td>
                   <td className="num">{receipt.stats.imported}</td>
+                  <td className="num">{receipt.upserted ?? tr.writeCountUnknown}</td>
                   <td className="num">
                     {receipt.warningCount ? (
                       <a

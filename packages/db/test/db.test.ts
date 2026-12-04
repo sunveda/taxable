@@ -11,6 +11,7 @@ import {
   listEarlierSourceEvents,
   getImportWarnings,
   listEvents,
+  listImports,
   listOverrides,
   loadLedger,
   migrate,
@@ -181,6 +182,15 @@ describe('imports and events', () => {
     // The repeated k1 is caught while deduplicating, before e2 meets the database.
     expect([other.upserted, other.conflicts]).toEqual([1, ['k1', 'e2']]);
 
+    const blocked = await importEvents(tenantA, user, 'other', [changed]);
+    const receipts = await withTenant(database, tenantA, (tx) => listImports(tx, tenantA, user));
+    expect(Object.fromEntries(receipts.map((entry) => [entry.id, entry.upserted]))).toEqual({
+      [first.importId]: 2,
+      [again.importId]: 1,
+      [other.importId]: 1,
+      [blocked.importId]: 0,
+    });
+
     const ledger = await withTenant(database, tenantA, (tx) => loadLedger(tx, tenantA, user));
     expect(ledger.map((e) => [e.id, e.kind === 'trade' ? e.accountId : null, e.sourceRef])).toEqual(
       [
@@ -208,6 +218,37 @@ describe('imports and events', () => {
     );
     expect(page2.map((r) => [r.id, r.occurredAt])).toEqual([['c', '2025-01-03T00:00:00.000Z']]);
   });
+});
+
+it('preserves unmeasured historical receipts and protects recorded write counts', async () => {
+  const user = await newUser(tenantA);
+  const { importId } = await importEvents(tenantA, user, 'wallet', []);
+  await withTenant(database, tenantA, async (tx) => {
+    // Older importers inserted a receipt without recording its write count.
+    await tx.execute(sql`insert into svdt.imports
+      (tenant_id, user_id, account_name, sha256, encoding, importer_id, filename, stats, warnings)
+      select tenant_id, user_id, account_name, sha256, encoding, importer_id, 'legacy.csv', stats, warnings
+      from svdt.imports where tenant_id = ${tenantA} and id = ${importId}`);
+    const receipts = await listImports(tx, tenantA, user);
+    expect(receipts).toHaveLength(2);
+    expect(receipts.find((entry) => entry.filename === 'legacy.csv')).not.toHaveProperty(
+      'upserted',
+    );
+    expect(receipts.find((entry) => entry.id === importId)?.upserted).toBe(0);
+  });
+  const query = sql`select upserted from svdt.import_write_counts where import_id = ${importId}`;
+  expect(await withTenant(database, tenantB, (tx) => tx.execute(query))).toMatchObject({
+    rows: [],
+  });
+  expect(
+    await pgError(
+      withTenant(database, tenantA, (tx) =>
+        tx.execute(sql`update svdt.import_write_counts set upserted=1 where import_id=${importId}`),
+      ),
+    ),
+  ).toMatch(/permission denied/);
+  await withTenant(database, tenantA, (tx) => purgeUser(tx, user));
+  expect(await database.db.execute(query)).toMatchObject({ rows: [] });
 });
 
 describe('tenant isolation (RLS)', () => {
