@@ -668,3 +668,10 @@ code {
 .figure-id {
   overflow-wrap: anywhere;
 }
+
+.history-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: center;
+}
