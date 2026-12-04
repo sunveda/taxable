@@ -527,6 +527,33 @@ describe('Coinbase', () => {
     expect(r.stats).toEqual({ rows: 10, imported: 7, skipped: 2 });
   });
 
+  it('requires the complete Coinbase note to describe a single conversion', () => {
+    const header = 'ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Notes';
+    const notes = [
+      'Converted 1 ETH to 1 234 SOL',
+      'Cancelled: Converted 1 ETH to 2 SOL',
+      'Converted 1 ETH to 2 SOL and 3 BTC',
+      '  converted  1 ETH to .25 1INCH  ',
+    ];
+    const csv = [
+      header,
+      ...notes.map((note, i) => `${i},2025-01-01T00:00:00Z,Convert,ETH,1,USD,"${note}"`),
+    ].join('\n');
+    const result = importCsv(csv, { accountId: 'wallet' });
+    expect(result.events).toMatchObject([
+      {
+        id: 'coinbase:wallet:3',
+        sent: { asset: 'ETH', quantity: '1' },
+        received: { asset: '1INCH', quantity: '0.25' },
+      },
+    ]);
+    expect(result.warnings.map(({ line, code }) => [line, code])).toEqual([
+      [2, 'unrecognized_row'],
+      [3, 'unrecognized_row'],
+      [4, 'unrecognized_row'],
+    ]);
+  });
+
   it('preserves precise conversion amounts and flags ambiguous or zero amounts on either leg', () => {
     const header = 'ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Notes';
     const row = (id: string, sent: string, received: string) =>

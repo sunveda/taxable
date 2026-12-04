@@ -45,7 +45,7 @@ const INTERNAL = new Set([
   'retail eth2 deprecation',
 ]);
 
-const CONVERT_NOTE = /\bConverted\s+(\S+)\s+(\S+)\s+to\s+(\S+)\s+(\S+)/i;
+const CONVERT_NOTE = /^Converted\s+(\S+)\s+(\S+)\s+to\s+(\S+)\s+(\S+)$/i;
 const CONVERT_QUANTITY = /^(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)$/;
 
 function conversionQuantity(raw: string) {
@@ -210,7 +210,7 @@ export const coinbaseCsv: CsvImporter = {
         if (!m)
           return warn(
             'unrecognized_row',
-            'Convert row: could not read "Converted X A to Y B" from Notes.',
+            'Convert row: Notes must describe one conversion as "Converted X A to Y B".',
           );
         const sentQty = conversionQuantity(m[1]!);
         const recvQty = conversionQuantity(m[3]!);

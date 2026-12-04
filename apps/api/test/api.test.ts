@@ -2238,6 +2238,7 @@ describe('saved calculation history', () => {
       'split-amount,2025-01-10T01:00:00Z,Rewards Income,ETH,1,USD,1$2.50,',
       'valid,2025-01-11T00:00:00Z,Rewards Income,ETH,2,fiat:USD,"1,234.50",',
       'zero-units,2025-01-12T00:00:00Z,Rewards Income,ETH,-0.00,USD,10000,',
+      'split-conversion,2025-01-13T00:00:00Z,Convert,ETH,1,USD,10,Converted 1 ETH to 1 234 SOL',
     ].join('\r\n');
     const uploaded = await importCsv(owner, csv);
     expect(uploaded.status).toBe(201);
@@ -2248,6 +2249,7 @@ describe('saved calculation history', () => {
       [5, 'invalid_number'],
       [6, 'invalid_number'],
       [8, 'invalid_number'],
+      [9, 'unrecognized_row'],
     ]);
 
     const path = `/v1/users/${owner}/calculations`;
