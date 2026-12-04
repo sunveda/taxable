@@ -13,7 +13,7 @@ import {
   linkEarlierImportEntries,
   matchTransfers,
   reportTransferMatches,
-  UnclosedCsvQuoteError,
+  CsvInputError,
   UnknownFormatError,
 } from '@svdt/importers';
 import { getRulePack } from '@svdt/rule-packs';
@@ -204,8 +204,7 @@ export const demoBackend: Backend = {
     try {
       parsed = parseCsv(text, { accountId: account, ...(importerId ? { importerId } : {}) });
     } catch (e) {
-      if (e instanceof UnclosedCsvQuoteError)
-        throw new ApiError(422, 'unclosed_csv_quote', e.message, e.line);
+      if (e instanceof CsvInputError) throw new ApiError(422, e.code, e.message, e.line, e.column);
       if (e instanceof UnknownFormatError) throw new ApiError(422, 'unknown_format', e.message);
       throw e;
     }

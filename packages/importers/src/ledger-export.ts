@@ -30,7 +30,7 @@ export function writeLedgerSelection(
   });
 }
 
-const columns = [
+export const ledgerCsvColumns = [
   'timestamp',
   'type',
   'account',
@@ -59,7 +59,7 @@ const columns = [
   'ledger_format',
   'text_encoding',
 ] as const;
-type Row = Partial<Record<(typeof columns)[number], string>>;
+type Row = Partial<Record<(typeof ledgerCsvColumns)[number], string>>;
 
 function setValue(
   row: Row,
@@ -124,10 +124,10 @@ function eventRow({ event, importerId, importId, accountName }: LedgerExportRow)
 }
 
 export function writeLedgerCsv(events: readonly LedgerExportRow[]): string {
-  const lines = [columns.join(',')];
+  const lines = [ledgerCsvColumns.join(',')];
   for (const event of events) {
     const row = eventRow(event);
-    lines.push(columns.map((col) => csvCell(row[col] ?? '')).join(','));
+    lines.push(ledgerCsvColumns.map((col) => csvCell(row[col] ?? '')).join(','));
   }
   return lines.join('\r\n') + '\r\n';
 }

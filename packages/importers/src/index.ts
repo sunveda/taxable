@@ -1,10 +1,10 @@
 import { decodeText } from './text';
 import {
+  CsvInputError,
   findHeaderIndex,
   InvalidCsvQuoteError,
   parseCsvRecords,
   toTable,
-  UnclosedCsvQuoteError,
 } from './csv';
 import { canonicalCsv } from './formats/canonical';
 import { coinbaseCsv } from './formats/coinbase';
@@ -22,6 +22,7 @@ export {
   type TransferMatch,
 } from './match-transfers';
 export {
+  CsvInputError,
   findHeaderIndex,
   parseCsvRecords,
   toTable,
@@ -124,7 +125,7 @@ export function generatedWithdrawalFees(
     if (
       error instanceof UnknownFormatError ||
       error instanceof InvalidCsvQuoteError ||
-      error instanceof UnclosedCsvQuoteError
+      error instanceof CsvInputError
     )
       return new Map();
     throw error;

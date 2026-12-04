@@ -24,7 +24,8 @@ export const ErrorSchema = z
         .int()
         .positive()
         .optional()
-        .describe('Starting line of the affected CSV record'),
+        .describe('Starting line of the affected CSV header or record'),
+      column: z.string().optional().describe('Repeated canonical column name'),
     }),
   })
   .openapi('Error');

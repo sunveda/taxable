@@ -152,13 +152,14 @@ function httpBackend(base: string, key: string): Backend {
     });
     if (!res.ok) {
       const err = (await res.json().catch(() => null)) as {
-        error?: { code?: string; message?: string; line?: number };
+        error?: { code?: string; message?: string; line?: number; column?: string };
       } | null;
       throw new ApiError(
         res.status,
         err?.error?.code ?? 'http_error',
         err?.error?.message ?? `API ${res.status}`,
         err?.error?.line,
+        err?.error?.column,
       );
     }
     return res;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bitflyerAssetLockLines, importCsv } from '../src';
+import { bitflyerAssetLockLines, generatedWithdrawalFees, importCsv, readSourceRows } from '../src';
 
 /**
  * SYNTHETIC fixtures: hand-written from the documented headers (see each importer's
@@ -7,6 +7,58 @@ import { bitflyerAssetLockLines, importCsv } from '../src';
  * marking an importer `verified`.
  */
 const kinds = (r: ReturnType<typeof importCsv>) => r.events.map((e) => e.kind);
+
+describe('canonical CSV column names', () => {
+  it.each([
+    'timestamp',
+    'type',
+    'id',
+    'account',
+    'received_quantity',
+    'cost_basis',
+    'sent_value_currency',
+    'ledger_format',
+    'text_encoding',
+  ])('rejects a repeated %s heading after whitespace normalization', (column) => {
+    const header = [...new Set(['timestamp', 'type', column]), ' ' + column + ' '];
+    expect(() => importCsv('preamble\n' + header.join(','), { accountId: 'demo' })).toThrow(
+      'Duplicate canonical CSV column "' + column + '" on line 2',
+    );
+  });
+
+  it('keeps ambiguous archived CSV evidence readable without using it to retire a fee', () => {
+    const header = [
+      'timestamp',
+      'type',
+      'id',
+      'sent_asset',
+      'sent_quantity',
+      'fee_asset',
+      'fee_quantity',
+    ];
+    const row = ['2025-01-01T00:00:00Z', 'withdrawal', 'w1', 'BTC', '1', 'BTC', '0.05'];
+    const bytes = (columns: string[], values: string[]) =>
+      Uint8Array.from([columns.join(','), values.join(',')].join('\n'), (ch) => ch.charCodeAt(0));
+    const ambiguous = bytes([...header, 'fee_quantity'], [...row, '0.2']);
+    expect([...generatedWithdrawalFees(bytes(header, row), 'wallet')]).toEqual([
+      ['line 2', 'canonical:wallet:w1:fee'],
+    ]);
+    expect(generatedWithdrawalFees(ambiguous, 'wallet').size).toBe(0);
+    expect(readSourceRows(ambiguous, 'svdt.canonical.v1', 'line 2')).toMatchObject({
+      header: [...header, 'fee_quantity'],
+      rows: [{ line: 2, fields: [...row, '0.2'] }],
+    });
+  });
+
+  it('ignores repeated extension headings and unnamed columns', () => {
+    const result = importCsv(
+      'type,timestamp,received_quantity,received_asset,tag,tag,,\ndeposit,2025-01-01T00:00:00Z,1,BTC,a,b,,',
+      { accountId: 'demo' },
+    );
+    expect(result.events).toHaveLength(1);
+    expect(result.warnings).toEqual([]);
+  });
+});
 
 describe('canonical CSV', () => {
   const csv = [
