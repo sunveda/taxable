@@ -76,11 +76,10 @@ export default async function SavedFigures({
   if (!figure || figure.reportId !== id || figure.path !== path) return invalid;
   const sourceRef = figure.sourceTransactions.find((s) => s.eventId === event);
   let source: ArchivedSourceRows | null = null;
-  if (event && sourceRef?.archivedSourceHref) {
-    const archived = await backend.savedSource(userId, id, event).catch(() => null);
-    if (archived?.eventId === event) source = archived;
-  }
+  if (event && sourceRef?.archivedSourceHref)
+    source = await backend.savedSource(userId, id, event).catch(() => null);
   const disposal = figure.disposal;
+  const selectedSource = source?.eventId === event ? source : null;
   return (
     <>
       {header}
@@ -159,8 +158,10 @@ export default async function SavedFigures({
                 {row.archivedSourceHref && (
                   <>
                     <Link
-                      id={source?.eventId === row.eventId ? 'selected-source' : undefined}
-                      aria-current={source?.eventId === row.eventId ? 'location' : undefined}
+                      id={selectedSource?.eventId === row.eventId ? 'selected-source' : undefined}
+                      aria-current={
+                        selectedSource?.eventId === row.eventId ? 'location' : undefined
+                      }
                       prefetch={false}
                       href={{
                         pathname,
@@ -186,19 +187,19 @@ export default async function SavedFigures({
       )}
       {event !== undefined && (
         <div id="original-rows">
-          {source ? (
+          {selectedSource ? (
             <>
               <p>
                 <a href="#selected-source">
-                  {tr.sourceTransaction} <code className="figure-id">{source.eventId}</code>
+                  {tr.sourceTransaction} <code className="figure-id">{selectedSource.eventId}</code>
                 </a>
               </p>
-              <OriginalRows row={source} lang={lang} />
+              <OriginalRows row={selectedSource} lang={lang} />
               <p>
                 <a
                   href={
                     `/report/saved/${id}/source-evidence?` +
-                    new URLSearchParams({ eventId: source.eventId, path: figure.path })
+                    new URLSearchParams({ eventId: selectedSource.eventId, path: figure.path })
                   }
                 >
                   {tr.downloadSource}
@@ -206,7 +207,7 @@ export default async function SavedFigures({
               </p>
               {figure.sourceTransactions.length > 1 && <p>{tr.downloadSourceScope}</p>}
               <p>
-                SHA-256 <code className="figure-id">{source.sha256}</code>
+                SHA-256 <code className="figure-id">{selectedSource.sha256}</code>
               </p>
             </>
           ) : (
