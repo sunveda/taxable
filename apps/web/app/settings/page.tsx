@@ -32,7 +32,7 @@ export default async function Settings() {
           <label>
             {tr.settings.taxYear}
             <select name="taxYear" defaultValue={session.taxYear}>
-              {taxYears(session.jurisdiction).map((y) => (
+              {taxYears(session.jurisdiction, session.timeZone).map((y) => (
                 <option key={y} value={y}>
                   {tr.yearLabel(y)}
                 </option>

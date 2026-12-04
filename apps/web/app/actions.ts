@@ -55,7 +55,7 @@ export async function setLanguage(form: FormData): Promise<void> {
 export async function setTaxYear(form: FormData): Promise<void> {
   const session = await getSession();
   const year = Number(form.get('taxYear'));
-  if (!taxYears(session.jurisdiction).includes(year)) return;
+  if (!taxYears(session.jurisdiction, session.timeZone).includes(year)) return;
   (await cookies()).set('svdt_year', String(year), { maxAge: YEAR, sameSite: 'lax', path: '/' });
   revalidatePath('/', 'layout');
 }
