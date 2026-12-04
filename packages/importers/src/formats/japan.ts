@@ -226,10 +226,11 @@ export const bitflyerCsv: CsvImporter = {
   format: {
     status: 'unverified',
     sources: [
+      'bitFlyer trade report guide (2018), fee denomination: https://bitflyer.com/pub/trade-report-renewal-and-virtual-currency-taxes-ja.pdf',
       'Column lists per CryptoLinC and Cryptact bitFlyer guides (13- and 15-column versions)',
     ],
     notes:
-      'Sign convention of 通貨1数量/通貨2数量 and the currency of 手数料 are unconfirmed; needs real exports.',
+      'The signed trade legs and the fee currency on rows without a trading pair still need confirmation against real exports.',
   },
   requiredColumns: ['取引日時', '取引種別', '通貨1', '通貨1数量', '通貨2', '通貨2数量'],
   parse(table: CsvTable, ctx: ImportContext): ImportResult {
@@ -294,15 +295,37 @@ export const bitflyerCsv: CsvImporter = {
         continue;
       }
 
-      // Fee: 手数料 is the fee as charged (assumed to be in 通貨1); 手数料(JPY), when present,
-      // is its yen value. A crypto fee must stay crypto so the units are deducted. Only when
-      // 手数料 is empty is the fee taken as yen.
+      // The charged fee and its optional JPY valuation describe one payment.
       let fee: Side | null = null;
       if (!feeQty.isZero()) {
-        fee = isFiatTicker(c1)
-          ? { asset: c1, quantity: feeQty }
-          : { asset: c1, quantity: feeQty, ...(feeJpy.isZero() ? {} : { valueJpy: feeJpy }) };
-        warnings.push({ line, code: 'assumption', message: '手数料 assumed to be in 通貨1.' });
+        let feeAsset = c1;
+        const pair = (cells['通貨'] ?? '').split(/[/／]/);
+        if (legs.length === 2 && pair.length > 1) {
+          const [base, quote] = pair.map(normalizeTicker);
+          const first = normalizeTicker(c1);
+          const second = normalizeTicker(c2);
+          if (
+            pair.length !== 2 ||
+            base === quote ||
+            !((base === first && quote === second) || (base === second && quote === first))
+          ) {
+            warnings.push({
+              line,
+              code: 'unrecognized_row',
+              message:
+                '通貨ペアと通貨1・通貨2が一致しません (trade pair does not match the fee-bearing trade).',
+            });
+            continue;
+          }
+          feeAsset = base;
+        } else {
+          warnings.push({ line, code: 'assumption', message: '手数料 assumed to be in 通貨1.' });
+        }
+        fee = {
+          asset: feeAsset,
+          quantity: feeQty,
+          ...(!isFiatTicker(feeAsset) && !feeJpy.isZero() && { valueJpy: feeJpy }),
+        };
       } else if (!feeJpy.isZero()) {
         fee = { asset: 'JPY', quantity: feeJpy };
       }

@@ -748,6 +748,55 @@ describe('Japan: bitFlyer', () => {
     for (const event of unpriced) expect(event).not.toHaveProperty('sent.value');
   });
 
+  it('denominates trade fees in the stated base currency in either column order', () => {
+    const rows = [
+      '2025/01/01 12:00:00,BCH/BTC,売り,,BTC,0.025,-0.001,16000000,BCH,-1,80,,,,',
+      '2025/01/02 12:00:00,bch / xbt,買い,,BCH,1,0.001,80000,BTC,-0.025,80,,,,',
+      '2025/01/03 12:00:00,BTC/JPY,買い,,JPY,-150000,0.00001,1,BTC,0.01,150,,,,',
+    ];
+    const result = importCsv([header15, ...rows].join('\n'), { accountId: 'wallet' });
+    expect(result.warnings).toEqual([]);
+    expect(result.events).toMatchObject([
+      {
+        kind: 'trade',
+        received: { asset: 'BTC', value: { amount: '400000', currency: 'JPY' } },
+        fee: { asset: 'BCH', quantity: '0.001', value: { amount: '80', currency: 'JPY' } },
+      },
+      {
+        kind: 'trade',
+        received: { asset: 'BCH' },
+        fee: { asset: 'BCH', quantity: '0.001', value: { amount: '80', currency: 'JPY' } },
+      },
+      {
+        kind: 'trade',
+        sent: { asset: 'fiat:JPY' },
+        fee: { asset: 'BTC', quantity: '0.00001', value: { amount: '150', currency: 'JPY' } },
+      },
+    ]);
+  });
+
+  it('identifies inconsistent trade pairs and keeps the fee assumption for an absent pair', () => {
+    const result = importCsv(
+      [
+        header15,
+        ...['ETH/JPY', 'BTC/BTC', 'BTC/JPY/ETH', '', 'BTC'].map(
+          (pair) =>
+            `2025/01/01 12:00:00,${pair},買い,,BTC,0.01,0.00001,15000000,JPY,-150000,150,,,,`,
+        ),
+      ].join('\n'),
+      { accountId: 'wallet' },
+    );
+    expect(result.stats).toEqual({ rows: 5, imported: 2, skipped: 0 });
+    expect(result.warnings.map((w) => [w.line, w.code])).toEqual([
+      [2, 'unrecognized_row'],
+      [3, 'unrecognized_row'],
+      [4, 'unrecognized_row'],
+      [5, 'assumption'],
+      [6, 'assumption'],
+    ]);
+    expect(result.events.map((event) => event.sourceRef)).toEqual(['line 5', 'line 6']);
+  });
+
   it('warns on an invalid yen rate without dropping other valid withdrawals', () => {
     const csv = [
       '取引日時,通貨,取引種別,取引価格,通貨1,通貨1数量,手数料,通貨1の対円レート,通貨2,通貨2数量,自己・媒介,注文 ID,備考',
@@ -788,6 +837,6 @@ describe('Japan: bitFlyer', () => {
     ].join('\n');
     const r = importCsv(csv13, { accountId: 'bitflyer' });
     expect(r.events[0]).toMatchObject({ fee: { asset: 'BTC', quantity: '0.00001' } });
-    expect(r.warnings.map((w) => w.code)).toEqual(['assumption']);
+    expect(r.warnings).toEqual([]);
   });
 });
