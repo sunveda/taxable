@@ -186,6 +186,16 @@ export default async function SavedFigures({
             <>
               <OriginalRows row={source} lang={lang} />
               <p>
+                <a
+                  href={
+                    `/report/saved/${id}/source-evidence?` +
+                    new URLSearchParams({ eventId: source.eventId })
+                  }
+                >
+                  {tr.downloadSource}
+                </a>
+              </p>
+              <p>
                 SHA-256 <code className="figure-id">{source.sha256}</code>
               </p>
             </>
