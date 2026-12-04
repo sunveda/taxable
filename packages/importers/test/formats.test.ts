@@ -123,6 +123,26 @@ describe('Coinbase', () => {
     expect(result.events[3]).not.toHaveProperty('received.value');
   });
 
+  it('records a stated zero Coinbase reward price and still requires a positive trade price', () => {
+    const csv = [
+      'ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Price at Transaction,Subtotal',
+      'reward,2025-01-01T00:00:00Z,Staking Income,ETH,2,USD,-0.00,',
+      'buy,2025-01-01T00:00:00Z,Buy,ETH,2,USD,-0.00,',
+      'below-zero,2025-01-01T00:00:00Z,Staking Income,ETH,2,USD,-0.00000001,',
+    ].join('\n');
+    const result = importCsv(csv, { accountId: 'cb' });
+    expect(result.events).toMatchObject([
+      {
+        id: 'coinbase:cb:reward',
+        received: { quantity: '2', value: { amount: '0', currency: 'USD' } },
+      },
+    ]);
+    expect(result.warnings.map(({ line, code }) => [line, code])).toEqual([
+      [3, 'invalid_number'],
+      [4, 'invalid_number'],
+    ]);
+  });
+
   const feeHeader =
     'ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Subtotal,Notes,Fees and/or Spread';
   const feeRow = (id: string, type: string, currency: string, fee: string) =>
