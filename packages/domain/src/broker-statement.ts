@@ -24,9 +24,10 @@ export function currentStatementChecksums(worksheet: BrokerWorksheetSources | un
   const checksums = new Map<string, string>();
   if (!worksheet) return checksums;
   if (!Array.isArray(worksheet.statementIds)) return null;
+  const current = new Set(worksheet.statementIds);
+  if (current.size !== worksheet.statementIds.length) return null;
   if (worksheet.statementEvidence === undefined) return checksums;
   if (!Array.isArray(worksheet.statementEvidence)) return null;
-  const current = new Set(worksheet.statementIds);
   const seen = new Set<string>();
   for (const item of worksheet.statementEvidence) {
     if (!item) return null;

@@ -15,8 +15,10 @@ const worksheet = {
     { id: previous, sha256: 'c'.repeat(64), replacedBy: id },
   ],
 };
+const reportId = '3'.repeat(64);
+const bundle = `/report/saved/${reportId}/accountant-package?originals=1`;
 const html = (report: BrokerReportSources, lang: 'en' | 'ja' = 'en') =>
-  renderToStaticMarkup(BrokerSources({ report, lang }));
+  renderToStaticMarkup(BrokerSources({ report, reportId, lang }));
 
 describe('broker originals on the verified saved report', () => {
   it('links each selected original once using the saved checksum', () => {
@@ -28,7 +30,9 @@ describe('broker originals on the verified saved report', () => {
       'ja',
     );
     expect(value).toContain('ブローカー明細の原本');
-    expect(value.match(/<a /g)).toHaveLength(1);
+    expect(value).toContain(bundle);
+    expect(value).toContain('ブローカー明細のCSV原本を含む');
+    expect(value.match(/<a /g)).toHaveLength(2);
     expect(value).toContain('/broker-statements/' + id + '/source?sha256=' + sha256);
     expect(value).not.toContain(previous);
   });
@@ -37,7 +41,7 @@ describe('broker originals on the verified saved report', () => {
       reconciliation: { ...reconciliation, statementId: previous, statementSha256: undefined },
       unreportedSalesWorksheet: worksheet,
     });
-    expect(value.match(/<a /g)).toHaveLength(2);
+    expect(value.match(/<a /g)).toHaveLength(3);
     expect(value).toContain('/broker-statements/' + previous + '/source?sha256=' + 'c'.repeat(64));
   });
   it('identifies a historical statement whose checksum was never recorded', () => {
@@ -56,6 +60,7 @@ describe('broker originals on the verified saved report', () => {
     },
     { reconciliation: { ...reconciliation, statementSha256: 'bad' } },
     { reconciliation: { ...reconciliation, statementId: '../other' } },
+    { reconciliation, unreportedSalesWorksheet: { accountName: 'broker', statementIds: [id, id] } },
     { unreportedSalesWorksheet: { ...worksheet, statementEvidence: [] } },
   ])('withholds downloads for inconsistent evidence', (report) => {
     const value = html(report);
@@ -68,6 +73,7 @@ describe('broker originals on the verified saved report', () => {
       unreportedSalesWorksheet: worksheet,
     });
     expect(value).toContain('inconsistent');
+    expect(value).not.toContain(bundle);
     expect(value).not.toContain('/broker-statements/' + previous + '/source');
     expect(value).toContain('/broker-statements/' + id + '/source?sha256=' + sha256);
   });

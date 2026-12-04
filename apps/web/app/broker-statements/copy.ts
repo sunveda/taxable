@@ -25,6 +25,10 @@ export function brokerCopy(lang: Lang) {
       '個別売却は sale、集計行は aggregate と記入します。台帳の資産ID、正確な正の数量、YYYY-MM-DD形式の日付、報告された米ドル建ての売却額を入力します。取得原価が未記載なら空欄、ゼロと記載されていれば 0 を入力します。coverage は covered、noncovered、unknown のいずれかです。末尾の3列は任意で、basis_reported は yes、no、または空欄です。',
     ),
     originals: label('Original broker statements', 'ブローカー明細の原本'),
+    packageWithOriginals: label(
+      'Download accountant ZIP with original broker CSVs',
+      'ブローカー明細のCSV原本を含む税理士向けZIPをダウンロード',
+    ),
     noSavedChecksum: label(
       'This report has no saved checksum for this upload.',
       'この明細のチェックサムはレポートに保存されていません。',

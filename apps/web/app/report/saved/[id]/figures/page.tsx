@@ -65,7 +65,7 @@ export default async function SavedFigures({
         <p>
           {tr.reportId} <code className="figure-id">{id}</code>
         </p>
-        <BrokerSources report={report} lang={lang} />
+        <BrokerSources report={report} reportId={id} lang={lang} />
         <FigureList
           report={report}
           section={section}

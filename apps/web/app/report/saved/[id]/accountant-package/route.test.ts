@@ -25,8 +25,8 @@ const stored = JSON.parse(
   ),
 );
 const id = stored.provenance.reportId;
-const download = () =>
-  GET(new Request('http://localhost/report/saved/' + id + '/accountant-package'), {
+const download = (query = '') =>
+  GET(new Request('http://localhost/report/saved/' + id + '/accountant-package' + query), {
     params: Promise.resolve({ id }),
   });
 const csv =
@@ -77,7 +77,133 @@ describe('archived accountant package', () => {
     expect(strFromU8(files['README.txt']!)).toContain('check-report-broker-statement');
     expect(JSON.parse(strFromU8(files['worksheet-statements.json']!))).toEqual([statement]);
     expect(JSON.parse(strFromU8(files['broker-statement.json']!))).toEqual(statement);
+    expect(Object.keys(files).some((key) => key.startsWith('originals/'))).toBe(false);
   });
+
+  it.each([false, true])(
+    'bundles the exact selected uploads with a separately selected predecessor: %s',
+    async (reconcilePrevious) => {
+      const previous = {
+        ...entry,
+        id: '49de11ab-b28e-4b49-8d39-d6cb9a22c579',
+        replacedBy: statement.id,
+      };
+      const records = [statement, { ...statement, id: previous.id }];
+      const bytes = Buffer.from('\uFEFF' + csv + '\r\n');
+      const sha256 = hash('sha256', bytes);
+      archive({
+        reconciliation: {
+          ...reconciliation,
+          statementId: reconcilePrevious ? previous.id : statement.id,
+          statementSha256: sha256,
+        },
+        unreportedSalesWorksheet: {
+          ...worksheet,
+          statementEvidence: [
+            { ...previous, sha256 },
+            { ...entry, sha256 },
+          ],
+        },
+      });
+      getStatement.mockImplementation(async (_userId, id) => ({
+        ...records.find((r) => r.id === id),
+        sha256,
+      }));
+      getStatementSource.mockImplementation(async () => new Response(bytes));
+      const response = await download('?originals=1');
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Content-Disposition')).toContain(
+        '-accountant-with-originals.zip',
+      );
+      expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+      const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
+      const ids = reconcilePrevious ? [previous.id, statement.id] : [statement.id];
+      expect(
+        Object.keys(files)
+          .filter((key) => key.startsWith('originals/'))
+          .sort(),
+      ).toEqual(ids.map((id) => 'originals/broker-statement-' + id + '.csv').sort());
+      for (const id of ids)
+        expect(Buffer.from(files['originals/broker-statement-' + id + '.csv']!)).toEqual(bytes);
+      const guide = strFromU8(files['README.txt']!);
+      expect(guide).toContain('"$package_dir/originals"');
+      const reconciledId = reconcilePrevious ? previous.id : statement.id;
+      expect(guide).toContain(
+        `"$package_dir/originals/broker-statement-${reconciledId}.csv" "$expected_report_id" "${reconciledId}" "$package_dir/broker-source-lines.csv"`,
+      );
+      expect(guide).not.toContain('"$snapshot_file"');
+      expect(getStatementSource).toHaveBeenCalledTimes(ids.length);
+    },
+  );
+
+  it('prints the reconciliation command for a report without an account-wide worksheet', async () => {
+    archive({ reconciliation });
+    getStatement.mockResolvedValueOnce(statement);
+    getStatementSource.mockResolvedValueOnce(new Response(csv));
+    const response = await download('?originals=1');
+    expect(response.status).toBe(200);
+    const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
+    const commands = strFromU8(files['README.txt']!)
+      .split('\n')
+      .filter((line) => line.startsWith('pnpm '));
+    expect(commands).toContain(
+      `pnpm --filter @svdt/api --silent report check-report-broker-statement "$package_dir/calculation.json" "$package_dir/broker-statement.json" "$package_dir/originals/broker-statement-${statement.id}.csv" "$expected_report_id" "${statement.id}" "$package_dir/broker-source-lines.csv"`,
+    );
+    expect(commands.some((line) => line.includes('check-report-broker-worksheet'))).toBe(false);
+  });
+
+  it.each([
+    {},
+    { reconciliation: { ...reconciliation, statementSha256: undefined } },
+    {
+      reconciliation,
+      unreportedSalesWorksheet: {
+        accountName: 'broker',
+        statementIds: [statement.id, statement.id],
+        entries: [],
+      },
+    },
+    {
+      unreportedSalesWorksheet: {
+        ...worksheet,
+        statementIds: ['../unexpected'],
+        statementEvidence: [{ ...entry, id: '../unexpected' }],
+      },
+    },
+  ])('withholds the originals bundle for missing or invalid saved selections', async (fields) => {
+    archive(fields);
+    const response = await download('?originals=1');
+    expect(response.status).toBe(409);
+    expect(response.headers.has('Content-Disposition')).toBe(false);
+    expect(getStatementSource).not.toHaveBeenCalled();
+  });
+
+  it('withholds the entire originals bundle if the final source was altered', async () => {
+    const other = '49de11ab-b28e-4b49-8d39-d6cb9a22c579';
+    archive({
+      reconciliation,
+      unreportedSalesWorksheet: {
+        ...worksheet,
+        statementIds: [statement.id, other],
+        statementEvidence: [entry, { ...entry, id: other }],
+      },
+    });
+    getStatement.mockImplementation(async (_userId, id) => ({ ...statement, id }));
+    getStatementSource.mockImplementation(
+      async (_userId, id) => new Response(id === other ? csv + ' ' : csv),
+    );
+    const response = await download('?originals=1');
+    expect(response.status).toBe(409);
+    expect(response.headers.has('Content-Disposition')).toBe(false);
+  });
+
+  it.each(['?originals=0', '?originals=1&originals=1'])(
+    'rejects invalid originals selection %s',
+    async (query) => {
+      expect((await download(query)).status).toBe(400);
+      expect(downloadSavedCalculation).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([{ reconciliation }, { unreportedSalesWorksheet: worksheet }])(
     'withholds same-length rows altered after saving',

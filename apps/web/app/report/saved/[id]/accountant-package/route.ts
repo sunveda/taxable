@@ -5,17 +5,19 @@ import {
 } from '../../../../../lib/verify-statement-source';
 import { accountantPackage } from '../../../../../lib/accountant-package';
 import { ApiError, snapshotIdPattern, type Calculation } from '../../../../../lib/api-types';
-import type { Statement } from '../../../../../lib/broker-statements';
+import { canBundleOriginals, type Statement } from '../../../../../lib/broker-statements';
 import { getBackend } from '../../../../../lib/backend';
 import { getSession } from '../../../../../lib/session';
 import { t } from '../../../../../lib/i18n';
 
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const session = await getSession();
   const headers = { 'Cache-Control': 'private, no-store' };
   const messages = t(session.lang).report;
-  if (!snapshotIdPattern.test(id))
+  const originalsFlag = new URL(request.url).searchParams.getAll('originals');
+  const includeOriginals = originalsFlag.length === 1 && originalsFlag[0] === '1';
+  if (!snapshotIdPattern.test(id) || (originalsFlag.length > 0 && !includeOriginals))
     return new Response(messages.savedPackageError, { status: 400, headers });
 
   try {
@@ -32,7 +34,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const { reconciliation, unreportedSalesWorksheet, taxYear } = calculation;
     const sources = new Map<string, Statement>();
     const selections = selectedBrokerSources(calculation);
-    if (!selections) throw statementMismatch();
+    if (!selections || (includeOriginals && !canBundleOriginals(selections)))
+      throw statementMismatch();
+    const originals = includeOriginals ? new Map<string, Uint8Array>() : undefined;
     // A calculation may use the same immutable upload in both worksheets.
     async function source(statementId: string) {
       const selection = selections?.get(statementId);
@@ -52,7 +56,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
         throw statementMismatch();
       }
       if (!cached && checksum !== undefined) {
-        await verifyStatementSource(backend, session.userId, statement);
+        const bytes = await verifyStatementSource(backend, session.userId, statement);
+        originals?.set(statementId, bytes);
       }
       sources.set(statementId, statement);
       return statement;
@@ -71,12 +76,13 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       false,
       selected,
       unreportedSalesWorksheet ? worksheetStatements : undefined,
+      originals,
     );
     return new Response(zip, {
       headers: {
         ...headers,
         'Content-Type': 'application/zip',
-        'Content-Disposition': `attachment; filename="svdt-${id}-accountant.zip"`,
+        'Content-Disposition': `attachment; filename="svdt-${id}-accountant${includeOriginals ? '-with-originals' : ''}.zip"`,
       },
     });
   } catch (error) {

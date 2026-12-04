@@ -2,7 +2,7 @@ import { selectedBrokerSources } from '@svdt/domain';
 import type { ValuationSource } from '@svdt/tax-engine';
 import { accountantTable, brokerSourceSchedule } from '@svdt/importers/accountant-csv';
 import { strToU8, zip } from 'fflate';
-import type { Statement } from './broker-statements';
+import { statementFileStem, statementIdPattern, type Statement } from './broker-statements';
 import type { Calculation } from './api-types';
 
 function table<T>(rows: readonly T[], columns: readonly (keyof T & string)[]) {
@@ -57,6 +57,7 @@ export function accountantPackage(
   demo: boolean,
   statement?: Statement,
   worksheetStatements?: readonly Statement[],
+  verifiedOriginals?: ReadonlyMap<string, Uint8Array>,
 ): Promise<Uint8Array<ArrayBuffer>> {
   const calc: Calculation = JSON.parse(json);
   const corrections = new Map(calc.correctionHistory?.map((entry) => [entry.id, entry]));
@@ -129,6 +130,13 @@ export function accountantPackage(
     `Report ID: ${calc.provenance?.reportId ?? 'unavailable / 旧形式'}`,
     `Open issues / 要確認事項: ${calc.issues.length}`,
     '',
+    ...(verifiedOriginals
+      ? [
+          'originals/ contains the selected broker uploads as received. Match each broker-statement-<ID>.csv to its statement ID.',
+          'originals/ には選択されたブローカー明細のアップロード原本が入っています。broker-statement-<ID>.csv の ID を明細 ID と照合してください。',
+          '',
+        ]
+      : []),
     ...(statement
       ? [
           `Broker statement / ブローカー明細: ${statement.id}`,
@@ -145,7 +153,7 @@ export function accountantPackage(
           '',
         ]
       : []),
-    ...(statement || worksheetStatements?.length
+    ...(!verifiedOriginals && (statement || worksheetStatements?.length)
       ? [
           'To check a broker statement, set snapshot_file to the extracted broker-statement.json or worksheet-statements.json. Set original_csv to the original upload and use the statement ID and CSV checksum retained with the upload.',
           'ブローカー明細の検証では、snapshot_file に展開した broker-statement.json または worksheet-statements.json、original_csv にアップロード原本を指定します。明細 ID と CSV のチェックサムにはアップロード時に控えた値を使用してください。',
@@ -154,6 +162,18 @@ export function accountantPackage(
         ]
       : []),
     ...(calc.provenance?.format === 'svdt-calculation-v1' &&
+    statement &&
+    statementIdPattern.test(statement.id) &&
+    verifiedOriginals?.has(statement.id)
+      ? [
+          'To verify the reconciliation, set package_dir to the extracted ZIP folder and expected_report_id to the report ID you retained separately. Run from the project root.',
+          '明細の照合結果を検証するには、package_dir に ZIP の展開先、expected_report_id に別途控えたレポート ID を設定し、プロジェクトのルートで実行してください。',
+          `pnpm --filter @svdt/api --silent report check-report-broker-statement "$package_dir/calculation.json" "$package_dir/broker-statement.json" "$package_dir/originals/${statementFileStem(statement.id, false)}.csv" "$expected_report_id" "${statement.id}" "$package_dir/broker-source-lines.csv"`,
+          '',
+        ]
+      : []),
+    ...(!verifiedOriginals &&
+    calc.provenance?.format === 'svdt-calculation-v1' &&
     ((statement && comparison?.statementSha256) ||
       (worksheetStatements?.length &&
         calc.unreportedSalesWorksheet?.statementEvidence?.some((item) => item.replacedBy === null)))
@@ -175,9 +195,17 @@ export function accountantPackage(
       return source?.sha256 && !source.conflict;
     })
       ? [
-          'To verify the entire account worksheet at once, download every current worksheet original from Saved figures and evidence into originals_dir. Keep each download name (broker-statement-<ID>.csv). Set package_dir to the extracted ZIP folder and expected_report_id to the ID you retained separately.',
-          '口座全体のワークシートを一括で検証するには、保存済みレポートの明細からワークシートで使用した各原本を originals_dir に保存します。ファイル名（broker-statement-<ID>.csv）はそのままにし、package_dir に ZIP の展開先、expected_report_id に別途控えたレポート ID を指定してください。',
-          'pnpm --filter @svdt/api --silent report check-report-broker-worksheet "$package_dir" "$originals_dir" "$expected_report_id"',
+          ...(verifiedOriginals
+            ? [
+                'To verify every original in this worksheet, set package_dir to the extracted ZIP folder and expected_report_id to the report ID you retained separately.',
+                'ワークシートの全原本を検証するには、package_dir に ZIP の展開先、expected_report_id に別途控えたレポート ID を指定してください。',
+                'pnpm --filter @svdt/api --silent report check-report-broker-worksheet "$package_dir" "$package_dir/originals" "$expected_report_id"',
+              ]
+            : [
+                'To verify the entire account worksheet at once, download every current worksheet original from Saved figures and evidence into originals_dir. Keep each download name (broker-statement-<ID>.csv). Set package_dir to the extracted ZIP folder and expected_report_id to the ID you retained separately.',
+                '口座全体のワークシートを一括で検証するには、保存済みレポートの明細からワークシートで使用した各原本を originals_dir に保存します。ファイル名（broker-statement-<ID>.csv）はそのままにし、package_dir に ZIP の展開先、expected_report_id に別途控えたレポート ID を指定してください。',
+                'pnpm --filter @svdt/api --silent report check-report-broker-worksheet "$package_dir" "$originals_dir" "$expected_report_id"',
+              ]),
           '',
         ]
       : []),
@@ -384,6 +412,11 @@ export function accountantPackage(
       ],
     ),
   };
+  if (verifiedOriginals) {
+    for (const [id, bytes] of verifiedOriginals) {
+      files[`originals/${statementFileStem(id, false)}.csv`] = bytes;
+    }
+  }
   if (ledgerLines) {
     files['form-8949-ledger-lines.csv'] = table(ledgerLines, [
       'disposalId',

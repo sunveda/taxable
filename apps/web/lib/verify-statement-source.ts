@@ -26,4 +26,5 @@ export async function verifyStatementSource(
   } catch {
     throw statementMismatch();
   }
+  return bytes;
 }
