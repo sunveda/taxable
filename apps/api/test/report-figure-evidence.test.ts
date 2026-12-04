@@ -57,6 +57,13 @@ describe('offline figure evidence', () => {
     expect(() => checkFigureEvidence(changed, report)).toThrow();
   });
 
+  it('requires an individual evidence row even when a report total has the same amount', () => {
+    const total = { ...figure, path: '/summary/form8949Totals/partI/gain' };
+    expect(() => checkFigureEvidence({ ...evidence, figure: total }, report)).toThrow(
+      'Expected a saved row with supporting transactions.',
+    );
+  });
+
   it('checks the saved calculation digest before reporting a matching figure', () => {
     expect(() => checkFigureEvidence(evidence, { ...report, taxYear: 0 })).toThrow(/output hash/);
   });

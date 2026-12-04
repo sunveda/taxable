@@ -17,8 +17,10 @@ export function checkFigureEvidence(evidence: unknown, report: unknown) {
   const { reportId, eventId, figure } = parsed.data;
   // The offline comparison uses report values and transaction IDs only. No user-scoped links are needed.
   const saved = explainSavedFigure(report, reportId, '', figure.path, null);
-  if (!saved || saved.value !== figure.value || saved.unit !== figure.unit)
-    throw new Error('Figure path, exact value or unit does not match the saved calculation.');
+  if (!saved || !('sourceTransactions' in saved))
+    throw new Error('Expected a saved row with supporting transactions.');
+  if (saved.value !== figure.value || saved.unit !== figure.unit)
+    throw new Error("The figure's exact value or unit does not match the saved calculation.");
 
   const eventIds = saved.sourceTransactions.map((source) => source.eventId);
   if (!eventIds.includes(eventId))
