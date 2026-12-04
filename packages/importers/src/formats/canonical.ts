@@ -143,8 +143,15 @@ export const canonicalCsv = {
           continue;
         }
       }
-      // v1 export extensions retain independent valuations of the sent and fee legs.
       const kind = (cells['type'] ?? '').toLowerCase();
+      if (fee && (kind === 'deposit' || kind === 'income')) {
+        warn(
+          'unrecognized_row',
+          `Move the fee on this ${kind} to a separate fee row with its own ID. If the incoming transaction is already correct in your ledger, upload only the missing fee.`,
+        );
+        continue;
+      }
+      // v1 export extensions retain independent valuations of the sent and fee legs.
       let invalidLeg = false;
       for (const [column, leg] of [
         ['sent_value', sent],
