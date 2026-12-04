@@ -1,11 +1,5 @@
 import { decodeText } from './text';
-import {
-  CsvInputError,
-  findHeaderIndex,
-  InvalidCsvQuoteError,
-  parseCsvRecords,
-  tableFromHeader,
-} from './csv';
+import { CsvInputError, findHeaderIndex, parseCsvRecords, tableFromHeader, toTable } from './csv';
 import { canonicalCsv } from './formats/canonical';
 import { coinbaseCsv } from './formats/coinbase';
 import { bitflyerCsv, jpIndustryStandardCsv } from './formats/japan';
@@ -131,22 +125,17 @@ export function generatedWithdrawalFees(
   accountId: string,
 ): Map<string, string> {
   try {
-    const previous = importCsv(decodeText(content).text, {
-      accountId,
-      importerId: canonicalCsv.id,
-    });
+    const records = parseCsvRecords(decodeText(content).text);
+    const table = toTable(records, canonicalCsv.requiredColumns);
+    if (!table) return new Map();
+    const previous = canonicalCsv.parse(table, { accountId }, 'identify_archived_fees');
     return new Map(
       (previous.canonicalSourceRows ?? [])
         .filter((row) => row.generatesFeeEvent)
         .map((row) => [`line ${row.line}`, row.id + ':fee']),
     );
   } catch (error) {
-    if (
-      error instanceof UnknownFormatError ||
-      error instanceof InvalidCsvQuoteError ||
-      error instanceof CsvInputError
-    )
-      return new Map();
+    if (error instanceof CsvInputError) return new Map();
     throw error;
   }
 }

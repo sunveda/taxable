@@ -43,6 +43,10 @@ describe('canonical CSV column names', () => {
     expect([...generatedWithdrawalFees(bytes(header, row), 'wallet')]).toEqual([
       ['line 2', 'canonical:wallet:w1:fee'],
     ]);
+    // Earlier importers accepted currency-only cells and generated this fee.
+    expect([
+      ...generatedWithdrawalFees(bytes([...header, 'value_currency'], [...row, 'USD']), 'wallet'),
+    ]).toEqual([['line 2', 'canonical:wallet:w1:fee']]);
     expect(generatedWithdrawalFees(ambiguous, 'wallet').size).toBe(0);
     expect(readSourceRows(ambiguous, 'svdt.canonical.v1', 'line 2')).toMatchObject({
       header: [...header, 'fee_quantity'],
