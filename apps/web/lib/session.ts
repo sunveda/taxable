@@ -1,5 +1,6 @@
 import 'server-only';
-import { rulePacks } from '@svdt/rule-packs';
+import { localDate } from '@svdt/domain';
+import { resolveTimeZone, rulePacks } from '@svdt/rule-packs';
 import { cookies } from 'next/headers';
 import type { Jurisdiction, Method } from './api-types';
 import type { BasisCurrency } from './opening-balances';
@@ -55,9 +56,11 @@ export const METHODS: Record<Jurisdiction, readonly Method[]> = {
 };
 
 /** Keep the current reporting year first and allow every year the rule pack can calculate. */
-export function taxYears(j: Jurisdiction, now = new Date()): number[] {
-  const { from, to } = rulePacks[j].supportedYears;
-  const current = Math.max(from, Math.min(to, now.getUTCFullYear()));
+export function taxYears(j: Jurisdiction, timeZone?: string | null, now = new Date()): number[] {
+  const pack = rulePacks[j];
+  const { from, to } = pack.supportedYears;
+  const { year } = localDate(now.toISOString(), resolveTimeZone(pack, timeZone));
+  const current = Math.max(from, Math.min(to, year));
   const years: number[] = [];
   for (let y = current; y >= from; y--) years.push(y);
   for (let y = current + 1; y <= to; y++) years.push(y);
@@ -77,10 +80,11 @@ export async function getSession(): Promise<Session> {
   const lang: Lang = c.get('svdt_lang')?.value === 'en' ? 'en' : 'ja';
   // Japan is the first launch market.
   const jurisdiction: Jurisdiction = c.get('svdt_jurisdiction')?.value === 'us' ? 'us' : 'jp';
-  const years = taxYears(jurisdiction);
+  const tz = c.get('svdt_tz')?.value;
+  const timeZone = tz && isTimeZone(tz) ? tz : null;
+  const years = taxYears(jurisdiction, timeZone);
   const year = Number(c.get('svdt_year')?.value);
   const method = c.get('svdt_method')?.value as Method | undefined;
-  const tz = c.get('svdt_tz')?.value;
   return {
     userId,
     priceId: c.get(priceCookie(userId))?.value ?? null,
@@ -88,7 +92,7 @@ export async function getSession(): Promise<Session> {
       USD: c.get(openingCookie(userId, 'USD'))?.value ?? null,
       JPY: c.get(openingCookie(userId, 'JPY'))?.value ?? null,
     },
-    timeZone: tz && isTimeZone(tz) ? tz : null,
+    timeZone,
     lang,
     jurisdiction,
     taxYear: years.includes(year) ? year : years[0]!,

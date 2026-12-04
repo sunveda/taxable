@@ -11,7 +11,7 @@ export function YearSwitcher({ session }: { session: Session }) {
       <label>
         <span className="hint">{tr.settings.taxYear}</span>
         <select name="taxYear" defaultValue={session.taxYear}>
-          {taxYears(session.jurisdiction).map((y) => (
+          {taxYears(session.jurisdiction, session.timeZone).map((y) => (
             <option key={y} value={y}>
               {tr.yearLabel(y)}
             </option>
