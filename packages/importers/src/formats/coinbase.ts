@@ -22,6 +22,18 @@ const SELL = new Set(['sell', 'advanced trade sell', 'advance trade sell']);
 const STAKING = new Set(['staking income', 'inflation reward']);
 const REWARD = new Set(['rewards income', 'reward income']);
 const AIRDROP = new Set(['learning reward', 'coinbase earn']);
+// These events take their asset from the column. A conversion names both assets in Notes.
+const ASSET_COLUMN_TYPES = new Set([
+  ...BUY,
+  ...SELL,
+  ...STAKING,
+  ...REWARD,
+  ...AIRDROP,
+  'send',
+  'withdrawal',
+  'receive',
+  'deposit',
+]);
 /** Movements inside Coinbase that don't change what the user holds. */
 const INTERNAL = new Set([
   'pro deposit',
@@ -74,6 +86,8 @@ export const coinbaseCsv: CsvImporter = {
       const t = type.toLowerCase();
       const assetRaw = cells['Asset'] ?? '';
       const asset = normalizeTicker(assetRaw);
+      if (!asset && ASSET_COLUMN_TYPES.has(t))
+        return warn('unrecognized_row', `${type} row needs an Asset.`);
       const qty = parseAmount(cells['Quantity Transacted'])?.abs();
       const priceCurrency = (cells['Price Currency'] ?? '').trim();
       const price = parseAmount(cells['Price at Transaction']);

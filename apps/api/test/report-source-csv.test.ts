@@ -1,3 +1,4 @@
+import { importCsv, readSourceRows } from '@svdt/importers';
 import { hash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { checkSourceCsv } from '../src/report-source-csv';
@@ -32,6 +33,27 @@ describe('check the CSV behind a saved figure offline', () => {
       rowCount: 2,
       recordStartLines: [4, 7],
     });
+  });
+
+  it('verifies physical Kraken reward evidence while retaining its historical fallback ID', () => {
+    const original = Buffer.from(
+      '"export\rnotes"\r\nrefid,time,type,asset,amount,fee\r\nreward,2025-01-02 00:00:00,staking,ETH,2,0',
+    );
+    const imported = importCsv(original.toString(), { accountId: 'demo' });
+    const event = imported.events[0]!;
+    expect(event.id).toBe('kraken:demo:reward:3');
+    expect(event.sourceRef).toBe('lines 4');
+    const sourceRows = readSourceRows(original, imported.importer.id, event.sourceRef);
+    expect(sourceRows?.rows).toEqual([
+      { line: 4, fields: ['reward', '2025-01-02 00:00:00', 'staking', 'ETH', '2', '0'] },
+    ]);
+    const exported = {
+      ...evidence,
+      sha256: hash('sha256', original),
+      eventId: event.id,
+      sourceRows,
+    };
+    expect(checkSourceCsv(exported, original).recordStartLines).toEqual([4]);
   });
 
   it('detects changed file bytes even when the decoded records are identical', () => {

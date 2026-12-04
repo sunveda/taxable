@@ -53,7 +53,8 @@ export function importCsv(
   text: string,
   ctx: ImportContext & { importerId?: string },
 ): DetectedImport {
-  const records = parseCsvRecords(text);
+  // Fallback Kraken event IDs use the historical counter. Exported evidence uses physical lines.
+  const records = parseCsvRecords(text, { legacyIdLines: true });
   const candidates = ctx.importerId
     ? csvImporters.filter((i) => i.id === ctx.importerId)
     : csvImporters;

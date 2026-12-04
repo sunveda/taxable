@@ -60,13 +60,15 @@ const INTERNAL_SUBTYPES = new Set([
   'autoallocation',
 ]);
 
+const TRADE_TYPES = new Set(['trade', 'spend', 'receive']);
 const UNSUPPORTED_TYPES = new Set(['margin', 'rollover', 'settled', 'adjustment']);
 
 interface Row {
   line: number;
+  idLine: number;
   txid: string;
-  /** Asset carried a staking/earn suffix (DOT.S, ETH2.S, USD.HOLD …). */
-  staked: boolean;
+  /** Kraken's staking/earn suffix, including the dot. Empty for spot assets. */
+  assetSuffix: string;
   refid: string;
   time: Timestamp;
   type: string;
@@ -99,12 +101,20 @@ export const krakenLedgersCsv: CsvImporter = {
     let imported = 0;
 
     // 1. Read rows.
-    const rows: Row[] = [];
-    for (const { line, cells } of table.rows) {
+    const parsedRows: Row[] = [];
+    const tradeRefs = new Set<string>();
+    const rejectedRefs = new Set<string>();
+    for (const { line, legacyIdLine: idLine = line, cells } of table.rows) {
+      const refid = cells['refid'] || cells['txid'] || `line${idLine}`;
+      const type = (cells['type'] ?? '').toLowerCase();
+      const rawAsset = (cells['asset'] ?? '').trim().toUpperCase();
+      const asset = normalizeKrakenAsset(rawAsset);
+      if (asset !== 'KFEE' && TRADE_TYPES.has(type)) tradeRefs.add(refid);
       const time = parseTimestamp(cells['time'], 'Z');
       const amount = parseAmount(cells['amount']);
       const fee = parseAmountOrZero(cells['fee']);
       if (!time) {
+        rejectedRefs.add(refid);
         warnings.push({
           line,
           code: 'invalid_timestamp',
@@ -113,26 +123,55 @@ export const krakenLedgersCsv: CsvImporter = {
         continue;
       }
       if (!amount || !fee) {
+        rejectedRefs.add(refid);
         warnings.push({ line, code: 'invalid_number', message: 'amount/fee is not a number.' });
         continue;
       }
-      rows.push({
+      if (!asset) {
+        rejectedRefs.add(refid);
+        warnings.push({ line, code: 'unrecognized_row', message: 'Missing Kraken asset ticker.' });
+        continue;
+      }
+      parsedRows.push({
         line,
+        idLine,
         txid: cells['txid'] ?? '',
-        staked: (cells['asset'] ?? '').includes('.'),
-        refid: cells['refid'] || cells['txid'] || `line${line}`,
+        assetSuffix: rawAsset.match(/\..*$/)?.[0] ?? '',
+        refid,
         time,
-        type: (cells['type'] ?? '').toLowerCase(),
+        type,
         subtype: (cells['subtype'] ?? '').toLowerCase(),
-        asset: normalizeKrakenAsset(cells['asset'] ?? ''),
+        asset,
         amount,
         fee,
       });
     }
 
+    // A trade is one event across rows. Dropping one row could hide a leg or its fee.
+    // Standalone funding movements can share a reference and are validated individually.
+    const mixedRefs = new Set<string>();
+    for (const r of parsedRows) {
+      if (r.asset !== 'KFEE' && tradeRefs.has(r.refid) && !TRADE_TYPES.has(r.type)) {
+        mixedRefs.add(r.refid);
+      }
+    }
+    const rows = parsedRows.filter((r) => {
+      if (!tradeRefs.has(r.refid)) return true;
+      const mixed = mixedRefs.has(r.refid);
+      if (!mixed && !rejectedRefs.has(r.refid)) return true;
+      warnings.push({
+        line: r.line,
+        code: 'unrecognized_row',
+        message: mixed
+          ? `Reference ${r.refid} mixes trade and non-trade rows. Check the transaction reference.`
+          : `Trade ${r.refid} has an invalid ledger row. Correct all rows for this reference.`,
+      });
+      return false;
+    });
+
     // 2. Rows that are not real arrivals or departures.
-    const internal = findStakingMoves(rows);
     const pendingDuplicates = findPendingDuplicates(rows);
+    const internal = findStakingMoves(rows, pendingDuplicates);
 
     // 3. Group by refid, keeping file order.
     const groups = new Map<string, Row[]>();
@@ -143,20 +182,22 @@ export const krakenLedgersCsv: CsvImporter = {
     }
 
     for (const [refid, group] of groups) {
-      const first = group[0]!;
       const id = `kraken:${accountId}:${refid}`;
       const warnAll = (code: ImportWarning['code'], message: string): void => {
         for (const g of group) warnings.push({ line: g.line, code, message });
       };
       // KFEE are fee credits, not an asset the user can sell; they never affect basis.
       const real = group.filter((g) => g.asset !== 'KFEE');
-      const type = first.type;
       if (real.length === 0) {
         skipped += group.length;
         continue;
       }
 
-      if (type === 'trade' || type === 'spend' || type === 'receive') {
+      if (tradeRefs.has(refid)) {
+        if (real.some((g) => g.amount.isZero())) {
+          warnAll('invalid_number', `Trade ${refid} has a zero-quantity leg.`);
+          continue;
+        }
         const out = real.filter((g) => g.amount.isNegative());
         const inn = real.filter((g) => g.amount.isPositive());
         if (out.length !== 1 || inn.length !== 1) {
@@ -175,10 +216,17 @@ export const krakenLedgersCsv: CsvImporter = {
         const both = !sent.fee.isZero() && !recv.fee.isZero();
         const kept = !sent.fee.isZero() ? sent : !recv.fee.isZero() ? recv : null;
         const recvQty = both ? recv.amount.minus(recv.fee) : recv.amount;
+        if (!recvQty.greaterThan(0)) {
+          warnAll(
+            'invalid_number',
+            `Trade ${refid} must have a positive received quantity after fees.`,
+          );
+          continue;
+        }
         events.push({
           kind: 'trade',
           id,
-          timestamp: first.time,
+          timestamp: real[0]!.time,
           accountId,
           sent: { asset: sent.asset, quantity: sent.amount.abs().toFixed() },
           received: { asset: recv.asset, quantity: recvQty.toFixed() },
@@ -192,7 +240,7 @@ export const krakenLedgersCsv: CsvImporter = {
 
       for (const r of real) {
         const sourceRef = `lines ${r.line}`;
-        const rowId = `kraken:${accountId}:${r.txid || `${refid}:${r.line}`}`;
+        const rowId = `kraken:${accountId}:${r.txid || `${refid}:${r.idLine}`}`;
         const amount: AssetAmount = { asset: r.asset, quantity: r.amount.abs().toFixed() };
         const fiatRow = isFiat(r.asset);
         if (
@@ -203,13 +251,6 @@ export const krakenLedgersCsv: CsvImporter = {
         ) {
           skipped++;
           continue;
-        }
-        if ((r.type === 'deposit' || r.type === 'withdrawal') && r.txid === '') {
-          warnings.push({
-            line: r.line,
-            code: 'assumption',
-            message: `Kraken ${r.type} has no txid and no credited row; treated as completed.`,
-          });
         }
         if (UNSUPPORTED_TYPES.has(r.type)) {
           warnings.push({
@@ -223,38 +264,50 @@ export const krakenLedgersCsv: CsvImporter = {
           case 'deposit':
             if (fiatRow) skipped++;
             else {
-              const net = r.amount.minus(r.fee);
+              const received = netReceipt(r, warnings);
+              if (!received) break;
               events.push({
                 kind: 'external_deposit',
                 id: rowId,
                 timestamp: r.time,
                 accountId,
-                received: { asset: r.asset, quantity: net.toFixed() },
+                received,
                 sourceRef,
               });
               imported++;
+              notePendingFunding(r, warnings);
             }
             break;
           case 'withdrawal':
             if (fiatRow) skipped++;
             else {
-              events.push({
-                kind: 'external_withdrawal',
-                id: rowId,
-                timestamp: r.time,
-                accountId,
-                sent: amount,
-                sourceRef,
-              });
+              if (!r.amount.isZero()) {
+                events.push({
+                  kind: 'external_withdrawal',
+                  id: rowId,
+                  timestamp: r.time,
+                  accountId,
+                  sent: amount,
+                  sourceRef,
+                });
+              } else if (!r.fee.greaterThan(0)) {
+                warnings.push({
+                  line: r.line,
+                  code: 'invalid_number',
+                  message: 'A zero-amount Kraken withdrawal needs a positive fee.',
+                });
+                break;
+              }
               if (!r.fee.isZero()) events.push(feeEvent(`${rowId}:fee`, r, accountId, sourceRef));
               imported++;
+              notePendingFunding(r, warnings);
             }
             break;
           case 'staking':
           case 'earn':
           case 'dividend':
           case 'credit':
-          case 'nft_rebate':
+          case 'nft_rebate': {
             if (!r.amount.isPositive()) {
               warnings.push({
                 line: r.line,
@@ -263,19 +316,28 @@ export const krakenLedgersCsv: CsvImporter = {
               });
               break;
             }
+            const received = netReceipt(r, warnings);
+            if (!received) break;
             events.push({
               kind: 'income',
               id: rowId,
               timestamp: r.time,
               accountId,
               incomeType: r.type === 'staking' || r.type === 'earn' ? 'staking' : 'other',
-              received: { asset: r.asset, quantity: r.amount.minus(r.fee).toFixed() },
+              received,
               sourceRef,
             });
             imported++;
             break;
+          }
           case 'transfer':
-            if (r.amount.isPositive() && !fiatRow) {
+            if (r.amount.isZero() && !fiatRow) {
+              warnings.push({
+                line: r.line,
+                code: 'invalid_number',
+                message: 'Kraken transfer amount must be nonzero.',
+              });
+            } else if (r.amount.isPositive() && !fiatRow) {
               // Often an airdrop or fork credit; we can't tell which, so it becomes a deposit
               // with unknown basis and the engine's fix queue asks the user.
               events.push({
@@ -316,6 +378,26 @@ export const krakenLedgersCsv: CsvImporter = {
   },
 };
 
+function notePendingFunding(row: Row, warnings: ImportWarning[]): void {
+  if (row.txid !== '') return;
+  warnings.push({
+    line: row.line,
+    code: 'assumption',
+    message: `Kraken ${row.type} has no txid and no credited row; treated as completed.`,
+  });
+}
+
+function netReceipt(row: Row, warnings: ImportWarning[]): AssetAmount | null {
+  const net = row.amount.minus(row.fee);
+  if (net.greaterThan(0)) return { asset: row.asset, quantity: net.toFixed() };
+  warnings.push({
+    line: row.line,
+    code: 'invalid_number',
+    message: `Kraken ${row.type} must have a positive received quantity after fees.`,
+  });
+  return null;
+}
+
 function feeEvent(id: string, r: Row, accountId: string, sourceRef: string): LedgerEvent {
   return {
     kind: 'fee',
@@ -336,16 +418,12 @@ const STAKING_WINDOW_MS = 14 * 24 * 3_600_000;
  * type and asset.
  */
 function findPendingDuplicates(rows: readonly Row[]): Set<Row> {
+  const fundingKey = (r: Row) => `${r.refid}|${r.type}|${r.asset}${r.assetSuffix}`;
   const credited = new Set(
-    rows
-      .filter((r) => FUNDING.has(r.type) && r.txid !== '')
-      .map((r) => `${r.refid}|${r.type}|${r.asset}`),
+    rows.filter((r) => FUNDING.has(r.type) && r.txid !== '').map(fundingKey),
   );
   return new Set(
-    rows.filter(
-      (r) =>
-        FUNDING.has(r.type) && r.txid === '' && credited.has(`${r.refid}|${r.type}|${r.asset}`),
-    ),
+    rows.filter((r) => FUNDING.has(r.type) && r.txid === '' && credited.has(fundingKey(r))),
   );
 }
 
@@ -356,17 +434,17 @@ function findPendingDuplicates(rows: readonly Row[]): Set<Row> {
  * spot-side row is paired with the closest staking row of the same quantity (≤ 2% apart,
  * spot side first when staking, staking side first when unstaking, within 14 days).
  */
-function findStakingMoves(rows: readonly Row[]): Set<Row> {
+function findStakingMoves(rows: readonly Row[], pendingDuplicates: ReadonlySet<Row>): Set<Row> {
   const internal = new Set<Row>();
-  const funding = rows.filter((r) => FUNDING.has(r.type));
+  const funding = rows.filter((r) => FUNDING.has(r.type) && !pendingDuplicates.has(r));
   const ms = new Map(funding.map((r) => [r, Date.parse(r.time)]));
-  for (const s of funding.filter((r) => r.staked)) {
+  for (const s of funding.filter((r) => r.assetSuffix)) {
     internal.add(s);
     const wantType = s.type === 'deposit' ? 'withdrawal' : 'deposit';
     let best: Row | null = null;
     let bestGap = Infinity;
     for (const c of funding) {
-      if (c.staked || internal.has(c) || c.type !== wantType || c.asset !== s.asset) continue;
+      if (c.assetSuffix || internal.has(c) || c.type !== wantType || c.asset !== s.asset) continue;
       // Staking: spot withdrawal precedes the staking deposit. Unstaking: the reverse.
       const gap = s.type === 'deposit' ? ms.get(s)! - ms.get(c)! : ms.get(c)! - ms.get(s)!;
       if (gap < 0 || gap > STAKING_WINDOW_MS) continue;

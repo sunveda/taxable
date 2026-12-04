@@ -104,13 +104,20 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 | Exchange API sync (Coinbase, Kraken, bitFlyer) | US/JP | Read-only API keys (ADR-0014) | ⏳ |
 | BTC, EVM (Ethereum, Base, Arbitrum, Optimism, Polygon), Solana | all | Address import via indexer | ⏳ |
 
+Coinbase buys, sells, sends, withdrawals, receives, deposits and income rows require an `Asset` value. If it is blank, the importer reports the source line and omits that row. Conversions identify both assets in the `Notes` field.
+
 ## 7a. Kraken ledger specifics
 - Each independently imported movement and any separate withdrawal fee point to the physical CSV line that produced them. A trade points to all rows in its reference group, in file order.
-- **Pending + credited rows.** Kraken lists a funding movement twice: pending (blank `txid`) and credited (with `txid`). A blank-`txid` deposit or withdrawal is skipped when the same `refid` has a credited row of the same type and asset. Without a credited twin it is imported, with an `assumption` warning.
-- **Spot ↔ staking.** Rows on staking assets (`DOT.S`, `ETH2.S`, …) are internal. The spot-side withdrawal or deposit is paired with the closest staking row of the same quantity (≤ 2% apart, within 14 days) and skipped too, so staking never strips basis.
+- A ledger row needs an asset ticker, including before any staking suffix. If a trade reference contains an invalid asset, timestamp, amount or fee, the importer flags the affected lines and omits that entire trade. Independent funding rows continue to import.
+- If a reference mixes trade and non-trade rows, the importer flags that reference before matching staking movements. Fee-credit rows do not determine the reference's type or the trade timestamp.
+- Crypto deposits and income use the quantity received after the ledger fee. On trades with fees on both legs, the received-leg fee is deducted from the incoming quantity. If the resulting quantity is zero or negative, the importer flags the affected lines and omits the event.
+- Zero quantities, including signed zero, invalidate a trade leg or a crypto transfer. The importer ignores fee-credit (`KFEE`) rows when checking trade quantities. A zero-amount crypto withdrawal with a positive fee records only the fee. Otherwise the zero withdrawal is flagged.
+- **Pending + credited rows.** Kraken lists a funding movement twice: pending (blank `txid`) and credited (with `txid`). A blank-`txid` deposit or withdrawal is skipped when the same `refid` has a credited row of the same type and asset, including its staking or earn suffix. A spot deposit and a staking deposit can share a reference and still represent separate movements. Without a credited twin it is imported, with an `assumption` warning.
+- **Spot ↔ staking.** Rows on staking assets (`DOT.S`, `ETH2.S`, …) are internal. The spot-side withdrawal or deposit is paired with the closest staking row of the same quantity (≤ 2% apart, within 14 days) and skipped too, so staking never strips basis. When pending and credited entries describe one movement, only the credited entry participates in matching on either side.
 
 ## 8. Japan-specific handling
 - **Encoding:** files may be Shift_JIS. `decodeText` tries strict UTF-8 first, then Shift_JIS. Hermes lacks Shift_JIS, so mobile uploads are decoded server-side.
+- **Missing currencies:** A nonzero quantity or fee needs its currency. If an industry-standard or bitFlyer row omits it, the importer identifies the line and column and omits the whole row. On bitFlyer, a charged fee needs 通貨1 even when the file supplies its yen value. A standalone 手数料(JPY) amount is denominated in yen.
 - **Time:** exports use JST without an offset. Importers attach `+09:00`; Japan has no DST.
 - **Labels:** 取引種別 values vary by exchange. Importers decide what happened from structure (増加/減少 columns, signed quantities). Labels are used only to recognise income (ステーキング, 貸暗号資産, エアドロップ, 報酬 …). Anything else crypto-in-only becomes a deposit with unknown basis, for the user to review.
 - **Values:** bitFlyer's 通貨1の対円レート gives a JPY value for received coins, used for income and deposits.

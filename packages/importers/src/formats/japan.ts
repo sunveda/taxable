@@ -22,6 +22,14 @@ function incomeTypeFromLabel(label: string): IncomeType | null {
   return null;
 }
 
+function missingCurrency(line: number, column: string): ImportWarning {
+  return {
+    line,
+    code: 'unrecognized_row',
+    message: `数量がゼロでない場合は「${column}」が必要です (missing currency in ${column}).`,
+  };
+}
+
 interface Side {
   asset: string;
   quantity: Decimal;
@@ -158,21 +166,25 @@ export const jpIndustryStandardCsv: CsvImporter = {
       const side = (assetCol: string, qtyCol: string): Side | null | 'invalid' => {
         const asset = (cells[assetCol] ?? '').trim();
         const q = parseAmountOrZero(cells[qtyCol]);
-        if (q === null) return 'invalid';
-        if (!asset || q.isZero()) return null;
+        if (q === null) {
+          warnings.push({
+            line,
+            code: 'invalid_number',
+            message: `「${qtyCol}」が数値ではありません (invalid quantity).`,
+          });
+          return 'invalid';
+        }
+        if (q.isZero()) return null;
+        if (!asset) {
+          warnings.push(missingCurrency(line, assetCol));
+          return 'invalid';
+        }
         return { asset, quantity: q };
       };
       const increase = side('増加通貨名', '増加数量');
       const decrease = side('減少通貨名', '減少数量');
       const fee = side('手数料通貨', '手数料数量');
-      if (increase === 'invalid' || decrease === 'invalid' || fee === 'invalid') {
-        warnings.push({
-          line,
-          code: 'invalid_number',
-          message: '数量が数値ではありません (quantity is not a number).',
-        });
-        continue;
-      }
+      if (increase === 'invalid' || decrease === 'invalid' || fee === 'invalid') continue;
       const r = rowToEvents({
         id: ids.next(cells),
         timestamp,
@@ -251,9 +263,17 @@ export const bitflyerCsv: CsvImporter = {
       }
       const c1 = (cells['通貨1'] ?? '').trim();
       const c2 = (cells['通貨2'] ?? '').trim();
+      if (!c1 && (!q1.isZero() || !feeQty.isZero())) {
+        warnings.push(missingCurrency(line, '通貨1'));
+        continue;
+      }
+      if (!c2 && !q2.isZero()) {
+        warnings.push(missingCurrency(line, '通貨2'));
+        continue;
+      }
       const legs: Side[] = [];
-      if (c1 && !q1.isZero()) legs.push({ asset: c1, quantity: q1 });
-      if (c2 && !q2.isZero()) legs.push({ asset: c2, quantity: q2 });
+      if (!q1.isZero()) legs.push({ asset: c1, quantity: q1 });
+      if (!q2.isZero()) legs.push({ asset: c2, quantity: q2 });
       const increase = legs.filter((l) => l.quantity.isPositive());
       const decrease = legs.filter((l) => l.quantity.isNegative());
       if (legs.length === 2 && (increase.length !== 1 || decrease.length !== 1)) {
@@ -270,7 +290,7 @@ export const bitflyerCsv: CsvImporter = {
       // is its yen value. A crypto fee must stay crypto so the units are deducted. Only when
       // 手数料 is empty is the fee taken as yen.
       let fee: Side | null = null;
-      if (!feeQty.isZero() && c1) {
+      if (!feeQty.isZero()) {
         fee = isFiatTicker(c1)
           ? { asset: c1, quantity: feeQty }
           : { asset: c1, quantity: feeQty, ...(feeJpy.isZero() ? {} : { valueJpy: feeJpy }) };

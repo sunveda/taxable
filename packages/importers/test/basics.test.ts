@@ -54,6 +54,31 @@ describe('CSV parsing', () => {
     expect(readSourceRows(bytes, 'unknown-importer', 'line 3')).toBeNull();
   });
 
+  it.each(['\r', '\n', '\r\n'])('counts embedded %j once without changing field text', (ending) => {
+    const note = ['first', 'second', 'third'].join(ending);
+    const records = parseCsvRecords(['a,b', `1,"${note}"`, '', '2,last'].join(ending));
+    expect(records.map((record) => record.line)).toEqual([1, 2, 6]);
+    expect(records[1]?.fields).toEqual(['1', note]);
+  });
+
+  it('keeps existing Kraken fallback IDs while reporting physical source lines', () => {
+    const { warnings, events } = importCsv(
+      [
+        '"export\rnotes"',
+        'refid,time,type,asset,amount,fee',
+        ',2025-01-01 00:00:00,staking,ETH,1,0',
+        'reward,2025-01-02 00:00:00,staking,ETH,2,0',
+        'bad,invalid,staking,ETH,3,0',
+      ].join('\r\n'),
+      { accountId: 'demo' },
+    );
+    expect(events.map(({ id, sourceRef }) => [id, sourceRef])).toEqual([
+      ['kraken:demo:line3:3', 'lines 4'],
+      ['kraken:demo:reward:4', 'lines 5'],
+    ]);
+    expect(warnings).toMatchObject([{ code: 'invalid_timestamp', line: 6 }]);
+  });
+
   it('rejects files no importer recognizes', () => {
     expect(() => importCsv('foo,bar\n1,2', { accountId: 'x' })).toThrow(UnknownFormatError);
   });
