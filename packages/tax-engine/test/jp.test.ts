@@ -21,6 +21,22 @@ const year = [
 ];
 
 describe('JP: total average method (総平均法), the default', () => {
+  it('checks an internal transfer against that account while preserving the pooled basis', () => {
+    const r = calculate({
+      rulePack: jp,
+      taxYear: 2025,
+      events: [
+        buy('2025-01-01T03:00:00Z', 'other', amt('2', 'BTC'), jpy('6000000')),
+        transfer('2025-02-01T03:00:00Z', 'wallet', 'wallet', 'BTC', '1'),
+      ],
+    });
+    expect(r.issues).toMatchObject([
+      { kind: 'negative_balance', params: { shortfall: '1', accountId: 'wallet' } },
+    ]);
+    expect(r.holdings.map((h) => [s(h.quantity), s(h.costBasis)])).toEqual([['2', '6000000']]);
+    expect(r.lots.map((l) => l.origin)).toEqual(['purchase']);
+  });
+
   it('uses one average for the whole year, including later purchases', () => {
     const r = calculate({ rulePack: jp, taxYear: 2025, events: year });
     expect(r.methods['BTC']).toBe('TOTAL_AVERAGE');

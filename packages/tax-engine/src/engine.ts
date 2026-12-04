@@ -42,7 +42,7 @@ import type {
 } from './types';
 import { Valuer } from './valuation';
 
-export const ENGINE_VERSION = '0.8.0';
+export const ENGINE_VERSION = '0.8.1';
 
 // Colons delimit opening lot IDs. Escape percent first to keep literal escape sequences distinct.
 const openingIdPart = (value: string) => value.replaceAll('%', '%25').replaceAll(':', '%3A');
@@ -510,6 +510,28 @@ export function calculate(input: CalculationInput): CalculationResult {
         return;
       }
       case 'move': {
+        if (eff.fromAccountId === eff.toAccountId) {
+          // The principal stays in this wallet. Only the separately processed fee spends units.
+          const accountId = eff.fromAccountId;
+          const held = physical.get(holdingKey(accountId, eff.asset)) ?? ZERO;
+          if (eff.quantity.greaterThan(held)) {
+            const shortfall = eff.quantity.minus(held.isPositive() ? held : ZERO).toFixed();
+            addIssue(
+              {
+                kind: 'negative_balance',
+                eventIds: item.eventId ? [item.eventId] : [],
+                asset: eff.asset,
+                taxYear: item.year,
+                impact: { min: ZERO, max: ZERO },
+                impactKnown: false,
+                message: `The recorded transfer within ${accountId} exceeds its available balance by ${shortfall} ${eff.asset}. Check the account names and import any missing history.`,
+                params: { asset: eff.asset, accountId, shortfall, reason: 'same_account_transfer' },
+              },
+              `${item.id}:${eff.asset}`,
+            );
+          }
+          return;
+        }
         moveUnits(item, eff, seq, 'Transfers');
         return;
       }

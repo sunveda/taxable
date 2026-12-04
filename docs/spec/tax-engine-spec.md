@@ -80,6 +80,7 @@ Each event gets a **taxable meaning** from a closed set:
   window and quantity tolerance (fees).
 - Bridges match across assets via a bridge registry (e.g. ETH on L1 ↔ ETH on Arbitrum).
 - Matched pairs carry their lots across accounts. US per-wallet basis moves with the lot.
+- Engine 0.8.1 keeps the original lots when a recorded transfer has the same source and destination account. An attached fee follows the usual fee rules. If the principal exceeds that account’s recorded balance after the fee, the fix queue identifies the account and missing quantity. The principal leaves holdings and acquisition history intact, including when basis is pooled across accounts.
 - Unmatched outgoing transfers create an issue. The **default** suggestion is "transfer to
   external wallet you own (not imported)", because that is not a disposal. The issue's impact
   is the gain that would arise if it were a disposal.

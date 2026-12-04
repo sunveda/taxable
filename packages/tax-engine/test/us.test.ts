@@ -144,6 +144,43 @@ describe('US: per-wallet basis (Treas. Reg. §1.1012-1(j))', () => {
     ]);
   });
 
+  it('keeps the purchase lot when a transfer stays in one account and charges the fee once', () => {
+    const purchase = buy('2025-01-01T00:00:00Z', 'wallet', amt('1', 'ETH'), usd('100'));
+    const internal = transfer(
+      '2025-02-01T00:00:00Z',
+      'wallet',
+      'wallet',
+      'ETH',
+      '0.9',
+      amt('0.1', 'ETH', ['15', 'USD']),
+    );
+    const sale = sell('2025-03-01T00:00:00Z', 'wallet', amt('0.9', 'ETH'), usd('180'));
+    const r = calculate({ rulePack: us, taxYear: 2025, events: [purchase, internal, sale] });
+    expect(r.issues).toEqual([]);
+    expect(r.lots).toHaveLength(1);
+    expect(r.disposals.map((d) => [d.kind, s(d.costBasis), s(d.gain), d.lotId])).toEqual([
+      ['fee', '10', '5', r.lots[0]!.id],
+      ['sale', '90', '90', r.lots[0]!.id],
+    ]);
+    expect(r.holdings).toEqual([]);
+  });
+
+  it('reports missing same-account transfer history without creating a zero-basis lot', () => {
+    const r = calculate({
+      rulePack: us,
+      taxYear: 2025,
+      events: [
+        buy('2025-01-01T00:00:00Z', 'wallet', amt('1', 'ETH'), usd('100')),
+        transfer('2025-01-03T00:00:00Z', 'wallet', 'wallet', 'ETH', '3'),
+      ],
+    });
+    expect(r.issues).toMatchObject([
+      { kind: 'negative_balance', params: { shortfall: '2', accountId: 'wallet' } },
+    ]);
+    expect(r.holdings.map((h) => [s(h.quantity), s(h.costBasis)])).toEqual([['1', '100']]);
+    expect(r.lots.map((l) => l.origin)).toEqual(['purchase']);
+  });
+
   it('reports a network fee paid in crypto as a disposal at market value', () => {
     const r = calculate({
       rulePack: us,
