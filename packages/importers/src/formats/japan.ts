@@ -113,7 +113,7 @@ function rowToEvents(args: {
       id,
       timestamp,
       accountId,
-      sent: amt(decrease),
+      sent: valued(decrease),
       sourceRef,
     });
     return { events: [...events, ...feeEvents()], skipped: false };
@@ -253,11 +253,19 @@ export const bitflyerCsv: CsvImporter = {
       const feeQty = parseAmountOrZero(cells['手数料']);
       const feeJpy = parseAmountOrZero(cells['手数料(JPY)']);
       const rate = parseAmountOrZero(cells['通貨1の対円レート']);
-      if (!q1 || !q2 || !feeQty || !feeJpy || !rate) {
+      if (!q1 || !q2 || !feeQty || !feeJpy) {
         warnings.push({
           line,
           code: 'invalid_number',
           message: '数量が数値ではありません (quantity is not a number).',
+        });
+        continue;
+      }
+      if (!rate || rate.lt(0)) {
+        warnings.push({
+          line,
+          code: 'invalid_number',
+          message: '「通貨1の対円レート」は0以上の数値で入力してください (invalid JPY rate).',
         });
         continue;
       }

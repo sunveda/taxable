@@ -721,6 +721,66 @@ describe('Japan: bitFlyer', () => {
     );
   });
 
+  it('keeps the yen value on the outgoing crypto leg and leaves its fee separate', () => {
+    const csv = [
+      header15,
+      '2025/03/10 10:00:00,BTC,外部送付,,BTC,-0.003,-0.0001,17000000,,,1700,,,,',
+      '2025/03/11 10:00:00,BTC,外部送付,,BTC,-0.002,,,,,,,,,',
+      '2025/03/12 10:00:00,BTC,外部送付,,BTC,-0.001,,-0.00,,,,,,,',
+      '2025/03/13 10:00:00,BTC,外部送付,,JPY,0,,1,BTC,-0.004,,,,,,',
+    ].join('\n');
+    const result = importCsv(csv, { accountId: 'wallet' });
+    expect(result.events.map((event) => event.kind)).toEqual([
+      'external_withdrawal',
+      'fee',
+      'external_withdrawal',
+      'external_withdrawal',
+      'external_withdrawal',
+    ]);
+    const [first, fee, ...unpriced] = result.events;
+    expect(first).toMatchObject({
+      sent: { asset: 'BTC', quantity: '0.003', value: { amount: '51000', currency: 'JPY' } },
+      sourceRef: 'line 2',
+    });
+    expect(fee).toMatchObject({
+      fee: { asset: 'BTC', quantity: '0.0001', value: { amount: '1700', currency: 'JPY' } },
+    });
+    for (const event of unpriced) expect(event).not.toHaveProperty('sent.value');
+  });
+
+  it('warns on an invalid yen rate without dropping other valid withdrawals', () => {
+    const csv = [
+      '取引日時,通貨,取引種別,取引価格,通貨1,通貨1数量,手数料,通貨1の対円レート,通貨2,通貨2数量,自己・媒介,注文 ID,備考',
+      ...['-15000000', 'broken', '15000000'].map((rate) =>
+        [
+          '2025/01/10 10:00:00',
+          'BTC',
+          '外部送付',
+          '',
+          'BTC',
+          '-0.01',
+          '',
+          rate,
+          '',
+          '',
+          '',
+          '',
+          '',
+        ].join(','),
+      ),
+    ].join('\n');
+    const result = importCsv(csv, { accountId: 'wallet' });
+    expect(result.warnings.map((w) => [w.line, w.code])).toEqual([
+      [2, 'invalid_number'],
+      [3, 'invalid_number'],
+    ]);
+    for (const warning of result.warnings) expect(warning.message).toContain('通貨1の対円レート');
+    expect(result.stats).toEqual({ rows: 3, imported: 1, skipped: 0 });
+    expect(result.events).toMatchObject([
+      { kind: 'external_withdrawal', sent: { value: { amount: '150000', currency: 'JPY' } } },
+    ]);
+  });
+
   it('also reads the 13-column version', () => {
     const csv13 = [
       '取引日時,通貨,取引種別,取引価格,通貨1,通貨1数量,手数料,通貨1の対円レート,通貨2,通貨2数量,自己・媒介,注文 ID,備考',
