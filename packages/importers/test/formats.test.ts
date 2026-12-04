@@ -601,6 +601,66 @@ describe.each([
   });
 });
 
+describe('exchange CSV values beyond the header', () => {
+  it.each([
+    [
+      'Coinbase',
+      'Timestamp,Transaction Type,Asset,Price Currency,Quantity Transacted',
+      '2025-01-01T00:00:00Z,Receive,BTC,USD,',
+    ],
+    [
+      'Japanese industry standard',
+      '取引日時,取引種別,増加通貨名,減少通貨名,減少数量,増加数量',
+      '2025/01/01 00:00:00,受取,BTC,,,',
+    ],
+    [
+      'bitFlyer',
+      '取引日時,取引種別,通貨1,通貨2,通貨2数量,通貨1数量',
+      '2025/01/01 00:00:00,受取,BTC,,,',
+    ],
+  ])(
+    'flags the unquoted quantity and preserves the next %s occurrence ID',
+    (_name, header, prefix) => {
+      const run = (rows: string[]) =>
+        importCsv([header, ...rows].join('\n'), { accountId: 'wallet' });
+      const baseId = run([prefix + '1']).events[0]!.id;
+      const result = run([prefix + '1,234', prefix + '1,,', prefix + '"1,234"']);
+      expect(result.warnings).toMatchObject([{ line: 2, code: 'unrecognized_row' }]);
+      expect(result.stats).toEqual({ rows: 3, imported: 2, skipped: 0 });
+      expect(result.events).toMatchObject([
+        { id: baseId + ':2', received: { quantity: '1' } },
+        { received: { quantity: '1234' } },
+      ]);
+    },
+  );
+
+  it('withholds all Kraken trade legs but still imports an independent funding row sharing a reference', () => {
+    const header = 'txid,refid,time,type,asset,fee,amount';
+    const rows = [
+      'A,T,2025-01-01 00:00:00,trade,ZUSD,0,-500',
+      'B,T,2025-01-01 00:00:00,trade,XXBT,0,1,234',
+      'C,F,2025-01-02 00:00:00,deposit,XETH,0,2,345',
+      'D,F,2025-01-02 00:00:00,deposit,XETH,0,3',
+    ];
+    const run = (rows: string[]) =>
+      importCsv([header, ...rows].join('\n'), { accountId: 'wallet' });
+    const result = run(rows);
+    expect(result.events).toMatchObject([{ id: 'kraken:wallet:D', received: { quantity: '3' } }]);
+    expect(result.warnings.map(({ line, code }) => [line, code])).toEqual([
+      [2, 'unrecognized_row'],
+      [3, 'unrecognized_row'],
+      [4, 'unrecognized_row'],
+    ]);
+    expect(result.stats).toEqual({ rows: 4, imported: 1, skipped: 0 });
+    rows[1] = rows[1]!.replace('1,234', '"1,234"');
+    expect(run(rows).events[0]).toMatchObject({
+      kind: 'trade',
+      received: { quantity: '1234' },
+      sourceRef: 'lines 2,3',
+    });
+  });
+});
+
 describe('Kraken ledgers', () => {
   const csv = [
     '"txid","refid","time","type","subtype","aclass","asset","wallet","amount","fee","balance"',
@@ -619,6 +679,7 @@ describe('Kraken ledgers', () => {
     ['2025-01-01 00:00:00', '', '0', 'unrecognized_row'],
     ['2025-01-01 00:00:00', '.S', '0', 'unrecognized_row'],
     ['2025-01-01 00:00:00', 'KFEE', 'bad', 'invalid_number'],
+    ['2025-01-01 00:00:00', 'KFEE', '0,extra', 'unrecognized_row'],
     ['invalid-time', 'KFEE', '0', 'invalid_timestamp'],
   ])(
     'withholds the entire trade when a ledger row is unusable (%s %s %s)',

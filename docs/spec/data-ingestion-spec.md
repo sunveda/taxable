@@ -128,6 +128,8 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 | Exchange API sync (Coinbase, Kraken, bitFlyer) | US/JP | Read-only API keys (ADR-0014) | ⏳ |
 | BTC, EVM (Ethereum, Base, Arbitrum, Optimism, Polygon), Solana | all | Address import via indexer | ⏳ |
 
+For canonical and exchange CSVs, a populated field beyond the final heading prevents that row from entering the ledger. The receipt identifies the source line. Quote a quantity such as `"1,234"` to keep it in one field. Empty trailing fields are accepted. For a Kraken trade, an invalid leg or fee-credit row with the same reference withholds the whole trade. Independent deposits and withdrawals are checked individually.
+
 Coinbase buys, sells, sends, withdrawals, receives, deposits and income rows require an `Asset` value. If it is blank, the importer reports the source line and omits that row. Conversions identify both assets in the `Notes` field.
 
 ## 7a. Kraken ledger specifics

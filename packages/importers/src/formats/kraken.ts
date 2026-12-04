@@ -6,7 +6,7 @@ import {
   type Timestamp,
 } from '@svdt/domain';
 import { normalizeTicker } from '../assets';
-import { assertUniqueColumns, type CsvTable } from '../csv';
+import { assertUniqueColumns, extraValuesWarning, type CsvTable } from '../csv';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from '../types';
 import { parseAmount, parseAmountOrZero, parseTimestamp } from '../values';
 
@@ -108,12 +108,17 @@ export const krakenLedgersCsv: CsvImporter = {
     const parsedRows: Row[] = [];
     const tradeRefs = new Set<string>();
     const rejectedRefs = new Set<string>();
-    for (const { line, legacyIdLine: idLine = line, cells } of table.rows) {
+    for (const { line, legacyIdLine: idLine = line, cells, hasExtraValues } of table.rows) {
       const refid = cells['refid'] || cells['txid'] || `line${idLine}`;
       const type = (cells['type'] ?? '').toLowerCase();
       const rawAsset = (cells['asset'] ?? '').trim().toUpperCase();
       const asset = normalizeKrakenAsset(rawAsset);
       if (asset !== 'KFEE' && TRADE_TYPES.has(type)) tradeRefs.add(refid);
+      if (hasExtraValues) {
+        rejectedRefs.add(refid);
+        warnings.push(extraValuesWarning(line));
+        continue;
+      }
       const time = parseTimestamp(cells['time'], 'Z');
       const amount = parseAmount(cells['amount']);
       const fee = parseAmountOrZero(cells['fee']);
