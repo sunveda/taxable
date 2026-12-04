@@ -24,6 +24,15 @@ export function brokerCopy(lang: Lang) {
       'Use sale for an individual sale or aggregate for an aggregate row. Use the ledger asset identifier, exact positive quantity, and YYYY-MM-DD dates. Enter the reported proceeds in USD. Leave an omitted basis blank and enter 0 for reported zero. Coverage accepts covered, noncovered or unknown. The last three columns are optional. For basis_reported use yes, no or blank.',
       '個別売却は sale、集計行は aggregate と記入します。台帳の資産ID、正確な正の数量、YYYY-MM-DD形式の日付、報告された米ドル建ての売却額を入力します。取得原価が未記載なら空欄、ゼロと記載されていれば 0 を入力します。coverage は covered、noncovered、unknown のいずれかです。末尾の3列は任意で、basis_reported は yes、no、または空欄です。',
     ),
+    originals: label('Original broker statements', 'ブローカー明細の原本'),
+    noSavedChecksum: label(
+      'This report has no saved checksum for this upload.',
+      'この明細のチェックサムはレポートに保存されていません。',
+    ),
+    sourceConflict: label(
+      'The saved broker evidence is inconsistent.',
+      'レポートに保存された明細情報が一致しません。',
+    ),
     snapshotId: label('Statement ID', '明細 ID'),
     verifyStatement: label('Verify this statement offline', 'この明細をオフラインで検証'),
     downloadSnapshot: label(

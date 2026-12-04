@@ -111,6 +111,17 @@ describe('report-bound broker statement verification', () => {
     { unreportedSalesWorksheet: worksheet },
     {
       reconciliation: { ...comparison, statementSha256: undefined },
+      unreportedSalesWorksheet: {
+        ...worksheet,
+        statementIds: [other],
+        statementEvidence: [
+          { ...evidence, replacedBy: other },
+          { ...evidence, id: other, sha256: '1'.repeat(64) },
+        ],
+      },
+    },
+    {
+      reconciliation: { ...comparison, statementSha256: undefined },
       unreportedSalesWorksheet: worksheet,
     },
   ])('checks the selected upload using a checksum from the saved report', (selections) => {

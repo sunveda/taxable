@@ -22,10 +22,15 @@ interface BrokerWorksheetSources {
 /** Current upload digests, or null if the saved correction schedule contradicts itself. */
 export function currentStatementChecksums(worksheet: BrokerWorksheetSources | undefined) {
   const checksums = new Map<string, string>();
-  if (worksheet?.statementEvidence === undefined) return checksums;
+  if (!worksheet) return checksums;
+  if (!Array.isArray(worksheet.statementIds)) return null;
+  if (worksheet.statementEvidence === undefined) return checksums;
+  if (!Array.isArray(worksheet.statementEvidence)) return null;
   const current = new Set(worksheet.statementIds);
   const seen = new Set<string>();
-  for (const { id, sha256, replacedBy } of worksheet.statementEvidence) {
+  for (const item of worksheet.statementEvidence) {
+    if (!item) return null;
+    const { id, sha256, replacedBy } = item;
     if (seen.has(id) || !/^[0-9a-f]{64}$/.test(sha256)) return null;
     seen.add(id);
     if (replacedBy === null) {
@@ -37,4 +42,52 @@ export function currentStatementChecksums(worksheet: BrokerWorksheetSources | un
   }
   if (checksums.size !== worksheet.statementIds.length) return null;
   return checksums;
+}
+
+export interface BrokerReportSources {
+  reconciliation?:
+    | {
+        statementId: string;
+        accountName: string;
+        statementSha256?: string | undefined;
+      }
+    | undefined;
+  unreportedSalesWorksheet?: (BrokerWorksheetSources & { accountName: string }) | undefined;
+}
+
+interface SelectedBrokerSource {
+  accountName: string;
+  sha256: string | undefined;
+  conflict?: 'account' | 'checksum';
+}
+
+/** Index the uploads selected by a saved report, including older selections without a digest. */
+export function selectedBrokerSources({
+  reconciliation,
+  unreportedSalesWorksheet: worksheet,
+}: BrokerReportSources) {
+  const checksums = currentStatementChecksums(worksheet);
+  if (!checksums) return null;
+  const sources = new Map<string, SelectedBrokerSource>();
+  if (worksheet) {
+    for (const id of worksheet.statementIds) {
+      sources.set(id, { accountName: worksheet.accountName, sha256: checksums.get(id) });
+    }
+  }
+  if (reconciliation) {
+    const { statementId, accountName, statementSha256 } = reconciliation;
+    // A reconciliation can explicitly select an upload superseded only in the account worksheet.
+    const recorded = worksheet?.statementEvidence?.find((item) => item.id === statementId);
+    const worksheetSha256 = recorded?.sha256;
+    const inWorksheet = recorded !== undefined || sources.has(statementId);
+    const source: SelectedBrokerSource = {
+      accountName,
+      sha256: statementSha256 ?? worksheetSha256,
+    };
+    if (inWorksheet && worksheet?.accountName !== accountName) source.conflict = 'account';
+    else if (worksheetSha256 && statementSha256 && worksheetSha256 !== statementSha256)
+      source.conflict = 'checksum';
+    sources.set(statementId, source);
+  }
+  return sources;
 }

@@ -1,4 +1,4 @@
-import { currentStatementChecksums } from '@svdt/domain';
+import { selectedBrokerSources } from '@svdt/domain';
 import {
   statementMismatch,
   verifyStatementSource,
@@ -31,10 +31,13 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       );
     const { reconciliation, unreportedSalesWorksheet, taxYear } = calculation;
     const sources = new Map<string, Statement>();
-    const worksheetChecksums = currentStatementChecksums(unreportedSalesWorksheet);
-    if (!worksheetChecksums) throw statementMismatch();
+    const selections = selectedBrokerSources(calculation);
+    if (!selections) throw statementMismatch();
     // A calculation may use the same immutable upload in both worksheets.
-    async function source(statementId: string, accountName: string, checksum: string | undefined) {
+    async function source(statementId: string) {
+      const selection = selections?.get(statementId);
+      if (!selection || selection.conflict) throw statementMismatch();
+      const { accountName, sha256: checksum } = selection;
       const cached = sources.get(statementId);
       const statement = cached ?? (await backend.getStatement(session.userId, statementId));
       if (
@@ -54,23 +57,13 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       sources.set(statementId, statement);
       return statement;
     }
-    const selected = reconciliation
-      ? await source(
-          reconciliation.statementId,
-          reconciliation.accountName,
-          reconciliation.statementSha256 ?? worksheetChecksums.get(reconciliation.statementId),
-        )
-      : undefined;
+    const selected = reconciliation ? await source(reconciliation.statementId) : undefined;
     const worksheetStatements: Statement[] = [];
     if (unreportedSalesWorksheet) {
-      const { accountName, statementIds } = unreportedSalesWorksheet;
+      const { statementIds } = unreportedSalesWorksheet;
       for (let start = 0; start < statementIds.length; start += 8) {
         const batch = statementIds.slice(start, start + 8);
-        worksheetStatements.push(
-          ...(await Promise.all(
-            batch.map((id) => source(id, accountName, worksheetChecksums.get(id))),
-          )),
-        );
+        worksheetStatements.push(...(await Promise.all(batch.map(source))));
       }
     }
     const zip = await accountantPackage(
