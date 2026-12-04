@@ -2,10 +2,14 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { compareReports } from './report-comparison';
 import { verifyReport } from './report-provenance';
+import { checkSourceCsv } from './report-source-csv';
 
 const [command, ...args] = process.argv.slice(2);
+function localFile(path: string) {
+  return readFile(resolve(process.env.INIT_CWD ?? process.cwd(), path));
+}
 async function read(path: string): Promise<unknown> {
-  return JSON.parse(await readFile(resolve(process.env.INIT_CWD ?? process.cwd(), path), 'utf8'));
+  return JSON.parse((await localFile(path)).toString('utf8'));
 }
 try {
   if (command === 'verify' && (args.length === 1 || args.length === 2)) {
@@ -14,8 +18,13 @@ try {
   } else if (command === 'compare' && args.length === 2) {
     const [before, after] = await Promise.all(args.map(read));
     console.log(JSON.stringify(compareReports(before, after), null, 2));
+  } else if (command === 'check-source-csv' && args.length === 2) {
+    const [evidence, csv] = await Promise.all([read(args[0]!), localFile(args[1]!)]);
+    console.log(JSON.stringify(checkSourceCsv(evidence, csv)));
   } else {
-    throw new Error('Usage: report verify FILE [EXPECTED_REPORT_ID] | report compare BEFORE AFTER');
+    throw new Error(
+      'Usage: report verify FILE [EXPECTED_REPORT_ID] | report compare BEFORE AFTER | report check-source-csv EVIDENCE.json ORIGINAL.csv',
+    );
   }
 } catch (error) {
   console.error(error instanceof Error ? error.message : 'Unable to read calculation.');

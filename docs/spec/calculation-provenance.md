@@ -125,3 +125,11 @@ Partners can call `POST /v1/users/{userId}/calculations/{beforeId}/preview` with
 ### Download a transaction’s archived CSV rows
 
 In **Saved figures and evidence**, open **CSV rows at time of save** for a supporting transaction. **Download archived CSV rows (JSON)** saves the selected figure’s path, exact value and unit alongside the report ID, event ID, import ID, source filename and SHA-256, original headers, and recorded rows with their physical line numbers. The figure also includes the saved rule-pack version and status, rule IDs and any matching citations. A historical rule without a matching citation retains its ID and a null citation. The figure lists each linked source event ID and whether the saved explanation has an archive reference for it. The file contains the CSV cells for the selected event. The transaction ID above the CSV rows links back to its entry in the source list. From there, open another transaction to inspect or download its cells. A transaction supporting several figures can be downloaded separately for each figure. The SHA-256 identifies the original source file.
+
+To check the original CSV against a downloaded evidence file, run this command offline from the repository root. Pass the original export, including its encoding and line endings.
+
+```sh
+pnpm --filter @svdt/api --silent report check-source-csv evidence.json original.csv
+```
+
+The command prints the matching SHA-256 and number of checked rows as JSON. It exits with a failure if the file bytes, positional headers, record start lines or listed cells differ. It works with event-only and figure-linked downloads. Its scope is the supplied CSV and the rows listed in the evidence. To verify the saved calculation, use the separate report verification command with an independently retained report ID.
