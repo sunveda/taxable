@@ -13,6 +13,7 @@ import {
   decodeText,
   linkEarlierImportEntries,
   matchTransfers,
+  isCurrentTransfer,
   reportTransferMatches,
   CsvInputError,
   AmbiguousFormatError,
@@ -416,7 +417,14 @@ export const demoBackend: Backend = {
 
   async addOverride(userId, { eventId, action, note }) {
     const s = store(userId);
-    if (!targetExists(s, eventId)) {
+    const exists =
+      action.type !== 'revoke' && eventId.startsWith('transfer:')
+        ? isCurrentTransfer(
+            Array.from(s.events.values(), (row) => row.event),
+            eventId,
+          )
+        : targetExists(s, eventId);
+    if (!exists) {
       throw new ApiError(422, 'unknown_event', `No event "${eventId}"`);
     }
     const row: OverrideRow = {

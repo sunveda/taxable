@@ -147,3 +147,36 @@ it('finds either transfer wallet across the import account in list and selection
     'canonical:bundle:out',
   ]);
 });
+
+it('rejects a stale transfer correction after rematching and keeps its undo history', async () => {
+  const user = 'demo-stale-transfer-target';
+  const header = 'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,id';
+  const upload = (account: string, line: string) =>
+    demoBackend.importCsv(user, {
+      account,
+      filename: 'moves.csv',
+      content: new TextEncoder().encode(header + '\n' + line),
+    });
+  await upload('sender', '2025-02-01T10:00:00Z,withdrawal,TEST,1,,,w>1');
+  await upload('first', '2025-02-01T11:00:00Z,deposit,,,TEST,0.99,d1');
+  const oldPair = 'transfer:canonical:sender:w>1>canonical:first:d1';
+  const action = { type: 'set_unit_price', asset: 'TEST', unitPrice: '1' } as const;
+  const saved = await demoBackend.addOverride(user, { eventId: oldPair, action });
+  await upload('closer', '2025-02-01T10:05:00Z,deposit,,,TEST,0.99,d2');
+
+  await expect(demoBackend.addOverride(user, { eventId: oldPair, action })).rejects.toMatchObject({
+    status: 422,
+    code: 'unknown_event',
+  });
+  expect(await demoBackend.listOverrides(user)).toEqual([saved]);
+  await demoBackend.addOverride(user, {
+    eventId: oldPair,
+    action: { type: 'revoke', overrideId: saved.id },
+  });
+  const replacement = await demoBackend.addOverride(user, {
+    eventId: 'transfer:canonical:sender:w>1>canonical:closer:d2',
+    action,
+  });
+  expect(await demoBackend.listOverrides(user)).toHaveLength(3);
+  expect(replacement.eventId).toBe('transfer:canonical:sender:w>1>canonical:closer:d2');
+});

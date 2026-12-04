@@ -42,6 +42,7 @@ import {
   listImports,
   listOverrides,
   loadLedgerWithImports,
+  loadTransferCandidates,
   overrideTargetExists,
   purgeUser,
   saveImport,
@@ -61,6 +62,7 @@ import {
   linkEarlierImportEntries,
   canLinkImportWarning,
   matchTransfers,
+  isCurrentTransfer,
   reportTransferMatches,
   readSourceRows,
   AmbiguousFormatError,
@@ -819,9 +821,12 @@ export function createApp(database: Database) {
       const { tenantId, keyName } = c.var.caller;
       const result = await tenant(c, async (tx) => {
         if (!(await getUser(tx, tenantId, userId))) return 'no_user' as const;
-        if (!(await overrideTargetExists(tx, tenantId, userId, body.eventId))) {
-          return 'no_event' as const;
-        }
+        // An undo can refer to a previously matched pair after the ledger changes.
+        const exists =
+          body.action.type !== 'revoke' && body.eventId.startsWith('transfer:')
+            ? isCurrentTransfer(await loadTransferCandidates(tx, tenantId, userId), body.eventId)
+            : await overrideTargetExists(tx, tenantId, userId, body.eventId);
+        if (!exists) return 'no_event' as const;
         return addOverride(tx, {
           tenantId,
           userId,
