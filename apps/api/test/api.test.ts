@@ -2226,6 +2226,74 @@ describe('saved calculation history', () => {
     });
   });
 
+  it('links a rejected Coinbase conversion to the trade imported from the same source', async () => {
+    const { key, tenantId } = await createApiKey(database, 'direct', 'coinbase-conversion-review');
+    const owner = await newUser(key);
+    const csv = [
+      'ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Notes',
+      'split,2025-01-01T00:00:00Z,Convert,ETH,1,USD,Converted 1 ETH to 1 234 SOL',
+      'other,2025-01-02T00:00:00Z,Convert,ETH,1,USD,Could not read note',
+    ].join('\n');
+    const id = 'coinbase:wallet:split';
+    const original = {
+      tenantId,
+      userId: owner,
+      accountName: 'wallet',
+      importerId: 'coinbase.transactions.csv.v2',
+      content: Buffer.from(csv),
+      filename: 'conversions.csv',
+      encoding: 'utf-8' as const,
+    };
+    await withTenant(database, tenantId, (tx) =>
+      saveImport(tx, {
+        ...original,
+        stats: { rows: 2, imported: 1, skipped: 0 },
+        warnings: [],
+        events: [
+          {
+            id,
+            kind: 'trade',
+            accountId: 'wallet',
+            timestamp: '2025-01-01T00:00:00Z',
+            sourceRef: 'line 2',
+            sent: { asset: 'ETH', quantity: '1' },
+            received: { asset: '234', quantity: '1' },
+          },
+        ],
+      }),
+    );
+    const upload = async (source: string) => {
+      const response = await importCsv(owner, source, 'wallet', key);
+      expect(response.status).toBe(201);
+      return ImportSchema.parse(await response.json());
+    };
+    const receipt = await upload(csv);
+    expect(receipt.upserted).toBe(0);
+    expect(receipt.warnings.map((w) => w.previousEventIds)).toEqual([[id], undefined]);
+    const stored = receipt.warnings.map(({ line, code, message }) => ({ line, code, message }));
+    const legacy = await withTenant(database, tenantId, (tx) =>
+      saveImport(tx, { ...original, stats: receipt.stats, warnings: stored, events: [] }),
+    );
+    const readSource = vi.spyOn(db, 'getImportSource');
+    try {
+      for (const saved of [receipt, legacy]) {
+        const response = await call(
+          'GET',
+          `/v1/users/${owner}/imports/${saved.importId}/warnings?code=unrecognized_row`,
+          { key },
+        );
+        expect(await response.json()).toMatchObject({ total: 2, data: receipt.warnings });
+        expect(readSource).toHaveBeenCalledTimes(saved === receipt ? 0 : 1);
+      }
+    } finally {
+      readSource.mockRestore();
+    }
+    expect((await upload(csv + '\n')).warnings.map((w) => w.previousEventIds)).toEqual([
+      undefined,
+      undefined,
+    ]);
+  });
+
   it('archives the stated fiat value and physical row of a Coinbase reward from a mixed upload', async () => {
     const owner = await newUser();
     const header =

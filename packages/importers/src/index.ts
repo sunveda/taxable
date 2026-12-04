@@ -160,18 +160,30 @@ export function readSourceRows(
 
 type EarlierSourceEvent = { id: string; sourceRef?: string | null | undefined };
 
+export function canLinkImportWarning(importerId: string, code: string): boolean {
+  if (importerId === bitflyerCsv.id) return code === 'unsupported_type';
+  return (
+    importerId === coinbaseCsv.id && (code === 'unrecognized_row' || code === 'invalid_number')
+  );
+}
+
 /** Return receipt links only when both a historical event ID and its recorded source line match. */
 export async function linkEarlierImportEntries<W extends { line: number | null; code: string }>(
   {
     warnings,
     priorEventIdsByLine,
-  }: { warnings: W[]; priorEventIdsByLine?: ImportResult['priorEventIdsByLine'] },
+    importer = bitflyerCsv,
+  }: {
+    importer?: { id: string };
+    warnings: W[];
+    priorEventIdsByLine?: ImportResult['priorEventIdsByLine'];
+  },
   findEntries: (ids: string[]) => EarlierSourceEvent[] | Promise<EarlierSourceEvent[]>,
 ): Promise<(W & { previousEventIds?: string[] })[]> {
   if (!priorEventIdsByLine?.size) return warnings;
   const candidates = new Set<string>();
   for (const { line, code } of warnings) {
-    if (line !== null && code === 'unsupported_type')
+    if (line !== null && canLinkImportWarning(importer.id, code))
       for (const id of priorEventIdsByLine.get(line) ?? []) candidates.add(id);
   }
   if (!candidates.size) return warnings;
@@ -179,7 +191,7 @@ export async function linkEarlierImportEntries<W extends { line: number | null; 
     (await findEntries([...candidates])).map(({ id, sourceRef }) => [id, sourceRef]),
   );
   return warnings.map((warning) => {
-    if (warning.line === null || warning.code !== 'unsupported_type') return warning;
+    if (warning.line === null || !canLinkImportWarning(importer.id, warning.code)) return warning;
     const ids = priorEventIdsByLine
       .get(warning.line)
       ?.filter((id) => existing.get(id) === `line ${warning.line}`);

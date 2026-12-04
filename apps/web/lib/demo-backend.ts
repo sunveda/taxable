@@ -323,7 +323,11 @@ export const demoBackend: Backend = {
     const review = record.earlierEntries;
     const data = review
       ? await linkEarlierImportEntries(
-          { warnings: rows, priorEventIdsByLine: review.candidates },
+          {
+            importer: { id: record.importerId },
+            warnings: rows,
+            priorEventIdsByLine: review.candidates,
+          },
           (ids) =>
             earlierSourceEvents(
               s,
