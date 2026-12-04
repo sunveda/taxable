@@ -16,6 +16,21 @@ export type Reconciliation = Omit<EngineComparison, 'form8949Worksheet'> & {
   form8949Worksheet?: EngineComparison['form8949Worksheet'];
 };
 
+export const statementIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+export function matchesStatementSnapshot(statement: Statement, id: string) {
+  return (
+    typeof statement?.id === 'string' &&
+    statementIdPattern.test(statement.id) &&
+    statement.id.toLowerCase() === id.toLowerCase() &&
+    Array.isArray(statement.lines) &&
+    statement.lines.length === statement.lineCount
+  );
+}
+
+export function statementFileStem(id: string, demo: boolean) {
+  return `${demo ? 'demo-' : ''}broker-statement-${id}`;
+}
+
 export const sampleStatementId = '00000000-0000-4000-8000-000000000109';
 export const statementAccount = /^[A-Za-z0-9._-]{1,64}$/;
 export function validStatementYear(year: number) {

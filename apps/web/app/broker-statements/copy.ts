@@ -24,6 +24,21 @@ export function brokerCopy(lang: Lang) {
       'Use sale for an individual sale or aggregate for an aggregate row. Use the ledger asset identifier, exact positive quantity, and YYYY-MM-DD dates. Enter the reported proceeds in USD. Leave an omitted basis blank and enter 0 for reported zero. Coverage accepts covered, noncovered or unknown. The last three columns are optional. For basis_reported use yes, no or blank.',
       '個別売却は sale、集計行は aggregate と記入します。台帳の資産ID、正確な正の数量、YYYY-MM-DD形式の日付、報告された米ドル建ての売却額を入力します。取得原価が未記載なら空欄、ゼロと記載されていれば 0 を入力します。coverage は covered、noncovered、unknown のいずれかです。末尾の3列は任意で、basis_reported は yes、no、または空欄です。',
     ),
+    snapshotId: label('Statement ID', '明細 ID'),
+    verifyStatement: label('Verify this statement offline', 'この明細をオフラインで検証'),
+    downloadSnapshot: label(
+      'Download normalized statement (JSON)',
+      '正規化済みの明細をダウンロード（JSON）',
+    ),
+    verifyFiles: label(
+      'Save the JSON and original CSV in the same folder. From the project root, set files to that folder and run the command.',
+      'JSON と元の CSV を同じフォルダーに保存します。プロジェクトのルートで files に保存先を設定し、コマンドを実行してください。',
+    ),
+    snapshotUnavailable: label(
+      'Could not verify the selected statement download.',
+      '選択した明細のダウンロード内容を確認できませんでした。',
+    ),
+    downloadSource: label('Download original statement CSV', '取り込んだ明細CSVをダウンロード'),
     source: label('Statement details', '明細の詳細'),
     coverage: label('Coverage', '対象区分'),
     basisReported: label('Basis reported', '取得原価の報告'),

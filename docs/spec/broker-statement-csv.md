@@ -4,11 +4,13 @@ Use the tenant API to keep a snapshot of the figures on a broker statement. The 
 
 ## Compare a statement in the web app
 
-Open **Import → US broker statements (1099-DA)**. With a configured API, select a normalized CSV, enter the ledger account alias and statement year, and choose **Save and compare**. To reopen a snapshot, search by the same account and year. The snapshot ID and source digest identify the imported version. The shared demo provides a fixed synthetic statement.
+Open **Import → US broker statements (1099-DA)**. With a configured API, select a normalized CSV, enter the ledger account alias and statement year, and choose **Save and compare**. To reopen a snapshot, search by the same account and year. The snapshot ID and source digest identify the imported version. Select **Download original statement CSV** beside the digest to retrieve that snapshot, including its original quoting, byte order mark if present, and line endings. Its SHA-256 checksum matches the digest on the page. The shared demo provides a fixed synthetic statement.
 
 The comparison runs a US calculation for the statement year and account evidence. It uses the US method and time zone from Settings when the active jurisdiction is US, or FIFO and the US rule pack's default zone otherwise. Check each source row's reported figures, ledger values and differences. Unpaired disposals refer to this statement only. Saved source rows are still visible if calculation fails.
 
 The comparison download includes the selected statement ID and calculation provenance. The accountant ZIP includes the normalized broker statement, its original upload digest, and CSVs for the reported source lines, the comparison, unpaired ledger disposals, and the draft worksheet when available. Rows that require review include their reason and leave worksheet amounts blank.
+
+On the statement page, **Verify this statement offline** provides the normalized JSON and a command with the selected statement ID, full SHA-256 and both download filenames. Download the original CSV from the same page. Both links check the checksum shown for that snapshot. The files remain available when ledger comparison is unavailable. Run the command from the project root after setting the download folder. The verifier checks the original bytes and every normalized row. The demo filenames start with `demo-`.
 
 ## Prepare a CSV
 
@@ -39,6 +41,8 @@ scope='account=demo-broker&taxYear=2026'
 statement_id=$(curl --fail-with-body --silent --show-error \
   -H "Authorization: Bearer $SVDT_API_KEY" -H 'Content-Type: text/csv' \
   --data-binary @docs/examples/broker-statement-1099-da.csv "$statements?$scope" | jq -er .id)
+curl --fail --silent --show-error -H "Authorization: Bearer $SVDT_API_KEY" \
+  "$statements/$statement_id/source" -o "broker-statement-$statement_id.csv"
 curl --fail-with-body -H "Authorization: Bearer $SVDT_API_KEY" "$statements/$statement_id"
 curl --fail-with-body -H "Authorization: Bearer $SVDT_API_KEY" "$statements?$scope"
 ```

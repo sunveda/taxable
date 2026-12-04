@@ -1,8 +1,13 @@
 import { CalculationInputLinks } from '../../calculation-input-links';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import type { Statement, Reconciliation } from '../../../lib/broker-statements';
-import { ApiError, type Calculation } from '../../../lib/api-types';
+import {
+  matchesStatementSnapshot,
+  statementFileStem,
+  type Statement,
+  type Reconciliation,
+} from '../../../lib/broker-statements';
+import { ApiError, snapshotIdPattern, type Calculation } from '../../../lib/api-types';
 import { calculateForSession } from '../../../lib/calculation-inputs';
 import { getBackend } from '../../../lib/backend';
 import { t, type Lang } from '../../../lib/i18n';
@@ -20,6 +25,13 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
     statement = await backend.getStatement(session.userId, id);
   } catch (error) {
     if (error instanceof ApiError && (error.status === 400 || error.status === 404)) notFound();
+    return (
+      <p role="alert" className="notice error">
+        {tr.unavailable}
+      </p>
+    );
+  }
+  if (!matchesStatementSnapshot(statement, id) || !snapshotIdPattern.test(statement.sha256)) {
     return (
       <p role="alert" className="notice error">
         {tr.unavailable}
@@ -52,6 +64,9 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
   const disposals = new Map(calc?.disposals.map((d) => [d.id, d]));
   const demo = backend.mode === 'demo';
   const report = t(session.lang).report;
+  const filename = statementFileStem(statement.id, demo);
+  const downloadPath = '/broker-statements/' + encodeURIComponent(statement.id);
+  const checksum = '?sha256=' + statement.sha256;
   return (
     <>
       <Link
@@ -80,8 +95,31 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
         {statement.accountName} · {statement.taxYear} · {tr.rows} {statement.lineCount}
       </p>
       <p className="small report-download">
+        {tr.snapshotId} <code>{statement.id}</code>
+        <br />
         SHA-256 <code>{statement.sha256}</code>
+        <br />
+        <a href={downloadPath + '/source' + checksum} download>
+          {tr.downloadSource}
+        </a>
       </p>
+      <details className="report-download">
+        <summary>{tr.verifyStatement}</summary>
+        <p>
+          <a href={downloadPath + '/snapshot' + checksum} download>
+            {tr.downloadSnapshot}
+          </a>
+        </p>
+        <p>{tr.verifyFiles}</p>
+        <pre className="verification-commands">
+          <code>
+            {[
+              'files="$HOME/Downloads"',
+              `pnpm --filter @svdt/api --silent report check-broker-statement "$files/${filename}.json" "$files/${filename}.csv" ${statement.id} ${statement.sha256}`,
+            ].join('\n')}
+          </code>
+        </pre>
+      </details>
       {demo && <p className="notice">{tr.demo}</p>}
       {matched && calc ? (
         <section className="card report-download">
