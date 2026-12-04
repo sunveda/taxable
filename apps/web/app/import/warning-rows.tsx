@@ -6,10 +6,12 @@ export const WARNINGS_PER_PAGE = 50;
 
 export function WarningRows({
   warnings,
+  offset,
   account,
   lang,
 }: {
   warnings: ImportWarning[];
+  offset?: number;
   account: string;
   lang: Lang;
 }) {
@@ -17,7 +19,11 @@ export function WarningRows({
   return (
     <ul className="small">
       {warnings.map((warning, i) => (
-        <li key={i}>
+        <li
+          key={i}
+          id={offset === undefined ? undefined : `warning-${offset + i + 1}`}
+          tabIndex={offset === undefined ? undefined : -1}
+        >
           <strong>{tr.line(warning.line)}</strong> · <code>{warning.code}</code> · {warning.message}
           {warning.previousEventIds?.map((eventId) => (
             <div key={eventId}>

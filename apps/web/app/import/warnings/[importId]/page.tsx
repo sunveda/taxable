@@ -124,7 +124,12 @@ export default async function SavedWarnings({
               <span>{tr.warningRange(offset + 1, offset + result.data.length, result.total)}</span>
               {page < last && <Link href={href(page + 1)}>{tr.nextWarnings}</Link>}
             </div>
-            <WarningRows warnings={result.data} account={result.accountName} lang={session.lang} />
+            <WarningRows
+              offset={offset}
+              warnings={result.data}
+              account={result.accountName}
+              lang={session.lang}
+            />
           </>
         ) : (
           <p className="empty">{code ? tr.noMatchingWarnings : tr.noWarnings}</p>
