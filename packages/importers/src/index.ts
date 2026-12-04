@@ -8,7 +8,7 @@ import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from './
 
 export * from './types';
 export { coinbaseConversionReviewLines } from './formats/coinbase';
-export { bitflyerAssetLockLines } from './formats/japan';
+export { bitflyerAssetLockLines, bitflyerAssetLockReviews } from './formats/japan';
 export { decodeText };
 export {
   matchTransfers,

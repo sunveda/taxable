@@ -48,3 +48,25 @@ it('requires known Coinbase evidence and unambiguous type and notes headings', (
     expect(html).not.toContain('class="notice warn"');
   }
 });
+
+it.each([
+  ['en', 'multiple remarks columns'],
+  ['ja', '備考欄が複数'],
+] as const)('explains ambiguous bitFlyer remarks in %s and displays both cells', (lang, text) => {
+  const html = renderToStaticMarkup(
+    <OriginalRows
+      lang={lang}
+      row={{
+        filename: 'bitflyer.csv',
+        importerId: 'bitflyer.trade-history.csv.v1',
+        sourceRows: {
+          header: ['備考', ' 備考 '],
+          rows: [{ line: 7, fields: ['ordinary', 'AssetLock Start'] }],
+        },
+      }}
+    />,
+  );
+  expect(html).toContain(text);
+  expect(html).toContain('<td style="white-space:pre-wrap">ordinary</td>');
+  expect(html).toContain('<td style="white-space:pre-wrap">AssetLock Start</td>');
+});

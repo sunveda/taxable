@@ -1,4 +1,4 @@
-import { bitflyerAssetLockLines, coinbaseConversionReviewLines } from '@svdt/importers';
+import { bitflyerAssetLockReviews, coinbaseConversionReviewLines } from '@svdt/importers';
 import type { EventRow } from '../lib/api-types';
 import { t, type Lang } from '../lib/i18n';
 
@@ -18,9 +18,11 @@ export function OriginalRows({
     <section className="card">
       <h2>{tr.originalRows}</h2>
       {source &&
-        bitflyerAssetLockLines(row.importerId, source).map((line) => (
+        bitflyerAssetLockReviews(row.importerId, source).map(({ line, code }) => (
           <p className="notice warn" key={line}>
-            {tr.assetLockReview(line)}
+            {code === 'bitflyer_ambiguous_remarks'
+              ? tr.assetLockAmbiguous(line)
+              : tr.assetLockReview(line)}
           </p>
         ))}
       {source &&
