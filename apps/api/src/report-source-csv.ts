@@ -21,5 +21,9 @@ export function checkSourceCsv(evidence: unknown, bytes: Uint8Array) {
   const matching = records.filter(({ line }) => line > header.line && lines.has(line));
   if (!isDeepStrictEqual(matching, sourceRows.rows))
     throw new Error('Archived CSV lines or fields do not match the original file.');
-  return { sha256, rowCount: matching.length };
+  return {
+    sha256,
+    rowCount: matching.length,
+    recordStartLines: matching.map((record) => record.line),
+  };
 }

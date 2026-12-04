@@ -58,7 +58,14 @@ it('prints one result only when the report ID, figure and original CSV all match
     writeFileSync(evidencePath, JSON.stringify(evidence));
     const valid = run(reportId);
     expect(valid.status, valid.stderr).toBe(0);
-    expect(JSON.parse(valid.stdout)).toEqual({ reportId, eventId, ...figure, sha256, rowCount: 1 });
+    expect(JSON.parse(valid.stdout)).toEqual({
+      reportId,
+      eventId,
+      ...figure,
+      sha256,
+      rowCount: 1,
+      recordStartLines: [2],
+    });
     expect(run(reportId, sha256).stdout).toBe(valid.stdout);
     expectFailure('0'.repeat(64), /expected ID/);
     writeFileSync(evidencePath, JSON.stringify({ ...evidence, figure: { ...figure, value: '1' } }));

@@ -22,10 +22,15 @@ const evidence = {
 
 describe('check the CSV behind a saved figure offline', () => {
   it('checks exact bytes and positional fields for nonconsecutive physical records', () => {
-    expect(checkSourceCsv(evidence, csv)).toEqual({ sha256: evidence.sha256, rowCount: 2 });
+    expect(checkSourceCsv(evidence, csv)).toEqual({
+      sha256: evidence.sha256,
+      rowCount: 2,
+      recordStartLines: [4, 7],
+    });
     expect(checkSourceCsv({ ...evidence, figure: { path: '/income/0/value' } }, csv)).toEqual({
       sha256: evidence.sha256,
       rowCount: 2,
+      recordStartLines: [4, 7],
     });
   });
 
@@ -61,6 +66,6 @@ describe('check the CSV behind a saved figure offline', () => {
         },
         original,
       ),
-    ).toEqual({ sha256, rowCount: 1 });
+    ).toEqual({ sha256, rowCount: 1, recordStartLines: [2] });
   });
 });

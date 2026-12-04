@@ -134,7 +134,7 @@ The combined check takes the figure evidence, saved calculation, original CSV, e
 pnpm --filter @svdt/api --silent report check-evidence evidence.json report.json original.csv EXPECTED_REPORT_ID EXPECTED_CSV_SHA256
 ```
 
-Use the report ID and CSV SHA-256 from the saved figure page or from your own records. Including the checksum detects a replacement CSV even if its accompanying evidence lists the replacement’s checksum. Existing four-argument commands compare the CSV with the checksum inside the evidence file. A successful check prints a single JSON object with the figure path, value, unit, report and transaction IDs, original CSV SHA-256 and checked row count. Any mismatch exits nonzero and leaves standard output empty.
+Use the report ID and CSV SHA-256 from the saved figure page or from your own records. Including the checksum detects a replacement CSV even if its accompanying evidence lists the replacement’s checksum. Existing four-argument commands compare the CSV with the checksum inside the evidence file. A successful check prints a single JSON object with the figure path, value, unit, report and transaction IDs, original CSV SHA-256, checked row count and the physical start line of each checked record (`recordStartLines`). Any mismatch exits nonzero and leaves standard output empty.
 
 To check the original CSV against a downloaded evidence file, run this command offline from the repository root. Pass the original export, including its encoding and line endings.
 
@@ -142,7 +142,7 @@ To check the original CSV against a downloaded evidence file, run this command o
 pnpm --filter @svdt/api --silent report check-source-csv evidence.json original.csv
 ```
 
-The command prints the matching SHA-256 and number of checked rows as JSON. It exits with a failure if the file bytes, positional headers, record start lines or listed cells differ. It works with event-only and figure-linked downloads. Its scope is the supplied CSV and the rows listed in the evidence. To verify the saved calculation, use the separate report verification command with an independently retained report ID.
+The command prints the matching SHA-256, the number of checked rows and their one-based physical start lines in file order. For example, `"recordStartLines": [4, 7]` points to the two records beginning on lines 4 and 7. A quoted field can span multiple physical lines. It exits with a failure if the file bytes, positional headers, record start lines or listed cells differ. It works with event-only and figure-linked downloads. Its scope is the supplied CSV and the rows listed in the evidence. To verify the saved calculation, use the separate report verification command with an independently retained report ID.
 
 Use the saved calculation JSON to check the figure in an evidence download.
 
