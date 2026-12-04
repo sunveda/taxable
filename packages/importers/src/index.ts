@@ -88,6 +88,24 @@ export {
   type LedgerExportRow,
 } from './ledger-export';
 
+/** Original decoded CSV fields at the physical record starts named by this ledger event. */
+export function readSourceRows(
+  content: Uint8Array,
+  importerId: string,
+  sourceRef?: string,
+): { header: string[]; rows: { line: number; fields: string[] }[] } | null {
+  const match = /^lines? (\d+(?:,\s*\d+)*)$/.exec(sourceRef ?? '');
+  const importer = csvImporters.find((candidate) => candidate.id === importerId);
+  if (!match || !importer) return null;
+  const wanted = new Set(match[1]!.split(',').map(Number));
+  const records = parseCsvRecords(decodeText(content).text);
+  const header = records[findHeaderIndex(records, importer.requiredColumns)];
+  if (!header) return null;
+  const rows = records.filter((row) => row.line > header.line && wanted.has(row.line));
+  if (rows.length !== wanted.size) return null;
+  return { header: header.fields, rows };
+}
+
 /** Return receipt links only when both a historical event ID and its recorded source line match. */
 export async function linkEarlierImportEntries(
   { warnings, priorEventIdsByLine }: ImportResult,
@@ -105,22 +123,4 @@ export async function linkEarlierImportEntries(
       ?.filter((id) => existing.get(id) === `line ${warning.line}`);
     return ids?.length ? { ...warning, previousEventIds: ids } : warning;
   });
-}
-
-/** Original decoded CSV fields at the physical record starts named by this ledger event. */
-export function readSourceRows(
-  content: Uint8Array,
-  importerId: string,
-  sourceRef?: string,
-): { header: string[]; rows: { line: number; fields: string[] }[] } | null {
-  const match = /^lines? (\d+(?:,\s*\d+)*)$/.exec(sourceRef ?? '');
-  const importer = csvImporters.find((candidate) => candidate.id === importerId);
-  if (!match || !importer) return null;
-  const wanted = new Set(match[1]!.split(',').map(Number));
-  const records = parseCsvRecords(decodeText(content).text);
-  const header = records[findHeaderIndex(records, importer.requiredColumns)];
-  if (!header) return null;
-  const rows = records.filter((row) => row.line > header.line && wanted.has(row.line));
-  if (rows.length !== wanted.size) return null;
-  return { header: header.fields, rows };
 }

@@ -25,12 +25,12 @@ export interface ImportContext {
 }
 
 export interface ImportResult {
-  /** Candidate IDs earlier importers could generate for a currently excluded physical line. */
-  priorEventIdsByLine?: ReadonlyMap<number, readonly string[]>;
   events: LedgerEvent[];
   warnings: ImportWarning[];
   /** Data rows read, rows turned into events, and rows intentionally skipped (e.g. fiat deposits). */
   stats: { rows: number; imported: number; skipped: number };
+  /** Candidate IDs earlier importers could generate for a currently excluded physical line. */
+  priorEventIdsByLine?: ReadonlyMap<number, readonly string[]>;
 }
 
 /**
