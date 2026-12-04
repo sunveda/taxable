@@ -797,6 +797,29 @@ describe('Japan: bitFlyer', () => {
     expect(result.events.map((event) => event.sourceRef)).toEqual(['line 5', 'line 6']);
   });
 
+  it('flags negative crypto fee valuations and still imports standalone signed yen fees', () => {
+    const rows = [
+      '2025/01/01 12:00:00,BTC/JPY,買い,,JPY,-150000,-0.00001,1,BTC,0.01,-150,,,,',
+      '2025/01/02 12:00:00,BTC,外部送付,,BTC,-0.003,-0.0001,17000000,,,-1700,,,,',
+      '2025/01/03 12:00:00,BTC/JPY,買い,,JPY,-150000,-0.00001,1,BTC,0.01,150,,,,',
+      '2025/01/04 12:00:00,JPY,手数料,,JPY,0,0,,,,-150,,,,',
+      '2025/01/05 12:00:00,BTC/JPY,買い,,JPY,-150000,-0.00001,1,BTC,0.01,-0.00,,,,',
+    ];
+    const result = importCsv([header15, ...rows].join('\n'), { accountId: 'wallet' });
+    expect(result.warnings.map((w) => [w.line, w.code])).toEqual([
+      [2, 'invalid_number'],
+      [3, 'invalid_number'],
+    ]);
+    for (const warning of result.warnings) expect(warning.message).toContain('手数料(JPY)');
+    expect(result.stats).toEqual({ rows: 5, imported: 3, skipped: 0 });
+    expect(result.events).toMatchObject([
+      { kind: 'trade', fee: { asset: 'BTC', value: { amount: '150', currency: 'JPY' } } },
+      { kind: 'fee', fee: { asset: 'fiat:JPY', quantity: '150' } },
+      { kind: 'trade', fee: { asset: 'BTC', quantity: '0.00001' } },
+    ]);
+    expect(result.events[2]).not.toHaveProperty('fee.value');
+  });
+
   it('warns on an invalid yen rate without dropping other valid withdrawals', () => {
     const csv = [
       '取引日時,通貨,取引種別,取引価格,通貨1,通貨1数量,手数料,通貨1の対円レート,通貨2,通貨2数量,自己・媒介,注文 ID,備考',

@@ -300,7 +300,8 @@ export const bitflyerCsv: CsvImporter = {
       if (!feeQty.isZero()) {
         let feeAsset = c1;
         const pair = (cells['通貨'] ?? '').split(/[/／]/);
-        if (legs.length === 2 && pair.length > 1) {
+        const hasTradePair = legs.length === 2 && pair.length > 1;
+        if (hasTradePair) {
           const [base, quote] = pair.map(normalizeTicker);
           const first = normalizeTicker(c1);
           const second = normalizeTicker(c2);
@@ -318,13 +319,24 @@ export const bitflyerCsv: CsvImporter = {
             continue;
           }
           feeAsset = base;
-        } else {
+        }
+        const cryptoFee = !isFiatTicker(feeAsset);
+        if (cryptoFee && feeJpy.lt(0)) {
+          warnings.push({
+            line,
+            code: 'invalid_number',
+            message:
+              '暗号資産手数料の「手数料(JPY)」が負の値です (negative JPY valuation for a crypto fee).',
+          });
+          continue;
+        }
+        if (!hasTradePair) {
           warnings.push({ line, code: 'assumption', message: '手数料 assumed to be in 通貨1.' });
         }
         fee = {
           asset: feeAsset,
           quantity: feeQty,
-          ...(!isFiatTicker(feeAsset) && !feeJpy.isZero() && { valueJpy: feeJpy }),
+          ...(cryptoFee && !feeJpy.isZero() && { valueJpy: feeJpy }),
         };
       } else if (!feeJpy.isZero()) {
         fee = { asset: 'JPY', quantity: feeJpy };
