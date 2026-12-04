@@ -74,6 +74,7 @@ describe('archived accountant package', () => {
     expect(getStatementSource).toHaveBeenCalledTimes(1);
     expect(getStatementSource).toHaveBeenCalledWith('owner', statement.id);
     const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
+    expect(strFromU8(files['README.txt']!)).toContain('check-report-broker-statement');
     expect(JSON.parse(strFromU8(files['worksheet-statements.json']!))).toEqual([statement]);
     expect(JSON.parse(strFromU8(files['broker-statement.json']!))).toEqual(statement);
   });
