@@ -26,6 +26,10 @@ export const ErrorSchema = z
         .optional()
         .describe('Starting line of the affected CSV header or record'),
       column: z.string().optional().describe('Repeated CSV column name'),
+      matchingImporterIds: z
+        .array(z.string())
+        .optional()
+        .describe('Choices when multiple importers match equally well'),
     }),
   })
   .openapi('Error');

@@ -152,7 +152,13 @@ function httpBackend(base: string, key: string): Backend {
     });
     if (!res.ok) {
       const err = (await res.json().catch(() => null)) as {
-        error?: { code?: string; message?: string; line?: number; column?: string };
+        error?: {
+          code?: string;
+          message?: string;
+          line?: number;
+          column?: string;
+          matchingImporterIds?: string[];
+        };
       } | null;
       throw new ApiError(
         res.status,
@@ -160,6 +166,7 @@ function httpBackend(base: string, key: string): Backend {
         err?.error?.message ?? `API ${res.status}`,
         err?.error?.line,
         err?.error?.column,
+        err?.error?.matchingImporterIds,
       );
     }
     return res;

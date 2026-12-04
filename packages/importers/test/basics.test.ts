@@ -95,6 +95,16 @@ describe('CSV parsing', () => {
     ]);
   });
 
+  it('chooses the more specific complete header even when canonical matches too', () => {
+    const csv = [
+      'timestamp,type,txid,refid,time,asset,amount,fee',
+      '2025-01-01T00:00:00Z,deposit,L1,D1,2025-01-01 00:00:00,ETH,2,0',
+    ].join('\n');
+    const result = importCsv(csv, { accountId: 'wallet' });
+    expect(result.importer.id).toBe('kraken.ledgers.csv.v1');
+    expect(result.events).toMatchObject([{ received: { asset: 'ETH', quantity: '2' } }]);
+  });
+
   it('rejects files no importer recognizes', () => {
     expect(() => importCsv('foo,bar\n1,2', { accountId: 'x' })).toThrow(UnknownFormatError);
   });

@@ -141,6 +141,45 @@ describe('meta', () => {
   });
 });
 
+it('asks which equally specific exchange format to use before creating ledger entries', async () => {
+  const owner = await newUser();
+  const csv = [
+    '取引日時,取引種別,増加通貨名,増加数量,減少通貨名,減少数量,通貨1,通貨1数量,通貨2,通貨2数量,timestamp,type',
+    '2025/01/01 12:00:00,受取,BTC,1,,,ETH,2,,,2025-01-01T00:00:00Z,deposit',
+  ].join('\n');
+  const response = await importCsv(owner, csv);
+  expect(response.status).toBe(422);
+  const formats = ['jp.industry-standard.csv.v1', 'bitflyer.trade-history.csv.v1'];
+  expect(await response.json()).toMatchObject({
+    error: { code: 'ambiguous_format', matchingImporterIds: formats },
+  });
+  for (const collection of ['imports', 'events']) {
+    expect(await (await call('GET', `/v1/users/${owner}/${collection}`)).json()).toMatchObject({
+      data: [],
+    });
+  }
+  for (const [importerId, asset, quantity] of [
+    [formats[0], 'BTC', '1'],
+    [formats[1], 'ETH', '2'],
+  ]) {
+    const retry = await call(
+      'POST',
+      `/v1/users/${owner}/imports?account=${asset}&importerId=${importerId}`,
+      { body: csv },
+    );
+    expect(retry.status).toBe(201);
+    expect(await retry.json()).toMatchObject({
+      importer: { id: importerId },
+      upserted: 1,
+      warnings: [],
+    });
+    const ledger = await call('GET', `/v1/users/${owner}/events?account=${asset}`);
+    expect(await ledger.json()).toMatchObject({
+      data: [{ event: { received: { asset, quantity } } }],
+    });
+  }
+});
+
 it('explains the selected format when a different supported file is uploaded', async () => {
   const user = await newUser();
   const url = `/v1/users/${user}/imports?account=wallet&importerId=kraken.ledgers.csv.v1`;
