@@ -1,3 +1,4 @@
+import { savedReportFilename } from '../download-filenames';
 import { ApiError, snapshotIdPattern } from '../../../../../lib/api-types';
 import { getBackend } from '../../../../../lib/backend';
 import { getSession } from '../../../../../lib/session';
@@ -13,7 +14,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       headers: {
         ...headers,
         'Content-Type': 'application/json',
-        'Content-Disposition': 'attachment; filename="svdt-' + id + '.json"',
+        'Content-Disposition': `attachment; filename="${savedReportFilename(id)}"`,
       },
     });
   } catch (error) {

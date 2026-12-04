@@ -7,6 +7,7 @@ import {
   type ArchivedSourceRows,
   type Calculation,
 } from '../../../../../lib/api-types';
+import { savedReportFilename, sourceEvidenceFilename } from '../download-filenames';
 import { getSession } from '../../../../../lib/session';
 import { t } from '../../../../../lib/i18n';
 import { AverageBasisEvidence } from '../../../average-basis';
@@ -209,6 +210,25 @@ export default async function SavedFigures({
               <p>
                 SHA-256 <code className="figure-id">{selectedSource.sha256}</code>
               </p>
+              <details>
+                <summary>{tr.verifyOffline}</summary>
+                <p>
+                  <a href={`/report/saved/${id}/download`}>{tr.downloadVerificationReport}</a>
+                </p>
+                <p>{tr.verifyOfflineFiles}</p>
+                <pre className="verification-commands">
+                  <code>
+                    {[
+                      'files="$HOME/Downloads"',
+                      'csv="$files/original.csv"',
+                      `evidence="$files/${sourceEvidenceFilename(id, selectedSource.eventId, figure.path)}"`,
+                      `report="$files/${savedReportFilename(id)}"`,
+                      'pnpm --filter @svdt/api --silent report check-figure "$evidence" "$report"',
+                      'pnpm --filter @svdt/api --silent report check-source-csv "$evidence" "$csv"',
+                    ].join('\n')}
+                  </code>
+                </pre>
+              </details>
             </>
           ) : (
             <p role="alert">{tr.sourceError}</p>
