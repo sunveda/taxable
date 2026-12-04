@@ -14,7 +14,7 @@ describe('#3 bitFlyer: a crypto fee stays crypto', () => {
       kind: 'trade',
       fee: { asset: 'BTC', quantity: '0.00001', value: { amount: '150', currency: 'JPY' } },
     });
-    expect(r.warnings.map((w) => w.code)).toEqual(['assumption']);
+    expect(r.warnings).toEqual([]);
   });
 });
 
