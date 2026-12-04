@@ -285,6 +285,41 @@ describe('Coinbase', () => {
     expect(r.warnings.map((w) => [w.line, w.code])).toEqual([[13, 'unknown_type']]);
     expect(r.stats).toEqual({ rows: 10, imported: 7, skipped: 2 });
   });
+
+  it('preserves precise conversion amounts and flags ambiguous or zero amounts on either leg', () => {
+    const header = 'ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Notes';
+    const row = (id: string, sent: string, received: string) =>
+      `${id},2025-01-01T00:00:00Z,Convert,ETH,1,USD,"Converted ${sent} ETH to ${received} SOL"`;
+    const result = importCsv(
+      [
+        header,
+        row('grouped', '1,234.000000000000000001', '1,234,567.25'),
+        row('comma-decimal', '0,25', '1'),
+        row('short-group', '2', '12,34'),
+        row('fraction-group', '1.23,456', '1'),
+        row('zero-sent', '0.00', '1'),
+        row('zero-received', '2', '0'),
+        row('fraction', '.5', '.002'),
+      ].join('\n'),
+      { accountId: 'cb' },
+    );
+    expect(result.events).toMatchObject([
+      {
+        id: 'coinbase:cb:grouped',
+        sent: { quantity: '1234.000000000000000001' },
+        received: { quantity: '1234567.25' },
+      },
+      { id: 'coinbase:cb:fraction', sent: { quantity: '0.5' }, received: { quantity: '0.002' } },
+    ]);
+    expect(result.warnings.map(({ line, code }) => [line, code])).toEqual([
+      [3, 'invalid_number'],
+      [4, 'invalid_number'],
+      [5, 'invalid_number'],
+      [6, 'invalid_number'],
+      [7, 'invalid_number'],
+    ]);
+    expect(result.stats).toEqual({ rows: 7, imported: 2, skipped: 0 });
+  });
 });
 
 describe('Kraken ledgers', () => {

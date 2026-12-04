@@ -1,4 +1,4 @@
-import type { AssetAmount, LedgerEvent } from '@svdt/domain';
+import { fiatCurrency, type AssetAmount, type LedgerEvent } from '@svdt/domain';
 import { isFiatTicker, normalizeTicker } from '../assets';
 import type { CsvTable } from '../csv';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from '../types';
@@ -45,7 +45,14 @@ const INTERNAL = new Set([
   'retail eth2 deprecation',
 ]);
 
-const CONVERT_NOTE = /Converted\s+([\d.,]+)\s+(\S+)\s+to\s+([\d.,]+)\s+(\S+)/i;
+const CONVERT_NOTE = /\bConverted\s+(\S+)\s+(\S+)\s+to\s+(\S+)\s+(\S+)/i;
+const CONVERT_QUANTITY = /^(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)$/;
+
+function conversionQuantity(raw: string) {
+  if (!CONVERT_QUANTITY.test(raw)) return null;
+  const quantity = parseAmount(raw);
+  return quantity?.greaterThan(0) ? quantity : null;
+}
 
 export const coinbaseCsv: CsvImporter = {
   id: 'coinbase.transactions.csv.v2',
@@ -170,7 +177,7 @@ export const coinbaseCsv: CsvImporter = {
           `Unknown Coinbase transaction type "${type}"; row not imported.`,
         );
 
-      const fiatQuote = isFiatTicker(priceCurrency);
+      const fiatQuote = fiatCurrency(normalizeTicker(priceCurrency));
       if (fiatQuote) {
         if (cells['Subtotal'] && !subtotal)
           return warn('invalid_number', 'Subtotal is not a number.');
@@ -179,16 +186,21 @@ export const coinbaseCsv: CsvImporter = {
       }
       const valued = (a: AssetAmount): AssetAmount =>
         rowValue && fiatQuote
-          ? { ...a, value: { amount: rowValue.toFixed(), currency: priceCurrency.toUpperCase() } }
+          ? { ...a, value: { amount: rowValue.toFixed(), currency: fiatQuote } }
           : a;
       if (t === 'convert') {
         const m = CONVERT_NOTE.exec(cells['Notes'] ?? '');
-        const sentQty = m ? parseAmount(m[1]) : null;
-        const recvQty = m ? parseAmount(m[3]) : null;
-        if (!m || !sentQty || !recvQty)
+        if (!m)
           return warn(
             'unrecognized_row',
             'Convert row: could not read "Converted X A to Y B" from Notes.',
+          );
+        const sentQty = conversionQuantity(m[1]!);
+        const recvQty = conversionQuantity(m[3]!);
+        if (!sentQty || !recvQty)
+          return warn(
+            'invalid_number',
+            `Convert row: the ${!sentQty ? 'sent' : 'received'} amount in Notes must be positive. Use a decimal point and commas only for thousands.`,
           );
         events.push({
           kind: 'trade',
