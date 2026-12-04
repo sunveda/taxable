@@ -76,8 +76,10 @@ export default async function SavedFigures({
   if (!figure || figure.reportId !== id || figure.path !== path) return invalid;
   const sourceRef = figure.sourceTransactions.find((s) => s.eventId === event);
   let source: ArchivedSourceRows | null = null;
-  if (event && sourceRef?.archivedSourceHref)
-    source = await backend.savedSource(userId, id, event).catch(() => null);
+  if (event && sourceRef?.archivedSourceHref) {
+    const archived = await backend.savedSource(userId, id, event).catch(() => null);
+    if (archived?.eventId === event) source = archived;
+  }
   const disposal = figure.disposal;
   return (
     <>
@@ -152,11 +154,13 @@ export default async function SavedFigures({
           <ul>
             {figure.sourceTransactions.map((row) => (
               <li key={row.eventId}>
-                <code>{row.eventId}</code>
+                <code className="figure-id">{row.eventId}</code>
                 {' · '}
                 {row.archivedSourceHref && (
                   <>
                     <Link
+                      id={source?.eventId === row.eventId ? 'selected-source' : undefined}
+                      aria-current={source?.eventId === row.eventId ? 'location' : undefined}
                       prefetch={false}
                       href={{
                         pathname,
@@ -182,8 +186,13 @@ export default async function SavedFigures({
       )}
       {event !== undefined && (
         <div id="original-rows">
-          {source && source.eventId === event ? (
+          {source ? (
             <>
+              <p>
+                <a href="#selected-source">
+                  {tr.sourceTransaction} <code className="figure-id">{source.eventId}</code>
+                </a>
+              </p>
               <OriginalRows row={source} lang={lang} />
               <p>
                 <a
