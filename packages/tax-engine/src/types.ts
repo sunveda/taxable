@@ -73,6 +73,7 @@ export interface OverrideOutcome {
 
 /** A ready-to-apply override the fix queue can offer as a one-tap resolution. */
 export interface SuggestedResolution {
+  referenceQuote?: PriceQuote;
   override: { eventId: EventId; action: OverrideAction };
   /** 0–1: how likely this is the right answer. A heuristic, not a probability. */
   confidence: number;

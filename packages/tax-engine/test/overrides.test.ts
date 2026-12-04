@@ -51,6 +51,7 @@ describe('suggested resolutions', () => {
         eventId: airdrop.id,
         action: { type: 'set_unit_price', asset: 'XYZ', unitPrice: '5' },
       },
+      referenceQuote: prices[0],
       confidence: 0.4, // quote is about a week away
       params: { quotedAt: '2025-03-25T00:00:00Z' },
     });
@@ -60,6 +61,20 @@ describe('suggested resolutions', () => {
     expect(after.issues.filter((i) => i.kind === 'missing_price')).toEqual([]);
     expect(s(after.income[0]!.value)).toBe('500');
     expect(after.overrides.map((o) => o.status)).toEqual(['applied']);
+  });
+
+  it('keeps the original FX quote separate from the derived per-asset suggestion', () => {
+    const fx = quote('fiat:EUR', 'USD', '2025-03-25T00:00:00Z', '1.25');
+    const event = income('2025-04-01T15:00:00Z', 'w', 'airdrop', amt('2', 'XYZ', ['40', 'EUR']));
+    const providerRow = { ...fx, providerMetadata: 'internal' };
+    const result = run({ events: [event], prices: [providerRow] });
+    const proposal = result.issues.find((i) => i.kind === 'missing_price')!.suggestedResolution!;
+    expect(proposal.override.action).toEqual({
+      type: 'set_unit_price',
+      asset: 'XYZ',
+      unitPrice: '25',
+    });
+    expect(proposal.referenceQuote).toEqual(fx);
   });
 
   it('offers no price suggestion when there is no quote at all', () => {

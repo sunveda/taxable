@@ -170,7 +170,7 @@ type Issue = {
 
   With no quote at all, the impact is unknown.
 - **Suggested resolutions** are offered only where there is a defensible default. Each is a ready-to-apply override (§8.1), so accepting it is one tap:
-  - `missing_price` → `set_unit_price` at the nearest quote. Confidence by the quote's distance in time: ≤ 1 day 0.8, ≤ 7 days 0.6, ≤ 30 days 0.4, else 0.2. None when there is no quote. On Overview and in the fix queue, the suggested price shows the quote date and time in the report’s time zone. The timestamp retains its original offset and precision in the HTML time element.
+  - `missing_price` → `set_unit_price` at the nearest quote. Confidence by the quote's distance in time: ≤ 1 day 0.8, ≤ 7 days 0.6, ≤ 30 days 0.4, else 0.2. None when there is no quote. On Overview and in the fix queue, the suggested price shows the quote date and time in the report’s time zone. The timestamp retains its original offset and precision in the HTML time element. Engine 0.8.0 also includes the reference quote’s source, asset, original unit price, reporting currency and timestamp in the suggestion. When a stated fiat value was converted, the UI labels the original exchange rate separately from the proposed price per asset.
   - `unmatched_withdrawal` → `classify_withdrawal: own_wallet` (§4's default), confidence 0.5.
   - None for `missing_basis`, `negative_balance` and the rest: only the user knows what they paid or what history is missing, and a guess could understate tax.
 - Dust-level issues are auto-resolved with the default resolution and logged. _(Not built yet.)_

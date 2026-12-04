@@ -21,7 +21,7 @@ import type {
   SuggestedResolution,
   ValuationSource,
 } from './types';
-import type { Valuer } from './valuation';
+import { reportQuote, type Valuer } from './valuation';
 
 /**
  * Effects describe what an event does to holdings, independent of current basis state.
@@ -187,9 +187,10 @@ function missingPrice(
               eventId,
               action: { type: 'set_unit_price', asset: amount.asset, unitPrice },
             },
+            referenceQuote: reportQuote(detail.quote),
             confidence: priceConfidence(detail.ageMs),
-            message: `Use ${unitPrice} ${ctx.reportingCurrency} per ${amount.asset}, the nearest known price (quoted ${detail.quotedAt}).`,
-            params: { unitPrice, quotedAt: detail.quotedAt },
+            message: `Use ${unitPrice} ${ctx.reportingCurrency} per ${amount.asset}, the nearest known price (quoted ${detail.quote.timestamp}).`,
+            params: { unitPrice, quotedAt: detail.quote.timestamp },
           },
         }
       : {}),
