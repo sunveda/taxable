@@ -172,7 +172,17 @@ export function accountantPackage(
           '',
         ]
       : []),
-    'calculation.json contains the complete report. Use its report ID for offline verification.',
+    'calculation.json contains the complete report.',
+    ...(calc.provenance?.format === 'svdt-calculation-v1'
+      ? [
+          'To verify calculation.json, extract the ZIP. From the project root, set package_dir to the extracted folder and expected_report_id to the report ID you retained separately. Run:',
+          'calculation.json を検証するには ZIP を展開します。プロジェクトのルートで package_dir に展開先、expected_report_id に別途控えたレポート ID を設定し、次のコマンドを実行してください。',
+          'pnpm --filter @svdt/api --silent report verify "$package_dir/calculation.json" "$expected_report_id"',
+          'On success the command prints the report ID. / 検証に成功するとレポート ID が表示されます。',
+        ]
+      : [
+          'Offline verification is unavailable for this report format. / この形式のレポートはオフラインで検証できません。',
+        ]),
     'summary.csv uses the field names in the calculation summary. Amounts use the report currency.',
     'disposals.csv shows gross proceeds and selling costs separately. issues.csv lists items to review.',
     'valuations.csv links each disposal and income row to its recorded valuation, quote or correction. An unrecorded source means the report supplied no evidence for that field.',

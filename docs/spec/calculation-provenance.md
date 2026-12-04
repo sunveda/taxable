@@ -12,7 +12,7 @@ In `valuations.csv`, use `recordId` to find a disposal or income row. Each dispo
 
 ## Check a saved file
 
-From the repository root, run the offline report command. Give it the report ID you retained separately when you want to check that the file belongs to that specific calculation.
+From the repository root, run the offline report command. Give it the report ID you retained separately when you want to check that the file belongs to that specific calculation. For an accountant ZIP, extract it first. The bilingual README includes the command for checking the extracted `calculation.json` when the report has a v1 manifest.
 
 ```sh
 pnpm --filter @svdt/api --silent report verify original.json "$expected_report_id"

@@ -17,7 +17,14 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const backend = getBackend();
     const report = await backend.downloadSavedCalculation(session.userId, id, true);
     const json = await report.text();
-    const { reconciliation, unreportedSalesWorksheet, taxYear }: Calculation = JSON.parse(json);
+    const calculation: Calculation | null = JSON.parse(json);
+    if (calculation?.provenance?.reportId !== id)
+      throw new ApiError(
+        502,
+        'verification_unconfirmed',
+        'The API returned a different report identity.',
+      );
+    const { reconciliation, unreportedSalesWorksheet, taxYear } = calculation;
     const sources = new Map<string, Statement>();
     // A calculation may use the same immutable upload in both worksheets.
     async function source(statementId: string, accountName: string) {

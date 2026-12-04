@@ -55,6 +55,29 @@ describe('archived accountant package', () => {
     ).toEqual(ids);
   });
 
+  it.each([undefined, { ...stored.provenance, reportId: '0'.repeat(64) }])(
+    'withholds the ZIP when the returned calculation lacks the requested report ID',
+    async (provenance) => {
+      getStatement.mockClear();
+      downloadSavedCalculation.mockResolvedValueOnce(
+        Response.json({
+          ...stored,
+          provenance,
+          unreportedSalesWorksheet: {
+            accountName: 'broker',
+            statementIds: ['unexpected'],
+            entries: [],
+          },
+        }),
+      );
+      const response = await download();
+      expect(response.status).toBe(502);
+      expect(response.headers.has('Content-Disposition')).toBe(false);
+      expect(await response.text()).toContain('could not be verified');
+      expect(getStatement).not.toHaveBeenCalled();
+    },
+  );
+
   it('explains an integrity failure without recommending the unverified archive', async () => {
     downloadSavedCalculation.mockRejectedValueOnce(
       new ApiError(409, 'invalid_saved_calculation', 'verification failed'),
