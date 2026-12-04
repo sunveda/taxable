@@ -46,6 +46,8 @@ export interface UnreportedRequest {
 export interface UnreportedWorksheet {
   accountName: string;
   statementIds: string[];
+  /** Older API responses and saved reports contain only current statement IDs. */
+  statementEvidence?: { id: string; sha256: string; replacedBy: string | null }[];
   entries: ({
     disposalId: string;
   } & (

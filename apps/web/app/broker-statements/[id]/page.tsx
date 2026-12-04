@@ -77,6 +77,13 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
       >
         {tr.saved}
       </Link>
+      {!demo && (
+        <p>
+          <Link href={`/broker-statements/${encodeURIComponent(statement.id)}/compare`}>
+            {tr.compareVersions}
+          </Link>
+        </p>
+      )}
       {!demo && statement.taxYear === 2025 && (
         <p>
           <Link

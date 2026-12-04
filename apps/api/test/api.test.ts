@@ -739,6 +739,7 @@ describe('2025 digital asset sales absent from all broker forms', () => {
             columns?: { box: string };
           }[];
           statementIds: string[];
+          statementEvidence: { id: string; sha256: string; replacedBy: string | null }[];
         };
       }
     ).unreportedSalesWorksheet;
@@ -765,6 +766,7 @@ describe('2025 digital asset sales absent from all broker forms', () => {
     expect((await importCsv(user, inputs)).status).toBe(201);
     const initial = await read(user);
     expect(initial.statementIds).toEqual([]);
+    expect(initial.statementEvidence).toEqual([]);
     expect(initial.entries.map((e) => e.status)).toEqual([
       'awaiting_confirmation',
       'awaiting_confirmation',
@@ -841,6 +843,24 @@ describe('2025 digital asset sales absent from all broker forms', () => {
     const replacements = [{ previousId, currentId }];
     const corrected = await read(user, { replacements });
     expect(corrected.statementIds).toEqual([currentId]);
+    const originalDigest = (row: string) =>
+      createHash('sha256')
+        .update('kind,asset,quantity,date_sold,proceeds_usd,basis_usd,coverage\n' + row)
+        .digest('hex');
+    expect(corrected.statementEvidence).toEqual(
+      [
+        {
+          id: previousId,
+          sha256: originalDigest('sale,BTC,0.01,2025-06-01,900,,unknown'),
+          replacedBy: currentId,
+        },
+        {
+          id: currentId,
+          sha256: originalDigest('sale,ETH,1,2025-06-01,900,,unknown'),
+          replacedBy: null,
+        },
+      ].sort((a, b) => a.id.localeCompare(b.id, 'en')),
+    );
     expect(corrected.entries[0]!.reviewKey).toBeTruthy();
     expect(corrected.entries[0]!.reviewKey).not.toBe(confirmed[0]!.reviewKey);
     expect((await run(user, { replacements, confirmed })).status).toBe(422);
@@ -868,6 +888,38 @@ describe('2025 digital asset sales absent from all broker forms', () => {
     });
   });
 
+  it('seals the chosen final correction even when the current statement set is identical', async () => {
+    const user = await newUser();
+    const [old, intermediate, first, second] = await Promise.all(
+      [1, 2, 3, 4].map((amount) => save(user, `sale,ETH,1,2025-06-01,${amount},,unknown`)),
+    );
+    const original = [
+      { previousId: old, currentId: first },
+      { previousId: intermediate, currentId: first },
+    ];
+    const report = async (replacements: typeof original) => {
+      const response = await run(user, { replacements });
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    const left = await report(original);
+    const reversed = await report([...original].reverse());
+    expect(verifyReport(left).provenance.reportId).toBe(verifyReport(reversed).provenance.reportId);
+    const right = await report([{ previousId: old, currentId: second }, original[1]!]);
+    const diff = compareReports(left, right);
+    expect(diff.changedInputs).toEqual(['brokerEvidence']);
+    expect(diff.changes).toEqual([
+      {
+        path: expect.stringMatching(
+          /^\/unreportedSalesWorksheet\/statementEvidence\/\d+\/replacedBy$/,
+        ),
+        change: 'modified',
+        before: first,
+        after: second,
+      },
+    ]);
+  });
+
   it('checks the entire snapshot set beyond the list endpoint page size', async () => {
     const user = await newUser();
     await importCsv(user);
@@ -877,6 +929,8 @@ describe('2025 digital asset sales absent from all broker forms', () => {
     ids.push(await save(user, 'sale,BTC,0.01,2025-06-01,900,,unknown'));
     const result = await read(user);
     expect(result.statementIds).toEqual(ids.sort());
+    expect(result.statementEvidence.map((row) => row.id)).toEqual(result.statementIds);
+    expect(result.statementEvidence.every((row) => row.replacedBy === null)).toBe(true);
     expect(result.entries[0]?.status).toBe('reported');
   });
 
