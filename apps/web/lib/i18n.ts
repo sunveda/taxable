@@ -74,6 +74,7 @@ const ja = {
     warnings: '注意が必要な行',
     accountTransactions: (account: string) => `「${account}」の取引を見る`,
     previousEntry: (id: string) => `過去の台帳記録を確認（${id}）`,
+    onlyEarlierEntryWarnings: (n: number) => `過去の台帳記録にリンクする注意事項のみ表示（${n}件）`,
     previousWarnings: '前の注意事項',
     nextWarnings: '次の注意事項',
     warningRange: (first: number, last: number, total: number) =>
@@ -481,6 +482,8 @@ const en: Dict = {
     warnings: 'Rows that need attention',
     accountTransactions: (account: string) => `View transactions for ${account}`,
     previousEntry: (id: string) => `Review earlier ledger entry (${id})`,
+    onlyEarlierEntryWarnings: (n: number) =>
+      `Only show warnings with earlier ledger entries (${n})`,
     previousWarnings: 'Previous warnings',
     nextWarnings: 'Next warnings',
     warningRange: (first: number, last: number, total: number) =>

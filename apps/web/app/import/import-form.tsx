@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useActionState, useState } from 'react';
+import { useActionState, useMemo, useState } from 'react';
 import type { ImportWarning } from '../../lib/api-types';
 import { importFile, type ImportState } from '../actions';
 import { t, type Lang } from '../../lib/i18n';
@@ -123,12 +123,31 @@ function WarningList({
 }) {
   const tr = t(lang).importPage;
   const [page, setPage] = useState(0);
+  const [onlyEarlierEntries, setOnlyEarlierEntries] = useState(false);
+  const linkedWarnings = useMemo(
+    () => warnings.filter((warning) => warning.previousEventIds?.length),
+    [warnings],
+  );
+  const visibleWarnings = onlyEarlierEntries ? linkedWarnings : warnings;
   const start = page * WARNINGS_PER_PAGE;
-  const end = Math.min(start + WARNINGS_PER_PAGE, warnings.length);
+  const end = Math.min(start + WARNINGS_PER_PAGE, visibleWarnings.length);
   return (
     <>
       <h3>{tr.warnings}</h3>
-      {warnings.length > WARNINGS_PER_PAGE && (
+      {linkedWarnings.length > 0 && linkedWarnings.length < warnings.length && (
+        <label className="row">
+          <input
+            type="checkbox"
+            checked={onlyEarlierEntries}
+            onChange={(event) => {
+              setOnlyEarlierEntries(event.target.checked);
+              setPage(0);
+            }}
+          />
+          {tr.onlyEarlierEntryWarnings(linkedWarnings.length)}
+        </label>
+      )}
+      {visibleWarnings.length > WARNINGS_PER_PAGE && (
         <div className="row">
           <button
             type="button"
@@ -138,11 +157,11 @@ function WarningList({
           >
             {tr.previousWarnings}
           </button>
-          <span>{tr.warningRange(start + 1, end, warnings.length)}</span>
+          <span>{tr.warningRange(start + 1, end, visibleWarnings.length)}</span>
           <button
             type="button"
             className="secondary"
-            disabled={end === warnings.length}
+            disabled={end === visibleWarnings.length}
             onClick={() => setPage(page + 1)}
           >
             {tr.nextWarnings}
@@ -150,7 +169,7 @@ function WarningList({
         </div>
       )}
       <ul className="small">
-        {warnings.slice(start, end).map((warning, i) => (
+        {visibleWarnings.slice(start, end).map((warning, i) => (
           <li key={start + i}>
             <strong>{tr.line(warning.line)}</strong> · <code>{warning.code}</code> ·{' '}
             {warning.message}
