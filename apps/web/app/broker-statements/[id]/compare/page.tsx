@@ -5,7 +5,7 @@ import { ApiError } from '../../../../lib/api-types';
 import { getBackend } from '../../../../lib/backend';
 import { verifyStatementSource } from '../../../../lib/verify-statement-source';
 import {
-  matchesStatementSnapshot,
+  matchesStatementId,
   type Statement,
   type StatementMeta,
 } from '../../../../lib/broker-statements';
@@ -87,16 +87,14 @@ export default async function CompareStatements({
       </p>
     );
   }
+  if (!matchesStatementId(baseline, id)) notFound();
   if (
-    selected &&
-    (selected.accountName !== baseline.accountName ||
+    other &&
+    (!selected ||
+      !matchesStatementId(selected, other) ||
+      selected.accountName !== baseline.accountName ||
       selected.taxYear !== baseline.taxYear ||
       selected.id === baseline.id)
-  )
-    notFound();
-  if (
-    !matchesStatementSnapshot(baseline, id) ||
-    (other && (!selected || !matchesStatementSnapshot(selected, other)))
   )
     notFound();
   if (selected) {

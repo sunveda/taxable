@@ -2,7 +2,7 @@ import { CalculationInputLinks } from '../../calculation-input-links';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
-  matchesStatementSnapshot,
+  matchesStatementId,
   statementFileStem,
   type Statement,
   type Reconciliation,
@@ -32,7 +32,7 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
       </p>
     );
   }
-  if (!matchesStatementSnapshot(statement, id) || !snapshotIdPattern.test(statement.sha256)) {
+  if (!matchesStatementId(statement, id) || !snapshotIdPattern.test(statement.sha256)) {
     return (
       <p role="alert" className="notice error">
         {tr.unavailable}

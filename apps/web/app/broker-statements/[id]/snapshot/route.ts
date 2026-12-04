@@ -2,7 +2,7 @@ import { ApiError, snapshotIdPattern } from '../../../../lib/api-types';
 import { verifyStatementSource } from '../../../../lib/verify-statement-source';
 import { getBackend } from '../../../../lib/backend';
 import {
-  matchesStatementSnapshot,
+  matchesStatementId,
   statementFileStem,
   statementIdPattern,
 } from '../../../../lib/broker-statements';
@@ -25,7 +25,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   try {
     const backend = getBackend();
     const statement = await backend.getStatement(session.userId, id);
-    if (!matchesStatementSnapshot(statement, id) || statement.sha256 !== checksums[0])
+    if (
+      !matchesStatementId(statement, id) ||
+      statement.sha256 !== checksums[0] ||
+      !Array.isArray(statement.lines) ||
+      statement.lines.length !== statement.lineCount
+    )
       return new Response(message, { status: 502, headers });
     await verifyStatementSource(backend, session.userId, statement);
     return Response.json(statement, {

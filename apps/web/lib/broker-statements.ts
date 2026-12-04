@@ -18,13 +18,11 @@ export type Reconciliation = Omit<EngineComparison, 'form8949Worksheet'> & {
 };
 
 export const statementIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-export function matchesStatementSnapshot(statement: Statement, id: string) {
+export function matchesStatementId(statement: Statement, id: string) {
   return (
     typeof statement?.id === 'string' &&
     statementIdPattern.test(statement.id) &&
-    statement.id.toLowerCase() === id.toLowerCase() &&
-    Array.isArray(statement.lines) &&
-    statement.lines.length === statement.lineCount
+    statement.id.toLowerCase() === id.toLowerCase()
   );
 }
 
