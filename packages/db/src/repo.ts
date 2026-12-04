@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { LedgerEvent } from '@svdt/domain';
-import { and, asc, desc, eq, gt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { Database, Tx } from './client';
 import { accounts, events, imports, overrides, rawBlobs, tenants, users } from './schema';
 
@@ -121,6 +121,11 @@ export interface SaveImportInput {
   importerId: string;
   stats: unknown;
   warnings: unknown;
+  /** Replacement source events and how to identify a previous withdrawal’s generated fee. */
+  withdrawalFeeCorrection?: {
+    sourceEventIds: readonly string[];
+    generatedFees: (content: Uint8Array) => Map<string, string>;
+  };
   events: readonly LedgerEvent[];
 }
 
@@ -129,6 +134,7 @@ export interface SaveImportResult {
   sha256: string;
   /** Events written (new or re-normalized). */
   upserted: number;
+  supersededWithdrawalFees: number;
   /** Ids already used by another account of this user, or repeated in the file; not written. */
   conflicts: string[];
 }
@@ -202,6 +208,7 @@ export async function saveImport(tx: Tx, input: SaveImportInput): Promise<SaveIm
           importId: sql`excluded.import_id`,
           importerId: sql`excluded.importer_id`,
           updatedAt: sql`now()`,
+          supersededByImportId: null,
         },
         setWhere: sql`${events.accountName} = excluded.account_name`,
       })
@@ -210,7 +217,74 @@ export async function saveImport(tx: Tx, input: SaveImportInput): Promise<SaveIm
     const ok = new Set(written.map((w) => w.id));
     for (const e of chunk) if (!ok.has(e.id)) conflicts.push(e.id);
   }
-  return { importId, sha256, upserted, conflicts };
+  let supersededWithdrawalFees = 0;
+  if (input.withdrawalFeeCorrection) {
+    const conflicted = new Set(conflicts);
+    const feeIds = input.withdrawalFeeCorrection.sourceEventIds
+      .filter((id) => seen.has(id) && !conflicted.has(id) && !seen.has(id + ':fee'))
+      .map((id) => id + ':fee');
+    supersededWithdrawalFees = await retireWithdrawalFees(
+      tx,
+      input,
+      importId,
+      feeIds,
+      input.withdrawalFeeCorrection.generatedFees,
+    );
+  }
+  return { importId, sha256, upserted, supersededWithdrawalFees, conflicts };
+}
+
+/** The parent upsert serializes competing corrections. Compare the fee's import ID again
+ * on retirement so a concurrent independent fee with the same ID survives. */
+async function retireWithdrawalFees(
+  tx: Tx,
+  { tenantId, userId, accountName, importerId }: SaveImportInput,
+  correctingImportId: string,
+  feeIds: readonly string[],
+  generatedFees: (content: Uint8Array) => Map<string, string>,
+): Promise<number> {
+  let retired = 0;
+  const scope = and(
+    eq(events.tenantId, tenantId),
+    eq(events.userId, userId),
+    isNull(events.supersededByImportId),
+    eq(events.accountName, accountName),
+    eq(events.importerId, importerId),
+    eq(events.kind, 'fee'),
+  );
+  const byImport = new Map<string, { id: string; sourceRef: string }[]>();
+  for (let i = 0; i < feeIds.length; i += CHUNK) {
+    const rows = await tx
+      .select({
+        id: events.id,
+        importId: events.importId,
+        sourceRef: sql<string>`${events.payload}->>'sourceRef'`,
+      })
+      .from(events)
+      .where(and(scope, inArray(events.id, feeIds.slice(i, i + CHUNK))));
+    for (const row of rows) {
+      const group = byImport.get(row.importId) ?? [];
+      group.push(row);
+      byImport.set(row.importId, group);
+    }
+  }
+  for (const [importId, rows] of byImport) {
+    const source = await getImportSource(tx, tenantId, userId, importId);
+    if (!source) continue;
+    const verified = generatedFees(source.content);
+    const ids = rows.filter((row) => verified.get(row.sourceRef) === row.id).map((row) => row.id);
+    for (let i = 0; i < ids.length; i += CHUNK) {
+      const updated = await tx
+        .update(events)
+        .set({ supersededByImportId: correctingImportId, updatedAt: sql`now()` })
+        .where(
+          and(scope, eq(events.importId, importId), inArray(events.id, ids.slice(i, i + CHUNK))),
+        )
+        .returning({ id: events.id });
+      retired += updated.length;
+    }
+  }
+  return retired;
 }
 
 export async function getImportSource(tx: Tx, tenantId: string, userId: string, importId: string) {
@@ -260,6 +334,7 @@ export async function listEvents(
   const scope = and(
     eq(events.tenantId, tenantId),
     eq(events.userId, userId),
+    isNull(events.supersededByImportId),
     opts.account === undefined ? undefined : eq(events.accountName, opts.account),
     opts.kind === undefined ? undefined : eq(events.kind, opts.kind),
     opts.eventId === undefined ? undefined : eq(events.id, opts.eventId),
@@ -315,7 +390,14 @@ export async function eventExists(
   const [row] = await tx
     .select({ id: events.id })
     .from(events)
-    .where(and(eq(events.tenantId, tenantId), eq(events.userId, userId), eq(events.id, eventId)));
+    .where(
+      and(
+        eq(events.tenantId, tenantId),
+        eq(events.userId, userId),
+        isNull(events.supersededByImportId),
+        eq(events.id, eventId),
+      ),
+    );
   return row !== undefined;
 }
 
@@ -389,7 +471,13 @@ export async function loadLedgerWithImports(tx: Tx, tenantId: string, userId: st
   const rows = await tx
     .select({ payload: events.payload, importId: events.importId })
     .from(events)
-    .where(and(eq(events.tenantId, tenantId), eq(events.userId, userId)))
+    .where(
+      and(
+        eq(events.tenantId, tenantId),
+        eq(events.userId, userId),
+        isNull(events.supersededByImportId),
+      ),
+    )
     .orderBy(asc(events.occurredAt), asc(events.id));
   return rows.map((row) => ({ event: row.payload as LedgerEvent, importId: row.importId }));
 }

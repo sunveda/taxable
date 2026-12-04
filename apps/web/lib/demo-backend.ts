@@ -2,6 +2,7 @@ import { matchesLedgerFilters } from '@svdt/domain';
 import { hash } from 'node:crypto';
 import {
   importCsv as parseCsv,
+  generatedWithdrawalFees,
   ledgerExportFormat,
   parseBrokerStatement,
   writeLedgerCsv,
@@ -34,6 +35,7 @@ import { demoEvents } from './demo-data';
  */
 interface Store {
   events: Map<string, EventRow>;
+  retiredFeeOwners?: Map<string, string>;
   imports: ImportSummary[];
   overrides: OverrideRow[];
 }
@@ -177,10 +179,13 @@ export const demoBackend: Backend = {
     const importId = newId('imp');
     const source = Uint8Array.from(content);
     let upserted = 0;
+    const seen = new Set<string>();
     const conflicts: string[] = [];
     for (const e of parsed.events) {
-      const existing = s.events.get(e.id);
-      if (existing && existing.accountName !== account) {
+      const owner = s.events.get(e.id)?.accountName ?? s.retiredFeeOwners?.get(e.id);
+      const duplicate = seen.has(e.id);
+      seen.add(e.id);
+      if (duplicate || (owner !== undefined && owner !== account)) {
         conflicts.push(e.id);
         continue;
       }
@@ -193,9 +198,35 @@ export const demoBackend: Backend = {
         filename,
         event: e,
       };
+      s.retiredFeeOwners?.delete(e.id);
       s.events.set(e.id, row);
       csvSources.set(row, source);
       upserted++;
+    }
+    let supersededWithdrawalFees = 0;
+    const conflicted = new Set(conflicts);
+    const verifiedSources = new Map<Uint8Array, Map<string, string>>();
+    for (const { id, generatesFeeEvent } of parsed.canonicalSourceRows ?? []) {
+      const feeId = id + ':fee';
+      if (generatesFeeEvent || conflicted.has(id) || seen.has(feeId)) continue;
+      const fee = s.events.get(feeId);
+      if (
+        fee?.event.kind !== 'fee' ||
+        fee.accountName !== account ||
+        fee.importerId !== parsed.importer.id
+      )
+        continue;
+      const bytes = csvSources.get(fee);
+      if (!bytes || !fee.event.sourceRef) continue;
+      let verified = verifiedSources.get(bytes);
+      if (!verified) {
+        verified = generatedWithdrawalFees(bytes, account);
+        verifiedSources.set(bytes, verified);
+      }
+      if (verified.get(fee.event.sourceRef) !== feeId) continue;
+      (s.retiredFeeOwners ??= new Map()).set(feeId, account);
+      s.events.delete(feeId);
+      supersededWithdrawalFees++;
     }
     s.imports.unshift({
       id: importId,
@@ -217,6 +248,7 @@ export const demoBackend: Backend = {
       stats: parsed.stats,
       warnings: parsed.warnings,
       upserted,
+      supersededWithdrawalFees,
       conflicts,
     };
   },
