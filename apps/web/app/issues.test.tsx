@@ -70,3 +70,25 @@ it.each([
   expect(html).toContain('dateTime="' + instant + '"');
   expect(html).toContain('name="unitPrice" value="50"');
 });
+
+it.each([
+  ['en', 'The acquisition date and time must be at or before receipt.'],
+  ['ja', '取得日時は資産を受け取った日時以前に設定してください。'],
+] as const)('explains rejected acquisition dates in %s', (lang, expected) => {
+  const issue: Issue = {
+    id: 'invalid',
+    kind: 'invalid_override',
+    eventIds: ['deposit'],
+    asset: null,
+    taxYear: 2025,
+    message: 'Correction failed (acquired_after_receipt).',
+    params: { eventId: 'deposit', overrideId: 'basis', reason: 'acquired_after_receipt' },
+    impact: { min: '0', max: '0' },
+    impactKnown: true,
+  };
+  const html = renderToStaticMarkup(
+    <IssueList issues={[issue]} transferMatches={[]} currency="USD" timeZone="UTC" lang={lang} />,
+  );
+  expect(html).toContain(expected);
+  expect(html).not.toContain('acquired_after_receipt');
+});

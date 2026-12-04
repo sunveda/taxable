@@ -4,6 +4,75 @@ import type { Issue, Jurisdiction, Method, OverrideAction } from './api-types';
 /** UI text in Japanese (default; first launch market) and English. */
 export type Lang = 'ja' | 'en';
 
+const correctionReasons = new Map<string, Record<Lang, string>>([
+  [
+    'report_currency_has_no_price',
+    {
+      en: 'The reporting currency already has a unit price of 1.',
+      ja: '計算に使う通貨の単価は常に1です。',
+    },
+  ],
+  [
+    'asset_not_in_event',
+    {
+      en: 'This transaction has no amount to price for the selected asset.',
+      ja: 'この取引には、選択した資産の単価を設定できる数量がありません。',
+    },
+  ],
+  [
+    'event_kind_mismatch',
+    {
+      en: 'This correction applies to a different type of transaction.',
+      ja: 'この修正は別の種類の取引に適用するものです。',
+    },
+  ],
+  [
+    'invalid_amount',
+    {
+      en: 'Check that the amount is zero or greater. Enter proceeds only for a sale or payment.',
+      ja: '金額は0以上で入力してください。売却・支払額を入力できるのは、売却または支払いの場合のみです。',
+    },
+  ],
+  [
+    'invalid_timestamp',
+    {
+      en: 'Enter a valid acquisition date.',
+      ja: '有効な取得日を入力してください。',
+    },
+  ],
+  [
+    'acquired_after_receipt',
+    {
+      en: 'The acquisition date and time must be at or before receipt.',
+      ja: '取得日時は資産を受け取った日時以前に設定してください。',
+    },
+  ],
+  [
+    'target_not_found',
+    {
+      en: 'Choose a correction saved for this transaction to undo.',
+      ja: 'この取引に保存された修正を選んで取り消してください。',
+    },
+  ],
+  [
+    'cannot_revoke_revoke',
+    {
+      en: 'To restore an undone correction, submit the original correction again.',
+      ja: '取り消した修正を再び適用するには、元の修正内容をもう一度入力してください。',
+    },
+  ],
+]);
+
+export function correctionReason(lang: Lang, reason?: string): string {
+  const explanation = correctionReasons.get(reason ?? '')?.[lang];
+  if (explanation) return explanation;
+  const fallback =
+    lang === 'ja'
+      ? '修正内容を元の取引と照合してください。'
+      : 'Check the correction against the original transaction.';
+  return reason ? `${fallback} (${reason})` : fallback;
+}
+
 const ja = {
   brand: 'svdt',
   tagline: '一つひとつの数字を確かめられる、暗号資産の税金計算。',
@@ -227,7 +296,7 @@ const ja = {
     spent: '売却・支払いに使った',
     importHistory: '不足している取引履歴を取り込む',
     event: '対象の取引',
-    resolved: '解決済みの修正',
+    resolved: '修正履歴',
     status: {
       applied: '適用中',
       superseded: '新しい修正で置き換え',
@@ -460,7 +529,7 @@ const ja = {
       case 'orphaned_override':
         return `修正の対象だった取引（${p['eventId']}）が見つからないため、修正は適用されていません。`;
       case 'invalid_override':
-        return `修正を取引（${p['eventId']}）に適用できませんでした（${p['reason']}）。`;
+        return `修正を取引（${p['eventId']}）に適用できませんでした。${correctionReason('ja', p['reason'])}`;
       case 'opening_position_mismatch':
         return `申告した期首残高（${p['declared']}）が履歴上の保有量（${p['held']}）と一致しません。`;
       default:
@@ -918,6 +987,9 @@ const en: Dict = {
     backendApi: 'svdt API',
   },
   issue(i: Issue): string {
+    if (i.kind === 'invalid_override' && i.params['overrideId'] && i.params['eventId']) {
+      return `Correction ${i.params['overrideId']} could not be applied to transaction ${i.params['eventId']}. ${correctionReason('en', i.params['reason'])}`;
+    }
     return i.message;
   },
   suggestion(i: Issue, currency: string, hasQuoteTime: boolean): string | null {

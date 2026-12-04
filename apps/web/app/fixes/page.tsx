@@ -5,7 +5,7 @@ import type { Metadata } from 'next';
 import { getBackend } from '../../lib/backend';
 import { getCalculation } from '../../lib/data';
 import { dateTime } from '../../lib/format';
-import { t } from '../../lib/i18n';
+import { correctionReason, t } from '../../lib/i18n';
 import { CorrectionForm } from '../correction-form';
 import { IssueList } from '../issues';
 import { SourceLinks } from '../source-links';
@@ -100,6 +100,9 @@ export default async function Fixes() {
                         <span className={`badge ${s?.status === 'applied' ? 'good' : ''}`}>
                           {label}
                         </span>
+                        {s?.status === 'not_applicable' && (
+                          <div className="small">{correctionReason(session.lang, s.reason)}</div>
+                        )}
                       </td>
                       <td className="num">
                         {canUndo ? (
