@@ -25,6 +25,82 @@ function rows(csv: string) {
   );
 }
 describe('accountant package', () => {
+  it('exports the price proposed for each issue and the original direct or FX quote', async () => {
+    const calc: Calculation = JSON.parse(fixture);
+    const base = calc.issues[0]!;
+    const quotedAt = '2025-01-01T00:00:00.123+09:00';
+    const reference = {
+      asset: 'fiat:EUR',
+      currency: 'USD',
+      timestamp: quotedAt,
+      unitPrice: '1.2500',
+      source: 'FX, desk',
+    };
+    const issue = {
+      ...base,
+      id: 'fx-issue',
+      kind: 'missing_price',
+      suggestedResolution: {
+        override: {
+          eventId: 'income',
+          action: { type: 'set_unit_price' as const, asset: 'XYZ', unitPrice: '25' },
+        },
+        message: 'Price proposal',
+        confidence: 0.4,
+        params: { quotedAt },
+        referenceQuote: reference,
+      },
+    };
+    calc.issues = [
+      base,
+      issue,
+      {
+        ...issue,
+        id: 'direct-issue',
+        suggestedResolution: {
+          ...issue.suggestedResolution,
+          referenceQuote: { ...reference, asset: 'XYZ', unitPrice: '25.0000', source: '=sample' },
+        },
+      },
+    ];
+    const files = await unpack(JSON.stringify(calc));
+    const prices = rows(files['price-suggestions.csv']!);
+    expect(prices).toHaveLength(2);
+    expect(prices[0]).toEqual({
+      issueId: 'fx-issue',
+      eventId: 'income',
+      asset: 'XYZ',
+      suggestedUnitPrice: '25',
+      currency: 'USD',
+      confidence: '0.4',
+      quoteEvidence: 'exchange_rate',
+      quoteAsset: 'fiat:EUR',
+      quoteUnitPrice: '1.2500',
+      quoteCurrency: 'USD',
+      provider: 'FX, desk',
+      quotedAt,
+    });
+    expect(prices[1]).toMatchObject({
+      issueId: 'direct-issue',
+      quoteEvidence: 'direct_quote',
+      quoteUnitPrice: '25.0000',
+      provider: "'=sample",
+    });
+    const { referenceQuote: _referenceQuote, ...legacySuggestion } = issue.suggestedResolution;
+    const legacyFiles = await unpack(
+      JSON.stringify({ ...calc, issues: [{ ...issue, suggestedResolution: legacySuggestion }] }),
+    );
+    expect(rows(legacyFiles['price-suggestions.csv']!)[0]).toMatchObject({
+      quoteEvidence: 'unrecorded',
+      suggestedUnitPrice: '25',
+      provider: '',
+      quoteAsset: '',
+      quoteCurrency: '',
+      quoteUnitPrice: '',
+      quotedAt,
+    });
+  });
+
   it('keeps transfer evidence at source precision and distinguishes an old match from a zero fee', async () => {
     const user = 'accountant-transfer-match';
     for (const [account, line] of [
@@ -204,7 +280,8 @@ describe('accountant package', () => {
     expect(rows(files['income.csv']!)).toEqual([]);
     if (calc.summary.model !== 'us_capital_gains') throw new Error('Wrong fixture');
     expect(rows(files['form-8949-ledger-lines.csv']!)).toEqual(calc.summary.form8949);
-    expect(Object.keys(files)).toHaveLength(13);
+    expect(rows(files['price-suggestions.csv']!)).toEqual([]);
+    expect(Object.keys(files)).toHaveLength(14);
   });
   it('keeps both rounded lot allocations for one sale and their distinct disposal references', async () => {
     const user = 'rounded-ledger-lines-user';

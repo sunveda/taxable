@@ -237,6 +237,7 @@ export function accountantPackage(
         ]
       : []),
     'summary.csv uses the field names in the calculation summary. Amounts use the report currency.',
+    'price-suggestions.csv lists proposed corrections from this calculation. issueId links to issues.csv. The original quote and provider are listed separately from the suggested price. Confidence is the engine’s estimate.',
     'disposals.csv shows gross proceeds and selling costs separately. issues.csv lists items to review.',
     'valuations.csv links each disposal and income row to its recorded valuation, quote or correction. An unrecorded source means the report supplied no evidence for that field.',
     ...(ledgerLines
@@ -255,6 +256,7 @@ export function accountantPackage(
     'Original imports and the full transaction ledger can be downloaded separately.',
     '',
     'calculation.json は計算結果の原本です。summary.csv の金額は上記の通貨で表示されます。',
+    'price-suggestions.csv には、この計算で提示された価格修正案を記載しています。issueId は issues.csv に対応します。提案単価とは別に、参考価格と出典を記載しています。confidence はエンジンが算出した確信度です。',
     'disposals.csv の売却額と売却費用は別の列です。issues.csv には確認が必要な項目があります。',
     '表計算ソフトでは識別子と高精度の数値を文字列として読み込んでください。',
     'valuations.csv では譲渡・所得の各金額と、使用した価格・為替・修正を照合できます。unrecorded は元のレポートに評価根拠の記録がないことを表します。',
@@ -366,6 +368,47 @@ export function accountantPackage(
       'costBasis',
       'ruleRefs',
     ]),
+    'price-suggestions.csv': table(
+      calc.issues.flatMap(({ id, suggestedResolution }) => {
+        if (suggestedResolution?.override.action.type !== 'set_unit_price') return [];
+        const { override, referenceQuote: quote, confidence, params } = suggestedResolution;
+        const action = suggestedResolution.override.action;
+        return [
+          {
+            issueId: id,
+            eventId: override.eventId,
+            asset: action.asset,
+            suggestedUnitPrice: action.unitPrice,
+            currency: calc.reportingCurrency,
+            confidence,
+            quoteEvidence: !quote
+              ? 'unrecorded'
+              : quote.asset === action.asset
+                ? 'direct_quote'
+                : 'exchange_rate',
+            quoteAsset: quote?.asset,
+            quoteUnitPrice: quote?.unitPrice,
+            quoteCurrency: quote?.currency,
+            provider: quote?.source,
+            quotedAt: quote?.timestamp ?? params?.['quotedAt'],
+          },
+        ];
+      }),
+      [
+        'issueId',
+        'eventId',
+        'asset',
+        'suggestedUnitPrice',
+        'currency',
+        'confidence',
+        'quoteEvidence',
+        'quoteAsset',
+        'quoteUnitPrice',
+        'quoteCurrency',
+        'provider',
+        'quotedAt',
+      ],
+    ),
     'issues.csv': table(
       calc.issues.map((i) => ({
         ...i,
