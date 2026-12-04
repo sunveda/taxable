@@ -71,6 +71,7 @@ export default async function Statements({
               </a>
             </p>
             <StatementUpload
+              key={JSON.stringify([account, year])}
               account={account}
               year={validStatementYear(year) ? year : Math.max(2025, session.taxYear)}
               lang={session.lang}

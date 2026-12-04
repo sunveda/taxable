@@ -7,18 +7,28 @@ import { statementAccount, validStatementYear } from '../../lib/broker-statement
 import { getSession } from '../../lib/session';
 import { brokerCopy } from './copy';
 
-export async function uploadStatement(_previous: string, form: FormData): Promise<string> {
+type UploadError = { account: string; year: number | ''; error: string };
+
+export async function uploadStatement(
+  _previous: UploadError | null,
+  form: FormData,
+): Promise<UploadError> {
   const session = await getSession();
   const tr = brokerCopy(session.lang);
   const file = form.get('file');
   const account = String(form.get('account') ?? '').trim();
   const year = Number(form.get('year'));
-  if (!statementAccount.test(account) || !validStatementYear(year)) return tr.invalid;
-  if (!(file instanceof File) || !file.size || file.size > maxStatementBytes) return tr.badFile;
+  const destination = {
+    account: statementAccount.test(account) ? account : '',
+    year: validStatementYear(year) ? year : ('' as const),
+  };
+  if (!destination.account || destination.year === '') return { ...destination, error: tr.invalid };
+  if (!(file instanceof File) || !file.size || file.size > maxStatementBytes)
+    return { ...destination, error: tr.badFile };
   let id: string;
   try {
     const backend = getBackend();
-    if (backend.mode === 'demo') return tr.demo;
+    if (backend.mode === 'demo') return { ...destination, error: tr.demo };
     id = (
       await backend.importStatement(
         session.userId,
@@ -28,9 +38,13 @@ export async function uploadStatement(_previous: string, form: FormData): Promis
       )
     ).id;
   } catch (error) {
-    if (error instanceof ApiError)
-      return error.line ? `${tr.line} ${error.line} · ${error.message}` : error.message;
-    return tr.unavailable;
+    const message =
+      error instanceof ApiError
+        ? error.line
+          ? `${tr.line} ${error.line} · ${error.message}`
+          : error.message
+        : tr.unavailable;
+    return { ...destination, error: message };
   }
   redirect('/broker-statements/' + encodeURIComponent(id));
 }

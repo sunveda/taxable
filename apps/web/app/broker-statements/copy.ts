@@ -101,6 +101,10 @@ export function brokerCopy(lang: Lang) {
       'Enter a ledger alias (1–64 letters, digits, dots, hyphens or underscores) and a statement year of 2025 or later.',
       '台帳の口座名を半角英数字・ピリオド・ハイフン・アンダースコアの1〜64文字で、対象年を2025年以降で入力してください。',
     ),
+    chooseFileAgain: label(
+      'Choose the CSV file again to retry.',
+      '再試行するには、CSVファイルをもう一度選択してください。',
+    ),
     badFile: label(
       'Choose a nonempty CSV up to 1 MiB.',
       '1 MiB以下で内容のあるCSVを選択してください。',

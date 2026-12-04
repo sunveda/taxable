@@ -16,17 +16,24 @@ export function StatementUpload({
   year: number;
   account: string;
 }) {
-  const [error, action] = useActionState(uploadStatement, '');
+  const [retry, action] = useActionState(uploadStatement, null);
   const tr = brokerCopy(lang);
   return (
     <form action={action} className="stack">
       <label>
         {tr.account}
-        <input name="account" defaultValue={account} required maxLength={64} />
+        <input name="account" defaultValue={retry?.account ?? account} required maxLength={64} />
       </label>
       <label>
         {tr.year}
-        <input name="year" type="number" min="2025" max="9999" defaultValue={year} required />
+        <input
+          name="year"
+          type="number"
+          min="2025"
+          max="9999"
+          defaultValue={retry?.year ?? year}
+          required
+        />
       </label>
       <label>
         {tr.file}
@@ -39,9 +46,9 @@ export function StatementUpload({
       <div>
         <SubmitButton>{tr.save}</SubmitButton>
       </div>
-      {error && (
+      {retry && (
         <p role="alert" className="notice error">
-          {error}
+          {retry.error} {tr.chooseFileAgain}
         </p>
       )}
     </form>
