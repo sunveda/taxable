@@ -145,7 +145,6 @@ export const krakenLedgersCsv: CsvImporter = {
     for (const [refid, group] of groups) {
       const first = group[0]!;
       const id = `kraken:${accountId}:${refid}`;
-      const sourceRef = `lines ${group.map((g) => g.line).join(',')}`;
       const warnAll = (code: ImportWarning['code'], message: string): void => {
         for (const g of group) warnings.push({ line: g.line, code, message });
       };
@@ -184,7 +183,7 @@ export const krakenLedgersCsv: CsvImporter = {
           sent: { asset: sent.asset, quantity: sent.amount.abs().toFixed() },
           received: { asset: recv.asset, quantity: recvQty.toFixed() },
           ...(kept ? { fee: { asset: kept.asset, quantity: kept.fee.toFixed() } } : {}),
-          sourceRef,
+          sourceRef: `lines ${group.map((g) => g.line).join(',')}`,
         });
         imported += real.length;
         skipped += group.length - real.length; // KFEE fee-credit rows
@@ -192,6 +191,7 @@ export const krakenLedgersCsv: CsvImporter = {
       }
 
       for (const r of real) {
+        const sourceRef = `lines ${r.line}`;
         const rowId = `kraken:${accountId}:${r.txid || `${refid}:${r.line}`}`;
         const amount: AssetAmount = { asset: r.asset, quantity: r.amount.abs().toFixed() };
         const fiatRow = isFiat(r.asset);
