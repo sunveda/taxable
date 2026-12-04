@@ -80,6 +80,52 @@ describe('check the CSV behind a saved figure offline', () => {
     ).toThrow(/importer/);
   });
 
+  it.each([
+    {
+      importerId: 'coinbase.transactions.csv.v2',
+      columns: 'Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Notes',
+      flagged: '2025-01-01T00:00:00Z,Convert,ETH,1,USD,Converted 1 ETH to 1 234 SOL',
+      ordinary: '2025-01-01T00:00:00Z,Convert,ETH,1,USD,Converted 1 ETH to 2 SOL',
+      code: 'coinbase_conversion_note',
+    },
+    {
+      importerId: 'bitflyer.trade-history.csv.v1',
+      columns: '取引日時,取引種別,通貨1,通貨1数量,通貨2,通貨2数量,備考',
+      flagged: '2025/01/01 12:00:00,送付,BTC,-1,,,AssetLock Start',
+      ordinary: '2025/01/02 12:00:00,受取,BTC,1,,,',
+      code: 'bitflyer_asset_lock',
+    },
+  ])(
+    'reports review notes for verified, selected $importerId rows',
+    ({ importerId, columns, flagged, ordinary, code }) => {
+      const original = Buffer.from(
+        ['"export\rnotes"', columns, flagged, ordinary, flagged].join('\r\n'),
+      );
+      const source = {
+        ...evidence,
+        sha256: hash('sha256', original),
+        sourceRows: readSourceRows(original, importerId, 'lines 4, 5'),
+      };
+      const recorded = checkSourceCsv({ ...source, importerId }, original);
+      expect(recorded.recordStartLines).toEqual([4, 5]);
+      expect(recorded).toMatchObject({
+        reviewWarnings: [{ line: 4, code, message: expect.any(String) }],
+      });
+      expect(checkSourceCsv(source, original, importerId)).toEqual(recorded);
+      expect(checkSourceCsv(source, original)).not.toHaveProperty('reviewWarnings');
+      expect(
+        checkSourceCsv(
+          {
+            ...source,
+            importerId,
+            sourceRows: readSourceRows(original, importerId, 'line 5'),
+          },
+          original,
+        ),
+      ).not.toHaveProperty('reviewWarnings');
+    },
+  );
+
   it('detects changed file bytes even when the decoded records are identical', () => {
     expect(() => checkSourceCsv(evidence, csv.subarray(3))).toThrow('SHA-256');
   });

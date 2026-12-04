@@ -1,6 +1,13 @@
 import { hash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { csvImporters, decodeText, findHeaderIndex, parseCsvRecords } from '@svdt/importers';
+import {
+  bitflyerAssetLockLines,
+  coinbaseConversionReviewLines,
+  csvImporters,
+  decodeText,
+  findHeaderIndex,
+  parseCsvRecords,
+} from '@svdt/importers';
 import { SavedSourceRows } from './schemas';
 
 export function checkSourceCsv(evidence: unknown, bytes: Uint8Array, expectedImporterId?: string) {
@@ -35,10 +42,25 @@ export function checkSourceCsv(evidence: unknown, bytes: Uint8Array, expectedImp
   const matching = records.filter(({ line }) => line > header.line && lines.has(line));
   if (!isDeepStrictEqual(matching, sourceRows.rows))
     throw new Error('Archived CSV lines or fields do not match the original file.');
+  const reviewWarnings = [
+    ...coinbaseConversionReviewLines(importerId, sourceRows).map((line) => ({
+      line,
+      code: 'coinbase_conversion_note',
+      message:
+        'The conversion note is ambiguous. Check the assets and quantities against the original Coinbase record.',
+    })),
+    ...bitflyerAssetLockLines(importerId, sourceRows).map((line) => ({
+      line,
+      code: 'bitflyer_asset_lock',
+      message:
+        'This bitFlyer AssetLock movement needs review. Check its ledger classification and any fee.',
+    })),
+  ];
   return {
     sha256,
     ...(importerId !== undefined ? { importerId } : {}),
     rowCount: matching.length,
     recordStartLines: matching.map((record) => record.line),
+    ...(reviewWarnings.length && { reviewWarnings }),
   };
 }
