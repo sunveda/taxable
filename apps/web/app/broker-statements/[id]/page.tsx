@@ -2,13 +2,14 @@ import { CalculationInputLinks } from '../../calculation-input-links';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
-  matchesStatementSnapshot,
+  matchesStatementId,
   statementFileStem,
   type Statement,
   type Reconciliation,
 } from '../../../lib/broker-statements';
 import { ApiError, snapshotIdPattern, type Calculation } from '../../../lib/api-types';
 import { calculateForSession } from '../../../lib/calculation-inputs';
+import { verifyStatementSource } from '../../../lib/verify-statement-source';
 import { getBackend } from '../../../lib/backend';
 import { t, type Lang } from '../../../lib/i18n';
 import { getSession } from '../../../lib/session';
@@ -31,11 +32,27 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
       </p>
     );
   }
-  if (!matchesStatementSnapshot(statement, id) || !snapshotIdPattern.test(statement.sha256)) {
+  if (!matchesStatementId(statement, id) || !snapshotIdPattern.test(statement.sha256)) {
     return (
       <p role="alert" className="notice error">
         {tr.unavailable}
       </p>
+    );
+  }
+  const downloadPath = '/broker-statements/' + encodeURIComponent(statement.id);
+  const checksum = '?sha256=' + statement.sha256;
+  try {
+    await verifyStatementSource(backend, session.userId, statement);
+  } catch {
+    return (
+      <>
+        <p role="alert" className="notice error">
+          {tr.rowsUnavailable}
+        </p>
+        <a href={downloadPath + '/source' + checksum} download>
+          {tr.downloadSource}
+        </a>
+      </>
     );
   }
   const method = session.jurisdiction === 'us' ? session.method : 'FIFO';
@@ -57,6 +74,7 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
     calc.reportingCurrency === 'USD' &&
     calc.rulePack.id === 'us' &&
     comparison?.statementId === statement.id &&
+    (comparison.statementSha256 === undefined || comparison.statementSha256 === statement.sha256) &&
     comparison.accountName === statement.accountName
       ? comparison
       : null;
@@ -65,8 +83,6 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
   const demo = backend.mode === 'demo';
   const report = t(session.lang).report;
   const filename = statementFileStem(statement.id, demo);
-  const downloadPath = '/broker-statements/' + encodeURIComponent(statement.id);
-  const checksum = '?sha256=' + statement.sha256;
   return (
     <>
       <Link

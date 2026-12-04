@@ -3,7 +3,12 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ApiError } from '../../../../lib/api-types';
 import { getBackend } from '../../../../lib/backend';
-import type { Statement, StatementMeta } from '../../../../lib/broker-statements';
+import { verifyStatementSource } from '../../../../lib/verify-statement-source';
+import {
+  matchesStatementId,
+  type Statement,
+  type StatementMeta,
+} from '../../../../lib/broker-statements';
 import { dateTime } from '../../../../lib/format';
 import { getSession } from '../../../../lib/session';
 import { compareStatementRows, type StatementField } from '../../../../lib/statement-diff';
@@ -82,13 +87,31 @@ export default async function CompareStatements({
       </p>
     );
   }
+  if (!matchesStatementId(baseline, id)) notFound();
   if (
-    selected &&
-    (selected.accountName !== baseline.accountName ||
+    other &&
+    (!selected ||
+      !matchesStatementId(selected, other) ||
+      selected.accountName !== baseline.accountName ||
       selected.taxYear !== baseline.taxYear ||
       selected.id === baseline.id)
   )
     notFound();
+  if (selected) {
+    try {
+      await Promise.all(
+        [baseline, selected].map((statement) =>
+          verifyStatementSource(backend, session.userId, statement),
+        ),
+      );
+    } catch {
+      return (
+        <p role="alert" className="notice error">
+          {tr.rowsUnavailable}
+        </p>
+      );
+    }
+  }
   const pathname = `/broker-statements/${encodeURIComponent(baseline.id)}/compare`;
   const snapshotLabel = (s: StatementMeta) => (
     <>
