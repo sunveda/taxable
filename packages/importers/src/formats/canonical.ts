@@ -20,13 +20,17 @@ const INCOME_TYPES: readonly IncomeType[] = [
 
 const canonicalColumns: ReadonlySet<string> = new Set(ledgerCsvColumns);
 
-export const canonicalCsv: CsvImporter = {
+export const canonicalCsv = {
   id: 'svdt.canonical.v1',
   name: 'svdt canonical CSV (v1)',
   markets: ['us', 'jp'],
   format: { status: 'verified', sources: ['docs/spec/canonical-csv.md'] },
   requiredColumns: ['timestamp', 'type'],
-  parse(table: CsvTable, ctx: ImportContext): ImportResult {
+  parse(
+    table: CsvTable,
+    ctx: ImportContext,
+    purpose: 'import' | 'identify_archived_fees' = 'import',
+  ): ImportResult {
     assertUniqueColumns(table, canonicalColumns, 'canonical');
 
     const events: LedgerEvent[] = [];
@@ -101,21 +105,28 @@ export const canonicalCsv: CsvImporter = {
       // Optional columns: a value that is present but unreadable is an error, never ignored
       // (e.g. a malformed acquired_at would silently turn a long-term holding short-term).
       const filled = (col: string): boolean => (cells[col] ?? '') !== '';
-      if (filled('value')) {
+      // Older imports accepted a currency without an amount. Replay that rule only
+      // when identifying a fee that the original withdrawal already generated.
+      const needsAmount = (column: string): boolean =>
+        filled(column) || (purpose === 'import' && filled(column + '_currency'));
+      if (needsAmount('value')) {
         // A market value can't be negative: it would invert basis and income.
         const v = parseAmount(cells['value']);
         if (!v || v.lessThan(0) || !filled('value_currency')) {
-          warn('invalid_number', 'value must be a non-negative number and needs value_currency.');
+          warn(
+            'invalid_number',
+            'Enter a non-negative value and its value_currency together, or leave both blank.',
+          );
           continue;
         }
       }
-      if (filled('cost_basis')) {
+      if (needsAmount('cost_basis')) {
         // Same invariants as the set_cost_basis override: a number, non-negative, with currency.
         const basis = parseAmount(cells['cost_basis']);
         if (!basis || basis.lessThan(0) || !filled('cost_basis_currency')) {
           warn(
             'invalid_number',
-            'cost_basis must be a non-negative number and needs cost_basis_currency.',
+            'Enter a non-negative cost_basis and its cost_basis_currency together, or leave both blank.',
           );
           continue;
         }
@@ -288,7 +299,7 @@ export const canonicalCsv: CsvImporter = {
       },
     };
   },
-};
+} satisfies CsvImporter;
 
 /** Number of distinct lines that produced a warning (each such row was not imported). */
 export function countLines(warnings: readonly ImportWarning[]): number {

@@ -12,7 +12,7 @@ the format the [ledger download](#downloading-the-ledger) writes.
 - `timestamp`: ISO-8601. An offset is recommended (`2025-01-02T10:00:00Z`, `2025-01-02T19:00:00+09:00`); if it's missing, UTC is assumed.
 - **Quantities are positive.** The direction comes from the column (`sent_*` vs `received_*`).
 - **Assets** are tickers (`BTC`, `ETH`, `USDC`). Common fiat currencies use their ISO code (`USD`, `JPY`, `NZD`, `MXN`; the list is `packages/importers/src/assets.ts`). Write any other fiat currency as `fiat:XXX` (e.g. `fiat:MNT`): some ISO codes are also crypto tickers, so a bare unknown code is read as crypto.
-- **Valuations and cost basis** accept a currency code such as `USD` or its explicit form `fiat:USD`. Both record the amount in USD. This also applies to the separate sent-leg and fee valuations. A stated zero, including `-0.00`, records a known amount of zero. Omit both the amount and its currency when the value is unknown.
+- **Valuations and cost basis** accept a currency code such as `USD` or its explicit form `fiat:USD`. Both record the amount in USD. This also applies to the separate sent-leg and fee valuations. A stated zero, including `-0.00`, records a known amount of zero. Omit both the amount and its currency when the value is unknown. If only one cell is filled, the receipt flags the source line as `invalid_number`. Other valid rows import normally. On re-import, a flagged row preserves the existing transaction and any fee previously recorded for it.
 - `account` is optional; the account chosen at upload is the default.
 - `id` is optional but recommended. Re-importing rows with the same `id` doesn't duplicate them. Without an `id`, a hash of the row's content is used.
 

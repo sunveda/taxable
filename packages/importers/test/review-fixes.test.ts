@@ -47,6 +47,16 @@ describe('#7 canonical CSV: unreadable optional columns are errors', () => {
       '2025-03-01T00:00:00Z,deposit,BTC,1,1000,,,,',
       'invalid_number',
     ],
+    [
+      'cost_basis_currency without amount',
+      '2025-03-01T00:00:00Z,deposit,BTC,1,,USD,,,',
+      'invalid_number',
+    ],
+    [
+      'value_currency without amount',
+      '2025-03-01T00:00:00Z,deposit,BTC,1,,,,,USD',
+      'invalid_number',
+    ],
     ['value without currency', '2025-03-01T00:00:00Z,deposit,BTC,1,,,,500,', 'invalid_number'],
   ])('rejects a bad %s with a warning instead of ignoring it', (_name, row, code) => {
     const r = importCsv([header, row].join('\n'), { accountId: 'w' });
