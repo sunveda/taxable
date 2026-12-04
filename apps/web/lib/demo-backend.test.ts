@@ -44,6 +44,16 @@ it('shows the actual number of withdrawn fees removed by a corrected demo import
   const archive = await (await demoBackend.exportLedger(user, 'json')).json();
   expect(archive).not.toHaveProperty('imports.0.upserted');
   expect(archive).not.toHaveProperty('imports.0.warnings');
+  expect(archive.events.length).toBeGreaterThan(0);
+  for (const row of archive.events)
+    expect(Object.keys(row).sort()).toEqual([
+      'accountName',
+      'event',
+      'id',
+      'importId',
+      'importerId',
+      'occurredAt',
+    ]);
   await upload(exportedFees);
   expect((await upload(correction)).supersededWithdrawalFees).toBe(0);
   expect((await lookup()).data).toHaveLength(1);
