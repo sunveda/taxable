@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useRef, useState } from 'react';
+import { downloadJson } from '../../lib/download-json';
 import type { ImportSummary } from '../../lib/api-types';
 import { t, type Lang } from '../../lib/i18n';
 
@@ -38,14 +39,7 @@ export function ImportHistory({
       filters: { accountName: account || null, warningsOnly },
       imports: filtered.map(({ receipt }) => receipt),
     };
-    const file = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(file);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'svdt-import-history.json';
-    link.click();
-    // Give the browser time to start reading the download before releasing its URL.
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadJson('svdt-import-history.json', report);
   }
 
   return (

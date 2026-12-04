@@ -39,6 +39,7 @@ it.each([
   expect(html).toContain('Retry loading warnings');
   expect(html).toContain('href="/import#history"');
   expect(html).not.toContain('/transactions');
+  expect(html).not.toContain('Download this warning page');
 });
 
 it.each([400, 404])('preserves the missing-page response for status %i', async (status) => {
@@ -50,4 +51,17 @@ it.each([401, 403])('preserves access errors for status %i', async (status) => {
   const error = new ApiError(status, 'forbidden', 'Access denied');
   getImportWarnings.mockRejectedValueOnce(error);
   await expect(read()).rejects.toBe(error);
+});
+
+it('offers a download only after the backend confirms the requested warning filter', async () => {
+  const result = {
+    accountName: 'wallet',
+    filename: 'history.csv',
+    total: 51,
+    data: [{ line: 60, code: 'invalid_timestamp', message: 'Fixture' }],
+  };
+  getImportWarnings.mockResolvedValueOnce(result);
+  expect(renderToStaticMarkup(await read())).not.toContain('Download this warning page');
+  getImportWarnings.mockResolvedValueOnce({ ...result, code: 'invalid_timestamp' });
+  expect(renderToStaticMarkup(await read())).toContain('Download this warning page (JSON)');
 });
