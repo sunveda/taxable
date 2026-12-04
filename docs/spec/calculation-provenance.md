@@ -133,3 +133,13 @@ pnpm --filter @svdt/api --silent report check-source-csv evidence.json original.
 ```
 
 The command prints the matching SHA-256 and number of checked rows as JSON. It exits with a failure if the file bytes, positional headers, record start lines or listed cells differ. It works with event-only and figure-linked downloads. Its scope is the supplied CSV and the rows listed in the evidence. To verify the saved calculation, use the separate report verification command with an independently retained report ID.
+
+Use the saved calculation JSON to check the figure in an evidence download.
+
+```sh
+pnpm --filter @svdt/api --silent report check-figure evidence.json report.json
+```
+
+This verifies the calculation’s content hash and report ID, finds the figure by its recorded path, compares its exact value and unit, and follows the saved transaction history to check that the selected event supports that figure. If the download includes a rule-pack identity or a list of linked transaction IDs, the command checks those too. Success prints the report ID, event ID, path, value and unit. Earlier event-only downloads can still use `check-source-csv`.
+
+Archive availability flags and citation text come from outside the calculation JSON. Use `check-source-csv` to check the listed raw cells against the original CSV, and `verify` with an independently retained report ID to confirm the expected calculation.
