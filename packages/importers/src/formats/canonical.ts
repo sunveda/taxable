@@ -99,7 +99,7 @@ export const canonicalCsv: CsvImporter = {
       if (filled('value')) {
         // A market value can't be negative: it would invert basis and income.
         const v = parseAmount(cells['value']);
-        if (!v || v.isNegative() || !filled('value_currency')) {
+        if (!v || v.lessThan(0) || !filled('value_currency')) {
           warn('invalid_number', 'value must be a non-negative number and needs value_currency.');
           continue;
         }
@@ -107,7 +107,7 @@ export const canonicalCsv: CsvImporter = {
       if (filled('cost_basis')) {
         // Same invariants as the set_cost_basis override: a number, non-negative, with currency.
         const basis = parseAmount(cells['cost_basis']);
-        if (!basis || basis.isNegative() || !filled('cost_basis_currency')) {
+        if (!basis || basis.lessThan(0) || !filled('cost_basis_currency')) {
           warn(
             'invalid_number',
             'cost_basis must be a non-negative number and needs cost_basis_currency.',
@@ -138,7 +138,7 @@ export const canonicalCsv: CsvImporter = {
         if (!filled(column) && !currency) continue;
         const value = parseAmount(cells[column]);
         const supported = kind === 'trade' || (kind === 'transfer' && column === 'fee_value');
-        if (!supported || !leg || !currency || !value || value.isNegative()) {
+        if (!supported || !leg || !currency || !value || value.lessThan(0)) {
           warn('invalid_number', `${column} needs a leg, non-negative amount and currency.`);
           invalidLeg = true;
           break;

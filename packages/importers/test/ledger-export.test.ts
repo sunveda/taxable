@@ -98,6 +98,58 @@ describe('portable ledger CSV', () => {
     ]);
   });
 
+  it('keeps signed zero as a stated value and rejects amounts below zero', () => {
+    const header =
+      'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,fee_asset,fee_quantity,value,value_currency,sent_value,sent_value_currency,fee_value,fee_value_currency,cost_basis,cost_basis_currency';
+    const trade = (primary: string, sent: string, fee: string) =>
+      [
+        timestamp,
+        'trade',
+        'BTC',
+        '1',
+        'ETH',
+        '2',
+        'ETH',
+        '0.1',
+        primary,
+        'USD',
+        sent,
+        'USD',
+        fee,
+        'USD',
+        '',
+        '',
+      ].join(',');
+    const deposit = (basis: string) =>
+      [timestamp, 'deposit', '', '', 'ETH', '1', '', '', '', '', '', '', '', '', basis, 'USD'].join(
+        ',',
+      );
+    const negative = '-0.000000000000000001';
+    const result = importCsv(
+      [
+        header,
+        trade('-0.00', '(0.00)', '－０．００'),
+        deposit('-0'),
+        trade(negative, '0', '0'),
+        trade('0', negative, '0'),
+        trade('0', '0', negative),
+        deposit(negative),
+      ].join('\n'),
+      { accountId: 'wallet' },
+    );
+    const zero = { amount: '0', currency: 'USD' };
+    expect(result.warnings.map(({ line, code }) => [line, code])).toEqual([
+      [4, 'invalid_number'],
+      [5, 'invalid_number'],
+      [6, 'invalid_number'],
+      [7, 'invalid_number'],
+    ]);
+    expect(result.events).toMatchObject([
+      { received: { value: zero }, sent: { value: zero }, fee: { value: zero } },
+      { costBasis: zero },
+    ]);
+  });
+
   it('rejects incomplete independent valuations', () => {
     const base =
       'timestamp,type,account,sent_asset,sent_quantity,received_asset,received_quantity,fee_value,fee_value_currency\n';
