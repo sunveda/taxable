@@ -34,6 +34,10 @@ export function brokerCopy(lang: Lang) {
       'Save the JSON and original CSV in the same folder. From the project root, set files to that folder and run the command.',
       'JSON と元の CSV を同じフォルダーに保存します。プロジェクトのルートで files に保存先を設定し、コマンドを実行してください。',
     ),
+    rowsUnavailable: label(
+      'Could not verify the statement rows against the original CSV.',
+      '元のCSVと明細の各行を照合できませんでした。',
+    ),
     snapshotUnavailable: label(
       'Could not verify the selected statement download.',
       '選択した明細のダウンロード内容を確認できませんでした。',

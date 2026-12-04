@@ -1,16 +1,14 @@
-import { hash } from 'node:crypto';
-import { isDeepStrictEqual } from 'node:util';
 import { currentStatementChecksums } from '@svdt/domain';
-import { checkBrokerStatementRows } from '@svdt/importers';
+import {
+  statementMismatch,
+  verifyStatementSource,
+} from '../../../../../lib/verify-statement-source';
 import { accountantPackage } from '../../../../../lib/accountant-package';
 import { ApiError, snapshotIdPattern, type Calculation } from '../../../../../lib/api-types';
 import type { Statement } from '../../../../../lib/broker-statements';
 import { getBackend } from '../../../../../lib/backend';
 import { getSession } from '../../../../../lib/session';
 import { t } from '../../../../../lib/i18n';
-
-const sourceMismatch = () =>
-  new ApiError(409, 'statement_mismatch', 'The archived statement could not be confirmed.');
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -34,7 +32,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const { reconciliation, unreportedSalesWorksheet, taxYear } = calculation;
     const sources = new Map<string, Statement>();
     const worksheetChecksums = currentStatementChecksums(unreportedSalesWorksheet);
-    if (!worksheetChecksums) throw sourceMismatch();
+    if (!worksheetChecksums) throw statementMismatch();
     // A calculation may use the same immutable upload in both worksheets.
     async function source(statementId: string, accountName: string, checksum: string | undefined) {
       const cached = sources.get(statementId);
@@ -48,21 +46,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
         !Array.isArray(statement.lines) ||
         statement.lines.length !== statement.lineCount
       ) {
-        throw sourceMismatch();
+        throw statementMismatch();
       }
       if (!cached && checksum !== undefined) {
-        const original = await backend.getStatementSource(session.userId, statementId);
-        const bytes = new Uint8Array(await original.arrayBuffer());
-        if (hash('sha256', bytes) !== checksum) throw sourceMismatch();
-        try {
-          checkBrokerStatementRows(
-            statement,
-            new TextDecoder('utf-8', { fatal: true }).decode(bytes),
-            isDeepStrictEqual,
-          );
-        } catch {
-          throw sourceMismatch();
-        }
+        await verifyStatementSource(backend, session.userId, statement);
       }
       sources.set(statementId, statement);
       return statement;
