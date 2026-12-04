@@ -59,6 +59,7 @@ export interface Backend {
     taxYear: number,
     cursor?: string,
   ): Promise<{ data: StatementMeta[]; nextCursor: string | null }>;
+  getStatementSource(userId: string, id: string): Promise<Response>;
   getStatement(userId: string, id: string): Promise<Statement>;
   exportLedger(
     userId: string,
@@ -188,6 +189,8 @@ function httpBackend(base: string, key: string): Backend {
       if (cursor) query.set('cursor', cursor);
       return call('GET', `${u(userId)}/broker-statements?${query}`);
     },
+    getStatementSource: (userId, id) =>
+      request('GET', `${u(userId)}/broker-statements/${encodeURIComponent(id)}/source`),
     getStatement: (userId, id) =>
       call('GET', `${u(userId)}/broker-statements/${encodeURIComponent(id)}`),
     exportLedger: (userId, format, filters) => {

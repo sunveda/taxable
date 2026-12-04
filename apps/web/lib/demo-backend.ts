@@ -153,6 +153,10 @@ export const demoBackend: Backend = {
       nextCursor: null,
     };
   },
+  async getStatementSource(_userId, id) {
+    if (id !== sampleStatementId) throw new ApiError(404, 'not_found', 'No such statement');
+    return new Response(sampleCsv, { headers: { 'X-Content-SHA256': sampleMeta.sha256 } });
+  },
   async getStatement(_userId, id) {
     if (id !== sampleStatementId) throw new ApiError(404, 'not_found', 'No such statement');
     return sampleStatement;

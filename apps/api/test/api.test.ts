@@ -558,6 +558,49 @@ describe('reported broker statements', () => {
     expect((await call('DELETE', '/v1/users/' + user)).status).toBe(204);
     expect((await read(user, first.id)).status).toBe(404);
   });
+  it('downloads the exact uploaded bytes for each snapshot only within its owner scope', async () => {
+    const user = await newUser();
+    const other = await newUser();
+    const path = (owner: string) => `/v1/users/${owner}/broker-statements`;
+    const csv =
+      '\uFEFF' +
+      header +
+      ',sale_transaction_id\r\nsale,"BTC",0.125,2025-02-02,125.10,,noncovered,"取引,123"\r\n';
+    const corrected = csv.replace('125.10', '120.05');
+    const upload = async (bytes: string) => {
+      const response = await call('POST', path(user) + '?account=broker&taxYear=2025', {
+        body: bytes,
+      });
+      expect(response.status).toBe(201);
+      return (await response.json()) as { id: string; sha256: string };
+    };
+    const first = await upload(csv);
+    const second = await upload(corrected);
+    const source = (owner: string, id: string) => path(owner) + '/' + id + '/source';
+    for (const [statement, text] of [
+      [first, csv],
+      [second, corrected],
+    ] as const) {
+      const file = await call('GET', source(user, statement.id));
+      expect(file.status).toBe(200);
+      expect(file.headers.get('content-disposition')).toBe(
+        `attachment; filename="broker-statement-${statement.id}.csv"`,
+      );
+      expect(file.headers.get('content-type')).toBe('application/octet-stream');
+      expect(file.headers.get('cache-control')).toContain('no-store');
+      expect(file.headers.get('x-content-type-options')).toBe('nosniff');
+      const bytes = Buffer.from(await file.arrayBuffer());
+      expect(bytes).toEqual(Buffer.from(text, 'utf8'));
+      expect(createHash('sha256').update(bytes).digest('hex')).toBe(statement.sha256);
+      expect(file.headers.get('x-content-sha256')).toBe(statement.sha256);
+    }
+    expect((await call('GET', source(other, first.id))).status).toBe(404);
+    expect((await call('GET', source(user, first.id), { key: keyB })).status).toBe(404);
+    expect((await call('GET', source(user, first.id), { key: null })).status).toBe(401);
+    expect((await call('GET', source(user, 'bad-id'))).status).toBe(400);
+    expect((await call('DELETE', '/v1/users/' + user)).status).toBe(204);
+    expect((await call('GET', source(user, first.id))).status).toBe(404);
+  });
   it('pages statement metadata without duplicating or skipping snapshots', async () => {
     const user = await newUser();
     const path = '/v1/users/' + user + '/broker-statements?account=active&taxYear=2025';
