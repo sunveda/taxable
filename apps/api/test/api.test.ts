@@ -141,6 +141,28 @@ describe('meta', () => {
   });
 });
 
+it('rejects ambiguous canonical quantities before writing and accepts the corrected upload', async () => {
+  const user = await newUser();
+  const header = 'timestamp,type,received_asset,received_quantity';
+  const row = '2025-01-01T00:00:00Z,deposit,BTC,2';
+  const invalid = await importCsv(
+    user,
+    'preamble\n' + header + ', received_quantity \n' + row + ',999',
+  );
+  expect(invalid.status).toBe(422);
+  expect(await invalid.json()).toMatchObject({
+    error: { code: 'duplicate_csv_column', line: 2, column: 'received_quantity' },
+  });
+  for (const resource of ['imports', 'events']) {
+    expect(await (await call('GET', `/v1/users/${user}/${resource}`)).json()).toMatchObject({
+      data: [],
+    });
+  }
+  const retry = await importCsv(user, header + '\n' + row);
+  expect(retry.status).toBe(201);
+  expect(await retry.json()).toMatchObject({ upserted: 1, warnings: [] });
+});
+
 describe('auth', () => {
   it('rejects missing and wrong keys', async () => {
     expect((await call('POST', '/v1/users', { key: null, json: {} })).status).toBe(401);

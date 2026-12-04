@@ -22,9 +22,25 @@ interface RawRecord extends RecordPosition {
   fields: string[];
 }
 
-export class UnclosedCsvQuoteError extends Error {
-  constructor(readonly line: number) {
-    super(`Unclosed quoted field in the CSV record starting on line ${line}.`);
+export class CsvInputError extends Error {
+  constructor(
+    readonly code: 'unclosed_csv_quote' | 'duplicate_csv_column',
+    message: string,
+    readonly line: number,
+    readonly column?: string,
+  ) {
+    super(message);
+    this.name = 'CsvInputError';
+  }
+}
+
+export class UnclosedCsvQuoteError extends CsvInputError {
+  constructor(line: number) {
+    super(
+      'unclosed_csv_quote',
+      `Unclosed quoted field in the CSV record starting on line ${line}.`,
+      line,
+    );
     this.name = 'UnclosedCsvQuoteError';
   }
 }

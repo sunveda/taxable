@@ -130,6 +130,7 @@ const ja = {
       noFile: 'ファイルを選んでください。',
       badAccount: '口座名は英数字・ドット・ハイフン・下線（64文字以内）で入力してください。',
       tooLarge: 'ファイルが大きすぎます（4MBまで）。',
+      duplicateColumn: '同じ列名が複数あります。重複する列を整理して、もう一度取り込んでください。',
       unknownFormat:
         '対応していない形式です。svdt標準CSV形式に変換してから取り込んでください（docs/spec/canonical-csv.md）。',
       unclosedQuote: '引用符が閉じていません。CSVを修正してから、もう一度取り込んでください。',
@@ -582,6 +583,8 @@ const en: Dict = {
       noFile: 'Choose a file.',
       badAccount: 'Use letters, digits, dots, hyphens or underscores (up to 64).',
       tooLarge: 'The file is too large (4 MB maximum).',
+      duplicateColumn:
+        'A column name appears more than once. Keep one column with that name and import the file again.',
       unknownFormat:
         'Unrecognized format. Convert it to the svdt canonical CSV first (docs/spec/canonical-csv.md).',
       unclosedQuote:

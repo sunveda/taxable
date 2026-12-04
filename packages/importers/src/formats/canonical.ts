@@ -1,7 +1,7 @@
 import { parseInstant, type AssetAmount, type IncomeType, type LedgerEvent } from '@svdt/domain';
-import { ledgerExportFormat } from '../ledger-export';
+import { ledgerCsvColumns, ledgerExportFormat } from '../ledger-export';
 import { normalizeTicker, normalizeValueCurrency } from '../assets';
-import type { CsvTable } from '../csv';
+import { CsvInputError, type CsvTable } from '../csv';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from '../types';
 import { parseAmount, parseTimestamp, RowIds } from '../values';
 
@@ -18,6 +18,8 @@ const INCOME_TYPES: readonly IncomeType[] = [
   'other',
 ];
 
+const canonicalColumns: ReadonlySet<string> = new Set(ledgerCsvColumns);
+
 export const canonicalCsv: CsvImporter = {
   id: 'svdt.canonical.v1',
   name: 'svdt canonical CSV (v1)',
@@ -25,6 +27,20 @@ export const canonicalCsv: CsvImporter = {
   format: { status: 'verified', sources: ['docs/spec/canonical-csv.md'] },
   requiredColumns: ['timestamp', 'type'],
   parse(table: CsvTable, ctx: ImportContext): ImportResult {
+    const seen = new Set<string>();
+    for (const column of table.header) {
+      if (!canonicalColumns.has(column)) continue;
+      if (seen.has(column)) {
+        throw new CsvInputError(
+          'duplicate_csv_column',
+          `Duplicate canonical CSV column "${column}" on line ${table.headerLine}.`,
+          table.headerLine,
+          column,
+        );
+      }
+      seen.add(column);
+    }
+
     const events: LedgerEvent[] = [];
     const warnings: ImportWarning[] = [];
     const canonicalSourceRows: NonNullable<ImportResult['canonicalSourceRows']> = [];
