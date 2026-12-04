@@ -321,6 +321,7 @@ export const demoBackend: Backend = {
         throw new ApiError(422, 'statement_scope', 'Statement requires the matching US tax year.');
       const reconciliation = selected && {
         statementId: selected.id,
+        statementSha256: selected.sha256,
         ...reconcileBrokerStatement(result, selected.accountName, selected.lines),
       };
       const { serialized, provenance } = fingerprintReport(

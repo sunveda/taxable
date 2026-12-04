@@ -425,6 +425,7 @@ const json = z.record(z.string(), z.unknown());
 const reconciliation = z
   .object({
     statementId: z.uuid(),
+    statementSha256: sha256.optional(),
     accountName: z.string(),
     toleranceUsd: z.string(),
     lines: z.array(

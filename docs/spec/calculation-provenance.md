@@ -102,6 +102,10 @@ List entries with `GET /v1/users/{userId}/calculations`. Pages contain up to 50 
 
 In **Saved reports**, choose **Download accountant package (ZIP)** beside a report ID to get the original calculation JSON and its schedules. The export uses that saved version even if the ledger, settings or engine have since changed. For a report with a broker reconciliation, the ZIP also includes the normalized source lines from the statement named in the saved report. For an account-wide worksheet, `worksheet-statements.json` and `worksheet-source-lines.csv` contain the exact statement IDs that the worksheet used. Source line numbers are scoped to each statement. If a linked statement cannot be retrieved, the original JSON remains available separately.
 
+New broker reconciliations record the original upload SHA-256 in `reconciliation.statementSha256`. Account-wide worksheets can record each upload checksum and its replacement in `statementEvidence`. When exporting a saved report with these checksums, the service hashes the original CSV and compares its parsed rows with the normalized statement before adding it to the ZIP. A checksum, row position or field mismatch returns HTTP 409. A statement used in both worksheets is fetched once. The saved calculation remains available as a separate JSON download.
+
+For older reports without a recorded checksum for a statement, the export checks its ID, account, year and row count. The offline command below can check those rows against an original CSV and a separately retained checksum.
+
 To verify a broker statement offline, extract the ZIP, keep the original uploaded CSV as bytes and use the statement ID and SHA-256 retained at upload. Run the command below from the project root. For an account-wide worksheet, substitute `worksheet-statements.json` and repeat the check for each source CSV and statement ID.
 
 ```sh

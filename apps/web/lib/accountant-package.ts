@@ -132,6 +132,8 @@ export function accountantPackage(
   if (
     statement &&
     (statement.id !== comparison?.statementId ||
+      (comparison.statementSha256 !== undefined &&
+        statement.sha256 !== comparison.statementSha256) ||
       statement.accountName !== comparison.accountName ||
       statement.taxYear !== calc.taxYear)
   ) {

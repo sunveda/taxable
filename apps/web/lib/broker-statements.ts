@@ -13,6 +13,7 @@ export type Statement = StatementMeta & { lines: BrokerStatementLine[] };
 type EngineComparison = ReturnType<typeof reconcileBrokerStatement>;
 export type Reconciliation = Omit<EngineComparison, 'form8949Worksheet'> & {
   statementId: string;
+  statementSha256?: string;
   form8949Worksheet?: EngineComparison['form8949Worksheet'];
 };
 

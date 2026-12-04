@@ -663,6 +663,7 @@ describe('broker statement reconciliation through calculations', () => {
     expect(calc).toMatchObject({
       reconciliation: {
         statementId: id,
+        statementSha256: createHash('sha256').update(brokerCsv).digest('hex'),
         accountName: 'coinbase',
         form8949Worksheet: {
           status: 'available',
