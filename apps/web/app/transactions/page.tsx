@@ -1,3 +1,4 @@
+import { getRulePack, resolveTimeZone } from '@svdt/rule-packs';
 import { OriginalRows } from '../original-rows';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -53,7 +54,7 @@ export default async function Transactions({
         return null;
       throw error;
     });
-  const tz = session.jurisdiction === 'jp' ? 'Asia/Tokyo' : 'America/New_York';
+  const tz = resolveTimeZone(getRulePack(session.jurisdiction), session.timeZone);
 
   return (
     <>

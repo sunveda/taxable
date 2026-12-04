@@ -1,3 +1,4 @@
+import { getRulePack, resolveTimeZone } from '@svdt/rule-packs';
 import Link from 'next/link';
 import { priceCopy } from '../../lib/price-snapshots';
 import type { Metadata } from 'next';
@@ -21,7 +22,7 @@ export default async function Fixes() {
   const revoked = new Set(
     (overrides ?? []).flatMap((o) => (o.action.type === 'revoke' ? [o.action.overrideId] : [])),
   );
-  const tz = session.jurisdiction === 'jp' ? 'Asia/Tokyo' : 'America/New_York';
+  const tz = resolveTimeZone(getRulePack(session.jurisdiction), session.timeZone);
 
   return (
     <>

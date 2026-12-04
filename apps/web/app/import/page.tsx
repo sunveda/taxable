@@ -1,3 +1,4 @@
+import { getRulePack, resolveTimeZone } from '@svdt/rule-packs';
 import Link from 'next/link';
 import { brokerCopy } from '../broker-statements/copy';
 import { csvImporters } from '@svdt/importers';
@@ -32,7 +33,7 @@ export default async function ImportPage() {
       verified: i.format.status === 'verified',
     }));
   const accounts = [...new Set(imports?.map((entry) => entry.accountName))];
-  const tz = session.jurisdiction === 'jp' ? 'Asia/Tokyo' : 'America/New_York';
+  const tz = resolveTimeZone(getRulePack(session.jurisdiction), session.timeZone);
 
   return (
     <>
