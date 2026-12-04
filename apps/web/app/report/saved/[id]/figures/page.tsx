@@ -219,7 +219,9 @@ export default async function SavedFigures({
               <details>
                 <summary>{tr.verifyOffline}</summary>
                 <p>
-                  <a href={`/report/saved/${id}/download`}>{tr.downloadVerificationReport}</a>
+                  <a href={`/report/saved/${id}/download?verify=1`}>
+                    {tr.downloadVerificationReport}
+                  </a>
                 </p>
                 <p>{tr.verifyOfflineFiles}</p>
                 <pre className="verification-commands">
