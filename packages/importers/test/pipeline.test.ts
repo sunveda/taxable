@@ -65,6 +65,23 @@ describe('matchTransfers', () => {
     });
   });
 
+  it('uses the deposit ID after comparing absolute time gaps and exact shortfalls', () => {
+    const sent = withdrawal('w', 'exchange', '2025-01-01T10:00:00Z', 'BTC', '1');
+    const early = deposit('z', 'first', '2025-01-01T09:50:00Z', 'BTC', '0.99');
+    const late = deposit('b', 'second', '2025-01-01T10:10:00Z', 'BTC', '0.99');
+    const largerFee = deposit('a', 'third', '2025-01-01T10:10:00Z', 'BTC', '0.989999999999999999');
+    for (const candidates of [
+      [early, late, largerFee],
+      [largerFee, late, early],
+    ]) {
+      const { matches, events } = matchTransfers([sent, ...candidates]);
+      expect(matches).toMatchObject([
+        { depositId: 'b', evidence: { toAccountId: 'second', feeQuantity: '0.01' } },
+      ]);
+      expect(events.map((e) => e.id).sort()).toEqual(['a', 'transfer:w>b', 'z']);
+    }
+  });
+
   it('includes both sides when either timestamp is in the local reporting year', () => {
     const { matches } = matchTransfers([
       withdrawal('w', 'a', '2025-12-31T14:59:00Z', 'BTC', '1'),

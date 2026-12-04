@@ -104,11 +104,15 @@ export function matchTransfers(
       const { e: d, ms: dMs } = deposits[i]!;
       if (dMs > wMs + windowMs) break;
       if (used.has(d.id) || d.accountId === w.accountId) continue;
-      const dQty = dec(d.received.quantity);
-      if (dQty.greaterThan(wQty) || wQty.minus(dQty).greaterThan(wQty.times(maxFeeRatio))) continue;
+      const diff = wQty.minus(d.received.quantity);
+      if (diff.lessThan(0) || diff.greaterThan(wQty.times(maxFeeRatio))) continue;
       const gap = Math.abs(dMs - wMs);
-      const diff = wQty.minus(dQty);
-      if (!best || gap < best.gap || (gap === best.gap && diff.lessThan(best.diff))) {
+      if (
+        !best ||
+        gap < best.gap ||
+        (gap === best.gap && diff.lessThan(best.diff)) ||
+        (gap === best.gap && diff.equals(best.diff) && d.id < best.d.id)
+      ) {
         best = { d, gap, diff };
       }
     }
