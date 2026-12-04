@@ -8,6 +8,8 @@ interface RecordPosition {
 }
 
 export interface CsvRow extends RecordPosition {
+  /** The record contains a nonblank value beyond the final header column. */
+  hasExtraValues?: boolean;
   cells: Record<string, string>;
 }
 
@@ -190,6 +192,12 @@ export function tableFromHeader(records: RawRecord[], headerIndex: number): CsvT
     header.forEach((h, i) => {
       if (h !== '' && !(h in cells)) cells[h] = (fields[i] ?? '').trim();
     });
+    if (
+      fields.length > header.length &&
+      fields.slice(header.length).some((field) => field.trim() !== '')
+    ) {
+      return { ...position, cells, hasExtraValues: true };
+    }
     return { ...position, cells };
   });
   return { header, headerLine: rec.line, rows };

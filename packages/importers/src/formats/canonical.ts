@@ -52,7 +52,7 @@ export const canonicalCsv = {
     const ids = new RowIds(`canonical:${ctx.accountId}`);
     let skipped = 0;
 
-    for (const { line, cells: raw } of table.rows) {
+    for (const { line, cells: raw, hasExtraValues } of table.rows) {
       const cells =
         raw['text_encoding'] === 'apostrophe-v1'
           ? Object.fromEntries(
@@ -82,6 +82,14 @@ export const canonicalCsv = {
         : suppliedId
           ? `canonical:${ctx.accountId}:${suppliedId}`
           : ids.next(cells);
+      // Reserve the same occurrence ID for subsequent identical rows as on older imports.
+      if (hasExtraValues && purpose === 'import') {
+        warn(
+          'unrecognized_row',
+          'Values extend beyond the CSV header. Quote fields containing commas or add the missing column heading.',
+        );
+        continue;
+      }
       const accountId = cells['account'] || ctx.accountId;
       // Quantities are positive; the column gives the direction (docs/spec/canonical-csv.md).
       // A sign is an error, not something to flip. A zero fee means no fee.

@@ -987,11 +987,13 @@ describe('2025 digital asset sales absent from all broker forms', () => {
       CSV.split('\n')[0] +
       '\n' +
       [
-        '2023-01-02T12:00:00Z,trade,USD,40,BTC,1,,,,a1',
-        '2025-01-02T12:00:00Z,trade,USD,80,BTC,1,,,,a2',
+        '2023-01-02T12:00:00Z,trade,USD,40,BTC,1,,,a1',
+        '2025-01-02T12:00:00Z,trade,USD,80,BTC,1,,,a2',
         '2025-06-02T01:00:00Z,trade,BTC,2,USD,202,USD,2,a3',
       ].join('\n');
-    expect((await importCsv(user, inputs)).status).toBe(201);
+    const imported = await importCsv(user, inputs);
+    expect(imported.status).toBe(201);
+    expect(ImportSchema.parse(await imported.json())).toMatchObject({ upserted: 3, warnings: [] });
     const initial = await read(user);
     expect(initial.statementIds).toEqual([]);
     expect(initial.statementEvidence).toEqual([]);
@@ -2350,7 +2352,10 @@ describe('saved calculation history', () => {
     }
   });
 
-  it('keeps an earlier valuation and fee when a correction supplies only a currency', async () => {
+  it.each([
+    [',USD,,', 'invalid_number'],
+    ['3000,USD,,,unexpected', 'unrecognized_row'],
+  ] as const)('retains the withdrawal and fee on %s', async (fields, code) => {
     const owner = await newUser();
     const header =
       'timestamp,type,id,sent_asset,sent_quantity,value,value_currency,fee_asset,fee_quantity';
@@ -2358,14 +2363,14 @@ describe('saved calculation history', () => {
     const upload = (rows: string[]) => importCsv(owner, [header, ...rows].join('\n'), 'wallet');
     await upload([original]);
     const correction = await upload([
-      '2025-02-01T00:00:00Z,withdrawal,out,ETH,1,,USD,,',
+      '2025-02-01T00:00:00Z,withdrawal,out,ETH,1,' + fields,
       '2025-02-02T00:00:00Z,withdrawal,next,ETH,1,0,USD,,',
     ]);
     expect(ImportSchema.parse(await correction.json())).toMatchObject({
       upserted: 1,
       supersededWithdrawalFees: 0,
       stats: { rows: 2, imported: 1 },
-      warnings: [{ line: 2, code: 'invalid_number' }],
+      warnings: [{ line: 2, code }],
     });
     const ledger = LedgerExport.parse(
       await (await call('GET', '/v1/users/' + owner + '/ledger-export')).json(),
