@@ -179,6 +179,9 @@ describe('accountant package', () => {
     const files = await unpack(fixture);
     expect(files['calculation.json']).toBe(fixture);
     expect(files['README.txt']).toContain(calc.provenance!.reportId);
+    expect(files['README.txt']).toContain(
+      'pnpm --filter @svdt/api --silent report verify "$package_dir/calculation.json" "$expected_report_id"',
+    );
     const sale = calc.disposals[0]!;
     expect(rows(files['disposals.csv']!)[0]).toMatchObject({
       id: sale.id,
@@ -570,5 +573,7 @@ describe('accountant package', () => {
     });
     expect(files['README.txt']).toContain('Demo / サンプルデータ');
     expect(files['README.txt']).toContain('Report ID: unavailable');
+    expect(files['README.txt']).toContain('Offline verification is unavailable');
+    expect(files['README.txt']).not.toContain('report verify');
   });
 });
