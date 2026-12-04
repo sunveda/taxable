@@ -1,8 +1,13 @@
 /** RFC 4180 CSV parsing, plus header-row discovery for files with preamble lines. */
 
-export interface CsvRow {
+interface RecordPosition {
   /** 1-based line number where the record starts. */
   line: number;
+  /** Older imports ignored standalone CRs inside quoted fields when generating IDs. */
+  legacyIdLine?: number;
+}
+
+export interface CsvRow extends RecordPosition {
   cells: Record<string, string>;
 }
 
@@ -13,8 +18,7 @@ export interface CsvTable {
   rows: CsvRow[];
 }
 
-interface RawRecord {
-  line: number;
+interface RawRecord extends RecordPosition {
   fields: string[];
 }
 
@@ -34,7 +38,7 @@ export class InvalidCsvQuoteError extends Error {
 
 export function parseCsvRecords(
   text: string,
-  options: { strictQuotes?: boolean } = {},
+  options: { strictQuotes?: boolean; legacyIdLines?: boolean } = {},
 ): RawRecord[] {
   const src = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   const records: RawRecord[] = [];
@@ -44,6 +48,8 @@ export function parseCsvRecords(
   let closedQuote = false;
   let line = 1;
   let recordLine = 1;
+  let quotedCarriageReturns = 0;
+  let recordIdLine = 1;
 
   const endField = (): void => {
     closedQuote = false;
@@ -53,8 +59,11 @@ export function parseCsvRecords(
   const endRecord = (): void => {
     const quoted = options.strictQuotes && closedQuote;
     endField();
-    if (quoted || !(fields.length === 1 && fields[0] === ''))
-      records.push({ line: recordLine, fields });
+    if (quoted || !(fields.length === 1 && fields[0] === '')) {
+      const record: RawRecord = { line: recordLine, fields };
+      if (options.legacyIdLines && recordIdLine !== recordLine) record.legacyIdLine = recordIdLine;
+      records.push(record);
+    }
     fields = [];
   };
 
@@ -70,7 +79,11 @@ export function parseCsvRecords(
           closedQuote = true;
         }
       } else {
-        if (ch === '\n' || (ch === '\r' && src[i + 1] !== '\n')) line++;
+        if (ch === '\n') line++;
+        else if (ch === '\r' && src[i + 1] !== '\n') {
+          line++;
+          quotedCarriageReturns++;
+        }
         field += ch;
       }
       continue;
@@ -90,6 +103,7 @@ export function parseCsvRecords(
       endRecord();
       line++;
       recordLine = line;
+      recordIdLine = line - quotedCarriageReturns;
     } else {
       field += ch;
     }
@@ -130,12 +144,12 @@ export function toTable(
   if (r < 0) return null;
   const rec = records[r]!;
   const header = rec.fields.map(normalizeHeader);
-  const rows = records.slice(r + 1).map((rr) => {
+  const rows = records.slice(r + 1).map(({ fields, ...position }) => {
     const cells: Record<string, string> = {};
     header.forEach((h, i) => {
-      if (h !== '' && !(h in cells)) cells[h] = (rr.fields[i] ?? '').trim();
+      if (h !== '' && !(h in cells)) cells[h] = (fields[i] ?? '').trim();
     });
-    return { line: rr.line, cells };
+    return { ...position, cells };
   });
   return { header, headerLine: rec.line, rows };
 }
