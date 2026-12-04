@@ -58,6 +58,7 @@ export default async function Overview() {
             <IssueList
               issues={calc.issues}
               transferMatches={calc.transferMatches}
+              timeZone={calc.timeZone}
               currency={calc.reportingCurrency}
               lang={session.lang}
               limit={3}

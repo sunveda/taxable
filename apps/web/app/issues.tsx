@@ -10,12 +10,14 @@ export function IssueList({
   issues,
   transferMatches,
   currency,
+  timeZone,
   lang,
   limit,
 }: {
   issues: Issue[];
   transferMatches: Calculation['transferMatches'];
   currency: string;
+  timeZone: string;
   lang: Lang;
   limit?: number;
 }) {
@@ -26,7 +28,14 @@ export function IssueList({
   return (
     <ul className="issues">
       {shown.map((i) => (
-        <IssueItem key={i.id} issue={i} matches={matches} currency={currency} lang={lang} />
+        <IssueItem
+          key={i.id}
+          issue={i}
+          matches={matches}
+          currency={currency}
+          timeZone={timeZone}
+          lang={lang}
+        />
       ))}
     </ul>
   );
@@ -36,18 +45,29 @@ function IssueItem({
   issue,
   matches,
   currency,
+  timeZone,
   lang,
 }: {
   issue: Issue;
   matches: ReadonlyMap<string, Calculation['transferMatches'][number]>;
   currency: string;
+  timeZone: string;
   lang: Lang;
 }) {
   const tr = t(lang);
   const fmt = (v: string) => money(v, currency);
   const amount = swing(issue.impact);
   const eventId = issue.eventIds[0];
-  const suggestion = tr.suggestion(issue, currency);
+  const resolution = issue.suggestedResolution;
+  const stamp =
+    resolution?.override.action.type === 'set_unit_price'
+      ? resolution.params?.['quotedAt']
+      : undefined;
+  const quoteTime =
+    stamp && /(Z|[+-]\d{2}:\d{2})$/i.test(stamp) && Number.isFinite(Date.parse(stamp))
+      ? stamp
+      : undefined;
+  const suggestion = tr.suggestion(issue, currency, !!quoteTime);
   return (
     <li className="issue">
       <div className="issue-impact">
@@ -85,6 +105,18 @@ function IssueItem({
                 {tr.fixes.confidence(issue.suggestedResolution.confidence)}
               </span>
             </div>
+            {quoteTime && (
+              <div className="small muted">
+                {tr.fixes.quotedAt}{' '}
+                <time dateTime={quoteTime} title={quoteTime}>
+                  {new Intl.DateTimeFormat(lang, {
+                    dateStyle: 'medium',
+                    timeStyle: 'long',
+                    timeZone,
+                  }).format(new Date(quoteTime))}
+                </time>
+              </div>
+            )}
             <input
               type="hidden"
               name="eventId"
