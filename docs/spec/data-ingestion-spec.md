@@ -82,7 +82,7 @@ The Transactions page can filter normalized events by the exact source account a
   - same asset;
   - the deposit's timestamp is between 30 min before and 72 h after the withdrawal's (exchanges stamp at different moments, so a deposit can appear slightly "early");
   - the deposit is ≤ the withdrawal, with a shortfall of at most 2% (the network fee).
-- Withdrawals are processed in time order, and each takes the deposit closest in time (absolute gap, then smallest shortfall).
+- Withdrawals are processed in time order, and each takes the deposit closest in time by absolute gap. For equal gaps, the smallest quantity shortfall wins. If that also ties, the lexicographically smallest deposit ID wins, including when one deposit precedes the withdrawal and the other follows it.
 - Timestamps are parsed once; deposits are indexed per asset and sorted, so each withdrawal only scans its own window.
 - The pair becomes one `transfer`, with the shortfall as its fee.
 - When either side falls in the selected tax year in the report’s time zone, the report records both source accounts, timestamps, exact quantities, the asset and the inferred fee. It links the original transactions. The accountant package labels each pair in `transfer-matches.csv` as `recorded`, `outside_report_year` or `unrecorded` (older saved matches). The last two retain the source IDs and leave the evidence columns blank.
