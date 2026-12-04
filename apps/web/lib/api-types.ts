@@ -39,6 +39,7 @@ export interface EventPage {
 }
 
 export interface ImportWarning {
+  previousEventIds?: string[];
   line: number | null;
   code: string;
   message: string;

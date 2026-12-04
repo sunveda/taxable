@@ -11,6 +11,8 @@ export type WarningCode =
 
 /** A row we couldn't import as-is. Rows are never dropped silently. */
 export interface ImportWarning {
+  /** Receipt links to existing ledger entries from the same file, account and original row. */
+  previousEventIds?: string[];
   /** 1-based line number in the source file; `null` for file-level warnings. */
   line: number | null;
   code: WarningCode;
@@ -27,6 +29,8 @@ export interface ImportResult {
   warnings: ImportWarning[];
   /** Data rows read, rows turned into events, and rows intentionally skipped (e.g. fiat deposits). */
   stats: { rows: number; imported: number; skipped: number };
+  /** Candidate IDs earlier importers could generate for a currently excluded physical line. */
+  priorEventIdsByLine?: ReadonlyMap<number, readonly string[]>;
 }
 
 /**

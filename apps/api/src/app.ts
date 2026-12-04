@@ -35,6 +35,7 @@ import {
   getImportSource,
   getUser,
   listEvents,
+  listEarlierSourceEvents,
   listImports,
   listOverrides,
   loadLedgerWithImports,
@@ -53,6 +54,7 @@ import {
   csvImporters,
   decodeText,
   importCsv,
+  linkEarlierImportEntries,
   matchTransfers,
   reportTransferMatches,
   readSourceRows,
@@ -476,7 +478,7 @@ export function createApp(database: Database) {
       const { tenantId } = c.var.caller;
       const saved = await tenant(c, async (tx) => {
         if (!(await getUser(tx, tenantId, userId))) return null;
-        return saveImport(tx, {
+        const receipt = await saveImport(tx, {
           tenantId,
           userId,
           accountName: account,
@@ -488,6 +490,10 @@ export function createApp(database: Database) {
           warnings: parsed.warnings,
           events: parsed.events,
         });
+        const warnings = await linkEarlierImportEntries(parsed, (ids) =>
+          listEarlierSourceEvents(tx, tenantId, userId, account, parsed.importer.id, receipt, ids),
+        );
+        return { ...receipt, warnings };
       });
       if (!saved) return c.json(noUser, 404);
       return c.json(
@@ -500,7 +506,6 @@ export function createApp(database: Database) {
           },
           encoding,
           stats: parsed.stats,
-          warnings: parsed.warnings,
         },
         201,
       );

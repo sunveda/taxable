@@ -72,6 +72,7 @@ export const ImportQuery = z.object({
 });
 
 const WarningSchema = z.object({
+  previousEventIds: z.array(z.string()).optional(),
   line: z.number().int().nullable(),
   code: z.string(),
   message: z.string(),
