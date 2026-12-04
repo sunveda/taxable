@@ -7,6 +7,7 @@ import { ApiError } from '../../../../lib/api-types';
 import { getBackend } from '../../../../lib/backend';
 import { t } from '../../../../lib/i18n';
 import { getSession } from '../../../../lib/session';
+import { RetryImportRead } from '../../retry-import-read';
 import { WARNINGS_PER_PAGE, WarningRows } from '../../warning-rows';
 
 export const metadata: Metadata = { title: 'Import warnings' };
@@ -37,19 +38,19 @@ export default async function SavedWarnings({
     .getImportWarnings(session.userId, importId, offset, WARNINGS_PER_PAGE, code)
     .catch((error: unknown) => {
       if (error instanceof ApiError && (error.status === 404 || error.status === 400)) notFound();
+      if (
+        error instanceof TypeError ||
+        (error instanceof ApiError &&
+          (error.status === 408 || error.status === 429 || error.status >= 500))
+      )
+        return null;
       throw error;
     });
-  const path = `/import/warnings/${encodeURIComponent(importId)}`;
-  const href = (n: number) =>
-    path + '?' + new URLSearchParams({ page: String(n), ...(code ? { code } : {}) });
-  const confirmed = !code || result.code === code;
-  const last = Math.max(1, Math.ceil(result.total / WARNINGS_PER_PAGE));
-  if (confirmed && page > last) redirect(href(last));
-  return (
-    <>
-      <div className="page-head">
-        <div>
-          <h1>{tr.warnings}</h1>
+  const header = (
+    <div className="page-head">
+      <div>
+        <h1>{tr.warnings}</h1>
+        {result && (
           <p className="muted">
             <Link
               href={{ pathname: '/transactions', query: { account: result.accountName } }}
@@ -60,9 +61,33 @@ export default async function SavedWarnings({
             </Link>
             {result.filename && ` · ${result.filename}`}
           </p>
-        </div>
-        <Link href="/import#history">{tr.history}</Link>
+        )}
       </div>
+      <Link href="/import#history">{tr.history}</Link>
+    </div>
+  );
+  if (!result)
+    return (
+      <>
+        {header}
+        <section className="card">
+          <RetryImportRead
+            message={tr.savedWarningsUnavailable}
+            retryLabel={tr.retryWarnings}
+            pendingLabel={tr.reloadingWarnings}
+          />
+        </section>
+      </>
+    );
+  const path = `/import/warnings/${encodeURIComponent(importId)}`;
+  const href = (n: number) =>
+    path + '?' + new URLSearchParams({ page: String(n), ...(code ? { code } : {}) });
+  const confirmed = !code || result.code === code;
+  const last = Math.max(1, Math.ceil(result.total / WARNINGS_PER_PAGE));
+  if (confirmed && page > last) redirect(href(last));
+  return (
+    <>
+      {header}
       <section className="card">
         <Form key={code ?? ''} action={path} className="row">
           <label>

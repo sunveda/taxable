@@ -1,0 +1,53 @@
+import type * as Navigation from 'next/navigation';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { expect, it, vi } from 'vitest';
+import { ApiError } from '../../../../lib/api-types';
+import SavedWarnings from './page';
+
+const { getImportWarnings } = vi.hoisted(() => ({ getImportWarnings: vi.fn() }));
+vi.mock('../../../../lib/backend', () => ({ getBackend: () => ({ getImportWarnings }) }));
+vi.mock('../../../../lib/session', () => ({
+  getSession: async () => ({ userId: 'owner', lang: 'en' }),
+}));
+vi.mock('next/navigation', async (original) => ({
+  ...(await original<typeof Navigation>()),
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
+
+const read = () =>
+  SavedWarnings({
+    params: Promise.resolve({ importId: 'receipt' }),
+    searchParams: Promise.resolve({ page: '2', code: 'invalid_timestamp' }),
+  });
+
+it.each([
+  new TypeError('fetch failed'),
+  new ApiError(408, 'timeout', 'Request timed out'),
+  new ApiError(429, 'rate_limit', 'Too many requests'),
+  new ApiError(503, 'unavailable', 'Unavailable'),
+])('offers a retry when the filtered warning page cannot be read', async (error) => {
+  getImportWarnings.mockRejectedValueOnce(error);
+  const html = renderToStaticMarkup(await read());
+  expect(getImportWarnings).toHaveBeenLastCalledWith(
+    'owner',
+    'receipt',
+    50,
+    50,
+    'invalid_timestamp',
+  );
+  expect(html).toContain('The warnings for this import could not be loaded.');
+  expect(html).toContain('Retry loading warnings');
+  expect(html).toContain('href="/import#history"');
+  expect(html).not.toContain('/transactions');
+});
+
+it.each([400, 404])('preserves the missing-page response for status %i', async (status) => {
+  getImportWarnings.mockRejectedValueOnce(new ApiError(status, 'not_found', 'Missing'));
+  await expect(read()).rejects.toMatchObject({ digest: 'NEXT_HTTP_ERROR_FALLBACK;404' });
+});
+
+it.each([401, 403])('preserves access errors for status %i', async (status) => {
+  const error = new ApiError(status, 'forbidden', 'Access denied');
+  getImportWarnings.mockRejectedValueOnce(error);
+  await expect(read()).rejects.toBe(error);
+});

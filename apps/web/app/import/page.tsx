@@ -7,7 +7,7 @@ import { dateTime } from '../../lib/format';
 import { ImportHistory } from './import-history';
 import { t } from '../../lib/i18n';
 import { getSession } from '../../lib/session';
-import { HistoryUnavailable } from './history-unavailable';
+import { RetryImportRead } from './retry-import-read';
 import { ImportForm } from './import-form';
 
 export const metadata: Metadata = { title: 'Import' };
@@ -44,7 +44,11 @@ export default async function ImportPage() {
       <section className="card">
         <h2 id="history">{tr.history}</h2>
         {imports === null ? (
-          <HistoryUnavailable lang={session.lang} />
+          <RetryImportRead
+            message={tr.historyUnavailable}
+            retryLabel={tr.retryHistory}
+            pendingLabel={tr.reloadingHistory}
+          />
         ) : (
           <ImportHistory
             key={imports.length === 0 ? 'empty' : 'populated'}
