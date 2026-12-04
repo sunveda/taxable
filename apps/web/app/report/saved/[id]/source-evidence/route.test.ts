@@ -54,6 +54,14 @@ describe('saved source evidence download', () => {
 
   it('identifies the exact quantity or value supported by the same archived event', async () => {
     savedSource.mockResolvedValue(source);
+    const rulePack = { id: 'us', version: 'archived-version', status: 'draft' };
+    const rules = [
+      {
+        id: 'known',
+        citation: { summary: 'Example rule', source: 'Fixture', reviewStatus: 'draft' },
+      },
+      { id: 'historical-only', citation: null },
+    ];
     const names = new Set<string | null>();
     for (const [path, value, unit] of [
       ['/income/0/quantity', '0.100000000000000001', 'ETH'],
@@ -64,10 +72,16 @@ describe('saved source evidence download', () => {
         path,
         value,
         unit,
+        rulePack,
+        rules,
         sourceTransactions: [{ eventId: source.eventId, archivedSourceHref: '/saved-source' }],
       });
       const response = await download(reportId, query + '&' + new URLSearchParams({ path }));
-      expect(await response.json()).toEqual({ ...source, reportId, figure: { path, value, unit } });
+      expect(await response.json()).toEqual({
+        ...source,
+        reportId,
+        figure: { path, value, unit, rulePack, rules },
+      });
       expect(explainFigure).toHaveBeenCalledWith('owner', reportId, path);
       names.add(response.headers.get('content-disposition'));
     }

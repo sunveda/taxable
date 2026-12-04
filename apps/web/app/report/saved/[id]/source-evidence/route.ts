@@ -37,7 +37,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         )
       )
         return new Response(unavailable, { status: 404, headers });
-      figure = { path, value: explanation.value, unit: explanation.unit };
+      const { value, unit, rulePack, rules } = explanation;
+      figure = { path, value, unit, rulePack, rules };
     }
     const source = await backend.savedSource(session.userId, reportId, eventId);
     if (source.eventId !== eventId) return new Response(unavailable, { status: 502, headers });
