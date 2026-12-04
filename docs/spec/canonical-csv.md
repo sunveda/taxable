@@ -14,8 +14,8 @@ the format the [ledger download](#downloading-the-ledger) writes.
 - **Quantities are positive.** The direction comes from the column (`sent_*` vs `received_*`).
 - **Assets** are tickers (`BTC`, `ETH`, `USDC`). Common fiat currencies use their ISO code (`USD`, `JPY`, `NZD`, `MXN`; the list is `packages/importers/src/assets.ts`). Write any other fiat currency as `fiat:XXX` (e.g. `fiat:MNT`): some ISO codes are also crypto tickers, so a bare unknown code is read as crypto.
 - **Valuations and cost basis** accept a currency code such as `USD` or its explicit form `fiat:USD`. Both record the amount in USD. This also applies to the separate sent-leg and fee valuations. A stated zero, including `-0.00`, records a known amount of zero. Omit both the amount and its currency when the value is unknown. If only one cell is filled, the receipt flags the source line as `invalid_number`. Other valid rows import normally. On re-import, a flagged row preserves the existing transaction and any fee previously recorded for it.
-- `account` is optional; the account chosen at upload is the default.
-- `id` is optional but recommended. Re-importing rows with the same `id` doesn't duplicate them. Without an `id`, a hash of the row's content is used.
+- For ordinary canonical rows, `account` defaults to the account chosen at upload. Ledger exports include the original wallet.
+- For ordinary canonical rows, `id` is optional but recommended. Re-importing rows with the same `id` doesn't duplicate them. Without an `id`, a hash of the row's content is used.
 
 ## Columns
 
@@ -85,7 +85,7 @@ The CSV uses the v1 import columns plus these export fields.
 
 A row that declares an unsupported `ledger_format` or `text_encoding` receives an `unrecognized_row` warning naming the column. Other valid rows are imported. Blank or omitted markers retain ordinary canonical CSV behavior for that field.
 
-Re-importing exported rows retains recognized stored event IDs. A fresh ledger can accept several transaction accounts in one file. On an existing ledger, upload under the original source account to update its rows. IDs already owned by another upload account are reported as conflicts. The new import records its own file and line references. Keep the JSON archive for the original source links and corrections.
+Rows marked `svdt-ledger-v1` must supply their original `id` and `account` (the sending wallet for a transfer). A missing heading or blank value produces a warning on the source line. Ordinary canonical rows can still omit these fields. Re-importing exported rows retains recognized stored event IDs. A fresh ledger can accept several transaction accounts in one file. On an existing ledger, upload under the original source account to update its rows. IDs already owned by another upload account are reported as conflicts. The new import records its own file and line references. Keep the JSON archive for the original source links and corrections.
 
 To remove a withdrawal fee, reimport the canonical withdrawal under the same source account and explicit row ID with blank fee fields or a zero fee quantity. The upload receipt shows how many former withdrawal fees this correction removed from the current ledger. The API returns this count in `supersededWithdrawalFees`. Repeating the same correction returns zero. New calculations use the corrected withdrawal. Saved reports keep the original fee and CSV evidence. A later import can restore the fee. Correcting the same row to a different transaction type also retires the former withdrawal fee. For example, a corrected transfer uses the fee on the transfer row. Importing just the withdrawal from a ledger CSV selection updates only the event in that selection. A fee entered on its own CSV row stays independent.
 

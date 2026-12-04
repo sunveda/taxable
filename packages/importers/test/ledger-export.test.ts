@@ -80,6 +80,50 @@ describe('portable ledger CSV', () => {
     expect(result.events[0]?.sourceRef).toBe('line 2');
   });
 
+  it.each(['id', 'account'] as const)(
+    'requires the original %s on marked ledger rows',
+    (missing) => {
+      const row = {
+        timestamp,
+        type: 'deposit',
+        id: 'coinbase:source:known',
+        account: 'vault',
+        received_asset: 'ETH',
+        received_quantity: '0.000000000000000001',
+        ledger_format: 'svdt-ledger-v1',
+        text_encoding: 'apostrophe-v1',
+      };
+      const columns = Object.keys(row) as (keyof typeof row)[];
+      const parse = (records: (typeof row)[], headers = columns) =>
+        importCsv(
+          [
+            headers.join(','),
+            ...records.map((record) => headers.map((key) => record[key]).join(',')),
+          ].join('\n'),
+          { accountId: 'restore' },
+        );
+      const warning = {
+        line: 2,
+        code: 'unrecognized_row',
+        message: expect.stringContaining(missing),
+      };
+      const mixed = parse([{ ...row, [missing]: '  ' }, row]);
+      expect(mixed.warnings).toMatchObject([warning]);
+      expect(mixed.events).toMatchObject([{ id: row.id, accountId: row.account }]);
+      const omitted = parse(
+        [row],
+        columns.filter((key) => key !== missing),
+      );
+      expect(omitted.warnings).toMatchObject([warning]);
+      expect(omitted.events).toEqual([]);
+      const unmarked = parse([{ ...row, ledger_format: '', id: '', account: '' }]);
+      expect(unmarked.warnings).toEqual([]);
+      expect(unmarked.events).toMatchObject([
+        { id: expect.stringMatching(/^canonical:restore:/), accountId: 'restore' },
+      ]);
+    },
+  );
+
   it('checks declared format and text encoding before restoring any event', () => {
     const header =
       'timestamp,type,id,received_asset,received_quantity,account,ledger_format,text_encoding';
