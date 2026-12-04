@@ -314,6 +314,7 @@ export class ApiError extends Error {
     message: string,
     readonly line?: number,
     readonly column?: string,
+    readonly matchingImporterIds?: string[],
   ) {
     super(message);
     this.name = 'ApiError';

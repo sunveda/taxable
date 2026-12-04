@@ -70,6 +70,7 @@ export type ImportState =
         | 'tooLarge'
         | 'unclosedQuote'
         | 'duplicateColumn'
+        | 'ambiguousFormat'
         | 'unknownFormat'
         | 'generic';
       detail?: string;
@@ -112,6 +113,12 @@ export async function importFile(_prev: ImportState, form: FormData): Promise<Im
         ...(e.column ? { detail: e.column } : {}),
         ...(e.line !== undefined ? { line: e.line } : {}),
       };
+    }
+    if (e instanceof ApiError && e.code === 'ambiguous_format') {
+      const names = csvImporters
+        .filter((format) => e.matchingImporterIds?.includes(format.id))
+        .map((format) => format.name);
+      return { ...retry, error: 'ambiguousFormat', detail: names.join(' / ') };
     }
     if (e instanceof ApiError && e.code === 'unknown_format') {
       return { ...retry, error: 'unknownFormat' };

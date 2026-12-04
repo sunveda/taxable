@@ -62,6 +62,7 @@ import {
   matchTransfers,
   reportTransferMatches,
   readSourceRows,
+  AmbiguousFormatError,
   UnknownFormatError,
   UnclosedCsvQuoteError,
   CsvInputError,
@@ -481,6 +482,18 @@ export function createApp(database: Database) {
                 message: e.message,
                 line: e.line,
                 ...(e.column ? { column: e.column } : {}),
+              },
+            },
+            422,
+          );
+        }
+        if (e instanceof AmbiguousFormatError) {
+          return c.json(
+            {
+              error: {
+                code: 'ambiguous_format',
+                message: e.message,
+                matchingImporterIds: e.matchingImporterIds,
               },
             },
             422,

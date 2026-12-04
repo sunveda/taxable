@@ -178,10 +178,14 @@ export function toTable(
   scanRows = 15,
 ): CsvTable | null {
   const r = findHeaderIndex(records, requiredColumns, scanRows);
-  if (r < 0) return null;
-  const rec = records[r]!;
+  return r < 0 ? null : tableFromHeader(records, r);
+}
+
+/** Materialize only the chosen format once detection has located its header. */
+export function tableFromHeader(records: RawRecord[], headerIndex: number): CsvTable {
+  const rec = records[headerIndex]!;
   const header = rec.fields.map(normalizeHeader);
-  const rows = records.slice(r + 1).map(({ fields, ...position }) => {
+  const rows = records.slice(headerIndex + 1).map(({ fields, ...position }) => {
     const cells: Record<string, string> = {};
     header.forEach((h, i) => {
       if (h !== '' && !(h in cells)) cells[h] = (fields[i] ?? '').trim();

@@ -4,7 +4,7 @@ import {
   findHeaderIndex,
   InvalidCsvQuoteError,
   parseCsvRecords,
-  toTable,
+  tableFromHeader,
 } from './csv';
 import { canonicalCsv } from './formats/canonical';
 import { coinbaseCsv } from './formats/coinbase';
@@ -51,6 +51,18 @@ export class UnknownFormatError extends Error {
   }
 }
 
+export class AmbiguousFormatError extends Error {
+  readonly matchingImporterIds: string[];
+
+  constructor(matches: CsvImporter[]) {
+    super(
+      `Choose the CSV format to import. Matching formats: ${matches.map((format) => format.name).join(', ')}.`,
+    );
+    this.name = 'AmbiguousFormatError';
+    this.matchingImporterIds = matches.map((format) => format.id);
+  }
+}
+
 export interface DetectedImport extends ImportResult {
   importer: Pick<CsvImporter, 'id' | 'name' | 'format'>;
 }
@@ -76,17 +88,22 @@ export function importCsv(
   const candidates = ctx.importerId
     ? csvImporters.filter((i) => i.id === ctx.importerId)
     : csvImporters;
-  let chosen: { importer: CsvImporter; table: NonNullable<ReturnType<typeof toTable>> } | null =
-    null;
-  for (const importer of candidates) {
-    const table = toTable(records, importer.requiredColumns);
-    if (!table) continue;
-    if (!chosen || importer.requiredColumns.length > chosen.importer.requiredColumns.length)
-      chosen = { importer, table };
-  }
-  if (!chosen) throw new UnknownFormatError(ctx.importerId ? candidates[0] : undefined);
-  const { importer, table } = chosen;
-  const result = importer.parse(table, ctx);
+  const matches = candidates
+    .map((importer) => ({
+      importer,
+      headerIndex: findHeaderIndex(records, importer.requiredColumns),
+    }))
+    .filter((match) => match.headerIndex >= 0)
+    .sort((a, b) => b.importer.requiredColumns.length - a.importer.requiredColumns.length);
+  const best = matches[0];
+  if (!best) throw new UnknownFormatError(ctx.importerId ? candidates[0] : undefined);
+  const { importer, headerIndex } = best;
+  const topMatches = matches.filter(
+    (match) => match.importer.requiredColumns.length === importer.requiredColumns.length,
+  );
+  if (topMatches.length > 1)
+    throw new AmbiguousFormatError(topMatches.map((match) => match.importer));
+  const result = importer.parse(tableFromHeader(records, headerIndex), ctx);
   result.warnings.sort(compareWarningLines);
   return {
     importer: { id: importer.id, name: importer.name, format: importer.format },
