@@ -1,63 +1,12 @@
+import { selectedBrokerSources } from '@svdt/domain';
 import type { ValuationSource } from '@svdt/tax-engine';
-import { csvCell } from '@svdt/importers/csv-cell';
+import { accountantTable, brokerSourceSchedule } from '@svdt/importers/accountant-csv';
 import { strToU8, zip } from 'fflate';
 import type { Statement } from './broker-statements';
 import type { Calculation } from './api-types';
 
-const amounts = new Set([
-  'amount',
-  'quantity',
-  'proceeds',
-  'sellingCosts',
-  'costBasis',
-  'gain',
-  'value',
-  'impactMin',
-  'impactMax',
-  'engineProceeds',
-  'engineBasis',
-  'proceedsDifference',
-  'basisDifference',
-  'adjustment',
-  'openingQuantity',
-  'openingCost',
-  'acquiredQuantity',
-  'acquiredCost',
-  'poolQuantity',
-  'poolCost',
-  'unitCost',
-  'sentQuantity',
-  'receivedQuantity',
-  'feeQuantity',
-]);
-
-const statementColumns = [
-  'sourceLine',
-  'kind',
-  'asset',
-  'quantity',
-  'dateSold',
-  'proceeds',
-  'costBasis',
-  'coverage',
-  'dateAcquired',
-  'saleTransactionId',
-  'basisReported',
-] as const;
-
 function table<T>(rows: readonly T[], columns: readonly (keyof T & string)[]) {
-  const lines = [columns.join(',')];
-  for (const row of rows) {
-    const fields = columns.map((key) => {
-      const value = row[key];
-      if (value == null) return '';
-      const text = typeof value === 'object' ? JSON.stringify(value) : String(value);
-      if (amounts.has(key) && /^-?\d+(?:\.\d+)?$/.test(text)) return text;
-      return csvCell(text);
-    });
-    lines.push(fields.join(','));
-  }
-  return strToU8('\uFEFF' + lines.join('\r\n') + '\r\n');
+  return strToU8(accountantTable(rows, columns));
 }
 
 // The summary has nested totals. Row schedules are exported separately.
@@ -168,6 +117,7 @@ export function accountantPackage(
     ];
   });
   const ledgerLines = calc.summary.model === 'us_capital_gains' ? calc.summary.form8949 : undefined;
+  const worksheetSources = worksheetStatements?.length ? selectedBrokerSources(calc) : undefined;
   const readme = [
     'svdt accountant package v1 / 税理士向け資料',
     demo ? 'Demo / サンプルデータ' : 'Account report / アカウントのレポート',
@@ -211,6 +161,23 @@ export function accountantPackage(
           'To check the broker upload against this saved calculation, use the report ID you retained separately and the selected statement ID. Run once per current statement with its original CSV.',
           '保存済みの計算結果と明細を照合するには、別途控えたレポート ID と対象の明細 ID を使用します。対象の明細ごとにアップロード原本を指定して実行してください。',
           'pnpm --filter @svdt/api --silent report check-report-broker-statement "$package_dir/calculation.json" "$snapshot_file" "$original_csv" "$expected_report_id" "$statement_id"',
+          'To check the exported spreadsheet too, set source_schedule to broker-source-lines.csv for broker-statement.json or worksheet-source-lines.csv for worksheet-statements.json. Use the file from the extracted ZIP. The command compares every spreadsheet row with the snapshots and checks the original upload for the named statement.',
+          '表計算用のCSVも検証する場合は、source_schedule に展開したZIP内のファイルを指定します。broker-statement.json には broker-source-lines.csv、worksheet-statements.json には worksheet-source-lines.csv を使用してください。CSVの全行をスナップショットと照合し、指定した明細の原本を検証します。',
+          'pnpm --filter @svdt/api --silent report check-report-broker-statement "$package_dir/calculation.json" "$snapshot_file" "$original_csv" "$expected_report_id" "$statement_id" "$source_schedule"',
+          '',
+        ]
+      : []),
+    ...(!demo &&
+    calc.provenance?.format === 'svdt-calculation-v1' &&
+    worksheetSources &&
+    worksheetStatements?.every(({ id }) => {
+      const source = worksheetSources.get(id);
+      return source?.sha256 && !source.conflict;
+    })
+      ? [
+          'To verify the entire account worksheet at once, download every current worksheet original from Saved figures and evidence into originals_dir. Keep each download name (broker-statement-<ID>.csv). Set package_dir to the extracted ZIP folder and expected_report_id to the ID you retained separately.',
+          '口座全体のワークシートを一括で検証するには、保存済みレポートの明細からワークシートで使用した各原本を originals_dir に保存します。ファイル名（broker-statement-<ID>.csv）はそのままにし、package_dir に ZIP の展開先、expected_report_id に別途控えたレポート ID を指定してください。',
+          'pnpm --filter @svdt/api --silent report check-report-broker-worksheet "$package_dir" "$originals_dir" "$expected_report_id"',
           '',
         ]
       : []),
@@ -452,16 +419,11 @@ export function accountantPackage(
   }
   if (statement) {
     files['broker-statement.json'] = strToU8(JSON.stringify(statement));
-    files['broker-source-lines.csv'] = table(statement.lines, statementColumns);
+    files['broker-source-lines.csv'] = strToU8(brokerSourceSchedule(statement));
   }
   if (worksheetStatements) {
     files['worksheet-statements.json'] = strToU8(JSON.stringify(worksheetStatements));
-    files['worksheet-source-lines.csv'] = table(
-      worksheetStatements.flatMap((source) =>
-        source.lines.map((line) => ({ ...line, statementId: source.id })),
-      ),
-      ['statementId', ...statementColumns],
-    );
+    files['worksheet-source-lines.csv'] = strToU8(brokerSourceSchedule(worksheetStatements));
   }
   if (comparison) {
     files['broker-comparison.csv'] = table(comparison.lines, [

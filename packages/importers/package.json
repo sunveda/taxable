@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./csv-cell": "./src/csv-cell.ts"
+    "./csv-cell": "./src/csv-cell.ts",
+    "./accountant-csv": "./src/accountant-csv.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
