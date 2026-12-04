@@ -181,7 +181,7 @@ export const coinbaseCsv: CsvImporter = {
       if (fiatQuote) {
         if (cells['Subtotal'] && !subtotal)
           return warn('invalid_number', 'Subtotal is not a number.');
-        if (!subtotal && cells['Price at Transaction'] && (!price || price.isNegative()))
+        if (!subtotal && cells['Price at Transaction'] && (!price || price.lessThan(0)))
           return warn('invalid_number', 'Price at Transaction must be a non-negative number.');
       }
       const valued = (a: AssetAmount): AssetAmount =>

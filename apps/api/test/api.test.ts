@@ -1910,6 +1910,70 @@ describe('saved calculation history', () => {
     });
   });
 
+  it('uses canonical fiat income and deposit basis when calculating a US report', async () => {
+    const owner = await newUser();
+    const csv = [
+      'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,value,value_currency,cost_basis,cost_basis_currency',
+      '2025-01-01T00:00:00Z,deposit,,,ETH,1,,,600,fiat:USD',
+      '2025-02-01T00:00:00Z,trade,ETH,1,USD,800,,,,',
+      '2025-03-01T00:00:00Z,income,,,BTC,0.1,100,fiat:USD,,',
+    ].join('\n');
+    const uploaded = await importCsv(owner, csv, 'wallet');
+    expect(uploaded.status).toBe(201);
+    expect(ImportSchema.parse(await uploaded.json()).warnings).toEqual([]);
+    const report = await call('POST', `/v1/users/${owner}/calculations`, {
+      json: { jurisdiction: 'us', taxYear: 2025 },
+    });
+    expect(report.status).toBe(200);
+    const { income, disposals } = CalculationSchema.parse(await report.json());
+    expect(income).toMatchObject([{ value: '100' }]);
+    expect(disposals).toMatchObject([{ costBasis: '600', proceeds: '800', gain: '200' }]);
+  });
+
+  it('uses the separate withdrawal fee value on import and ledger CSV restore', async () => {
+    const owner = await newUser();
+    const wallet = 'wallet';
+    await importCsv(
+      owner,
+      [
+        'timestamp,type,id,sent_asset,sent_quantity,received_asset,received_quantity',
+        '2025-01-01T00:00:00Z,trade,buy-btc,USD,100,BTC,0.001',
+        '2025-01-01T00:01:00Z,trade,buy-eth,USD,2000,ETH,1',
+      ].join('\n'),
+      wallet,
+    );
+    const original = await importCsv(
+      owner,
+      [
+        'timestamp,type,id,sent_asset,sent_quantity,value,value_currency,fee_asset,fee_quantity,fee_value,fee_value_currency',
+        '2025-02-01T00:00:00Z,withdrawal,out,ETH,1,2500,USD,BTC,0.0001,7.25,fiat:USD',
+      ].join('\n'),
+      wallet,
+    );
+    expect(ImportSchema.parse(await original.json())).toMatchObject({ upserted: 2, warnings: [] });
+
+    const download = await call('GET', '/v1/users/' + owner + '/ledger-export?format=csv');
+    expect(download.status).toBe(200);
+    const restored = await newUser();
+    const uploaded = await importCsv(restored, await download.text(), wallet);
+    expect(ImportSchema.parse(await uploaded.json())).toMatchObject({ upserted: 4, warnings: [] });
+    for (const user of [owner, restored]) {
+      const report = await call('POST', '/v1/users/' + user + '/calculations', {
+        json: { jurisdiction: 'us', taxYear: 2025 },
+      });
+      expect(report.status).toBe(200);
+      const { disposals } = CalculationSchema.parse(await report.json());
+      expect(disposals).toContainEqual(
+        expect.objectContaining({
+          kind: 'fee',
+          proceeds: '7.25',
+          costBasis: '10',
+          gain: '-2.75',
+        }),
+      );
+    }
+  });
+
   it('opens the original Kraken reward row from a saved income figure after a corrected import', async () => {
     const owner = await newUser();
     const header = 'txid,refid,time,type,asset,amount,fee';

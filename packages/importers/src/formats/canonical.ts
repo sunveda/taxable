@@ -1,6 +1,6 @@
 import { parseInstant, type AssetAmount, type IncomeType, type LedgerEvent } from '@svdt/domain';
 import { ledgerExportFormat } from '../ledger-export';
-import { normalizeTicker } from '../assets';
+import { normalizeTicker, normalizeValueCurrency } from '../assets';
 import type { CsvTable } from '../csv';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from '../types';
 import { parseAmount, parseTimestamp, RowIds } from '../values';
@@ -85,7 +85,9 @@ export const canonicalCsv: CsvImporter = {
       const withValue = (a: AssetAmount): AssetAmount => {
         const v = parseAmount(cells['value']);
         const cur = cells['value_currency'];
-        return v && cur ? { ...a, value: { amount: v.toFixed(), currency: cur.toUpperCase() } } : a;
+        return v && cur
+          ? { ...a, value: { amount: v.toFixed(), currency: normalizeValueCurrency(cur) } }
+          : a;
       };
       const sent = amount('sent_asset', 'sent_quantity');
       const received = amount('received_asset', 'received_quantity');
@@ -97,7 +99,7 @@ export const canonicalCsv: CsvImporter = {
       if (filled('value')) {
         // A market value can't be negative: it would invert basis and income.
         const v = parseAmount(cells['value']);
-        if (!v || v.isNegative() || !filled('value_currency')) {
+        if (!v || v.lessThan(0) || !filled('value_currency')) {
           warn('invalid_number', 'value must be a non-negative number and needs value_currency.');
           continue;
         }
@@ -105,7 +107,7 @@ export const canonicalCsv: CsvImporter = {
       if (filled('cost_basis')) {
         // Same invariants as the set_cost_basis override: a number, non-negative, with currency.
         const basis = parseAmount(cells['cost_basis']);
-        if (!basis || basis.isNegative() || !filled('cost_basis_currency')) {
+        if (!basis || basis.lessThan(0) || !filled('cost_basis_currency')) {
           warn(
             'invalid_number',
             'cost_basis must be a non-negative number and needs cost_basis_currency.',
@@ -135,13 +137,15 @@ export const canonicalCsv: CsvImporter = {
         const currency = cells[column + '_currency'];
         if (!filled(column) && !currency) continue;
         const value = parseAmount(cells[column]);
-        const supported = kind === 'trade' || (kind === 'transfer' && column === 'fee_value');
-        if (!supported || !leg || !currency || !value || value.isNegative()) {
+        const supported =
+          kind === 'trade' ||
+          (column === 'fee_value' && (kind === 'transfer' || kind === 'withdrawal'));
+        if (!supported || !leg || !currency || !value || value.lessThan(0)) {
           warn('invalid_number', `${column} needs a leg, non-negative amount and currency.`);
           invalidLeg = true;
           break;
         }
-        leg.value = { amount: value.toFixed(), currency: currency.toUpperCase() };
+        leg.value = { amount: value.toFixed(), currency: normalizeValueCurrency(currency) };
       }
       if (invalidLeg) continue;
       const feePart = fee ? { fee } : {};
@@ -225,7 +229,12 @@ export const canonicalCsv: CsvImporter = {
             accountId,
             received: withValue(received),
             ...(basis && basisCurrency
-              ? { costBasis: { amount: basis.toFixed(), currency: basisCurrency.toUpperCase() } }
+              ? {
+                  costBasis: {
+                    amount: basis.toFixed(),
+                    currency: normalizeValueCurrency(basisCurrency),
+                  },
+                }
               : {}),
             ...(acquiredAt ? { acquiredAt } : {}),
             sourceRef,

@@ -58,6 +58,11 @@ const FIAT = new Set([
 /** Explicit fiat notation for codes outside `FIAT`, e.g. `fiat:MNT`. */
 const EXPLICIT_FIAT = /^FIAT:([A-Z]{3})$/;
 
+export function normalizeValueCurrency(raw: string): string {
+  const code = raw.trim().toUpperCase();
+  return EXPLICIT_FIAT.exec(code)?.[1] ?? code;
+}
+
 /** Exchange-specific ticker aliases → canonical tickers. */
 const ALIASES: Record<string, string> = {
   XBT: 'BTC',

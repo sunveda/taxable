@@ -80,6 +80,105 @@ describe('portable ledger CSV', () => {
     expect(result.events[0]?.sourceRef).toBe('line 2');
   });
 
+  it('reads explicit fiat denominations on all four money fields without changing asset identity', () => {
+    const csv = [
+      'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,fee_asset,fee_quantity,value,value_currency,sent_value,sent_value_currency,fee_value,fee_value_currency,cost_basis,cost_basis_currency',
+      timestamp + ',trade,MNT,2,fiat:MNT,5,ETH,0.25,10,FiAt:usd,11,fiat:MNT,2,fiat:jpy,,',
+      timestamp + ',deposit,,,ETH,2,,,,,,,,,125.50,fiat:USD',
+    ].join('\n');
+    const result = importCsv(csv, { accountId: 'wallet' });
+    expect(result.warnings).toEqual([]);
+    expect(result.events).toMatchObject([
+      {
+        sent: { asset: 'MNT', value: { amount: '11', currency: 'MNT' } },
+        received: { asset: 'fiat:MNT', value: { amount: '10', currency: 'USD' } },
+        fee: { value: { amount: '2', currency: 'JPY' } },
+      },
+      { costBasis: { amount: '125.5', currency: 'USD' } },
+    ]);
+  });
+
+  it('keeps signed zero as a stated value and rejects amounts below zero', () => {
+    const header =
+      'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,fee_asset,fee_quantity,value,value_currency,sent_value,sent_value_currency,fee_value,fee_value_currency,cost_basis,cost_basis_currency';
+    const trade = (primary: string, sent: string, fee: string) =>
+      [
+        timestamp,
+        'trade',
+        'BTC',
+        '1',
+        'ETH',
+        '2',
+        'ETH',
+        '0.1',
+        primary,
+        'USD',
+        sent,
+        'USD',
+        fee,
+        'USD',
+        '',
+        '',
+      ].join(',');
+    const deposit = (basis: string) =>
+      [timestamp, 'deposit', '', '', 'ETH', '1', '', '', '', '', '', '', '', '', basis, 'USD'].join(
+        ',',
+      );
+    const negative = '-0.000000000000000001';
+    const result = importCsv(
+      [
+        header,
+        trade('-0.00', '(0.00)', '－０．００'),
+        deposit('-0'),
+        trade(negative, '0', '0'),
+        trade('0', negative, '0'),
+        trade('0', '0', negative),
+        deposit(negative),
+      ].join('\n'),
+      { accountId: 'wallet' },
+    );
+    const zero = { amount: '0', currency: 'USD' };
+    expect(result.warnings.map(({ line, code }) => [line, code])).toEqual([
+      [4, 'invalid_number'],
+      [5, 'invalid_number'],
+      [6, 'invalid_number'],
+      [7, 'invalid_number'],
+    ]);
+    expect(result.events).toMatchObject([
+      { received: { value: zero }, sent: { value: zero }, fee: { value: zero } },
+      { costBasis: zero },
+    ]);
+  });
+
+  it('keeps the withdrawal and its separately valued fee on the same source row', () => {
+    const csv = [
+      'timestamp,type,id,sent_asset,sent_quantity,value,value_currency,fee_asset,fee_quantity,fee_value,fee_value_currency',
+      timestamp + ',withdrawal,out,ETH,1,2500,USD,BTC,0.0001,7.25,fiat:USD',
+      timestamp + ',withdrawal,missing-fee,ETH,1,2500,USD,,,7.25,USD',
+      timestamp + ',withdrawal,negative-fee,ETH,1,2500,USD,BTC,0.0001,-0.01,USD',
+    ].join('\n');
+    const result = importCsv(csv, { accountId: 'wallet' });
+    expect(result.stats).toEqual({ rows: 3, imported: 1, skipped: 0 });
+    expect(result.warnings.map(({ line, code }) => [line, code])).toEqual([
+      [3, 'invalid_number'],
+      [4, 'invalid_number'],
+    ]);
+    expect(result.events).toMatchObject([
+      {
+        kind: 'external_withdrawal',
+        id: 'canonical:wallet:out',
+        sourceRef: 'line 2',
+        sent: { asset: 'ETH', quantity: '1', value: { amount: '2500', currency: 'USD' } },
+      },
+      {
+        kind: 'fee',
+        id: 'canonical:wallet:out:fee',
+        sourceRef: 'line 2',
+        fee: { asset: 'BTC', quantity: '0.0001', value: { amount: '7.25', currency: 'USD' } },
+      },
+    ]);
+  });
+
   it('rejects incomplete independent valuations', () => {
     const base =
       'timestamp,type,account,sent_asset,sent_quantity,received_asset,received_quantity,fee_value,fee_value_currency\n';
