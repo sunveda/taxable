@@ -186,3 +186,8 @@ function firstAtOrAfter(list: readonly Timed<ExternalDepositEvent>[], target: nu
   }
   return lo;
 }
+
+/** Check the selected pair, including any competing deposits and withdrawals. */
+export function isCurrentTransfer(events: readonly LedgerEvent[], transferId: string): boolean {
+  return matchTransfers(events).matches.some((match) => match.transferId === transferId);
+}

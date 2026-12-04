@@ -549,10 +549,25 @@ describe('import → fix queue → override → recalculate', () => {
       ).status,
     ).toBe(422);
 
+    // Both legs exist, but the matcher selected d1 over the later deposit.
+    await importCsv(
+      userId,
+      'timestamp,type,received_asset,received_quantity,id\n2025-03-01T12:00:00Z,deposit,BTC,0.0199,d2\n',
+      'other-wallet',
+    );
+    const stale = await call('POST', `/v1/users/${userId}/overrides`, {
+      json: { eventId: 'transfer:canonical:coinbase:w1>canonical:other-wallet:d2', action: price },
+    });
+    expect(stale.status).toBe(422);
+    expect(await stale.json()).toMatchObject({ error: { code: 'unknown_event' } });
+    const history = await call('GET', `/v1/users/${userId}/overrides`);
+    expect(((await history.json()) as { data: unknown[] }).data).toHaveLength(1);
+
     const imports = (await (await call('GET', `/v1/users/${userId}/imports`)).json()) as {
       data: { accountName: string; stats: { imported: number } }[];
     };
     expect(imports.data.map((i) => [i.accountName, i.stats.imported])).toEqual([
+      ['other-wallet', 1],
       ['ledger', 1],
       ['coinbase', 2],
     ]);

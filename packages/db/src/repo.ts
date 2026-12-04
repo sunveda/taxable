@@ -578,6 +578,26 @@ export async function listImports(tx: Tx, tenantId: string, userId: string): Pro
   }));
 }
 
+/** Active source movements used to check a derived transfer against the current ledger. */
+export async function loadTransferCandidates(
+  tx: Tx,
+  tenantId: string,
+  userId: string,
+): Promise<LedgerEvent[]> {
+  const rows = await tx
+    .select({ payload: events.payload })
+    .from(events)
+    .where(
+      and(
+        eq(events.tenantId, tenantId),
+        eq(events.userId, userId),
+        isNull(events.supersededByImportId),
+        inArray(events.kind, ['external_withdrawal', 'external_deposit']),
+      ),
+    );
+  return rows.map((row) => row.payload as LedgerEvent);
+}
+
 /** The user's whole normalized ledger, for a calculation. */
 export async function loadLedger(tx: Tx, tenantId: string, userId: string): Promise<LedgerEvent[]> {
   return (await loadLedgerWithImports(tx, tenantId, userId)).map((row) => row.event);
