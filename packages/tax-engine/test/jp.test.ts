@@ -84,6 +84,61 @@ describe('JP: total average method (総平均法), the default', () => {
     },
   );
 
+  it.each(['TOTAL_AVERAGE', 'MOVING_AVERAGE'] as const)(
+    'flags wallet-only disposal gaps separately from missing %s basis',
+    (method) => {
+      const purchases = [
+        buy('2025-01-01T03:00:00Z', 'seller', amt('1', 'BTC'), jpy('1000')),
+        buy('2025-01-02T03:00:00Z', 'other', amt('2', 'BTC'), jpy('2000')),
+      ];
+      const first = sell('2025-02-01T03:00:00Z', 'seller', amt('2', 'BTC'), jpy('3000'));
+      const second = sell('2025-02-02T03:00:00Z', 'seller', amt('2', 'BTC'), jpy('3000'));
+      const r = calculate({
+        rulePack: jp,
+        taxYear: 2025,
+        methods: { byAsset: { BTC: method } },
+        events: [...purchases, first, second],
+      });
+      const walletIssues = r.issues.filter((i) => i.params['reason'] === 'disposal_source_balance');
+      expect(
+        walletIssues.map((i) => [
+          i.eventIds[0],
+          i.params['accountId'],
+          i.params['shortfall'],
+          i.impactKnown,
+        ]),
+      ).toEqual(
+        expect.arrayContaining([
+          [first.id, 'seller', '1', false],
+          [second.id, 'seller', '1', false],
+        ]),
+      );
+      expect(r.issues).toHaveLength(3);
+      const missingBasis = r.issues.find((i) => !i.params['reason'])!;
+      expect(missingBasis).toMatchObject({
+        eventIds: [second.id],
+        params: { shortfall: '1' },
+        impactKnown: true,
+      });
+      expect(
+        r.disposals.map((d) => [d.eventId, s(d.quantity), s(d.costBasis), d.basisShortfall]),
+      ).toEqual([
+        [first.id, '2', '2000', false],
+        [second.id, '1', '1000', false],
+        [second.id, '1', '0', true],
+      ]);
+      const funding = transfer('2025-01-10T03:00:00Z', 'other', 'seller', 'BTC', '1');
+      const corrected = calculate({
+        rulePack: jp,
+        taxYear: 2025,
+        methods: { byAsset: { BTC: method } },
+        events: [...purchases, funding, first],
+      });
+      expect(corrected.issues).toEqual([]);
+      expect(corrected.disposals[0]).toEqual(r.disposals[0]);
+    },
+  );
+
   it('uses one average for the whole year, including later purchases', () => {
     const r = calculate({ rulePack: jp, taxYear: 2025, events: year });
     expect(r.methods['BTC']).toBe('TOTAL_AVERAGE');

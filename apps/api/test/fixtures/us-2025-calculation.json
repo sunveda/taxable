@@ -24,7 +24,7 @@
       "term": "short"
     }
   ],
-  "engineVersion": "0.8.2",
+  "engineVersion": "0.8.3",
   "expenses": [],
   "holdings": [
     {
@@ -154,10 +154,10 @@
       "overrides": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "prices": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "openingPositions": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "settings": "8c84188ab994ddfaa81c109853dfd4d7bf518fb1f60d4a31776f25a5e730e9cc",
+      "settings": "4e0925745f7233dd2e58b93650144714d717eb3afc319479a7d7dd411bc1fd09",
       "brokerEvidence": "f56b39a67ab2aab44bc59632a7e5831c5d6fec2e4daf17d1b29ffd343a259902"
     },
-    "outputHash": "4bbd1dc27d7c4ccfa5c0acbb67385312d3ed893032bce288280176ff92a6dd0e",
-    "reportId": "8bf0cae47239929363afcbac4d0a0135589b03a51c69d4fa3f38ef89e33713c1"
+    "outputHash": "01d8b543e4b9a5569b310a376fa7f4c065387ac8ea430b8cd2799244878c5b60",
+    "reportId": "c5e76f78804cf5bf639942b5375c5d3948801f5598374b00d74ca1b5d8edbb2d"
   }
 }

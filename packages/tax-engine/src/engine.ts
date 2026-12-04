@@ -42,7 +42,7 @@ import type {
 } from './types';
 import { Valuer } from './valuation';
 
-export const ENGINE_VERSION = '0.8.2';
+export const ENGINE_VERSION = '0.8.3';
 
 // Colons delimit opening lot IDs. Escape percent first to keep literal escape sequences distinct.
 const openingIdPart = (value: string) => value.replaceAll('%', '%25').replaceAll(':', '%3A');
@@ -285,6 +285,10 @@ export function calculate(input: CalculationInput): CalculationResult {
     }
     return pool;
   };
+  const availableInAccount = (account: AccountId, asset: AssetId): Decimal => {
+    const held = physical.get(holdingKey(account, asset)) ?? ZERO;
+    return held.isPositive() ? held : ZERO;
+  };
   const adjustPhysical = (account: AccountId, asset: AssetId, delta: Decimal): void => {
     const key = holdingKey(account, asset);
     physical.set(key, (physical.get(key) ?? ZERO).plus(delta));
@@ -351,8 +355,7 @@ export function calculate(input: CalculationInput): CalculationResult {
     if (sameAccount || scope === 'per_user') {
       // Pooled cost basis does not establish how many units the sending wallet held.
       const accountId = eff.fromAccountId;
-      const held = physical.get(holdingKey(accountId, eff.asset)) ?? ZERO;
-      const available = held.isPositive() ? held : ZERO;
+      const available = availableInAccount(accountId, eff.asset);
       if (eff.quantity.greaterThan(available)) {
         const shortfall = eff.quantity.minus(available).toFixed();
         const reason = sameAccount ? 'same_account_transfer' : 'transfer_source_balance';
@@ -463,6 +466,33 @@ export function calculate(input: CalculationInput): CalculationResult {
       case 'dispose': {
         const pool = poolFor(eff.accountId, eff.asset);
         const { parts, shortfall } = pool.take(eff.quantity);
+        if (scope === 'per_user') {
+          // The existing basis warning covers the pool shortfall. Only check the
+          // units covered by the pool against the wallet's pre-disposal balance.
+          const covered = eff.quantity.minus(shortfall);
+          const walletGap = covered.minus(availableInAccount(eff.accountId, eff.asset));
+          if (walletGap.greaterThan(ZERO)) {
+            const quantity = walletGap.toFixed();
+            addIssue(
+              {
+                kind: 'negative_balance',
+                eventIds: item.eventId ? [item.eventId] : [],
+                asset: eff.asset,
+                taxYear: item.year,
+                impact: { min: ZERO, max: ZERO },
+                impactKnown: false,
+                message: `This disposal used pooled cost basis for ${quantity} ${eff.asset} missing from the recorded balance in ${eff.accountId}. Check the account and import any missing transfers or acquisitions.`,
+                params: {
+                  reason: 'disposal_source_balance',
+                  accountId: eff.accountId,
+                  asset: eff.asset,
+                  shortfall: quantity,
+                },
+              },
+              `${item.id}:${eff.asset}:wallet:${seq}`,
+            );
+          }
+        }
         adjustPhysical(eff.accountId, eff.asset, eff.quantity.negated());
         const all: (ConsumedPart & { shortfall: boolean })[] = parts.map((p) => ({
           ...p,
