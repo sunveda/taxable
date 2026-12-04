@@ -47,6 +47,11 @@ describe('canonical CSV column names', () => {
     expect([
       ...generatedWithdrawalFees(bytes([...header, 'value_currency'], [...row, 'USD']), 'wallet'),
     ]).toEqual([['line 2', 'canonical:wallet:w1:fee']]);
+    // A historical withdrawal could also have generated a fee while ignoring deposit basis.
+    const oldBasis = bytes([...header, 'cost_basis', 'cost_basis_currency'], [...row, '50', 'USD']);
+    expect([...generatedWithdrawalFees(oldBasis, 'wallet')]).toEqual([
+      ['line 2', 'canonical:wallet:w1:fee'],
+    ]);
     expect(generatedWithdrawalFees(ambiguous, 'wallet').size).toBe(0);
     expect(readSourceRows(ambiguous, 'svdt.canonical.v1', 'line 2')).toMatchObject({
       header: [...header, 'fee_quantity'],
@@ -114,6 +119,55 @@ describe('canonical CSV', () => {
       ]);
     },
   );
+
+  it.each([
+    [
+      'transfer',
+      { sent_asset: 'ETH', sent_quantity: '1', to_account: 'vault' },
+      { cost_basis: '0', cost_basis_currency: 'USD', acquired_at: '2024-01-01T00:00:00Z' },
+    ],
+    [
+      'transfer',
+      { sent_asset: 'ETH', sent_quantity: '1', to_account: 'vault' },
+      { value: '10', value_currency: 'USD' },
+    ],
+    [
+      'trade',
+      { sent_asset: 'ETH', sent_quantity: '1', received_asset: 'BTC', received_quantity: '1' },
+      { income_type: 'staking' },
+    ],
+    [
+      'income',
+      { received_asset: 'ETH', received_quantity: '1' },
+      { sent_asset: 'BTC', sent_quantity: '1' },
+    ],
+    ['deposit', { received_asset: 'ETH', received_quantity: '1' }, { to_account: 'vault' }],
+    [
+      'withdrawal',
+      { sent_asset: 'ETH', sent_quantity: '1' },
+      { received_asset: 'BTC', received_quantity: '1' },
+    ],
+    ['fee', { fee_asset: 'ETH', fee_quantity: '1' }, { acquired_at: '2024-01-01T00:00:00Z' }],
+  ] as const)('names the populated fields a %s row cannot record', (kind, required, extra) => {
+    const headers = ['timestamp', 'type', 'id', ...Object.keys(required), ...Object.keys(extra)];
+    const row = (id: string, fields: Record<string, string>) => {
+      const cells: Record<string, string> = {
+        timestamp: '2025-05-01T00:00:00Z',
+        type: kind,
+        id,
+        ...fields,
+      };
+      return headers.map((column) => cells[column] ?? '').join(',');
+    };
+    const result = importCsv(
+      [headers.join(','), row('bad', { ...required, ...extra }), row('good', required)].join('\n'),
+      { accountId: 'wallet' },
+    );
+    expect(result.stats).toEqual({ rows: 2, imported: 1, skipped: 0 });
+    expect(result.events.map((event) => event.id)).toEqual(['canonical:wallet:good']);
+    expect(result.warnings).toMatchObject([{ line: 2, code: 'unrecognized_row' }]);
+    for (const column of Object.keys(extra)) expect(result.warnings[0]?.message).toContain(column);
+  });
 
   it('imports every event type and reports unknown rows', () => {
     const r = importCsv(csv, { accountId: 'wallet' });

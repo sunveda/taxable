@@ -20,6 +20,19 @@ const INCOME_TYPES: readonly IncomeType[] = [
 
 const canonicalColumns: ReadonlySet<string> = new Set(ledgerCsvColumns);
 
+// Populated transaction fields that the corresponding ledger event cannot retain.
+const acquisition = ['cost_basis', 'cost_basis_currency', 'acquired_at'];
+const sentLeg = ['sent_asset', 'sent_quantity'];
+const receivedLeg = ['received_asset', 'received_quantity'];
+const unusedColumnsByType = new Map<string, string[]>([
+  ['trade', [...acquisition, 'to_account', 'income_type']],
+  ['transfer', [...acquisition, ...receivedLeg, 'value', 'value_currency', 'income_type']],
+  ['income', [...acquisition, ...sentLeg, 'to_account']],
+  ['fee', [...acquisition, ...sentLeg, ...receivedLeg, 'to_account', 'income_type']],
+  ['deposit', [...sentLeg, 'to_account', 'income_type']],
+  ['withdrawal', [...acquisition, ...receivedLeg, 'to_account', 'income_type']],
+]);
+
 export const canonicalCsv = {
   id: 'svdt.canonical.v1',
   name: 'svdt canonical CSV (v1)',
@@ -171,6 +184,16 @@ export const canonicalCsv = {
         leg.value = { amount: value.toFixed(), currency: normalizeValueCurrency(currency) };
       }
       if (invalidLeg) continue;
+      if (purpose === 'import') {
+        const unused = unusedColumnsByType.get(kind)?.filter(filled);
+        if (unused?.length) {
+          warn(
+            'unrecognized_row',
+            `A ${kind} row cannot record ${unused.join(', ')}. Check the transaction type and the populated columns.`,
+          );
+          continue;
+        }
+      }
       const feePart = fee ? { fee } : {};
       const sourceRef = `line ${line}`;
 
