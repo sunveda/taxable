@@ -1,3 +1,4 @@
+import { selectedBrokerSources } from '@svdt/domain';
 import type { ValuationSource } from '@svdt/tax-engine';
 import { accountantTable, brokerSourceSchedule } from '@svdt/importers/accountant-csv';
 import { strToU8, zip } from 'fflate';
@@ -116,6 +117,7 @@ export function accountantPackage(
     ];
   });
   const ledgerLines = calc.summary.model === 'us_capital_gains' ? calc.summary.form8949 : undefined;
+  const worksheetSources = worksheetStatements?.length ? selectedBrokerSources(calc) : undefined;
   const readme = [
     'svdt accountant package v1 / 税理士向け資料',
     demo ? 'Demo / サンプルデータ' : 'Account report / アカウントのレポート',
@@ -162,6 +164,20 @@ export function accountantPackage(
           'To check the exported spreadsheet too, set source_schedule to broker-source-lines.csv for broker-statement.json or worksheet-source-lines.csv for worksheet-statements.json. Use the file from the extracted ZIP. The command compares every spreadsheet row with the snapshots and checks the original upload for the named statement.',
           '表計算用のCSVも検証する場合は、source_schedule に展開したZIP内のファイルを指定します。broker-statement.json には broker-source-lines.csv、worksheet-statements.json には worksheet-source-lines.csv を使用してください。CSVの全行をスナップショットと照合し、指定した明細の原本を検証します。',
           'pnpm --filter @svdt/api --silent report check-report-broker-statement "$package_dir/calculation.json" "$snapshot_file" "$original_csv" "$expected_report_id" "$statement_id" "$source_schedule"',
+          '',
+        ]
+      : []),
+    ...(!demo &&
+    calc.provenance?.format === 'svdt-calculation-v1' &&
+    worksheetSources &&
+    worksheetStatements?.every(({ id }) => {
+      const source = worksheetSources.get(id);
+      return source?.sha256 && !source.conflict;
+    })
+      ? [
+          'To verify the entire account worksheet at once, download every current worksheet original from Saved figures and evidence into originals_dir. Keep each download name (broker-statement-<ID>.csv). Set package_dir to the extracted ZIP folder and expected_report_id to the ID you retained separately.',
+          '口座全体のワークシートを一括で検証するには、保存済みレポートの明細からワークシートで使用した各原本を originals_dir に保存します。ファイル名（broker-statement-<ID>.csv）はそのままにし、package_dir に ZIP の展開先、expected_report_id に別途控えたレポート ID を指定してください。',
+          'pnpm --filter @svdt/api --silent report check-report-broker-worksheet "$package_dir" "$originals_dir" "$expected_report_id"',
           '',
         ]
       : []),

@@ -72,20 +72,21 @@ const reportSources = z.object({
     .optional(),
 });
 
-export function checkReportBrokerStatement(
-  report: unknown,
-  document: unknown,
-  original: Uint8Array,
-  expectedReportId: string,
-  statementId: string,
-  schedule?: Uint8Array,
-) {
+function verifiedBrokerSources(report: unknown, expectedReportId: string) {
   const { payload, provenance } = verifyReport(report, expectedReportId);
   const sources = reportSources.parse(payload);
   const selected = selectedBrokerSources(sources);
   if (!selected) throw new Error('The saved correction schedule is inconsistent.');
-  const statement = selectStatement(document, statementId);
-  const source = selected.get(statementId);
+  return { reportId: provenance.reportId, sources, selected };
+}
+
+type VerifiedSources = ReturnType<typeof verifiedBrokerSources>;
+
+function recordedChecksum(
+  { selected, sources }: VerifiedSources,
+  statement: z.infer<typeof snapshotSchema>,
+) {
+  const source = selected.get(statement.id);
   if (!source) throw new Error('The report did not select this statement.');
   if (
     source.conflict === 'account' ||
@@ -100,11 +101,14 @@ export function checkReportBrokerStatement(
     throw new Error(
       'This report did not record a checksum for the selected statement. Use check-broker-statement with a separately retained upload checksum.',
     );
-  const result = {
-    reportId: provenance.reportId,
-    ...checkStatementSource(statement, original, checksum),
-  };
-  if (schedule === undefined) return result;
+  return checksum;
+}
+
+function checkSavedSchedule(
+  { sources, selected }: VerifiedSources,
+  document: unknown,
+  schedule: Uint8Array,
+) {
   // The two archived JSON formats identify different CSV schedules, even with a single statement.
   const snapshots = Array.isArray(document)
     ? z.array(BrokerStatementSchema).parse(document)
@@ -134,8 +138,53 @@ export function checkReportBrokerStatement(
   }
   if (!Buffer.from(brokerSourceSchedule(snapshots)).equals(schedule))
     throw new Error('The exported broker source schedule differs from its normalized snapshots.');
-  return {
-    ...result,
-    scheduleRowsCompared: snapshotList.reduce((count, s) => count + s.lineCount, 0),
+  return snapshotList.reduce((count, snapshot) => count + snapshot.lineCount, 0);
+}
+
+export function checkReportBrokerStatement(
+  report: unknown,
+  document: unknown,
+  original: Uint8Array,
+  expectedReportId: string,
+  statementId: string,
+  schedule?: Uint8Array,
+) {
+  const context = verifiedBrokerSources(report, expectedReportId);
+  const statement = selectStatement(document, statementId);
+  const checksum = recordedChecksum(context, statement);
+  const result = {
+    reportId: context.reportId,
+    ...checkStatementSource(statement, original, checksum),
   };
+  if (schedule === undefined) return result;
+  return { ...result, scheduleRowsCompared: checkSavedSchedule(context, document, schedule) };
+}
+
+export async function checkReportBrokerWorksheet(
+  report: unknown,
+  document: unknown,
+  schedule: Uint8Array,
+  expectedReportId: string,
+  readOriginal: (statementId: string) => Promise<Uint8Array>,
+) {
+  const context = verifiedBrokerSources(report, expectedReportId);
+  if (!context.sources.unreportedSalesWorksheet || !Array.isArray(document))
+    throw new Error('Expected the account-wide worksheet and its archived statement array.');
+  const scheduleRowsCompared = checkSavedSchedule(context, document, schedule);
+  const statements = [];
+  for (const item of document) {
+    // Preserve the original JSON row keys when comparing with the importer.
+    const statement = snapshotSchema.parse(item);
+    try {
+      const checksum = recordedChecksum(context, statement);
+      const original = await readOriginal(statement.id);
+      statements.push(checkStatementSource(statement, original, checksum));
+    } catch (error) {
+      throw new Error(
+        `Statement ${statement.id}: ${error instanceof Error ? error.message : 'Unable to verify original CSV.'}`,
+        { cause: error },
+      );
+    }
+  }
+  return { reportId: context.reportId, scheduleRowsCompared, statements };
 }

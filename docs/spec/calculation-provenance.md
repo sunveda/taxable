@@ -124,6 +124,14 @@ pnpm --filter @svdt/api --silent report check-report-broker-statement calculatio
 
 The command compares the exact exported CSV bytes with the rows in the normalized snapshots, including their order, column headers, decimal precision, spreadsheet escaping, UTF-8 byte order mark and CRLF line endings. Use the file directly from the ZIP, since opening and resaving it in a spreadsheet can change those bytes. The additional output field `scheduleRowsCompared` counts rows across the entire schedule. Each invocation checks the original upload for the named statement. Repeat with each statement's original to verify them all.
 
+To check all original uploads for an account-wide worksheet in one pass, extract the package and save the selected CSV downloads from **Saved figures and evidence → Original broker statements** into a folder. Keep the download names (`broker-statement-<statement-id>.csv`). Use the report ID you retained separately.
+
+```sh
+pnpm --filter @svdt/api --silent report check-report-broker-worksheet "$package_dir" "$originals_dir" "$expected_report_id"
+```
+
+The command verifies the spreadsheet and reparses each selected original against its saved checksum and normalized rows. It reads only the files named by the worksheet and prints one JSON result after all originals pass. The result includes the report ID, the spreadsheet row count and each statement's ID, SHA-256 and row count in worksheet order. A missing or changed file fails the command with empty standard output. Older statements without a recorded checksum can be checked individually with a separately retained checksum.
+
 To verify a broker statement offline, extract the ZIP, keep the original uploaded CSV as bytes and use the statement ID and SHA-256 retained at upload. Run the command below from the project root. For an account-wide worksheet, substitute `worksheet-statements.json` and repeat the check for each source CSV and statement ID.
 
 ```sh

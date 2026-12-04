@@ -1,7 +1,11 @@
 import { hash } from 'node:crypto';
 import { fingerprintReport } from '@svdt/tax-engine/report-provenance';
 import { describe, expect, it } from 'vitest';
-import { checkBrokerStatement, checkReportBrokerStatement } from '../src/report-broker-statement';
+import {
+  checkBrokerStatement,
+  checkReportBrokerStatement,
+  checkReportBrokerWorksheet,
+} from '../src/report-broker-statement';
 
 const csv = Buffer.from(
   '\uFEFFkind,asset,quantity,date_sold,proceeds_usd,basis_usd,coverage,sale_transaction_id\r\n\r\nsale,BTC,0.010000000000000001,2025-08-01,-0.50,0,covered,"order,1"\r\naggregate,ETH,2,,123.00,,unknown,',
@@ -281,6 +285,108 @@ describe('report-bound broker statement verification', () => {
     expect(() => verifySchedule(selections, [statement, second], single)).toThrow(
       'differs from its normalized snapshots',
     );
+  });
+
+  it('checks every current original against its own saved checksum and exact rows', async () => {
+    const secondCsv = Buffer.from(csv.toString().replace('123.00', '720.10'));
+    const second = {
+      ...statement,
+      id: other,
+      sha256: hash('sha256', secondCsv),
+      lines: [statement.lines[0], { ...statement.lines[1], proceeds: '720.10' }],
+    };
+    const superseded = 'c2d967fd-a48f-4d9d-8a47-b15efe6aed4d';
+    const report = sealed({
+      unreportedSalesWorksheet: {
+        ...worksheet,
+        statementIds: [other, id],
+        statementEvidence: [
+          { ...evidence, id: superseded, replacedBy: other },
+          evidence,
+          { ...evidence, id: other, sha256: second.sha256 },
+        ],
+      },
+    });
+    const sheet = schedule(
+      'statementId,' + columns,
+      other + ',' + sale,
+      other + ',' + aggregate.replace('123.00', '720.10'),
+      id + ',' + sale,
+      id + ',' + aggregate,
+    );
+    const calls: string[] = [];
+    const readOriginal = async (key: string) => {
+      calls.push(key);
+      if (key === other) return secondCsv;
+      if (key === id) return csv;
+      throw new Error('Unexpected original');
+    };
+    const reportId = report.provenance.reportId;
+    const verify = (docs: unknown, read = readOriginal) =>
+      checkReportBrokerWorksheet(report, docs, sheet, reportId, read);
+    expect(await verify([second, statement])).toEqual({
+      reportId,
+      scheduleRowsCompared: 4,
+      statements: [
+        { statementId: other, sha256: second.sha256, rowCount: 2 },
+        { statementId: id, sha256, rowCount: 2 },
+      ],
+    });
+    expect(calls).toEqual([other, id]);
+    await expect(verify([second, statement], async () => secondCsv)).rejects.toThrow(
+      `Statement ${id}: Original CSV SHA-256`,
+    );
+    await expect(
+      verify([
+        second,
+        { ...statement, lines: [{ ...statement.lines[0], addedField: true }, statement.lines[1]] },
+      ]),
+    ).rejects.toThrow(`Statement ${id}: Normalized broker statement rows differ`);
+    calls.length = 0;
+    await expect(verify([statement])).rejects.toThrow('statements selected');
+    await expect(verify([statement, second])).rejects.toThrow('statements selected');
+    await expect(
+      checkReportBrokerWorksheet(
+        report,
+        [second, statement],
+        sheet.subarray(3),
+        reportId,
+        readOriginal,
+      ),
+    ).rejects.toThrow('differs from its normalized snapshots');
+    await expect(
+      checkReportBrokerWorksheet(report, [second, statement], sheet, '0'.repeat(64), readOriginal),
+    ).rejects.toThrow('expected ID');
+    expect(calls).toEqual([]);
+  });
+
+  it('distinguishes an empty worksheet from an absent one and rejects an unpinned upload', async () => {
+    const readOriginal = async () => {
+      throw new Error('unexpected file read');
+    };
+    const empty = sealed({
+      unreportedSalesWorksheet: { ...worksheet, statementIds: [], statementEvidence: [] },
+    });
+    const header = schedule('statementId,' + columns);
+    expect(
+      await checkReportBrokerWorksheet(empty, [], header, empty.provenance.reportId, readOriginal),
+    ).toEqual({ reportId: empty.provenance.reportId, scheduleRowsCompared: 0, statements: [] });
+    const absent = sealed({ reconciliation: comparison });
+    await expect(
+      checkReportBrokerWorksheet(absent, [], header, absent.provenance.reportId, readOriginal),
+    ).rejects.toThrow('account-wide worksheet');
+    const legacy = sealed({
+      unreportedSalesWorksheet: { ...worksheet, statementEvidence: undefined },
+    });
+    await expect(
+      checkReportBrokerWorksheet(
+        legacy,
+        [statement],
+        schedule('statementId,' + columns, id + ',' + sale, id + ',' + aggregate),
+        legacy.provenance.reportId,
+        readOriginal,
+      ),
+    ).rejects.toThrow('did not record a checksum');
   });
 
   it('checks the report identity and contents first', () => {
