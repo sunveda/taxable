@@ -141,6 +141,24 @@ describe('meta', () => {
   });
 });
 
+it('explains the selected format when a different supported file is uploaded', async () => {
+  const user = await newUser();
+  const url = `/v1/users/${user}/imports?account=wallet&importerId=kraken.ledgers.csv.v1`;
+  const wrong = await call('POST', url, { body: CSV });
+  expect(wrong.status).toBe(422);
+  expect(await wrong.json()).toMatchObject({
+    error: {
+      code: 'unknown_format',
+      message: expect.stringContaining('refid, time, type, asset, amount, fee'),
+    },
+  });
+  expect(await (await call('GET', `/v1/users/${user}/imports`)).json()).toMatchObject({ data: [] });
+  const corrected = await call('POST', url, {
+    body: 'txid,refid,time,type,asset,amount,fee\nL,D,2025-01-01 00:00:00,deposit,ETH,2,0',
+  });
+  expect(corrected.status).toBe(201);
+});
+
 it.each([
   {
     format: 'canonical',

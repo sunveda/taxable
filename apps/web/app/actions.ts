@@ -73,6 +73,7 @@ export type ImportState =
         | 'generic';
       detail?: string;
       line?: number;
+      importerId?: string;
     }
   | { status: 'done'; account: string; result: ImportResult };
 
@@ -106,7 +107,7 @@ export async function importFile(_prev: ImportState, form: FormData): Promise<Im
       };
     }
     if (e instanceof ApiError && e.code === 'unknown_format') {
-      return { status: 'error', error: 'unknownFormat' };
+      return { status: 'error', error: 'unknownFormat', importerId };
     }
     if (e instanceof ApiError && e.status === 413) return { status: 'error', error: 'tooLarge' };
     return { status: 'error', error: 'generic', detail: e instanceof Error ? e.message : '' };

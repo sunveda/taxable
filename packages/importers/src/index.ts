@@ -41,9 +41,11 @@ export const csvImporters: readonly CsvImporter[] = [
 ];
 
 export class UnknownFormatError extends Error {
-  constructor() {
+  constructor(selected?: CsvImporter) {
     super(
-      'Unrecognized CSV format. Convert it to the svdt canonical CSV (docs/spec/canonical-csv.md).',
+      selected
+        ? `${selected.name} requires a header row containing all of these columns: ${selected.requiredColumns.join(', ')}.`
+        : 'Unrecognized CSV format. Convert it to the svdt canonical CSV (docs/spec/canonical-csv.md).',
     );
     this.name = 'UnknownFormatError';
   }
@@ -82,7 +84,7 @@ export function importCsv(
     if (!chosen || importer.requiredColumns.length > chosen.importer.requiredColumns.length)
       chosen = { importer, table };
   }
-  if (!chosen) throw new UnknownFormatError();
+  if (!chosen) throw new UnknownFormatError(ctx.importerId ? candidates[0] : undefined);
   const { importer, table } = chosen;
   const result = importer.parse(table, ctx);
   result.warnings.sort(compareWarningLines);

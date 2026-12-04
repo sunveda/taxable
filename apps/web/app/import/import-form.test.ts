@@ -33,6 +33,24 @@ function renderReceipt(warnings: ImportWarning[]) {
   );
 }
 
+it.each(['en', 'ja'] as const)(
+  'shows the submitted format and its literal headings in %s',
+  (lang) => {
+    const formats = [
+      { id: 'sample', name: 'Sample CSV', requiredColumns: ['asset', 'amount'], verified: false },
+    ];
+    const render = () =>
+      renderToStaticMarkup(createElement(ImportForm, { lang, formats, accounts: [] }));
+    receipt.mockReturnValue({ status: 'error', error: 'unknownFormat', importerId: 'sample' });
+    const selected = render();
+    expect(selected).toMatch(/<option[^>]*value="sample"[^>]*selected/);
+    expect(selected).toContain(lang === 'en' ? 'asset, amount' : 'asset、amount');
+    expect(selected).toContain(lang === 'en' ? 'Sample CSV requires' : 'Sample CSV の見出し行');
+    receipt.mockReturnValue({ status: 'error', error: 'unknownFormat', importerId: '' });
+    expect(render()).toContain(lang === 'en' ? 'Unrecognized format' : '対応していない形式');
+  },
+);
+
 const linked = {
   line: 2,
   code: 'unsupported_type',
