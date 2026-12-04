@@ -67,7 +67,8 @@ const ja = {
     submitting: '取り込み中…',
     result: '取り込み結果',
     rows: (n: number) => `${n}行`,
-    imported: (n: number) => `取り込み ${n}件`,
+    parsedRows: (n: number) => `読み取り済み ${n}行`,
+    savedTransactions: (n: number) => `台帳に保存した取引 ${n}件`,
     skipped: (n: number) => `スキップ ${n}件`,
     supersededWithdrawalFees: (n: number) =>
       `この訂正により、以前の出金手数料${n}件が現在の台帳から除かれました。`,
@@ -118,7 +119,7 @@ const ja = {
     matchingImports: (count: number, total: number) => `全${total}件中${count}件を表示`,
     clearFilters: '絞り込みを解除',
     historyDate: '取り込み日時',
-    historyRows: '取り込み件数',
+    historyRows: '読み取り済み行数',
     historyWarnings: '警告件数',
     historyUnavailable: '取り込み履歴を読み込めませんでした。',
     savedWarningsUnavailable: 'この取り込みの注意事項を読み込めませんでした。',
@@ -543,7 +544,9 @@ const en: Dict = {
     submitting: 'Importing…',
     result: 'Result',
     rows: (n: number) => `${n} rows`,
-    imported: (n: number) => `${n} imported`,
+    parsedRows: (n: number) => `${n} source ${n === 1 ? 'row' : 'rows'} parsed`,
+    savedTransactions: (n: number) =>
+      `${n} ledger ${n === 1 ? 'transaction' : 'transactions'} saved`,
     skipped: (n: number) => `${n} skipped`,
     supersededWithdrawalFees: (n: number) =>
       `This correction removed ${n} previous withdrawal ${n === 1 ? 'fee' : 'fees'} from the current ledger.`,
@@ -597,7 +600,7 @@ const en: Dict = {
     matchingImports: (count: number, total: number) => `Showing ${count} of ${total} imports`,
     clearFilters: 'Clear filters',
     historyDate: 'Imported on',
-    historyRows: 'Imported rows',
+    historyRows: 'Source rows parsed',
     historyWarnings: 'Warnings',
     historyUnavailable: 'Your import history could not be loaded.',
     savedWarningsUnavailable: 'The warnings for this import could not be loaded.',

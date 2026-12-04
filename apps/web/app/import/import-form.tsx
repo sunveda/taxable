@@ -88,7 +88,10 @@ export function ImportForm({
           </p>
           <p className="row">
             <span className="badge">{tr.rows(state.result.stats.rows)}</span>
-            <span className="badge good">{tr.imported(state.result.stats.imported)}</span>
+            <span className="badge">{tr.parsedRows(state.result.stats.imported)}</span>
+            <span className={state.result.upserted ? 'badge good' : 'badge'}>
+              {tr.savedTransactions(state.result.upserted)}
+            </span>
             <span className="badge">{tr.skipped(state.result.stats.skipped)}</span>
           </p>
           <p>

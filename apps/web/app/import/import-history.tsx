@@ -149,7 +149,7 @@ export function ImportHistory({
                   <td>
                     <code>{receipt.importerId}</code>
                   </td>
-                  <td className="num">{tr.imported(receipt.stats.imported)}</td>
+                  <td className="num">{receipt.stats.imported}</td>
                   <td className="num">
                     {receipt.warningCount ? (
                       <a
