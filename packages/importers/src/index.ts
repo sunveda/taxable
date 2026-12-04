@@ -72,7 +72,11 @@ export function importCsv(
     ...importer.parse(table, ctx),
   };
 }
-export { parseBrokerStatement, BrokerStatementError } from './broker-statement';
+export {
+  checkBrokerStatementRows,
+  parseBrokerStatement,
+  BrokerStatementError,
+} from './broker-statement';
 
 export {
   ledgerExportFormat,

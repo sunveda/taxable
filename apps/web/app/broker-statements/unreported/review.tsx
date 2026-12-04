@@ -8,9 +8,62 @@ import { reviewSales } from './actions';
 import type { WorksheetReport } from './calculate';
 import { worksheetCopy } from './copy';
 
+function ComparePair({
+  previous,
+  current,
+  label,
+}: {
+  previous: string;
+  current: string;
+  label: string;
+}) {
+  return (
+    <a
+      href={`/broker-statements/${encodeURIComponent(previous)}/compare?other=${encodeURIComponent(current)}`}
+      target="_blank"
+      rel="noreferrer"
+    >
+      {label}
+    </a>
+  );
+}
+
+function ReplacementField({
+  id,
+  initial,
+  knownIds,
+  lang,
+}: {
+  id: string;
+  initial: string;
+  knownIds: Set<string>;
+  lang: Lang;
+}) {
+  const tr = worksheetCopy(lang);
+  const [value, setValue] = useState(initial);
+  const current = value.trim().toLowerCase();
+  return (
+    <div>
+      <label>
+        <code>{id}</code> · {tr.replacedBy}
+        <input
+          list="statement-ids"
+          name={'replacement:' + id}
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          pattern="[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}"
+        />
+      </label>
+      {current !== id && knownIds.has(current) && (
+        <ComparePair previous={id} current={current} label={tr.comparePair} />
+      )}
+    </div>
+  );
+}
+
 export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang }) {
   const [report, setReport] = useState(initial);
-  const [replacements, setReplacements] = useState<Record<string, string>>({});
+  const [legacyReplacements, setLegacyReplacements] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState('');
   const [pending, start] = useTransition();
@@ -21,7 +74,16 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
   const worksheet = report.unreportedSalesWorksheet;
   const account = worksheet.accountName;
   const disposals = new Map(report.disposals.map((d) => [d.id, d]));
+  const replacements: Record<string, string> = worksheet.statementEvidence
+    ? Object.fromEntries(
+        worksheet.statementEvidence.flatMap((row) =>
+          row.replacedBy ? [[row.id, row.replacedBy]] : [],
+        ),
+      )
+    : legacyReplacements;
   const ids = [...worksheet.statementIds, ...Object.keys(replacements)].sort();
+  const knownIds = new Set(ids);
+  const evidence = new Map(worksheet.statementEvidence?.map((row) => [row.id, row]));
   const finished = worksheet.entries.some((e) => e.status === 'draft');
   const refresh = '/broker-statements/unreported?account=' + encodeURIComponent(account);
 
@@ -33,7 +95,8 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
           setError(result.error);
           return;
         }
-        if (editing) {
+        if (editing && !result.report.unreportedSalesWorksheet.statementEvidence) {
+          // API versions that return only current IDs do not echo the selected pairs.
           const next: Record<string, string> = {};
           for (const id of ids) {
             const current = String(form.get('replacement:' + id) ?? '')
@@ -41,8 +104,9 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
               .toLowerCase();
             if (current) next[id] = current;
           }
-          setReplacements(next);
+          setLegacyReplacements(next);
         }
+        setError('');
         setReport(result.report);
         setSelected(0);
         setEditing(false);
@@ -51,7 +115,7 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
       }
     });
   }
-  if (error)
+  if (error && !editing)
     return (
       <section className="card">
         <p role="alert">{error}</p>
@@ -77,11 +141,32 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
                 >
                   <code>{id}</code>
                 </a>
+                {evidence.has(id) && (
+                  <>
+                    {' '}
+                    · SHA-256 <code>{evidence.get(id)?.sha256}</code>
+                  </>
+                )}
               </li>
             ))}
           </ul>
         ) : (
           <p>{tr.none}</p>
+        )}
+        {Object.keys(replacements).length > 0 && (
+          <details>
+            <summary>
+              {tr.superseded} ({Object.keys(replacements).length})
+            </summary>
+            <ul>
+              {Object.entries(replacements).map(([previous, current]) => (
+                <li key={previous}>
+                  <code>{previous}</code> → <code>{current}</code>{' '}
+                  <ComparePair previous={previous} current={current} label={tr.comparePair} />
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
         {ids.length > 1 && !editing && !finished && (
           <button
@@ -106,18 +191,23 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
                 ))}
               </datalist>
               {ids.map((id) => (
-                <label key={id}>
-                  <code>{id}</code> · {tr.replacedBy}
-                  <input
-                    list="statement-ids"
-                    pattern="[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}"
-                    name={'replacement:' + id}
-                    defaultValue={replacements[id] ?? ''}
-                  />
-                </label>
+                <ReplacementField
+                  key={id}
+                  id={id}
+                  initial={replacements[id] ?? ''}
+                  knownIds={knownIds}
+                  lang={lang}
+                />
               ))}
+              {error && <p role="alert">{error}</p>}
               <button>{tr.apply}</button>{' '}
-              <button type="button" onClick={() => setEditing(false)}>
+              <button
+                type="button"
+                onClick={() => {
+                  setError('');
+                  setEditing(false);
+                }}
+              >
                 {tr.cancel}
               </button>
             </fieldset>

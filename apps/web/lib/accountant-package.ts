@@ -132,6 +132,8 @@ export function accountantPackage(
   if (
     statement &&
     (statement.id !== comparison?.statementId ||
+      (comparison.statementSha256 !== undefined &&
+        statement.sha256 !== comparison.statementSha256) ||
       statement.accountName !== comparison.accountName ||
       statement.taxYear !== calc.taxYear)
   ) {
@@ -247,6 +249,13 @@ export function accountantPackage(
     '表計算ソフトでは識別子と高精度の数値を文字列として読み込んでください。',
     'valuations.csv では譲渡・所得の各金額と、使用した価格・為替・修正を照合できます。unrecorded は元のレポートに評価根拠の記録がないことを表します。',
     '元のインポートファイルと取引台帳は別途ダウンロードできます。',
+    ...(calc.unreportedSalesWorksheet?.statementEvidence
+      ? [
+          '',
+          'broker-statement-evidence.csv lists each reviewed upload and its SHA-256. A blank replacedBy identifies a current statement.',
+          'broker-statement-evidence.csv には確認した明細のIDと原本のSHA-256が含まれます。replacedBy が空欄の行は照合対象の明細です。',
+        ]
+      : []),
   ].join('\n');
   const files: Record<string, Uint8Array> = {
     'README.txt': strToU8(readme + '\n'),
@@ -491,6 +500,13 @@ export function accountantPackage(
   }
   const unreported = calc.unreportedSalesWorksheet;
   if (unreported) {
+    if (unreported.statementEvidence) {
+      files['broker-statement-evidence.csv'] = table(unreported.statementEvidence, [
+        'id',
+        'sha256',
+        'replacedBy',
+      ]);
+    }
     const entries = unreported.entries.map((row) => ({
       accountName: unreported.accountName,
       disposalId: row.disposalId,

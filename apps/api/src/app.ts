@@ -1026,6 +1026,7 @@ export function createApp(database: Database) {
       const reconciliation = data.statement
         ? {
             statementId: data.statement.id,
+            statementSha256: data.statement.sha256,
             ...reconcileBrokerStatement(result, data.statement.accountName, data.statement.lines),
           }
         : undefined;

@@ -1,15 +1,18 @@
+import { hash } from 'node:crypto';
+import { parseBrokerStatement } from '@svdt/importers';
 import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET } from './route';
 import { ApiError } from '../../../../../lib/api-types';
 
-const { downloadSavedCalculation, getStatement } = vi.hoisted(() => ({
+const { downloadSavedCalculation, getStatement, getStatementSource } = vi.hoisted(() => ({
   downloadSavedCalculation: vi.fn(),
   getStatement: vi.fn(),
+  getStatementSource: vi.fn(),
 }));
 vi.mock('../../../../../lib/backend', () => ({
-  getBackend: () => ({ downloadSavedCalculation, getStatement }),
+  getBackend: () => ({ downloadSavedCalculation, getStatement, getStatementSource }),
 }));
 vi.mock('../../../../../lib/session', () => ({
   getSession: async () => ({ userId: 'owner', lang: 'en' }),
@@ -26,7 +29,117 @@ const download = () =>
   GET(new Request('http://localhost/report/saved/' + id + '/accountant-package'), {
     params: Promise.resolve({ id }),
   });
+const csv =
+  'kind,asset,quantity,date_sold,proceeds_usd,basis_usd,coverage\r\nsale,BTC,0.01,2025-06-01,902.50,500,covered';
+const checksum = hash('sha256', csv);
+const statement = {
+  id: '809fcfde-811a-472d-a24c-168e57d05b97',
+  sha256: checksum,
+  accountName: 'broker',
+  taxYear: 2025,
+  lineCount: 1,
+  lines: parseBrokerStatement(csv, 2025),
+};
+const reconciliation = {
+  statementId: statement.id,
+  statementSha256: checksum,
+  accountName: 'broker',
+  lines: [],
+  unpairedDisposals: [],
+};
+const entry = { id: statement.id, sha256: checksum, replacedBy: null };
+const worksheet = {
+  accountName: 'broker',
+  statementIds: [statement.id],
+  statementEvidence: [entry],
+  entries: [],
+};
+function archive(fields: object) {
+  downloadSavedCalculation.mockResolvedValueOnce(Response.json({ ...stored, ...fields }));
+}
 describe('archived accountant package', () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  it('verifies a shared upload once and omits the superseded source from the current worksheet', async () => {
+    const previous = { id: 'previous', sha256: '1'.repeat(64), replacedBy: statement.id };
+    archive({
+      reconciliation,
+      unreportedSalesWorksheet: { ...worksheet, statementEvidence: [previous, entry] },
+    });
+    getStatement.mockResolvedValueOnce(statement);
+    getStatementSource.mockResolvedValueOnce(new Response(csv));
+    const response = await download();
+    expect(response.status).toBe(200);
+    expect(getStatement).toHaveBeenCalledTimes(1);
+    expect(getStatementSource).toHaveBeenCalledTimes(1);
+    expect(getStatementSource).toHaveBeenCalledWith('owner', statement.id);
+    const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
+    expect(JSON.parse(strFromU8(files['worksheet-statements.json']!))).toEqual([statement]);
+    expect(JSON.parse(strFromU8(files['broker-statement.json']!))).toEqual(statement);
+  });
+
+  it.each([{ reconciliation }, { unreportedSalesWorksheet: worksheet }])(
+    'withholds same-length rows altered after saving',
+    async (fields) => {
+      archive(fields);
+      getStatement.mockResolvedValueOnce({
+        ...statement,
+        lines: [{ ...statement.lines[0], proceeds: '900.00' }],
+      });
+      getStatementSource.mockResolvedValueOnce(new Response(csv));
+      const response = await download();
+      expect(response.status).toBe(409);
+      expect(response.headers.has('Content-Disposition')).toBe(false);
+      expect(await response.text()).toContain('broker statement');
+    },
+  );
+
+  it('checks a legacy reconciliation against the checksum from its account worksheet', async () => {
+    const earlier = { ...reconciliation, statementSha256: undefined };
+    archive({ reconciliation: earlier, unreportedSalesWorksheet: worksheet });
+    getStatement.mockResolvedValueOnce({ ...statement, sha256: hash('sha256', csv + '\n') });
+    const response = await download();
+    expect(response.status).toBe(409);
+    expect(response.headers.has('Content-Disposition')).toBe(false);
+    expect(getStatementSource).not.toHaveBeenCalled();
+  });
+
+  it('withholds replaced bytes even when the normalized values still match', async () => {
+    archive({ reconciliation });
+    getStatement.mockResolvedValueOnce(statement);
+    getStatementSource.mockResolvedValueOnce(new Response(csv + '\n'));
+    expect((await download()).status).toBe(409);
+  });
+
+  it('checks the saved worksheet checksum even after validating the reconciliation', async () => {
+    archive({
+      reconciliation,
+      unreportedSalesWorksheet: {
+        ...worksheet,
+        statementEvidence: [{ ...entry, sha256: '0'.repeat(64) }],
+      },
+    });
+    getStatement.mockResolvedValueOnce(statement);
+    getStatementSource.mockResolvedValueOnce(new Response(csv));
+    expect((await download()).status).toBe(409);
+    expect(getStatement).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { entries: [] },
+    { entries: [entry, entry] },
+    { entries: [entry, { ...entry, replacedBy: entry.id }] },
+    { entries: [entry, { ...entry, id: 'old', replacedBy: 'missing' }] },
+    { entries: [entry, { ...entry, id: 'old', replacedBy: entry.id, sha256: 'invalid' }] },
+    { entries: [{ ...entry, replacedBy: 'another' }] },
+  ])('rejects incomplete or ambiguous current evidence', async ({ entries }) => {
+    archive({ unreportedSalesWorksheet: { ...worksheet, statementEvidence: entries } });
+    getStatement.mockResolvedValue(statement);
+    getStatementSource.mockImplementation(async () => new Response(csv));
+    expect((await download()).status).toBe(409);
+    expect(getStatement).not.toHaveBeenCalled();
+  });
+
   it('includes every statement named by an account worksheet beyond a list page', async () => {
     const ids = Array.from({ length: 53 }, (_, i) => 'statement-' + i);
     const json = JSON.stringify({
@@ -47,6 +160,7 @@ describe('archived accountant package', () => {
     });
     const response = await download();
     expect(response.status).toBe(200);
+    expect(getStatementSource).not.toHaveBeenCalled();
     expect(downloadSavedCalculation).toHaveBeenCalledWith('owner', id, true);
     const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
     expect(strFromU8(files['calculation.json']!)).toBe(json);

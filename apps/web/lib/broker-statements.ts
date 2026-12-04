@@ -13,6 +13,7 @@ export type Statement = StatementMeta & { lines: BrokerStatementLine[] };
 type EngineComparison = ReturnType<typeof reconcileBrokerStatement>;
 export type Reconciliation = Omit<EngineComparison, 'form8949Worksheet'> & {
   statementId: string;
+  statementSha256?: string;
   form8949Worksheet?: EngineComparison['form8949Worksheet'];
 };
 
@@ -46,6 +47,8 @@ export interface UnreportedRequest {
 export interface UnreportedWorksheet {
   accountName: string;
   statementIds: string[];
+  /** Older API responses and saved reports contain only current statement IDs. */
+  statementEvidence?: { id: string; sha256: string; replacedBy: string | null }[];
   entries: ({
     disposalId: string;
   } & (

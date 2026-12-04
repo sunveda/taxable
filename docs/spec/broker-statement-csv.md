@@ -6,7 +6,9 @@ Use the tenant API to keep a snapshot of the figures on a broker statement. The 
 
 Open **Import → US broker statements (1099-DA)**. With a configured API, select a normalized CSV, enter the ledger account alias and statement year, and choose **Save and compare**. To reopen a snapshot, search by the same account and year. The snapshot ID and source digest identify the imported version. Select **Download original statement CSV** beside the digest to retrieve that snapshot, including its original quoting, byte order mark if present, and line endings. Its SHA-256 checksum matches the digest on the page. The shared demo provides a fixed synthetic statement.
 
-The comparison runs a US calculation for the statement year and account evidence. It uses the US method and time zone from Settings when the active jurisdiction is US, or FIFO and the US rule pack's default zone otherwise. Check each source row's reported figures, ledger values and differences. Unpaired disposals refer to this statement only. Saved source rows are still visible if calculation fails.
+On a saved statement, choose **Compare saved versions** and select another snapshot for the same account and year. The selected pair shows source line numbers and reported values side by side. Identical rows match one for one regardless of ordering or decimal formatting. Changed sales are paired when their transaction ID is unique in both snapshots. Other differences are shown on their respective sides, including changes to aggregates and sales without an ID. Missing basis and reported zero remain distinct. This comparison is read-only and does not mark either form superseded.
+
+The comparison with the ledger runs a US calculation for the statement year and account evidence. It uses the US method and time zone from Settings when the active jurisdiction is US, or FIFO and the US rule pack's default zone otherwise. Check each source row's reported figures, ledger values and differences. Unpaired disposals refer to this statement only. Saved source rows are still visible if calculation fails.
 
 The comparison download includes the selected statement ID and calculation provenance. The accountant ZIP includes the normalized broker statement, its original upload digest, and CSVs for the reported source lines, the comparison, unpaired ledger disposals, and the draft worksheet when available. Rows that require review include their reason and leave worksheet amounts blank.
 
@@ -86,7 +88,13 @@ Entries marked `needs_review` include a reason and omit form columns. These cove
 
 For 2025 digital assets, box I covers short-term and box L covers long-term disposals for which the taxpayer received no Form 1099-B, Form 1099-DA or substitute statement. Check forms received outside Taxable as well as the uploaded snapshots. Column (d) uses net proceeds. [2025 Form 8949 instructions, Parts I and II and column (d)](https://www.irs.gov/pub/irs-prior/i8949--2025.pdf)
 
-In the connected web app, open **US broker statements → Review sales absent from broker forms (2025)** and enter the ledger account alias. You can also start from a saved 2025 statement. Open the linked snapshots to inspect the source figures. Use **Review corrected statements** to associate each superseded version with its final correction, then apply the changes before checking sales. Select only sales you have verified against all forms received. You can include a transaction ID for each selected sale. The download contains the displayed calculation, and the accountant ZIP includes `unreported-sales-worksheet.csv` with every review status and draft amounts for confirmed rows. Reopening starts a new review.
+In the connected web app, open **US broker statements → Review sales absent from broker forms (2025)** and enter the ledger account alias. You can also start from a saved 2025 statement. Open the linked snapshots to inspect the source figures.
+
+Use **Review corrected statements** to associate each superseded version with its final correction, open **Compare these statements** to inspect the pair in a separate tab, then apply the changes before checking sales. The applied pairs can be reopened under **Superseded statements**.
+
+Select only sales you have verified against all forms received. You can include a transaction ID for each selected sale. The download contains the displayed calculation, and the accountant ZIP includes `unreported-sales-worksheet.csv` with every review status and draft amounts for confirmed rows. Reopening starts a new review.
+
+The JSON worksheet includes `statementEvidence`, one entry per scoped snapshot with its ID, original file SHA-256 and `replacedBy` (the selected final ID, or null for a current statement). The accountant ZIP includes the same evidence in `broker-statement-evidence.csv`, with a blank replacement for each current statement. Earlier worksheet exports list the current statement IDs.
 
 1. Request a calculation with the account name. This also works for a wallet that has no broker snapshots.
 

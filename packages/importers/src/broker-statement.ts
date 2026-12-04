@@ -117,3 +117,15 @@ export function parseBrokerStatement(text: string, taxYear: number): BrokerState
     };
   });
 }
+
+/** Reparse all rows in file order, preserving exact decimal strings and physical source lines. */
+export function checkBrokerStatementRows(
+  snapshot: { taxYear: number; lineCount: number; lines: readonly unknown[] },
+  text: string,
+  equal: (stored: readonly unknown[], parsed: BrokerStatementLine[]) => boolean,
+) {
+  const lines = parseBrokerStatement(text, snapshot.taxYear);
+  if (snapshot.lineCount !== lines.length || !equal(snapshot.lines, lines))
+    throw new Error('Normalized broker statement rows differ from the original CSV.');
+  return lines.length;
+}
