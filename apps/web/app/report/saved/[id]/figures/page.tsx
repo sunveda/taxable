@@ -195,6 +195,7 @@ export default async function SavedFigures({
                   {tr.downloadSource}
                 </a>
               </p>
+              {figure.sourceTransactions.length > 1 && <p>{tr.downloadSourceScope}</p>}
               <p>
                 SHA-256 <code className="figure-id">{source.sha256}</code>
               </p>

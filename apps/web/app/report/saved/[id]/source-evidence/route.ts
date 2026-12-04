@@ -38,7 +38,19 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       )
         return new Response(unavailable, { status: 404, headers });
       const { value, unit, rulePack, rules } = explanation;
-      figure = { path, value, unit, rulePack, rules };
+      figure = {
+        path,
+        value,
+        unit,
+        rulePack,
+        rules,
+        sourceTransactions: explanation.sourceTransactions.map(
+          ({ eventId, archivedSourceHref }) => ({
+            eventId,
+            hasArchivedRows: Boolean(archivedSourceHref),
+          }),
+        ),
+      };
     }
     const source = await backend.savedSource(session.userId, reportId, eventId);
     if (source.eventId !== eventId) return new Response(unavailable, { status: 502, headers });

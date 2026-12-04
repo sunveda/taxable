@@ -52,7 +52,7 @@ describe('saved source evidence download', () => {
     expect(await response.json()).toEqual({ ...source, reportId });
   });
 
-  it('identifies the exact quantity or value supported by the same archived event', async () => {
+  it('indexes linked events when exporting a disposal’s quantity or proceeds', async () => {
     savedSource.mockResolvedValue(source);
     const rulePack = { id: 'us', version: 'archived-version', status: 'draft' };
     const rules = [
@@ -64,8 +64,8 @@ describe('saved source evidence download', () => {
     ];
     const names = new Set<string | null>();
     for (const [path, value, unit] of [
-      ['/income/0/quantity', '0.100000000000000001', 'ETH'],
-      ['/income/0/value', '254.91', 'USD'],
+      ['/disposals/0/quantity', '0.100000000000000001', 'ETH'],
+      ['/disposals/0/proceeds', '254.91', 'USD'],
     ] as const) {
       explainFigure.mockResolvedValueOnce({
         reportId,
@@ -74,17 +74,35 @@ describe('saved source evidence download', () => {
         unit,
         rulePack,
         rules,
-        sourceTransactions: [{ eventId: source.eventId, archivedSourceHref: '/saved-source' }],
+        sourceTransactions: [
+          { eventId: 'lot-purchase', archivedSourceHref: '/purchase' },
+          { eventId: source.eventId, archivedSourceHref: '/saved-source' },
+          { eventId: 'legacy-transfer', archivedSourceHref: null },
+        ],
       });
       const response = await download(reportId, query + '&' + new URLSearchParams({ path }));
       expect(await response.json()).toEqual({
         ...source,
         reportId,
-        figure: { path, value, unit, rulePack, rules },
+        figure: {
+          path,
+          value,
+          unit,
+          rulePack,
+          rules,
+          sourceTransactions: [
+            { eventId: 'lot-purchase', hasArchivedRows: true },
+            { eventId: source.eventId, hasArchivedRows: true },
+            { eventId: 'legacy-transfer', hasArchivedRows: false },
+          ],
+        },
       });
       expect(explainFigure).toHaveBeenCalledWith('owner', reportId, path);
       names.add(response.headers.get('content-disposition'));
     }
+    expect(savedSource).toHaveBeenCalledTimes(2);
+    expect(savedSource).toHaveBeenNthCalledWith(1, 'owner', reportId, source.eventId);
+    expect(savedSource).toHaveBeenNthCalledWith(2, 'owner', reportId, source.eventId);
     expect(names.size).toBe(2);
   });
 
