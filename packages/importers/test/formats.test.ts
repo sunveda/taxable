@@ -123,6 +123,28 @@ describe('Coinbase', () => {
     expect(result.events[3]).not.toHaveProperty('received.value');
   });
 
+  it('rejects zero-unit Coinbase income and crypto movements while preserving skipped rows', () => {
+    const csv = [
+      'ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Subtotal',
+      'reward,2025-01-01T00:00:00Z,Rewards Income,ETH,0,USD,25',
+      'send,2025-01-01T00:00:00Z,Send,ETH,-0.000,USD,',
+      'deposit,2025-01-01T00:00:00Z,Deposit,ETH,0,USD,0',
+      'internal,2025-01-01T00:00:00Z,Pro Deposit,ETH,0,USD,',
+      'cash,2025-01-01T00:00:00Z,Withdrawal,USD,0,USD,',
+      'moved,2025-01-01T00:00:00Z,Withdrawal,ETH,-0.00000001,USD,0',
+    ].join('\n');
+    const result = importCsv(csv, { accountId: 'cb' });
+    expect(result.warnings.map(({ line, code }) => [line, code])).toEqual([
+      [2, 'invalid_number'],
+      [3, 'invalid_number'],
+      [4, 'invalid_number'],
+    ]);
+    expect(result.stats).toEqual({ rows: 6, imported: 1, skipped: 2 });
+    expect(result.events).toMatchObject([
+      { kind: 'external_withdrawal', sent: { quantity: '0.00000001', value: { amount: '0' } } },
+    ]);
+  });
+
   it('records a stated zero Coinbase reward price and still requires a positive trade price', () => {
     const csv = [
       'ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Price at Transaction,Subtotal',
