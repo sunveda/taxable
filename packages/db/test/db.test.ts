@@ -8,6 +8,7 @@ import {
   createDatabase,
   createTenant,
   createUser,
+  listEarlierSourceEvents,
   listEvents,
   listOverrides,
   loadLedger,
@@ -107,6 +108,23 @@ describe('api keys', () => {
 });
 
 describe('imports and events', () => {
+  it('offers receipt links only for entries that remain in the current ledger', async () => {
+    const user = await newUser(tenantA);
+    const entry = { ...buy('live', '2025-01-01T00:00:00Z'), sourceRef: 'line 2' };
+    await importEvents(tenantA, user, 'cb', [entry, { ...entry, id: 'retired' }]);
+    const receipt = await importEvents(tenantA, user, 'cb', []);
+    await withTenant(database, tenantA, async (tx) => {
+      await tx.execute(sql`update svdt.events set superseded_by_import_id = ${receipt.importId}
+        where tenant_id = ${tenantA} and user_id = ${user} and id = 'retired'`);
+      expect(
+        await listEarlierSourceEvents(tx, tenantA, user, 'cb', 'test.v1', receipt, [
+          'live',
+          'retired',
+        ]),
+      ).toEqual([{ id: 'live', sourceRef: 'line 2' }]);
+    });
+  });
+
   it('stores events, re-normalizes on re-import, and refuses another account’s ids', async () => {
     const user = await newUser(tenantA);
     const first = await importEvents(tenantA, user, 'cb', [

@@ -67,7 +67,7 @@ export type ImportState =
       line?: number;
       detail?: string;
     }
-  | { status: 'done'; result: ImportResult };
+  | { status: 'done'; account: string; result: ImportResult };
 
 export async function importFile(_prev: ImportState, form: FormData): Promise<ImportState> {
   const session = await getSession();
@@ -85,7 +85,7 @@ export async function importFile(_prev: ImportState, form: FormData): Promise<Im
       content: new Uint8Array(await file.arrayBuffer()),
     });
     revalidatePath('/', 'layout');
-    return { status: 'done', result };
+    return { status: 'done', account, result };
   } catch (e) {
     if (e instanceof ApiError && e.code === 'unclosed_csv_quote') {
       return { status: 'error', error: 'unclosedQuote', ...(e.line ? { line: e.line } : {}) };

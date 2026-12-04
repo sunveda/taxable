@@ -79,6 +79,14 @@ export function ImportForm({
             <span className="badge good">{tr.imported(state.result.stats.imported)}</span>
             <span className="badge">{tr.skipped(state.result.stats.skipped)}</span>
           </p>
+          <p>
+            <Link
+              href={{ pathname: '/transactions', query: { account: state.account } }}
+              prefetch={false}
+            >
+              {tr.accountTransactions(state.account)}
+            </Link>
+          </p>
           {state.result.importer.status === 'unverified' ? (
             <p className="notice warn small">{tr.unverifiedNote}</p>
           ) : null}
@@ -89,7 +97,12 @@ export function ImportForm({
             <p className="notice warn small">{tr.conflicts(state.result.conflicts.length)}</p>
           ) : null}
           {state.result.warnings.length ? (
-            <WarningList key={state.result.importId} warnings={state.result.warnings} lang={lang} />
+            <WarningList
+              key={state.result.importId}
+              warnings={state.result.warnings}
+              account={state.account}
+              lang={lang}
+            />
           ) : null}
         </div>
       ) : null}
@@ -99,7 +112,15 @@ export function ImportForm({
 
 const WARNINGS_PER_PAGE = 50;
 
-function WarningList({ warnings, lang }: { warnings: ImportWarning[]; lang: Lang }) {
+function WarningList({
+  warnings,
+  account,
+  lang,
+}: {
+  warnings: ImportWarning[];
+  account: string;
+  lang: Lang;
+}) {
   const tr = t(lang).importPage;
   const [page, setPage] = useState(0);
   const start = page * WARNINGS_PER_PAGE;
@@ -138,7 +159,7 @@ function WarningList({ warnings, lang }: { warnings: ImportWarning[]; lang: Lang
                 <Link
                   prefetch={false}
                   style={{ overflowWrap: 'anywhere' }}
-                  href={{ pathname: '/transactions', query: { eventId } }}
+                  href={{ pathname: '/transactions', query: { account, eventId } }}
                 >
                   {tr.previousEntry(eventId)}
                 </Link>

@@ -50,6 +50,8 @@ matchTransfers(events, { windowHours?, maxFeeRatio? })
 - The web import receipt displays up to 50 warnings per page. Previous and Next cover every warning from that upload, including multiple warnings on the same source line.
 - Coinbase conversion notes describe both sides as `Converted X A to Y B`. Each quantity must be positive. Use a decimal point for fractions and optional three-digit comma groups for thousands. An invalid amount produces a source-line warning and the row is excluded.
 
+Each upload receipt links to the current transactions for its source account. Opening an earlier entry from a warning keeps that account selected when returning to the list or downloading matching transactions. Superseded entries are excluded from receipt links.
+
 The Transactions page can filter normalized events by the exact source account and event type. Its **Trade** filter includes buys, sales and swaps. The API accepts the same filters on `GET /v1/users/{userId}/events` as `account` and `kind`. Both filters apply before pagination. Repeat them when requesting the next cursor.
 
 ### 3.1 Format verification policy

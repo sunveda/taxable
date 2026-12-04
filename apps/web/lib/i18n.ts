@@ -72,6 +72,7 @@ const ja = {
       `この訂正により、以前の出金手数料${n}件が現在の台帳から除かれました。`,
     conflicts: (n: number) => `ファイル内または別の口座とIDが重複したため未登録 ${n}件`,
     warnings: '注意が必要な行',
+    accountTransactions: (account: string) => `「${account}」の取引を見る`,
     previousEntry: (id: string) => `過去の台帳記録を確認（${id}）`,
     previousWarnings: '前の注意事項',
     nextWarnings: '次の注意事項',
@@ -478,6 +479,7 @@ const en: Dict = {
     conflicts: (n: number) =>
       `${n} not saved because the ID repeats in the file or belongs to another account`,
     warnings: 'Rows that need attention',
+    accountTransactions: (account: string) => `View transactions for ${account}`,
     previousEntry: (id: string) => `Review earlier ledger entry (${id})`,
     previousWarnings: 'Previous warnings',
     nextWarnings: 'Next warnings',
