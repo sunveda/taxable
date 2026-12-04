@@ -1,6 +1,6 @@
 import type { AssetAmount, Decimal, IncomeType, LedgerEvent } from '@svdt/domain';
 import { isFiatTicker, normalizeTicker } from '../assets';
-import { assertUniqueColumns, normalizeHeader, type CsvTable } from '../csv';
+import { assertUniqueColumns, extraValuesWarning, normalizeHeader, type CsvTable } from '../csv';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from '../types';
 import { parseAmountOrZero, parseTimestamp, RowIds } from '../values';
 import { countLines } from './canonical';
@@ -164,7 +164,13 @@ export const jpIndustryStandardCsv: CsvImporter = {
     const ids = new RowIds(`jpstd:${ctx.accountId}`);
     let skipped = 0;
 
-    for (const { line, cells } of table.rows) {
+    for (const { line, cells, hasExtraValues } of table.rows) {
+      if (hasExtraValues) {
+        // Keep later identical rows on the occurrence IDs used by older imports.
+        ids.next(cells);
+        warnings.push(extraValuesWarning(line, 'ja'));
+        continue;
+      }
       const timestamp = parseTimestamp(cells['取引日時'], JST);
       if (!timestamp) {
         warnings.push({
@@ -289,7 +295,7 @@ export const bitflyerCsv: CsvImporter = {
     const priorEventIdsByLine = new Map<number, readonly string[]>();
     const ids = new RowIds(`bitflyer:${ctx.accountId}`);
 
-    for (const { line, cells } of table.rows) {
+    for (const { line, cells, hasExtraValues } of table.rows) {
       const remark = cells['備考'];
       if (isAssetLockRemark(remark)) {
         const id = ids.next(cells);
@@ -299,6 +305,12 @@ export const bitflyerCsv: CsvImporter = {
           code: 'unsupported_type',
           message: `「${remark}」はアセットロックの移転です。この行は未取り込みです。手数料と過去の取り込みを確認してください。 (AssetLock movement. Row excluded. Review any fees and earlier imports.)`,
         });
+        continue;
+      }
+      if (hasExtraValues) {
+        // Keep later identical rows on the occurrence IDs used by older imports.
+        ids.next(cells);
+        warnings.push(extraValuesWarning(line, 'ja'));
         continue;
       }
       const timestamp = parseTimestamp(cells['取引日時'], JST);

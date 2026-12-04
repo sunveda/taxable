@@ -1,5 +1,18 @@
 /** RFC 4180 CSV parsing, plus header-row discovery for files with preamble lines. */
 
+import type { ImportWarning } from './types';
+
+export function extraValuesWarning(line: number, lang: 'en' | 'ja' = 'en'): ImportWarning {
+  return {
+    line,
+    code: 'unrecognized_row',
+    message:
+      lang === 'ja'
+        ? 'ヘッダーの列数を超える値があります。カンマを含む値は二重引用符で囲むか、不足している列名を追加してください。'
+        : 'Values extend beyond the CSV header. Quote fields containing commas or add the missing column heading.',
+  };
+}
+
 interface RecordPosition {
   /** 1-based line number where the record starts. */
   line: number;

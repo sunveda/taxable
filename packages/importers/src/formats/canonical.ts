@@ -1,7 +1,7 @@
 import { parseInstant, type AssetAmount, type IncomeType, type LedgerEvent } from '@svdt/domain';
 import { ledgerCsvColumns, ledgerExportFormat } from '../ledger-export';
 import { normalizeTicker, normalizeValueCurrency } from '../assets';
-import { assertUniqueColumns, type CsvTable } from '../csv';
+import { assertUniqueColumns, extraValuesWarning, type CsvTable } from '../csv';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from '../types';
 import { parseAmount, parseTimestamp, RowIds } from '../values';
 
@@ -84,10 +84,7 @@ export const canonicalCsv = {
           : ids.next(cells);
       // Reserve the same occurrence ID for subsequent identical rows as on older imports.
       if (hasExtraValues && purpose === 'import') {
-        warn(
-          'unrecognized_row',
-          'Values extend beyond the CSV header. Quote fields containing commas or add the missing column heading.',
-        );
+        warnings.push(extraValuesWarning(line));
         continue;
       }
       const accountId = cells['account'] || ctx.accountId;
