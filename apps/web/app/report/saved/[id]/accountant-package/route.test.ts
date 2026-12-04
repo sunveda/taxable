@@ -112,7 +112,7 @@ describe('archived accountant package', () => {
     expect((await download()).status).toBe(409);
   });
 
-  it('checks the saved worksheet checksum even after validating the reconciliation', async () => {
+  it('rejects disagreeing worksheet checksums before fetching any original', async () => {
     archive({
       reconciliation,
       unreportedSalesWorksheet: {
@@ -120,10 +120,9 @@ describe('archived accountant package', () => {
         statementEvidence: [{ ...entry, sha256: '0'.repeat(64) }],
       },
     });
-    getStatement.mockResolvedValueOnce(statement);
-    getStatementSource.mockResolvedValueOnce(new Response(csv));
     expect((await download()).status).toBe(409);
-    expect(getStatement).toHaveBeenCalledTimes(1);
+    expect(getStatement).not.toHaveBeenCalled();
+    expect(getStatementSource).not.toHaveBeenCalled();
   });
 
   it.each([

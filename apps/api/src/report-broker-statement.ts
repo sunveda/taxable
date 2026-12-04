@@ -1,7 +1,7 @@
 import { hash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from '@hono/zod-openapi';
-import { currentStatementChecksums } from '@svdt/domain';
+import { selectedBrokerSources } from '@svdt/domain';
 import { checkBrokerStatementRows } from '@svdt/importers';
 import { verifyReport } from './report-provenance';
 import { BrokerStatementMeta, CalculationSchema, UnreportedWorksheet } from './schemas';
@@ -74,33 +74,21 @@ export function checkReportBrokerStatement(
   statementId: string,
 ) {
   const { payload, provenance } = verifyReport(report, expectedReportId);
-  const {
-    taxYear,
-    reconciliation,
-    unreportedSalesWorksheet: worksheet,
-  } = reportSources.parse(payload);
-  const checksums = currentStatementChecksums(worksheet);
-  if (!checksums) throw new Error('The saved correction schedule is inconsistent.');
+  const sources = reportSources.parse(payload);
+  const selected = selectedBrokerSources(sources);
+  if (!selected) throw new Error('The saved correction schedule is inconsistent.');
   const statement = selectStatement(document, statementId);
-  const comparison = reconciliation?.statementId === statementId ? reconciliation : undefined;
-  const accountWorksheet = worksheet?.statementIds.includes(statementId) ? worksheet : undefined;
-  if (!comparison && !accountWorksheet)
-    throw new Error('The report did not select this statement.');
+  const source = selected.get(statementId);
+  if (!source) throw new Error('The report did not select this statement.');
   if (
-    statement.taxYear !== taxYear ||
-    (comparison && comparison.accountName !== statement.accountName) ||
-    (accountWorksheet && accountWorksheet.accountName !== statement.accountName)
-  ) {
-    throw new Error('Statement account or year differs from the report.');
-  }
-  const worksheetSha256 = checksums.get(statementId);
-  if (
-    comparison?.statementSha256 &&
-    worksheetSha256 &&
-    comparison.statementSha256 !== worksheetSha256
+    source.conflict === 'account' ||
+    statement.taxYear !== sources.taxYear ||
+    statement.accountName !== source.accountName
   )
+    throw new Error('Statement account or year differs from the report.');
+  if (source.conflict === 'checksum')
     throw new Error('The saved worksheets disagree on the statement checksum.');
-  const checksum = comparison?.statementSha256 ?? worksheetSha256;
+  const checksum = source.sha256;
   if (!checksum)
     throw new Error(
       'This report did not record a checksum for the selected statement. Use check-broker-statement with a separately retained upload checksum.',
