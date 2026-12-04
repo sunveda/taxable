@@ -24,6 +24,8 @@ _Status: Draft v0.2 · Last updated: 2026-10-12 · Architecture: [ADR-0017](../a
 
 ### Downloading import history
 
+The upload receipt shows how many source rows the importer parsed and how many ledger transactions it inserted or updated. A conflicting ID can reduce the saved count. A withdrawal with a separate fee can create two transactions from one row. Past imports shows the recorded parsed-row count.
+
 In **Import → Past imports**, select an account, select **Only imports with warnings**, or leave both filters at their defaults. History shows up to 25 matching receipts per page. Changing or clearing a filter returns to the first page. **Download matching imports (JSON)** saves all matching receipt summaries across pages in the same order. A successful empty history or a filter with no matches produces an empty `imports` array. An unavailable history offers a retry.
 
 After an upload with more than one warning type, the result lists each type and its count. Select one to review its source rows, including matches beyond the initial page. Changing the type starts on the first page of matching rows.

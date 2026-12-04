@@ -17,6 +17,7 @@ function renderReceipt(
   warnings: ImportWarning[],
   conflicts: string[] = [],
   lang: 'en' | 'ja' = 'en',
+  counts = { parsed: 0, upserted: 0 },
 ) {
   receipt.mockReturnValue({
     status: 'done',
@@ -25,9 +26,9 @@ function renderReceipt(
       importId: 'receipt',
       importer: { id: 'bitflyer.trade-history.csv.v1', name: 'bitFlyer', status: 'unverified' },
       encoding: 'utf-8',
-      stats: { rows: 1, imported: 0, skipped: 0 },
+      stats: { rows: counts.parsed, imported: counts.parsed, skipped: 0 },
       warnings,
-      upserted: 0,
+      upserted: counts.upserted,
       supersededWithdrawalFees: 0,
       conflicts,
     },
@@ -127,3 +128,15 @@ it.each(['en', 'ja'] as const)(
     expect(html).not.toContain('eventId=id%2F49');
   },
 );
+
+it.each(['en', 'ja'] as const)('distinguishes parsed rows from ledger writes in %s', (lang) => {
+  const collision = renderReceipt([], ['old-id'], lang, { parsed: 1, upserted: 0 });
+  expect(collision).toContain(lang === 'en' ? '1 source row parsed' : '読み取り済み 1行');
+  expect(collision).toContain(
+    lang === 'en' ? '0 ledger transactions saved' : '台帳に保存した取引 0件',
+  );
+  const withdrawal = renderReceipt([], [], lang, { parsed: 1, upserted: 2 });
+  expect(withdrawal).toContain(
+    lang === 'en' ? '2 ledger transactions saved' : '台帳に保存した取引 2件',
+  );
+});
