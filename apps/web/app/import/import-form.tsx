@@ -82,6 +82,9 @@ export function ImportForm({
           {state.result.importer.status === 'unverified' ? (
             <p className="notice warn small">{tr.unverifiedNote}</p>
           ) : null}
+          {state.result.supersededWithdrawalFees > 0 ? (
+            <p>{tr.supersededWithdrawalFees(state.result.supersededWithdrawalFees)}</p>
+          ) : null}
           {state.result.conflicts.length ? (
             <p className="notice warn small">{tr.conflicts(state.result.conflicts.length)}</p>
           ) : null}

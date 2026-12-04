@@ -34,6 +34,7 @@ export interface EventRow {
 }
 
 export interface EventPage {
+  total?: number;
   data: EventRow[];
   nextCursor: string | null;
 }
@@ -52,6 +53,7 @@ export interface ImportResult {
   stats: { rows: number; imported: number; skipped: number };
   warnings: ImportWarning[];
   upserted: number;
+  supersededWithdrawalFees: number;
   conflicts: string[];
 }
 
