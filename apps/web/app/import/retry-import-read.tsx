@@ -2,21 +2,27 @@
 
 import { useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { t, type Lang } from '../../lib/i18n';
 
-export function HistoryUnavailable({ lang }: { lang: Lang }) {
+export function RetryImportRead({
+  message,
+  retryLabel,
+  pendingLabel,
+}: {
+  message: string;
+  retryLabel: string;
+  pendingLabel: string;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const tr = t(lang).importPage;
   return (
     <>
-      <p role="alert">{tr.historyUnavailable}</p>
+      <p role="alert">{message}</p>
       <button
         type="button"
         disabled={pending}
         onClick={() => startTransition(() => router.refresh())}
       >
-        {pending ? tr.reloadingHistory : tr.retryHistory}
+        {pending ? pendingLabel : retryLabel}
       </button>
     </>
   );
