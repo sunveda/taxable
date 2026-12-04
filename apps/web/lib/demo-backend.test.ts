@@ -89,3 +89,19 @@ it('continues after the last visible event when imports change the preceding pag
   await upload([withdrawal('d'), withdrawal('e')]);
   expect(await list(cursor)).toMatchObject({ data: [], total: 1, nextCursor: null });
 });
+
+it('rejects unreadable demo page links while allowing valid dates with no following events', async () => {
+  const list = (cursor: string) => demoBackend.listEvents('invalid-page', { limit: 1, cursor });
+  for (const cursor of [
+    'incomplete',
+    'not-a-date/event',
+    '2025-02-30T00:00:00.000Z/event',
+    '2025-01-01T00:00:00.000Z/',
+  ]) {
+    await expect(list(cursor)).rejects.toMatchObject({ status: 400, code: 'invalid_request' });
+  }
+  expect(await list('2099-01-01T00:00:00.000Z/example/id')).toMatchObject({
+    data: [],
+    nextCursor: null,
+  });
+});

@@ -423,8 +423,17 @@ function eventsAfterCursor(rows: EventRow[], cursor: string): EventRow[] {
   // Links from older demo versions used a numeric offset.
   if (/^\d+$/.test(cursor)) return rows.slice(Number(cursor));
   const separator = cursor.indexOf('/');
-  if (separator < 0) return [];
-  const boundary = { occurredAt: cursor.slice(0, separator), id: cursor.slice(separator + 1) };
+  const occurredAt = cursor.slice(0, separator);
+  const timestamp = Date.parse(occurredAt);
+  if (
+    separator < 0 ||
+    separator === cursor.length - 1 ||
+    !Number.isFinite(timestamp) ||
+    new Date(timestamp).toISOString() !== occurredAt
+  ) {
+    throw new ApiError(400, 'invalid_request', 'Bad cursor');
+  }
+  const boundary = { occurredAt, id: cursor.slice(separator + 1) };
   const start = rows.findIndex((row) => compareEventPositions(row, boundary) > 0);
   return start < 0 ? [] : rows.slice(start);
 }
