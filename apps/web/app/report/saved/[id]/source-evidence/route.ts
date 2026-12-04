@@ -12,9 +12,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const events = query.getAll('eventId');
   const paths = query.getAll('path');
   const path = paths[0];
+  const versions = query.getAll('version');
+  const version = versions[0] ?? '1';
   const headers = { 'Cache-Control': 'private, no-store' };
   const eventId = events[0];
   if (
+    versions.length > 1 ||
+    (version !== '1' && version !== '2') ||
     !snapshotIdPattern.test(reportId) ||
     events.length !== 1 ||
     !eventId ||
@@ -41,10 +45,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     }
     const source = await backend.savedSource(session.userId, reportId, eventId);
     if (source.eventId !== eventId) return new Response(unavailable, { status: 502, headers });
-    return Response.json(sourceEvidenceDocument(reportId, source, explanation), {
+    return Response.json(sourceEvidenceDocument(reportId, source, explanation, version), {
       headers: {
         ...headers,
-        'Content-Disposition': `attachment; filename="${sourceEvidenceFilename(reportId, eventId, explanation?.path)}"`,
+        'Content-Disposition': `attachment; filename="${sourceEvidenceFilename(reportId, eventId, explanation?.path, version)}"`,
       },
     });
   } catch (error) {

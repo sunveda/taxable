@@ -4,6 +4,7 @@ export function sourceEvidenceDocument(
   reportId: string,
   source: ArchivedSourceRows,
   explanation?: SavedFigure,
+  version: '1' | '2' = '1',
 ) {
   const figure = explanation && {
     path: explanation.path,
@@ -16,7 +17,16 @@ export function sourceEvidenceDocument(
       hasArchivedRows: Boolean(archivedSourceHref),
     })),
   };
-  // These fields form the downloadable evidence and its historical digest.
+  // Unversioned links keep the original document and its pinned digest.
   const { eventId, importId, filename, sha256, sourceRows } = source;
-  return { eventId, importId, filename, sha256, sourceRows, reportId, figure };
+  return {
+    eventId,
+    importId,
+    filename,
+    sha256,
+    sourceRows,
+    reportId,
+    figure,
+    ...(version === '2' && source.importerId !== undefined && { importerId: source.importerId }),
+  };
 }

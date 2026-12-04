@@ -52,6 +52,25 @@ describe('saved source evidence download', () => {
     expect(await response.json()).toEqual({ ...source, reportId });
   });
 
+  it('exports the archived importer in the versioned document under a distinct filename', async () => {
+    const importerId = 'kraken.ledgers.csv.v1';
+    savedSource.mockResolvedValue({ ...source, importerId });
+    const current = await download(reportId, query + '&version=2');
+    const legacy = await download(reportId, query);
+    expect(current.status).toBe(200);
+    expect(await current.json()).toEqual({ ...source, reportId, importerId });
+    expect(await legacy.json()).toEqual({ ...source, reportId });
+    expect(current.headers.get('content-disposition')).toMatch(/-v2\.json"$/);
+    expect(current.headers.get('content-disposition')).not.toEqual(
+      legacy.headers.get('content-disposition'),
+    );
+    savedSource.mockResolvedValue(source);
+    expect(await (await download(reportId, query + '&version=2')).json()).toEqual({
+      ...source,
+      reportId,
+    });
+  });
+
   it('indexes linked events when exporting a disposal’s quantity or proceeds', async () => {
     savedSource.mockResolvedValue(source);
     const rulePack = { id: 'us', version: 'archived-version', status: 'draft' };
@@ -126,6 +145,8 @@ describe('saved source evidence download', () => {
     [reportId, ''],
     [reportId, query + '&' + query],
     [reportId, query + '&path='],
+    [reportId, query + '&version=3'],
+    [reportId, query + '&version=2&version=1'],
     [reportId, query + '&path=/income/0/quantity&path=/income/0/value'],
   ])('rejects a malformed selection', async (id, search) => {
     const response = await download(id, search);
