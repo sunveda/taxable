@@ -18,7 +18,7 @@ import { getSession, isTimeZone, METHODS, taxYears } from '../lib/session';
 
 const YEAR = 60 * 60 * 24 * 365;
 const ACCOUNT = /^[A-Za-z0-9._-]{1,64}$/;
-const DECIMAL = /^\d+(\.\d+)?$/;
+const GROUPED_DECIMAL = /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/;
 
 export async function saveSettings(form: FormData): Promise<void> {
   const c = await cookies();
@@ -129,16 +129,19 @@ export async function importFile(_prev: ImportState, form: FormData): Promise<Im
 }
 
 /** Applies a suggested resolution or a correction typed in the fix queue. */
+type CorrectionError = 'invalidCorrection' | 'invalidAmount' | 'invalidNote';
+
 export async function addOverride(
-  _previous: 'invalidCorrection' | 'invalidNote' | null,
+  _previous: CorrectionError | null,
   form: FormData,
-): Promise<'invalidCorrection' | 'invalidNote' | null> {
+): Promise<CorrectionError | null> {
   const session = await getSession();
   const eventId = String(form.get('eventId') ?? '');
   // The zone calendar dates are read in: the rule pack's (Japan) or the user's (US).
   const zone = resolveTimeZone(getRulePack(session.jurisdiction), session.timeZone);
   const action = parseAction(form, session.jurisdiction, zone);
   if (!eventId || !action) return 'invalidCorrection';
+  if (action === 'invalidAmount') return action;
   const rawNote = form.get('note');
   if (rawNote !== null && typeof rawNote !== 'string') return 'invalidNote';
   const note = rawNote?.replace(/\r\n?/g, '\n').trim();
@@ -172,27 +175,33 @@ function acquisitionInstant(
   return instant ?? null;
 }
 
+// Keep decimal digits as entered. A blank optional amount differs from an invalid one.
+function correctionAmount(value: FormDataEntryValue | null): string | null | undefined {
+  if (value === null) return undefined;
+  if (typeof value !== 'string') return null;
+  const input = value.trim();
+  if (!input) return undefined;
+  const amount = input.replace(/^[$¥￥]\s*|\s*[$¥￥]$/u, '');
+  const grouped = amount.includes(',') ? amount : amount.replace(/[ \u00a0\u202f]/g, ',');
+  return GROUPED_DECIMAL.test(grouped) ? grouped.replaceAll(',', '') : null;
+}
+
 function parseAction(
   form: FormData,
   jurisdiction: 'jp' | 'us',
   zone: string,
-): OverrideAction | null {
+): OverrideAction | 'invalidAmount' | null {
   const type = form.get('type');
-  const num = (name: string): string | undefined => {
-    const v = String(form.get(name) ?? '')
-      .replace(/[,¥$\s]/g, '')
-      .trim();
-    return v === '' ? undefined : v;
-  };
   switch (type) {
     case 'set_unit_price': {
       const asset = String(form.get('asset') ?? '');
-      const unitPrice = num('unitPrice');
-      return asset && unitPrice && DECIMAL.test(unitPrice) ? { type, asset, unitPrice } : null;
+      const unitPrice = correctionAmount(form.get('unitPrice'));
+      if (!unitPrice) return 'invalidAmount';
+      return asset ? { type, asset, unitPrice } : null;
     }
     case 'set_cost_basis': {
-      const costBasis = num('costBasis');
-      if (!costBasis || !DECIMAL.test(costBasis)) return null;
+      const costBasis = correctionAmount(form.get('costBasis'));
+      if (!costBasis) return 'invalidAmount';
       const day = String(form.get('acquiredAt') ?? '');
       if (!day) return { type, costBasis };
       const acquiredAt = acquisitionInstant(
@@ -206,8 +215,9 @@ function parseAction(
     case 'classify_withdrawal': {
       const as = form.get('as');
       if (as !== 'own_wallet' && as !== 'spent') return null;
-      const proceeds = num('proceeds');
-      if (proceeds !== undefined && (!DECIMAL.test(proceeds) || as !== 'spent')) return null;
+      const proceeds = correctionAmount(form.get('proceeds'));
+      if (proceeds === null) return 'invalidAmount';
+      if (proceeds !== undefined && as !== 'spent') return null;
       return { type, as, ...(proceeds ? { proceeds } : {}) };
     }
     case 'revoke': {
