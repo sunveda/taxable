@@ -264,7 +264,7 @@ export const demoBackend: Backend = {
     return store(userId).imports;
   },
 
-  async listEvents(userId, { limit, cursor, eventId, account, kind }) {
+  async listEvents(userId, { limit, cursor, eventId, account, kind, includeTotal }) {
     const s = store(userId);
     const match = eventId ? s.events.get(eventId) : undefined;
     const filters = { ...(account && { account }), ...(kind && { kind }) };
@@ -272,6 +272,7 @@ export const demoBackend: Backend = {
     if (match && accepts(match)) {
       const file = csvSources.get(match);
       return {
+        ...(includeTotal && { total: 1 }),
         data: [
           {
             ...match,
@@ -285,7 +286,7 @@ export const demoBackend: Backend = {
     const start = cursor ? Number(cursor) : 0;
     const data = rows.slice(start, start + limit);
     const next = start + limit < rows.length ? String(start + limit) : null;
-    return { data, nextCursor: next };
+    return { data, nextCursor: next, ...(includeTotal && { total: rows.length }) };
   },
 
   async exportLedger(userId, format, filters) {

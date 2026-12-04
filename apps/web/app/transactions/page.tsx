@@ -35,6 +35,7 @@ export default async function Transactions({
   const listQuery = { ...filters, ...(cursor && { cursor }) };
   const page = await getBackend().listEvents(session.userId, {
     limit: PAGE,
+    includeTotal: filtered && !eventId,
     ...filters,
     ...(eventId ? { eventId } : cursor ? { cursor } : {}),
   });
@@ -92,6 +93,9 @@ export default async function Transactions({
         </form>
       )}
       <section className="card">
+        {!eventId && filtered && page.total !== undefined && page.total > 0 && (
+          <p className="muted small">{tr.matchCount(page.data.length, page.total)}</p>
+        )}
         {page.data.length === 0 ? (
           <p className="empty">
             {eventId ? tr.missing : account || kind ? tr.noMatches : tr.empty}

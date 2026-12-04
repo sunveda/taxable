@@ -34,6 +34,7 @@ export interface EventRow {
 }
 
 export interface EventPage {
+  total?: number;
   data: EventRow[];
   nextCursor: string | null;
 }

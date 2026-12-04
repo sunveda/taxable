@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import type { LedgerEvent } from '@svdt/domain';
+import type { LedgerEvent, LedgerEventFilters } from '@svdt/domain';
 import {
   and,
   asc,
@@ -330,6 +330,32 @@ export interface EventRow {
   event: LedgerEvent;
 }
 
+type EventFilters = LedgerEventFilters & { eventId?: string };
+
+function activeEventScope(tenantId: string, userId: string, filters: EventFilters = {}) {
+  return and(
+    eq(events.tenantId, tenantId),
+    eq(events.userId, userId),
+    isNull(events.supersededByImportId),
+    filters.account === undefined ? undefined : eq(events.accountName, filters.account),
+    filters.kind === undefined ? undefined : eq(events.kind, filters.kind),
+    filters.eventId === undefined ? undefined : eq(events.id, filters.eventId),
+  );
+}
+
+export async function countLedgerEvents(
+  tx: Tx,
+  tenantId: string,
+  userId: string,
+  filters: EventFilters,
+) {
+  const [row] = await tx
+    .select({ total: count() })
+    .from(events)
+    .where(activeEventScope(tenantId, userId, filters));
+  return row!.total;
+}
+
 export async function getLedgerSummary(tx: Tx, tenantId: string, userId: string) {
   const [summary] = await tx
     .select({
@@ -337,13 +363,7 @@ export async function getLedgerSummary(tx: Tx, tenantId: string, userId: string)
       sourceAccountCount: countDistinct(events.accountName),
     })
     .from(events)
-    .where(
-      and(
-        eq(events.tenantId, tenantId),
-        eq(events.userId, userId),
-        isNull(events.supersededByImportId),
-      ),
-    );
+    .where(activeEventScope(tenantId, userId));
   return summary!;
 }
 
@@ -360,14 +380,7 @@ export async function listEvents(
     after?: { occurredAt: string; id: string };
   },
 ): Promise<EventRow[]> {
-  const scope = and(
-    eq(events.tenantId, tenantId),
-    eq(events.userId, userId),
-    isNull(events.supersededByImportId),
-    opts.account === undefined ? undefined : eq(events.accountName, opts.account),
-    opts.kind === undefined ? undefined : eq(events.kind, opts.kind),
-    opts.eventId === undefined ? undefined : eq(events.id, opts.eventId),
-  );
+  const scope = activeEventScope(tenantId, userId, opts);
   const query = tx
     .select({
       id: events.id,

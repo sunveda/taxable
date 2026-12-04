@@ -100,6 +100,8 @@ const ja = {
     trade: '売買・交換',
     filter: '絞り込む',
     clearFilters: '条件を解除',
+    matchCount: (shown: number, total: number) =>
+      `条件に一致する取引 ${total}件のうち、このページに${shown}件を表示しています。`,
     noMatches: 'このページに条件に一致する取引はありません。',
     backToResults: '絞り込み結果に戻る',
     date: '日時',
@@ -494,6 +496,8 @@ const en: Dict = {
     trade: 'Trade (buy, sell or swap)',
     filter: 'Apply filters',
     clearFilters: 'Clear filters',
+    matchCount: (shown: number, total: number) =>
+      `Showing ${shown} of ${total} matching ${total === 1 ? 'transaction' : 'transactions'}.`,
     noMatches: 'No matching transactions on this page.',
     backToResults: 'Back to filtered transactions',
     date: 'Date',

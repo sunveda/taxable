@@ -35,6 +35,7 @@ import {
   getImportSource,
   getUser,
   getLedgerSummary,
+  countLedgerEvents,
   listEvents,
   listImports,
   listOverrides,
@@ -586,7 +587,8 @@ export function createApp(database: Database) {
     }),
     async (c) => {
       const { userId } = c.req.valid('param');
-      const { limit, cursor, eventId, includeSourceRows, account, kind } = c.req.valid('query');
+      const { limit, cursor, eventId, includeSourceRows, includeTotal, account, kind } =
+        c.req.valid('query');
       const withSource = includeSourceRows === 'true';
       if (withSource && (!eventId || cursor))
         return c.json(
@@ -596,22 +598,34 @@ export function createApp(database: Database) {
       const after = cursor ? decodeCursor(cursor) : undefined;
       if (cursor && !after) return c.json(errorBody('invalid_request', 'Bad cursor'), 400);
       const { tenantId } = c.var.caller;
-      const result = await tenant(c, async (tx) => {
-        if (!(await getUser(tx, tenantId, userId))) return null;
-        const rows = await listEvents(tx, tenantId, userId, {
-          limit: limit + 1,
-          ...(account && { account }),
-          ...(kind && { kind }),
-          ...(eventId ? { eventId } : {}),
-          ...(after ? { after } : {}),
-        });
-        const row = rows[0];
-        const source =
-          withSource && row?.event.sourceRef
-            ? await getImportSource(tx, tenantId, userId, row.importId)
-            : undefined;
-        return { rows, source };
-      });
+      const filters = {
+        ...(account && { account }),
+        ...(kind && { kind }),
+        ...(eventId && { eventId }),
+      };
+      const result = await withTenant(
+        database,
+        tenantId,
+        async (tx) => {
+          if (!(await getUser(tx, tenantId, userId))) return null;
+          const rows = await listEvents(tx, tenantId, userId, {
+            limit: limit + 1,
+            ...filters,
+            ...(after ? { after } : {}),
+          });
+          const row = rows[0];
+          const source =
+            withSource && row?.event.sourceRef
+              ? await getImportSource(tx, tenantId, userId, row.importId)
+              : undefined;
+          const total =
+            includeTotal === 'true'
+              ? await countLedgerEvents(tx, tenantId, userId, filters)
+              : undefined;
+          return { rows, source, total };
+        },
+        { isolationLevel: 'repeatable read', accessMode: 'read only' },
+      );
       if (!result) return c.json(noUser, 404);
       const { rows, source } = result;
       const last = rows.length > limit ? rows[limit - 1] : undefined;
@@ -627,6 +641,7 @@ export function createApp(database: Database) {
                 : null,
             }),
           })),
+          ...(result.total !== undefined && { total: result.total }),
           nextCursor: last ? encodeCursor(last) : null,
         },
         200,

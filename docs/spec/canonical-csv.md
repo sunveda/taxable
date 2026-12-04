@@ -60,6 +60,8 @@ Use **All transactions (JSON)** or **All transactions (CSV)** on the Transaction
 
 The overview shows the number of current normalized transactions across all years and the number of distinct source accounts they came from. Reimporting the same file keeps these counts stable. A single source row can produce several transactions, such as a withdrawal and its fee. Partners can read both counts with `GET /v1/users/{userId}/ledger-summary`.
 
+When the list is filtered, the page shows how many matching transactions are visible and how many match across the ledger. API clients can add `includeTotal=true` to an events request to read the page and its full filtered count in one snapshot. The cursor affects only the page.
+
 When the list is filtered, **Matching transactions (JSON)** and **Matching transactions (CSV)** download every matching row across pages. For example, `GET /v1/users/{userId}/ledger-export/selection?account=wallet&kind=income&format=csv` exports that source account’s income. Either filter is sufficient. The JSON selection uses `svdt-transaction-selection-v1` and contains the applied filters, normalized events and their import IDs. Clear the filters to download the full archive with import metadata and correction history.
 
 The JSON archive contains the format identifier `svdt-ledger-v1`, normalized events, source import metadata and the correction history in application order. Join an event row’s `importId` to `imports[].id` before using its source line reference. Monetary amounts and quantities are decimal strings. The [JSON Schema](../../apps/web/public/schemas/ledger-export-v1.schema.json) describes each of the six event types. The separate calculation download contains derived lots and report figures for the selected year.

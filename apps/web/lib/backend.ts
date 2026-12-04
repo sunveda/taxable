@@ -73,6 +73,7 @@ export interface Backend {
     opts: {
       limit: number;
       cursor?: string;
+      includeTotal?: boolean;
       eventId?: string;
       account?: string;
       kind?: LedgerEvent['kind'];
@@ -207,8 +208,9 @@ function httpBackend(base: string, key: string): Backend {
     getLedgerSummary: (userId) => call('GET', `${u(userId)}/ledger-summary`),
     listImports: async (userId) =>
       (await call<{ data: ImportSummary[] }>('GET', `${u(userId)}/imports`)).data,
-    listEvents: async (userId, { limit, cursor, eventId, account, kind }) => {
+    listEvents: async (userId, { limit, cursor, eventId, account, kind, includeTotal }) => {
       const q = new URLSearchParams({ limit: String(limit) });
+      if (includeTotal) q.set('includeTotal', 'true');
       if (account) q.set('account', account);
       if (kind) q.set('kind', kind);
       if (cursor) q.set('cursor', cursor);
@@ -222,6 +224,7 @@ function httpBackend(base: string, key: string): Backend {
       if (!eventId && !account && !kind) return page;
       const filters = { ...(account && { account }), ...(kind && { kind }) };
       return {
+        ...page,
         data: page.data.filter(
           (row) => (!eventId || row.id === eventId) && matchesLedgerFilters(row, filters),
         ),
