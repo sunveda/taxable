@@ -56,6 +56,30 @@ describe('check the CSV behind a saved figure offline', () => {
     expect(checkSourceCsv(exported, original).recordStartLines).toEqual([4]);
   });
 
+  it('checks the archived importer’s own header when the file contains two recognized headers', () => {
+    const original = Buffer.from(
+      'timestamp,type\ntxid,refid,time,type,asset,amount,fee\nL1,D1,2025-01-01 00:00:00,deposit,ETH,2,0',
+    );
+    const recorded = {
+      ...evidence,
+      importerId: 'kraken.ledgers.csv.v1',
+      sha256: hash('sha256', original),
+      sourceRows: readSourceRows(original, 'kraken.ledgers.csv.v1', 'line 3')!,
+    };
+    expect(checkSourceCsv(recorded, original).recordStartLines).toEqual([3]);
+    expect(() => checkSourceCsv(recorded, original, 'svdt.canonical.v1')).toThrow(
+      /expected importer/,
+    );
+    const wrongHeader = {
+      ...recorded,
+      sourceRows: { ...recorded.sourceRows, header: ['timestamp', 'type'] },
+    };
+    expect(() => checkSourceCsv(wrongHeader, original)).toThrow(/header/);
+    expect(() =>
+      checkSourceCsv({ ...recorded, importerId: 'future.unknown.v1' }, original),
+    ).toThrow(/importer/);
+  });
+
   it('detects changed file bytes even when the decoded records are identical', () => {
     expect(() => checkSourceCsv(evidence, csv.subarray(3))).toThrow('SHA-256');
   });

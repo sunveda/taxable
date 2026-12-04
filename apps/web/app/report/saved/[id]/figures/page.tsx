@@ -92,6 +92,11 @@ export default async function SavedFigures({
     snapshotIdPattern.test(source.sha256)
       ? source
       : null;
+  // The command is copied into a shell. Quote the archived ID as one literal argument.
+  const importerArgument =
+    selectedSource?.importerId === undefined
+      ? ''
+      : " '" + selectedSource.importerId.replaceAll("'", "'\\''") + "'";
   const evidenceDigest =
     selectedSource &&
     hash('sha256', canonicalJson(sourceEvidenceDocument(id, selectedSource, figure)));
@@ -239,7 +244,7 @@ export default async function SavedFigures({
                       'csv="$files/original.csv"',
                       `evidence="$files/${sourceEvidenceFilename(id, selectedSource.eventId, figure.path)}"`,
                       `report="$files/${savedReportFilename(id)}"`,
-                      `pnpm --filter @svdt/api --silent report check-evidence "$evidence" "$report" "$csv" ${id} ${selectedSource.sha256} ${evidenceDigest}`,
+                      `pnpm --filter @svdt/api --silent report check-evidence "$evidence" "$report" "$csv" ${id} ${selectedSource.sha256} ${evidenceDigest}${importerArgument}`,
                     ].join('\n')}
                   </code>
                 </pre>

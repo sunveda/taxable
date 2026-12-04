@@ -70,6 +70,13 @@ it('prints one result only when the report ID, figure and original CSV all match
     });
     expect(run(reportId, sha256).stdout).toBe(valid.stdout);
     const evidenceHash = digest(evidence);
+    const pinned = run(reportId, sha256, evidenceHash, 'svdt.canonical.v1');
+    expect(pinned.status).toBe(0);
+    expect(JSON.parse(pinned.stdout)).toEqual({
+      ...JSON.parse(valid.stdout),
+      importerId: 'svdt.canonical.v1',
+    });
+    expectFailure(reportId, /header/, sha256, evidenceHash, 'kraken.ledgers.csv.v1');
     writeFileSync(
       evidencePath,
       JSON.stringify(Object.fromEntries(Object.entries(evidence).reverse()), null, 2),
