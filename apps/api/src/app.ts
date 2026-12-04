@@ -34,6 +34,8 @@ import {
   saveBrokerStatement,
   getImportSource,
   getUser,
+  getLedgerSummary,
+  countLedgerEvents,
   listEvents,
   listImports,
   listOverrides,
@@ -106,6 +108,7 @@ import {
   ImportQuery,
   ImportListSchema,
   ImportSchema,
+  LedgerSummarySchema,
   OkSchema,
   OverrideListSchema,
   OverrideSchema,
@@ -544,6 +547,33 @@ export function createApp(database: Database) {
   app.openapi(
     createRoute({
       method: 'get',
+      path: '/v1/users/{userId}/ledger-summary',
+      security,
+      description:
+        'Current normalized transaction count and distinct upload accounts across all years.',
+      request: { params: UserIdParams },
+      responses: {
+        200: ok(LedgerSummarySchema, 'Current ledger counts'),
+        401: err('Missing or invalid API key'),
+        404: err('No such user'),
+      },
+    }),
+    async (c) => {
+      const { userId } = c.req.valid('param');
+      const { tenantId } = c.var.caller;
+      const summary = await tenant(c, async (tx) => {
+        if (!(await getUser(tx, tenantId, userId))) return null;
+        return getLedgerSummary(tx, tenantId, userId);
+      });
+      if (!summary) return c.json(noUser, 404);
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(summary, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'get',
       path: '/v1/users/{userId}/events',
       security,
       description: 'Normalized ledger events, oldest first.',
@@ -557,7 +587,8 @@ export function createApp(database: Database) {
     }),
     async (c) => {
       const { userId } = c.req.valid('param');
-      const { limit, cursor, eventId, includeSourceRows, account, kind } = c.req.valid('query');
+      const { limit, cursor, eventId, includeSourceRows, includeTotal, account, kind } =
+        c.req.valid('query');
       const withSource = includeSourceRows === 'true';
       if (withSource && (!eventId || cursor))
         return c.json(
@@ -567,22 +598,34 @@ export function createApp(database: Database) {
       const after = cursor ? decodeCursor(cursor) : undefined;
       if (cursor && !after) return c.json(errorBody('invalid_request', 'Bad cursor'), 400);
       const { tenantId } = c.var.caller;
-      const result = await tenant(c, async (tx) => {
-        if (!(await getUser(tx, tenantId, userId))) return null;
-        const rows = await listEvents(tx, tenantId, userId, {
-          limit: limit + 1,
-          ...(account && { account }),
-          ...(kind && { kind }),
-          ...(eventId ? { eventId } : {}),
-          ...(after ? { after } : {}),
-        });
-        const row = rows[0];
-        const source =
-          withSource && row?.event.sourceRef
-            ? await getImportSource(tx, tenantId, userId, row.importId)
-            : undefined;
-        return { rows, source };
-      });
+      const filters = {
+        ...(account && { account }),
+        ...(kind && { kind }),
+        ...(eventId && { eventId }),
+      };
+      const result = await withTenant(
+        database,
+        tenantId,
+        async (tx) => {
+          if (!(await getUser(tx, tenantId, userId))) return null;
+          const rows = await listEvents(tx, tenantId, userId, {
+            limit: limit + 1,
+            ...filters,
+            ...(after ? { after } : {}),
+          });
+          const row = rows[0];
+          const source =
+            withSource && row?.event.sourceRef
+              ? await getImportSource(tx, tenantId, userId, row.importId)
+              : undefined;
+          const total =
+            includeTotal === 'true'
+              ? await countLedgerEvents(tx, tenantId, userId, filters)
+              : undefined;
+          return { rows, source, total };
+        },
+        { isolationLevel: 'repeatable read', accessMode: 'read only' },
+      );
       if (!result) return c.json(noUser, 404);
       const { rows, source } = result;
       const last = rows.length > limit ? rows[limit - 1] : undefined;
@@ -598,6 +641,7 @@ export function createApp(database: Database) {
                 : null,
             }),
           })),
+          ...(result.total !== undefined && { total: result.total }),
           nextCursor: last ? encodeCursor(last) : null,
         },
         200,

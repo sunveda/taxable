@@ -253,11 +253,18 @@ export const demoBackend: Backend = {
     };
   },
 
+  async getLedgerSummary(userId) {
+    const { events } = store(userId);
+    const accounts = new Set<string>();
+    for (const row of events.values()) accounts.add(row.accountName);
+    return { eventCount: events.size, sourceAccountCount: accounts.size };
+  },
+
   async listImports(userId) {
     return store(userId).imports;
   },
 
-  async listEvents(userId, { limit, cursor, eventId, account, kind }) {
+  async listEvents(userId, { limit, cursor, eventId, account, kind, includeTotal }) {
     const s = store(userId);
     const match = eventId ? s.events.get(eventId) : undefined;
     const filters = { ...(account && { account }), ...(kind && { kind }) };
@@ -265,6 +272,7 @@ export const demoBackend: Backend = {
     if (match && accepts(match)) {
       const file = csvSources.get(match);
       return {
+        ...(includeTotal && { total: 1 }),
         data: [
           {
             ...match,
@@ -275,10 +283,11 @@ export const demoBackend: Backend = {
       };
     }
     const rows = eventId ? [] : sortedEvents(s).filter(accepts);
-    const start = cursor ? Number(cursor) : 0;
-    const data = rows.slice(start, start + limit);
-    const next = start + limit < rows.length ? String(start + limit) : null;
-    return { data, nextCursor: next };
+    const remaining = cursor ? eventsAfterCursor(rows, cursor) : rows;
+    const data = remaining.slice(0, limit);
+    const last = data.at(-1);
+    const next = remaining.length > limit && last ? `${last.occurredAt}/${last.id}` : null;
+    return { data, nextCursor: next, ...(includeTotal && { total: rows.length }) };
   },
 
   async exportLedger(userId, format, filters) {
@@ -404,8 +413,31 @@ function targetExists(s: Store, eventId: string): boolean {
   return false;
 }
 
+type EventPosition = Pick<EventRow, 'occurredAt' | 'id'>;
+
+function compareEventPositions(a: EventPosition, b: EventPosition): number {
+  return a.occurredAt.localeCompare(b.occurredAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
+function eventsAfterCursor(rows: EventRow[], cursor: string): EventRow[] {
+  // Links from older demo versions used a numeric offset.
+  if (/^\d+$/.test(cursor)) return rows.slice(Number(cursor));
+  const separator = cursor.indexOf('/');
+  const occurredAt = cursor.slice(0, separator);
+  const timestamp = Date.parse(occurredAt);
+  if (
+    separator < 0 ||
+    separator === cursor.length - 1 ||
+    !Number.isFinite(timestamp) ||
+    new Date(timestamp).toISOString() !== occurredAt
+  ) {
+    throw new ApiError(400, 'invalid_request', 'Bad cursor');
+  }
+  const boundary = { occurredAt, id: cursor.slice(separator + 1) };
+  const start = rows.findIndex((row) => compareEventPositions(row, boundary) > 0);
+  return start < 0 ? [] : rows.slice(start);
+}
+
 function sortedEvents(s: Store): EventRow[] {
-  return [...s.events.values()].sort(
-    (a, b) => a.occurredAt.localeCompare(b.occurredAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-  );
+  return [...s.events.values()].sort(compareEventPositions);
 }

@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ledgerEventKinds } from '@svdt/domain';
-import type { AssetAmount, EventRow } from '../../lib/api-types';
+import { ApiError, type AssetAmount, type EventRow } from '../../lib/api-types';
 import { getBackend } from '../../lib/backend';
 import { asset, dateTime, qty } from '../../lib/format';
 import { t, type Lang } from '../../lib/i18n';
@@ -33,11 +33,26 @@ export default async function Transactions({
   const downloadUrl = (format: 'json' | 'csv') =>
     '/transactions/export?' + new URLSearchParams({ format, ...filters });
   const listQuery = { ...filters, ...(cursor && { cursor }) };
-  const page = await getBackend().listEvents(session.userId, {
-    limit: PAGE,
-    ...filters,
-    ...(eventId ? { eventId } : cursor ? { cursor } : {}),
-  });
+  const page = await getBackend()
+    .listEvents(session.userId, {
+      limit: PAGE,
+      includeTotal: filtered && !eventId,
+      ...filters,
+      ...(eventId ? { eventId } : cursor ? { cursor } : {}),
+    })
+    .catch((error: unknown) => {
+      // The events API also uses invalid_request for unrelated validation errors.
+      if (
+        cursor &&
+        !eventId &&
+        error instanceof ApiError &&
+        error.status === 400 &&
+        error.code === 'invalid_request' &&
+        error.message === 'Bad cursor'
+      )
+        return null;
+      throw error;
+    });
   const tz = session.jurisdiction === 'jp' ? 'Asia/Tokyo' : 'America/New_York';
 
   return (
@@ -92,9 +107,14 @@ export default async function Transactions({
         </form>
       )}
       <section className="card">
-        {page.data.length === 0 ? (
+        {!eventId && filtered && page?.total !== undefined && page.total > 0 && (
+          <p className="muted small">{tr.matchCount(page.data.length, page.total)}</p>
+        )}
+        {!page ? (
+          <p className="notice warn">{tr.invalidPage}</p>
+        ) : page.data.length === 0 ? (
           <p className="empty">
-            {eventId ? tr.missing : account || kind ? tr.noMatches : tr.empty}
+            {eventId ? tr.missing : cursor ? tr.pageEmpty : filtered ? tr.noMatches : tr.empty}
           </p>
         ) : (
           <div className="table-wrap">
@@ -158,18 +178,28 @@ export default async function Transactions({
             </table>
           </div>
         )}
-        {!eventId && page.nextCursor ? (
-          <p style={{ marginTop: 16 }}>
-            <Link
-              href={{ pathname: '/transactions', query: { ...filters, cursor: page.nextCursor } }}
-              className="button secondary"
-            >
-              {tr.more}
-            </Link>
-          </p>
-        ) : null}
+        {!eventId && (cursor || page?.nextCursor) && (
+          <nav className="row" aria-label={tr.pagination} style={{ marginTop: 16 }}>
+            {cursor && (
+              <Link
+                href={{ pathname: '/transactions', query: filters }}
+                className="button secondary"
+              >
+                {tr.firstPage}
+              </Link>
+            )}
+            {page?.nextCursor && (
+              <Link
+                href={{ pathname: '/transactions', query: { ...filters, cursor: page.nextCursor } }}
+                className="button secondary"
+              >
+                {tr.more}
+              </Link>
+            )}
+          </nav>
+        )}
       </section>
-      {eventId && page.data[0] && <OriginalRows row={page.data[0]} lang={session.lang} />}
+      {eventId && page?.data[0] && <OriginalRows row={page.data[0]} lang={session.lang} />}
     </>
   );
 }

@@ -5,7 +5,8 @@ it('shows the actual number of withdrawn fees removed by a corrected demo import
   const user = 'corrected-fee-receipt';
   const header = 'timestamp,type,id,sent_asset,sent_quantity,fee_asset,fee_quantity';
   const withdrawal = '2025-02-01T00:00:00Z,withdrawal,move,ETH,1,';
-  const upload = (csv: string, account = 'wallet') =>
+  const source = 'corrections-wallet';
+  const upload = (csv: string, account = source) =>
     demoBackend.importCsv(user, {
       account,
       filename: 'ledger.csv',
@@ -13,21 +14,94 @@ it('shows the actual number of withdrawn fees removed by a corrected demo import
     });
   const original = [header, withdrawal + 'BTC,0.001'].join('\n');
   const correction = [header, withdrawal + ','].join('\n');
+  const before = await demoBackend.getLedgerSummary(user);
   await upload(original);
-  const feeId = 'canonical:wallet:move:fee';
+  expect(await demoBackend.getLedgerSummary(user)).toEqual({
+    eventCount: before.eventCount + 2,
+    sourceAccountCount: before.sourceAccountCount + 1,
+  });
+  const feeId = `canonical:${source}:move:fee`;
   const lookup = () => demoBackend.listEvents(user, { eventId: feeId, limit: 1 });
   const exportedFees = await (
-    await demoBackend.exportLedger(user, 'csv', { kind: 'fee', account: 'wallet' })
+    await demoBackend.exportLedger(user, 'csv', { kind: 'fee', account: source })
   ).text();
   const duplicate = await upload([header, withdrawal + ',', withdrawal + ','].join('\n'));
-  expect(duplicate.conflicts).toEqual(['canonical:wallet:move']);
+  expect(duplicate.conflicts).toEqual([`canonical:${source}:move`]);
   expect((await lookup()).data).toHaveLength(1);
   const fixed = await upload(correction);
   expect((await lookup()).data).toEqual([]);
   expect(fixed.supersededWithdrawalFees).toBe(1);
+  expect(await demoBackend.getLedgerSummary(user)).toEqual({
+    eventCount: before.eventCount + 1,
+    sourceAccountCount: before.sourceAccountCount + 1,
+  });
   expect((await upload(correction)).supersededWithdrawalFees).toBe(0);
   expect((await upload(exportedFees, 'other')).conflicts).toEqual([feeId]);
   await upload(exportedFees);
   expect((await upload(correction)).supersededWithdrawalFees).toBe(0);
   expect((await lookup()).data).toHaveLength(1);
+});
+
+it('continues after the last visible event when imports change the preceding page', async () => {
+  const user = 'changing-pages';
+  const account = 'pagination';
+  const list = (cursor?: string) =>
+    demoBackend.listEvents(user, {
+      account,
+      kind: 'income',
+      limit: 2,
+      includeTotal: true,
+      ...(cursor && { cursor }),
+    });
+  const upload = (lines: string[]) =>
+    demoBackend.importCsv(user, {
+      account,
+      filename: 'changes.csv',
+      content: new TextEncoder().encode(
+        [
+          'timestamp,type,id,sent_asset,sent_quantity,received_asset,received_quantity',
+          ...lines.map((line) => '2025-01-01T00:00:00Z,' + line),
+        ].join('\n'),
+      ),
+    });
+  const income = (id: string) => 'income,' + id + ',,,ETH,1';
+  const withdrawal = (id: string) => 'withdrawal,' + id + ',ETH,1,,';
+  await upload(['b', 'c', 'd', 'e'].map(income));
+  const first = await list();
+  expect(first.data.map((row) => row.id)).toEqual([
+    'canonical:pagination:b',
+    'canonical:pagination:c',
+  ]);
+  expect(first.nextCursor).toBeTruthy();
+  const cursor = first.nextCursor!;
+  await upload([income('a')]);
+  const nextIds = ['canonical:pagination:d', 'canonical:pagination:e'];
+  const next = await list(cursor);
+  expect(next.total).toBe(5);
+  expect(next.data.map((row) => row.id)).toEqual(nextIds);
+  await upload([withdrawal('b'), withdrawal('c')]);
+  const corrected = await list(cursor);
+  expect(corrected.total).toBe(3);
+  expect(corrected.data.map((row) => row.id)).toEqual(nextIds);
+  expect(corrected.nextCursor).toBeNull();
+  const legacy = await list('2');
+  expect(legacy.data.map((row) => row.id)).toEqual(['canonical:pagination:e']);
+  await upload([withdrawal('d'), withdrawal('e')]);
+  expect(await list(cursor)).toMatchObject({ data: [], total: 1, nextCursor: null });
+});
+
+it('rejects unreadable demo page links while allowing valid dates with no following events', async () => {
+  const list = (cursor: string) => demoBackend.listEvents('invalid-page', { limit: 1, cursor });
+  for (const cursor of [
+    'incomplete',
+    'not-a-date/event',
+    '2025-02-30T00:00:00.000Z/event',
+    '2025-01-01T00:00:00.000Z/',
+  ]) {
+    await expect(list(cursor)).rejects.toMatchObject({ status: 400, code: 'invalid_request' });
+  }
+  expect(await list('2099-01-01T00:00:00.000Z/example/id')).toMatchObject({
+    data: [],
+    nextCursor: null,
+  });
 });

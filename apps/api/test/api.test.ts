@@ -3,6 +3,7 @@ import { LedgerExport } from '../src/ledger-export';
 import { parseCsvRecords } from '@svdt/importers';
 import {
   CalculationSchema,
+  EventPageSchema,
   OverrideSchema,
   ImportSchema,
   OpeningBalanceMeta,
@@ -2045,6 +2046,64 @@ describe('saved calculation history', () => {
     await upload([withdrawal + ',,,', independent]);
     await upload([withdrawal + ',,,']);
     expect(await ids()).toContain(feeId);
+  });
+
+  it('returns the full filtered count with each event page when requested', async () => {
+    const owner = await newUser();
+    const header = 'timestamp,type,id,sent_asset,sent_quantity,received_asset,received_quantity';
+    const income = (id: string) => `2025-01-01T00:00:00Z,income,${id},,,BTC,1`;
+    await importCsv(
+      owner,
+      [header, income('a'), income('b'), '2025-01-01T00:00:00Z,withdrawal,c,BTC,1,,'].join('\n'),
+      'wallet',
+    );
+    await importCsv(owner, [header, income('other')].join('\n'), 'second');
+    const path = '/v1/users/' + owner + '/events?account=wallet&kind=income&limit=1';
+    const read = async (query: string) =>
+      EventPageSchema.parse(await (await call('GET', path + query)).json());
+    expect(await read('')).not.toHaveProperty('total');
+    expect(await read('&includeTotal=false')).not.toHaveProperty('total');
+    const first = await read('&includeTotal=true');
+    expect(first).toMatchObject({ total: 2, data: [{ id: 'canonical:wallet:a' }] });
+    expect(first.nextCursor).toBeTypeOf('string');
+    const last = await read('&includeTotal=true&cursor=' + encodeURIComponent(first.nextCursor!));
+    expect(last).toMatchObject({
+      total: 2,
+      nextCursor: null,
+      data: [{ id: 'canonical:wallet:b' }],
+    });
+    expect(await read('&includeTotal=true&eventId=canonical:wallet:a')).toMatchObject({ total: 1 });
+    expect(await read('&includeTotal=true&eventId=canonical:second:other')).toMatchObject({
+      total: 0,
+      data: [],
+    });
+  });
+
+  it('counts current ledger events and source accounts across retries, corrections and years', async () => {
+    const owner = await newUser();
+    const path = '/v1/users/' + owner + '/ledger-summary';
+    const summary = async () => {
+      const response = await call('GET', path);
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    expect((await call('GET', path, { key: null })).status).toBe(401);
+    expect((await call('GET', path, { key: keyB })).status).toBe(404);
+    expect(await summary()).toEqual({ eventCount: 0, sourceAccountCount: 0 });
+    const header = 'timestamp,type,id,sent_asset,sent_quantity,fee_asset,fee_quantity';
+    const row = '2024-01-01T00:00:00Z,withdrawal,out,ETH,1,';
+    const upload = (fee: string) => importCsv(owner, [header, row + fee].join('\n'), 'wallet');
+    await upload('BTC,0.001');
+    await upload('BTC,0.001');
+    expect(await summary()).toEqual({ eventCount: 2, sourceAccountCount: 1 });
+    await upload(',');
+    await importCsv(
+      owner,
+      'timestamp,type,id,received_asset,received_quantity,account\n2025-01-01T00:00:00Z,income,paid,BTC,1,wallet',
+      'exchange',
+    );
+    await importCsv(owner, header + '\n' + row + 'BTC,-1', 'rejected');
+    expect(await summary()).toEqual({ eventCount: 2, sourceAccountCount: 2 });
   });
 
   it('counts a fee once when a withdrawal is corrected to a transfer', async () => {

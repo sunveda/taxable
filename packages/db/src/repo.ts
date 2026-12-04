@@ -1,6 +1,18 @@
 import { createHash, randomBytes } from 'node:crypto';
-import type { LedgerEvent } from '@svdt/domain';
-import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
+import type { LedgerEvent, LedgerEventFilters } from '@svdt/domain';
+import {
+  and,
+  asc,
+  count,
+  countDistinct,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  or,
+  sql,
+} from 'drizzle-orm';
 import type { Database, Tx } from './client';
 import { accounts, events, imports, overrides, rawBlobs, tenants, users } from './schema';
 
@@ -318,6 +330,43 @@ export interface EventRow {
   event: LedgerEvent;
 }
 
+type EventFilters = LedgerEventFilters & { eventId?: string };
+
+function activeEventScope(tenantId: string, userId: string, filters: EventFilters = {}) {
+  return and(
+    eq(events.tenantId, tenantId),
+    eq(events.userId, userId),
+    isNull(events.supersededByImportId),
+    filters.account === undefined ? undefined : eq(events.accountName, filters.account),
+    filters.kind === undefined ? undefined : eq(events.kind, filters.kind),
+    filters.eventId === undefined ? undefined : eq(events.id, filters.eventId),
+  );
+}
+
+export async function countLedgerEvents(
+  tx: Tx,
+  tenantId: string,
+  userId: string,
+  filters: EventFilters,
+) {
+  const [row] = await tx
+    .select({ total: count() })
+    .from(events)
+    .where(activeEventScope(tenantId, userId, filters));
+  return row!.total;
+}
+
+export async function getLedgerSummary(tx: Tx, tenantId: string, userId: string) {
+  const [summary] = await tx
+    .select({
+      eventCount: count(),
+      sourceAccountCount: countDistinct(events.accountName),
+    })
+    .from(events)
+    .where(activeEventScope(tenantId, userId));
+  return summary!;
+}
+
 /** Keyset pagination by (occurred_at, id). */
 export async function listEvents(
   tx: Tx,
@@ -331,14 +380,7 @@ export async function listEvents(
     after?: { occurredAt: string; id: string };
   },
 ): Promise<EventRow[]> {
-  const scope = and(
-    eq(events.tenantId, tenantId),
-    eq(events.userId, userId),
-    isNull(events.supersededByImportId),
-    opts.account === undefined ? undefined : eq(events.accountName, opts.account),
-    opts.kind === undefined ? undefined : eq(events.kind, opts.kind),
-    opts.eventId === undefined ? undefined : eq(events.id, opts.eventId),
-  );
+  const scope = activeEventScope(tenantId, userId, opts);
   const query = tx
     .select({
       id: events.id,

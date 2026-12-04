@@ -116,7 +116,17 @@ export const ImportListSchema = z
   })
   .openapi('ImportList');
 
+export const LedgerSummarySchema = z
+  .object({
+    eventCount: z.number().int().nonnegative(),
+    sourceAccountCount: z.number().int().nonnegative(),
+  })
+  .openapi('LedgerSummary');
+
 export const EventsQuery = z.object({
+  includeTotal: z.enum(['true', 'false']).optional().openapi({
+    description: 'Include the number of active events matching the filters across all pages.',
+  }),
   account: z.string().min(1).optional().openapi({ description: 'Exact source account name.' }),
   kind: z
     .enum(ledgerEventKinds)
@@ -169,6 +179,7 @@ export const EventPageSchema = z
         sourceRows: SourceRows.nullable().optional(),
       }),
     ),
+    total: z.number().int().nonnegative().optional(),
     nextCursor: z.string().nullable(),
   })
   .openapi('EventPage');
