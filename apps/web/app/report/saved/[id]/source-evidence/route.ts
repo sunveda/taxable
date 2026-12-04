@@ -1,3 +1,4 @@
+import { sourceEvidenceDocument } from './document';
 import { sourceEvidenceFilename } from '../download-filenames';
 import { selectFigure } from '@svdt/tax-engine/figure-path';
 import { ApiError, snapshotIdPattern } from '../../../../../lib/api-types';
@@ -26,9 +27,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const unavailable = t(session.lang).report.sourceError;
   try {
     const backend = getBackend();
-    let figure;
+    let explanation;
     if (path !== undefined) {
-      const explanation = await backend.explainFigure(session.userId, reportId, path);
+      explanation = await backend.explainFigure(session.userId, reportId, path);
       if (explanation.reportId !== reportId || explanation.path !== path)
         return new Response(unavailable, { status: 502, headers });
       if (
@@ -37,32 +38,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         )
       )
         return new Response(unavailable, { status: 404, headers });
-      const { value, unit, rulePack, rules } = explanation;
-      figure = {
-        path,
-        value,
-        unit,
-        rulePack,
-        rules,
-        sourceTransactions: explanation.sourceTransactions.map(
-          ({ eventId, archivedSourceHref }) => ({
-            eventId,
-            hasArchivedRows: Boolean(archivedSourceHref),
-          }),
-        ),
-      };
     }
     const source = await backend.savedSource(session.userId, reportId, eventId);
     if (source.eventId !== eventId) return new Response(unavailable, { status: 502, headers });
-    return Response.json(
-      { ...source, reportId, figure },
-      {
-        headers: {
-          ...headers,
-          'Content-Disposition': `attachment; filename="${sourceEvidenceFilename(reportId, eventId, figure?.path)}"`,
-        },
+    return Response.json(sourceEvidenceDocument(reportId, source, explanation), {
+      headers: {
+        ...headers,
+        'Content-Disposition': `attachment; filename="${sourceEvidenceFilename(reportId, eventId, explanation?.path)}"`,
       },
-    );
+    });
   } catch (error) {
     return new Response(unavailable, {
       status: error instanceof ApiError ? error.status : 502,
