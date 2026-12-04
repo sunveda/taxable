@@ -106,7 +106,11 @@ export function ImportForm({
             <p>{tr.supersededWithdrawalFees(state.result.supersededWithdrawalFees)}</p>
           ) : null}
           {state.result.conflicts.length ? (
-            <p className="notice warn small">{tr.conflicts(state.result.conflicts.length)}</p>
+            <ConflictList
+              key={state.result.importId}
+              conflicts={state.result.conflicts}
+              lang={lang}
+            />
           ) : null}
           {state.result.warnings.length ? (
             <WarningList
@@ -120,6 +124,51 @@ export function ImportForm({
         </div>
       ) : null}
     </>
+  );
+}
+
+const CONFLICTS_PER_PAGE = 50;
+
+function ConflictList({ conflicts, lang }: { conflicts: string[]; lang: Lang }) {
+  const tr = t(lang).importPage;
+  const ids = useMemo(() => Array.from(new Set(conflicts)), [conflicts]);
+  const [page, setPage] = useState(0);
+  const start = page * CONFLICTS_PER_PAGE;
+  const end = Math.min(start + CONFLICTS_PER_PAGE, ids.length);
+  return (
+    <details className="notice warn small">
+      <summary>{tr.conflicts(conflicts.length)}</summary>
+      <p>{tr.conflictingIds(start + 1, end, ids.length)}</p>
+      <ul>
+        {ids.slice(start, end).map((eventId) => (
+          <li key={eventId} style={{ overflowWrap: 'anywhere' }}>
+            <Link href={{ pathname: '/transactions', query: { eventId } }} prefetch={false}>
+              {eventId}
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {ids.length > CONFLICTS_PER_PAGE && (
+        <div className="row">
+          <button
+            type="button"
+            className="secondary"
+            disabled={page === 0}
+            onClick={() => setPage(page - 1)}
+          >
+            {tr.previousPage}
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={end === ids.length}
+            onClick={() => setPage(page + 1)}
+          >
+            {tr.nextPage}
+          </button>
+        </div>
+      )}
+    </details>
   );
 }
 
