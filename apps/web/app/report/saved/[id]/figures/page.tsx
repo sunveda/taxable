@@ -189,7 +189,7 @@ export default async function SavedFigures({
                 <a
                   href={
                     `/report/saved/${id}/source-evidence?` +
-                    new URLSearchParams({ eventId: source.eventId })
+                    new URLSearchParams({ eventId: source.eventId, path: figure.path })
                   }
                 >
                   {tr.downloadSource}

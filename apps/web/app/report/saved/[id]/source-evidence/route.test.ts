@@ -2,8 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../../../../lib/api-types';
 import { GET } from './route';
 
-const { savedSource } = vi.hoisted(() => ({ savedSource: vi.fn() }));
-vi.mock('../../../../../lib/backend', () => ({ getBackend: () => ({ savedSource }) }));
+const { savedSource, explainFigure } = vi.hoisted(() => ({
+  savedSource: vi.fn(),
+  explainFigure: vi.fn(),
+}));
+vi.mock('../../../../../lib/backend', () => ({
+  getBackend: () => ({ savedSource, explainFigure }),
+}));
 vi.mock('../../../../../lib/session', () => ({
   getSession: async () => ({ userId: 'owner', lang: 'en' }),
 }));
@@ -30,7 +35,10 @@ function download(id: string, search: string) {
 }
 
 describe('saved source evidence download', () => {
-  beforeEach(() => savedSource.mockReset());
+  beforeEach(() => {
+    savedSource.mockReset();
+    explainFigure.mockReset();
+  });
 
   it('exports all archived rows with their source and report identities', async () => {
     savedSource.mockResolvedValue(source);
@@ -44,10 +52,49 @@ describe('saved source evidence download', () => {
     expect(await response.json()).toEqual({ ...source, reportId });
   });
 
+  it('identifies the exact quantity or value supported by the same archived event', async () => {
+    savedSource.mockResolvedValue(source);
+    const names = new Set<string | null>();
+    for (const [path, value, unit] of [
+      ['/income/0/quantity', '0.100000000000000001', 'ETH'],
+      ['/income/0/value', '254.91', 'USD'],
+    ] as const) {
+      explainFigure.mockResolvedValueOnce({
+        reportId,
+        path,
+        value,
+        unit,
+        sourceTransactions: [{ eventId: source.eventId, archivedSourceHref: '/saved-source' }],
+      });
+      const response = await download(reportId, query + '&' + new URLSearchParams({ path }));
+      expect(await response.json()).toEqual({ ...source, reportId, figure: { path, value, unit } });
+      expect(explainFigure).toHaveBeenCalledWith('owner', reportId, path);
+      names.add(response.headers.get('content-disposition'));
+    }
+    expect(names.size).toBe(2);
+  });
+
+  it('requires the archived event to belong to the selected figure', async () => {
+    const path = '/income/0/quantity';
+    explainFigure.mockResolvedValue({
+      reportId,
+      path,
+      value: '1',
+      unit: 'ETH',
+      sourceTransactions: [{ eventId: 'elsewhere', archivedSourceHref: '/source' }],
+    });
+    const response = await download(reportId, query + '&' + new URLSearchParams({ path }));
+    expect(response.status).toBe(404);
+    expect(response.headers.has('content-disposition')).toBe(false);
+    expect(savedSource).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['invalid', query],
     [reportId, ''],
     [reportId, query + '&' + query],
+    [reportId, query + '&path='],
+    [reportId, query + '&path=/income/0/quantity&path=/income/0/value'],
   ])('rejects a malformed selection', async (id, search) => {
     const response = await download(id, search);
     expect(response.status).toBe(400);
