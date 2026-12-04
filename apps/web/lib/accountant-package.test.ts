@@ -458,6 +458,7 @@ describe('accountant package', () => {
     const statement = await demoBackend.getStatement('broker-review', sampleStatementId);
     const archive = await unpack(JSON.stringify(calc), true, statement);
     expect(JSON.parse(archive['broker-statement.json']!)).toEqual(statement);
+    expect(archive['README.txt']).toContain('report check-broker-statement');
     expect(rows(archive['broker-source-lines.csv']!)[0]).toMatchObject({
       sourceLine: '2',
       proceeds: '5500',

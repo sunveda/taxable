@@ -193,6 +193,14 @@ export function accountantPackage(
           '',
         ]
       : []),
+    ...(statement || worksheetStatements?.length
+      ? [
+          'To check a broker statement, set snapshot_file to the extracted broker-statement.json or worksheet-statements.json. Set original_csv to the original upload and use the statement ID and CSV checksum retained with the upload.',
+          'ブローカー明細の検証では、snapshot_file に展開した broker-statement.json または worksheet-statements.json、original_csv にアップロード原本を指定します。明細 ID と CSV のチェックサムにはアップロード時に控えた値を使用してください。',
+          'pnpm --filter @svdt/api --silent report check-broker-statement "$snapshot_file" "$original_csv" "$statement_id" "$expected_csv_sha256"',
+          '',
+        ]
+      : []),
     'calculation.json contains the complete report.',
     ...(calc.provenance?.format === 'svdt-calculation-v1'
       ? [
