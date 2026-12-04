@@ -34,6 +34,8 @@ the format the [ledger download](#downloading-the-ledger) writes.
 | `acquired_at` | deposit | Original acquisition time, if known. Must not be later than `timestamp` |
 | `id` | all | Stable row id (optional) |
 
+The **Used by** column identifies which transaction types can record a field. For example, a transfer carries existing lots between accounts. The importer flags a transfer row that specifies a deposit’s original cost basis or acquisition date. For populated fields that the selected type would discard, the receipt identifies the source line and incompatible columns. Check the transaction type and correct the row. Other valid rows in the file still import.
+
 To record a fee paid on a deposit or income receipt, use a separate `fee` row with its own ID, `fee_asset`, and `fee_quantity`. Put the fee’s optional market value in that row’s `value` and `value_currency`. An incoming row with a positive attached fee produces an `unrecognized_row` warning and is excluded. A zero fee quantity means no fee. If an older import already recorded the incoming transaction correctly, add only the missing fee so the receipt is counted once.
 
 ## Meaning of each type
