@@ -7,6 +7,7 @@ import { ApiError } from '../../../../lib/api-types';
 import { getBackend } from '../../../../lib/backend';
 import { t } from '../../../../lib/i18n';
 import { getSession } from '../../../../lib/session';
+import { DownloadWarningPage } from '../../download-warning-page';
 import { RetryImportRead } from '../../retry-import-read';
 import { WARNINGS_PER_PAGE, WarningRows } from '../../warning-rows';
 
@@ -103,6 +104,15 @@ export default async function SavedWarnings({
           </label>
           <button type="submit">{tr.applyWarningFilter}</button>
         </Form>
+        {confirmed && (
+          <DownloadWarningPage
+            importId={importId}
+            page={page}
+            pageSize={WARNINGS_PER_PAGE}
+            result={result}
+            label={tr.downloadWarningPage}
+          />
+        )}
         {!confirmed ? (
           <p className="notice error" role="alert">
             {tr.unsupportedWarningFilter}
