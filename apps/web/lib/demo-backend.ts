@@ -401,7 +401,9 @@ export const demoBackend: Backend = {
         : JSON.stringify({
             format: ledgerExportFormat,
             events,
-            imports: s.imports,
+            imports: (await demoBackend.listImports(userId)).map(
+              ({ upserted: _upserted, ...archiveReceipt }) => archiveReceipt,
+            ),
             overrides: s.overrides,
           });
     return new Response(body);

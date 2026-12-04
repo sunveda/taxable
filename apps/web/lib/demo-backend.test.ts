@@ -15,7 +15,7 @@ it('shows the actual number of withdrawn fees removed by a corrected demo import
   const original = [header, withdrawal + 'BTC,0.001'].join('\n');
   const correction = [header, withdrawal + ','].join('\n');
   const before = await demoBackend.getLedgerSummary(user);
-  await upload(original);
+  const initial = await upload(original);
   expect(await demoBackend.getLedgerSummary(user)).toEqual({
     eventCount: before.eventCount + 2,
     sourceAccountCount: before.sourceAccountCount + 1,
@@ -36,7 +36,14 @@ it('shows the actual number of withdrawn fees removed by a corrected demo import
     sourceAccountCount: before.sourceAccountCount + 1,
   });
   expect((await upload(correction)).supersededWithdrawalFees).toBe(0);
-  expect((await upload(exportedFees, 'other')).conflicts).toEqual([feeId]);
+  const blocked = await upload(exportedFees, 'other');
+  expect(blocked.conflicts).toEqual([feeId]);
+  const history = await demoBackend.listImports(user);
+  expect(history.find((entry) => entry.id === initial.importId)?.upserted).toBe(2);
+  expect(history.find((entry) => entry.id === blocked.importId)?.upserted).toBe(0);
+  const archive = await (await demoBackend.exportLedger(user, 'json')).json();
+  expect(archive).not.toHaveProperty('imports.0.upserted');
+  expect(archive).not.toHaveProperty('imports.0.warnings');
   await upload(exportedFees);
   expect((await upload(correction)).supersededWithdrawalFees).toBe(0);
   expect((await lookup()).data).toHaveLength(1);
