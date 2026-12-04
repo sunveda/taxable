@@ -1,6 +1,3 @@
-import { hash } from 'node:crypto';
-import { canonicalJson } from '@svdt/tax-engine/report-provenance';
-import { sourceEvidenceDocument } from '../source-evidence/document';
 import Link from 'next/link';
 import { selectFigure } from '@svdt/tax-engine/figure-path';
 import { OriginalRows } from '../../../../original-rows';
@@ -11,6 +8,9 @@ import {
   type Calculation,
 } from '../../../../../lib/api-types';
 import { savedReportFilename, sourceEvidenceFilename } from '../download-filenames';
+import { hash } from 'node:crypto';
+import { canonicalJson } from '@svdt/tax-engine/report-provenance';
+import { sourceEvidenceDocument } from '../source-evidence/document';
 import { getSession } from '../../../../../lib/session';
 import { t } from '../../../../../lib/i18n';
 import { AverageBasisEvidence } from '../../../average-basis';
