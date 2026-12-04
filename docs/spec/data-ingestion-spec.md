@@ -86,7 +86,7 @@ The Transactions page can filter normalized events by the exact source account a
 - Timestamps are parsed once; deposits are indexed per asset and sorted, so each withdrawal only scans its own window.
 - The pair becomes one `transfer`, with the shortfall as its fee.
 - When either side falls in the selected tax year in the report’s time zone, the report records both source accounts, timestamps, exact quantities, the asset and the inferred fee. It links the original transactions. The accountant package labels each pair in `transfer-matches.csv` as `recorded`, `outside_report_year` or `unrecorded` (older saved matches). The last two retain the source IDs and leave the evidence columns blank.
-- Deposits with a user-stated basis are never matched.
+- A deposit with an imported cost basis or original acquisition date stays a separate transaction. A date alone preserves the lot’s acquisition date and leaves its missing basis visible in the fix queue. The withdrawal can still match another eligible deposit.
 - Unmatched rows stay external and appear in the engine's fix queue.
 
 ## 4. On-chain decoding

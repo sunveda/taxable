@@ -62,7 +62,7 @@ interface Timed<E> {
  *
  * Deterministic and greedy: withdrawals in time order each take the closest eligible
  * deposit (by absolute time gap, then smallest shortfall, then id). Deposits with a
- * user-stated cost basis are left alone.
+ * user-stated cost basis or acquisition date are left alone.
  *
  * Timestamps are parsed once, and deposits are indexed per asset and sorted by time, so
  * each withdrawal only scans deposits inside its window.
@@ -82,7 +82,7 @@ export function matchTransfers(
   for (const e of events) {
     if (e.kind === 'external_withdrawal') {
       withdrawals.push({ e, ms: parseInstant(e.timestamp) });
-    } else if (e.kind === 'external_deposit' && !e.costBasis) {
+    } else if (e.kind === 'external_deposit' && !e.costBasis && !e.acquiredAt) {
       const list = depositsByAsset.get(e.received.asset) ?? [];
       list.push({ e, ms: parseInstant(e.timestamp) });
       depositsByAsset.set(e.received.asset, list);
