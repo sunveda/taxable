@@ -76,6 +76,45 @@ describe('canonical CSV', () => {
     '2025-01-08T10:00:00Z,teleport,,,,,,,,,,,,,,,t7',
   ].join('\n');
 
+  it.each(['deposit', 'income'])(
+    'flags a positive fee on a %s row and accepts a separate fee row',
+    (kind) => {
+      const header =
+        'timestamp,type,id,received_asset,received_quantity,fee_asset,fee_quantity,fee_value,fee_value_currency,value,value_currency';
+      const at = '2025-05-01T00:00:00Z';
+      const incoming = at + ',' + kind + ',receipt,ETH,2,';
+      const parse = (rows: string[]) =>
+        importCsv([header, ...rows].join('\n'), { accountId: 'wallet' });
+      for (const cells of ['BTC,0.001,,,,', 'BTC,0.001,7,USD,,']) {
+        const result = parse([incoming + cells, at + ',' + kind + ',other,ETH,1,BTC,0,,,,']);
+        expect(result.stats).toEqual({ rows: 2, imported: 1, skipped: 0 });
+        expect(result.warnings).toEqual([
+          {
+            line: 2,
+            code: 'unrecognized_row',
+            message: expect.stringContaining('separate fee row'),
+          },
+        ]);
+        expect(result.events.map((e) => e.id)).toEqual(['canonical:wallet:other']);
+        expect(result.canonicalSourceRows?.map((row) => row.id)).toEqual([
+          'canonical:wallet:other',
+        ]);
+      }
+      const corrected = parse([incoming + ',,,,,', at + ',fee,receipt-charge,,,BTC,0.001,,,7,USD']);
+      expect(corrected.warnings).toEqual([]);
+      expect(corrected.events).toMatchObject([
+        {
+          kind: kind === 'deposit' ? 'external_deposit' : 'income',
+          received: { asset: 'ETH', quantity: '2' },
+        },
+        {
+          kind: 'fee',
+          fee: { asset: 'BTC', quantity: '0.001', value: { amount: '7', currency: 'USD' } },
+        },
+      ]);
+    },
+  );
+
   it('imports every event type and reports unknown rows', () => {
     const r = importCsv(csv, { accountId: 'wallet' });
     expect(r.importer.id).toBe('svdt.canonical.v1');
