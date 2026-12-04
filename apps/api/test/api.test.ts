@@ -1,4 +1,5 @@
 import { z } from '@hono/zod-openapi';
+import * as db from '@svdt/db';
 import { LedgerExport } from '../src/ledger-export';
 import { parseCsvRecords } from '@svdt/importers';
 import {
@@ -26,7 +27,7 @@ import {
   withTenant,
   type Database,
 } from '@svdt/db';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
 
 /** End-to-end through HTTP, against an in-memory Postgres (PGlite) with RLS on. */
@@ -2023,6 +2024,37 @@ describe('saved calculation history', () => {
     expect(await warnings(await newUser(key), csv, 'wallet')).toEqual([undefined, undefined]);
     const receipt = ImportSchema.parse(await (await importCsv(owner, csv, 'wallet', key)).json());
     const pagePath = `/v1/users/${owner}/imports/${receipt.importId}/warnings?limit=1`;
+    // Older receipts have the same CSV and warning text but no recorded candidate IDs.
+    const old = await withTenant(database, tenantId, (tx) =>
+      saveImport(tx, {
+        tenantId,
+        userId: owner,
+        accountName: 'wallet',
+        importerId: receipt.importer.id,
+        content: Buffer.from(csv),
+        filename: 'before.csv',
+        encoding: 'utf-8',
+        stats: receipt.stats,
+        warnings: receipt.warnings.map(({ line, code, message }) => ({ line, code, message })),
+        events: [],
+      }),
+    );
+    const sourceRead = vi.spyOn(db, 'getImportSource');
+    try {
+      const expected = { accountName: 'wallet', total: 2, data: [receipt.warnings[1]] };
+      const current = await (await call('GET', pagePath + '&offset=1', { key })).json();
+      expect(current).toEqual({ ...expected, filename: 'history.csv' });
+      expect(sourceRead).not.toHaveBeenCalled();
+      const legacy = await call(
+        'GET',
+        `/v1/users/${owner}/imports/${old.importId}/warnings?limit=1&offset=1`,
+        { key },
+      );
+      expect(await legacy.json()).toEqual({ ...expected, filename: 'before.csv' });
+      expect(sourceRead).toHaveBeenCalledTimes(1);
+    } finally {
+      sourceRead.mockRestore();
+    }
     await withTenant(database, tenantId, (tx) =>
       saveImport(tx, {
         tenantId,

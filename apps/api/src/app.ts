@@ -496,6 +496,9 @@ export function createApp(database: Database) {
           importerId: parsed.importer.id,
           stats: parsed.stats,
           warnings: parsed.warnings,
+          ...(parsed.importer.id === 'bitflyer.trade-history.csv.v1' && {
+            warningCandidates: parsed.priorEventIdsByLine ?? new Map(),
+          }),
           events: parsed.events,
           ...(parsed.canonicalSourceRows && {
             withdrawalFeeCorrection: {
@@ -602,32 +605,36 @@ export function createApp(database: Database) {
       const page = await tenant(c, async (tx) => {
         const saved = await getImportWarnings(tx, tenantId, userId, importId, offset, limit, code);
         if (!saved) return null;
-        const { importerId, ...page } = saved;
+        const { importerId, sha256, warningCandidates, ...page } = saved;
         if (
           importerId !== 'bitflyer.trade-history.csv.v1' ||
           !page.data.some((warning) => warning.code === 'unsupported_type')
         )
           return page;
-        const source = await getImportSource(tx, tenantId, userId, importId);
-        if (!source) return page;
-        // Older receipts stored only the warning text. Derive candidate IDs from the original bytes.
-        let parsed;
-        try {
-          parsed = importCsv(decodeText(source.content).text, {
-            accountId: page.accountName,
-            importerId,
-          });
-        } catch (error) {
-          if (
-            error instanceof InvalidCsvQuoteError ||
-            error instanceof UnclosedCsvQuoteError ||
-            error instanceof UnknownFormatError
-          )
-            return page;
-          throw error;
+        let candidates: ReadonlyMap<number, readonly string[]> | null = warningCandidates;
+        if (candidates === null) {
+          // Receipts written before the candidate column still use the retained source.
+          const source = await getImportSource(tx, tenantId, userId, importId);
+          if (!source) return page;
+          try {
+            const parsed = importCsv(decodeText(source.content).text, {
+              accountId: page.accountName,
+              importerId,
+            });
+            if (!parsed.priorEventIdsByLine) return page;
+            candidates = parsed.priorEventIdsByLine;
+          } catch (error) {
+            if (
+              error instanceof InvalidCsvQuoteError ||
+              error instanceof UnclosedCsvQuoteError ||
+              error instanceof UnknownFormatError
+            )
+              return page;
+            throw error;
+          }
         }
         const data = await linkEarlierImportEntries(
-          { warnings: page.data, priorEventIdsByLine: parsed.priorEventIdsByLine },
+          { warnings: page.data, priorEventIdsByLine: candidates },
           (ids) =>
             listEarlierSourceEvents(
               tx,
@@ -635,7 +642,7 @@ export function createApp(database: Database) {
               userId,
               page.accountName,
               importerId,
-              { importId, sha256: source.sha256 },
+              { importId, sha256 },
               ids,
             ),
         );
