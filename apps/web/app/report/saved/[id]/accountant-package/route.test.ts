@@ -125,10 +125,32 @@ describe('archived accountant package', () => {
       ).toEqual(ids.map((id) => 'originals/broker-statement-' + id + '.csv').sort());
       for (const id of ids)
         expect(Buffer.from(files['originals/broker-statement-' + id + '.csv']!)).toEqual(bytes);
-      expect(strFromU8(files['README.txt']!)).toContain('"$package_dir/originals"');
+      const guide = strFromU8(files['README.txt']!);
+      expect(guide).toContain('"$package_dir/originals"');
+      const reconciledId = reconcilePrevious ? previous.id : statement.id;
+      expect(guide).toContain(
+        `"$package_dir/originals/broker-statement-${reconciledId}.csv" "$expected_report_id" "${reconciledId}" "$package_dir/broker-source-lines.csv"`,
+      );
+      expect(guide).not.toContain('"$snapshot_file"');
       expect(getStatementSource).toHaveBeenCalledTimes(ids.length);
     },
   );
+
+  it('prints the reconciliation command for a report without an account-wide worksheet', async () => {
+    archive({ reconciliation });
+    getStatement.mockResolvedValueOnce(statement);
+    getStatementSource.mockResolvedValueOnce(new Response(csv));
+    const response = await download('?originals=1');
+    expect(response.status).toBe(200);
+    const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
+    const commands = strFromU8(files['README.txt']!)
+      .split('\n')
+      .filter((line) => line.startsWith('pnpm '));
+    expect(commands).toContain(
+      `pnpm --filter @svdt/api --silent report check-report-broker-statement "$package_dir/calculation.json" "$package_dir/broker-statement.json" "$package_dir/originals/broker-statement-${statement.id}.csv" "$expected_report_id" "${statement.id}" "$package_dir/broker-source-lines.csv"`,
+    );
+    expect(commands.some((line) => line.includes('check-report-broker-worksheet'))).toBe(false);
+  });
 
   it.each([
     {},

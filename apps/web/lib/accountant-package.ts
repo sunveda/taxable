@@ -2,7 +2,7 @@ import { selectedBrokerSources } from '@svdt/domain';
 import type { ValuationSource } from '@svdt/tax-engine';
 import { accountantTable, brokerSourceSchedule } from '@svdt/importers/accountant-csv';
 import { strToU8, zip } from 'fflate';
-import { statementFileStem, type Statement } from './broker-statements';
+import { statementFileStem, statementIdPattern, type Statement } from './broker-statements';
 import type { Calculation } from './api-types';
 
 function table<T>(rows: readonly T[], columns: readonly (keyof T & string)[]) {
@@ -153,7 +153,7 @@ export function accountantPackage(
           '',
         ]
       : []),
-    ...(statement || worksheetStatements?.length
+    ...(!verifiedOriginals && (statement || worksheetStatements?.length)
       ? [
           'To check a broker statement, set snapshot_file to the extracted broker-statement.json or worksheet-statements.json. Set original_csv to the original upload and use the statement ID and CSV checksum retained with the upload.',
           'ブローカー明細の検証では、snapshot_file に展開した broker-statement.json または worksheet-statements.json、original_csv にアップロード原本を指定します。明細 ID と CSV のチェックサムにはアップロード時に控えた値を使用してください。',
@@ -162,6 +162,18 @@ export function accountantPackage(
         ]
       : []),
     ...(calc.provenance?.format === 'svdt-calculation-v1' &&
+    statement &&
+    statementIdPattern.test(statement.id) &&
+    verifiedOriginals?.has(statement.id)
+      ? [
+          'To verify the reconciliation, set package_dir to the extracted ZIP folder and expected_report_id to the report ID you retained separately. Run from the project root.',
+          '明細の照合結果を検証するには、package_dir に ZIP の展開先、expected_report_id に別途控えたレポート ID を設定し、プロジェクトのルートで実行してください。',
+          `pnpm --filter @svdt/api --silent report check-report-broker-statement "$package_dir/calculation.json" "$package_dir/broker-statement.json" "$package_dir/originals/${statementFileStem(statement.id, false)}.csv" "$expected_report_id" "${statement.id}" "$package_dir/broker-source-lines.csv"`,
+          '',
+        ]
+      : []),
+    ...(!verifiedOriginals &&
+    calc.provenance?.format === 'svdt-calculation-v1' &&
     ((statement && comparison?.statementSha256) ||
       (worksheetStatements?.length &&
         calc.unreportedSalesWorksheet?.statementEvidence?.some((item) => item.replacedBy === null)))
