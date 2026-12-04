@@ -1,7 +1,7 @@
 import { hash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import {
-  bitflyerAssetLockLines,
+  bitflyerAssetLockReviews,
   coinbaseConversionReviewLines,
   csvImporters,
   decodeText,
@@ -49,11 +49,13 @@ export function checkSourceCsv(evidence: unknown, bytes: Uint8Array, expectedImp
       message:
         'The conversion note is ambiguous. Check the assets and quantities against the original Coinbase record.',
     })),
-    ...bitflyerAssetLockLines(importerId, sourceRows).map((line) => ({
+    ...bitflyerAssetLockReviews(importerId, sourceRows).map(({ line, code }) => ({
       line,
-      code: 'bitflyer_asset_lock',
+      code,
       message:
-        'This bitFlyer AssetLock movement needs review. Check its ledger classification and any fee.',
+        code === 'bitflyer_ambiguous_remarks'
+          ? 'This row has multiple remarks columns and an AssetLock marker. Compare the row with the original bitFlyer record before classifying the movement or fee.'
+          : 'This bitFlyer AssetLock movement needs review. Check its ledger classification and any fee.',
     })),
   ];
   return {

@@ -173,6 +173,8 @@ const ja = {
     originalRows: '元のCSV行',
     coinbaseConversionReview: (line: number) =>
       `CSVの${line}行目のメモから、交換した資産と数量を特定できません。台帳の取引をCoinbaseの元の記録と照合してください。`,
+    assetLockAmbiguous: (line: number) =>
+      `CSVの${line}行目には備考欄が複数あり、アセットロックの記載があります。移転や手数料を分類する前に、bitFlyerの元の記録と照合してください。`,
     assetLockReview: (line: number) =>
       `CSVの${line}行目はbitFlyerのアセットロックによる移転です。この台帳の分類と手数料を確認してください。`,
     csvLine: '行番号',
@@ -650,6 +652,8 @@ const en: Dict = {
     originalRows: 'Original CSV rows',
     coinbaseConversionReview: (line: number) =>
       `The conversion note on CSV line ${line} does not identify both assets and quantities clearly. Compare this trade with the original Coinbase record.`,
+    assetLockAmbiguous: (line: number) =>
+      `CSV line ${line} has multiple remarks columns and an AssetLock marker. Compare the row with the original bitFlyer record before classifying the movement or fee.`,
     assetLockReview: (line: number) =>
       `CSV line ${line} records a bitFlyer AssetLock movement. Review the ledger classification and any fee.`,
     csvLine: 'Line',

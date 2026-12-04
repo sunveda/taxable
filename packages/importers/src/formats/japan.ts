@@ -233,17 +233,34 @@ function isAssetLockRemark(remark: string | undefined): boolean {
   );
 }
 
-/** Identify older normalized events from their retained bitFlyer source evidence. */
+type RetainedRows = { header: string[]; rows: { line: number; fields: string[] }[] };
+
+function bitflyerRemarkColumns(importerId: string | undefined, header: string[]) {
+  return importerId === bitflyerCsv.id
+    ? header.flatMap((name, index) => (normalizeHeader(name) === '備考' ? [index] : []))
+    : [];
+}
+
+function assetLockLinesIn(source: RetainedRows, columns: number[]) {
+  if (!columns.length) return [];
+  return source.rows
+    .filter(({ fields }) => columns.some((column) => isAssetLockRemark(fields[column]?.trim())))
+    .map(({ line }) => line);
+}
+
+/** Historical imports used the first remarks column to interpret the row. */
 export function bitflyerAssetLockLines(
   importerId: string | undefined,
-  source: { header: string[]; rows: { line: number; fields: string[] }[] },
+  source: RetainedRows,
 ): number[] {
-  if (importerId !== bitflyerCsv.id) return [];
-  const column = source.header.findIndex((name) => normalizeHeader(name) === '備考');
-  if (column < 0) return [];
-  return source.rows
-    .filter(({ fields }) => isAssetLockRemark(fields[column]?.trim()))
-    .map(({ line }) => line);
+  return assetLockLinesIn(source, bitflyerRemarkColumns(importerId, source.header).slice(0, 1));
+}
+
+/** A retained file can predate the importer's duplicate-heading check. */
+export function bitflyerAssetLockReviews(importerId: string | undefined, source: RetainedRows) {
+  const columns = bitflyerRemarkColumns(importerId, source.header);
+  const code = columns.length > 1 ? 'bitflyer_ambiguous_remarks' : 'bitflyer_asset_lock';
+  return assetLockLinesIn(source, columns).map((line) => ({ line, code }) as const);
 }
 
 const bitflyerRequiredColumns = [

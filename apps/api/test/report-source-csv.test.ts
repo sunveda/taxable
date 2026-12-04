@@ -126,6 +126,32 @@ describe('check the CSV behind a saved figure offline', () => {
     },
   );
 
+  it('flags either duplicate bitFlyer remarks column for manual review', () => {
+    const importerId = 'bitflyer.trade-history.csv.v1';
+    const columns = '取引日時,取引種別,通貨1,通貨1数量,通貨2,通貨2数量,備考, 備考 ';
+    const row = '2025/01/01 12:00:00,送付,BTC,-1,,,';
+    const original = Buffer.from(
+      [columns, row + 'usual,AssetLock Start', row + 'AssetLock End,usual', row + ',usual'].join(
+        '\n',
+      ),
+    );
+    const originalRows = readSourceRows(original, importerId, 'lines 2, 3, 4');
+    const result = checkSourceCsv(
+      {
+        ...evidence,
+        importerId,
+        sha256: hash('sha256', original),
+        sourceRows: originalRows,
+      },
+      original,
+    );
+    expect(result.recordStartLines).toEqual([2, 3, 4]);
+    expect(result.reviewWarnings?.map(({ line, code }) => [line, code])).toEqual([
+      [2, 'bitflyer_ambiguous_remarks'],
+      [3, 'bitflyer_ambiguous_remarks'],
+    ]);
+  });
+
   it('detects changed file bytes even when the decoded records are identical', () => {
     expect(() => checkSourceCsv(evidence, csv.subarray(3))).toThrow('SHA-256');
   });
