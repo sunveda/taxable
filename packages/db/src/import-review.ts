@@ -1,4 +1,4 @@
-import { and, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import type { Tx } from './client';
 import type { SaveImportResult } from './repo';
 import { events, imports } from './schema';
@@ -32,6 +32,7 @@ export async function listEarlierSourceEvents(
         and(
           eq(events.tenantId, tenantId),
           eq(events.userId, userId),
+          isNull(events.supersededByImportId),
           eq(events.accountName, accountName),
           eq(events.importerId, importerId),
           eq(imports.sha256, saved.sha256),

@@ -10,15 +10,9 @@ import { YearSwitcher } from './year-switcher';
 export default async function Overview() {
   const { session, calc, error } = await getCalculation();
   const tr = t(session.lang);
-  const imports = await getBackend()
-    .listImports(session.userId)
-    .catch(() => []);
-  const events = imports.reduce((n, i) => n + i.stats.imported, 0);
-  // Accounts that hold or held something, as the engine saw them.
-  const accounts = new Set([
-    ...(calc?.lots.map((l) => l.accountId) ?? []),
-    ...(calc?.disposals.map((d) => d.accountId) ?? []),
-  ]).size;
+  const ledger = await getBackend()
+    .getLedgerSummary(session.userId)
+    .catch(() => null);
 
   return (
     <>
@@ -41,12 +35,16 @@ export default async function Overview() {
             <Uncertainty calc={calc} lang={session.lang} />
             <div className="card">
               <div className="stat-label">{tr.overview.data}</div>
-              {events === 0 ? (
+              {!ledger ? (
+                <p className="notice warn small">{tr.overview.countsUnavailable}</p>
+              ) : ledger.eventCount === 0 ? (
                 <p className="muted small">{tr.overview.noData}</p>
               ) : (
-                <div className="stat-value">{tr.overview.events(events)}</div>
+                <>
+                  <div className="stat-value">{tr.overview.events(ledger.eventCount)}</div>
+                  <p className="muted small">{tr.overview.accounts(ledger.sourceAccountCount)}</p>
+                </>
               )}
-              <p className="muted small">{tr.overview.accounts(accounts)}</p>
               <Link href="/import" className="button secondary">
                 {tr.overview.importMore}
               </Link>

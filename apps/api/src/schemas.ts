@@ -91,9 +91,13 @@ export const ImportSchema = z
     stats: z.object({ rows: z.number(), imported: z.number(), skipped: z.number() }),
     warnings: z.array(WarningSchema),
     upserted: z.number().int(),
-    conflicts: z
-      .array(z.string())
-      .openapi({ description: 'Event ids already used by another account; not written.' }),
+    supersededWithdrawalFees: z.number().int().nonnegative().openapi({
+      description:
+        'Previously generated withdrawal fees removed from the current ledger by this import.',
+    }),
+    conflicts: z.array(z.string()).openapi({
+      description: 'Event IDs repeated in the file or already used by another account.',
+    }),
   })
   .openapi('Import');
 
@@ -113,7 +117,17 @@ export const ImportListSchema = z
   })
   .openapi('ImportList');
 
+export const LedgerSummarySchema = z
+  .object({
+    eventCount: z.number().int().nonnegative(),
+    sourceAccountCount: z.number().int().nonnegative(),
+  })
+  .openapi('LedgerSummary');
+
 export const EventsQuery = z.object({
+  includeTotal: z.enum(['true', 'false']).optional().openapi({
+    description: 'Include the number of active events matching the filters across all pages.',
+  }),
   account: z.string().min(1).optional().openapi({ description: 'Exact source account name.' }),
   kind: z
     .enum(ledgerEventKinds)
@@ -167,6 +181,7 @@ export const EventPageSchema = z
         sourceRows: SourceRows.nullable().optional(),
       }),
     ),
+    total: z.number().int().nonnegative().optional(),
     nextCursor: z.string().nullable(),
   })
   .openapi('EventPage');

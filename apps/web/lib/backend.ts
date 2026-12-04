@@ -66,12 +66,14 @@ export interface Backend {
     format: 'json' | 'csv',
     filters?: LedgerEventFilters,
   ): Promise<Response>;
+  getLedgerSummary(userId: string): Promise<{ eventCount: number; sourceAccountCount: number }>;
   listImports(userId: string): Promise<ImportSummary[]>;
   listEvents(
     userId: string,
     opts: {
       limit: number;
       cursor?: string;
+      includeTotal?: boolean;
       eventId?: string;
       account?: string;
       kind?: LedgerEvent['kind'];
@@ -203,10 +205,12 @@ function httpBackend(base: string, key: string): Backend {
       if (importerId) q.set('importerId', importerId);
       return call('POST', `${u(userId)}/imports?${q}`, { bytes: content, type: 'text/csv' });
     },
+    getLedgerSummary: (userId) => call('GET', `${u(userId)}/ledger-summary`),
     listImports: async (userId) =>
       (await call<{ data: ImportSummary[] }>('GET', `${u(userId)}/imports`)).data,
-    listEvents: async (userId, { limit, cursor, eventId, account, kind }) => {
+    listEvents: async (userId, { limit, cursor, eventId, account, kind, includeTotal }) => {
       const q = new URLSearchParams({ limit: String(limit) });
+      if (includeTotal) q.set('includeTotal', 'true');
       if (account) q.set('account', account);
       if (kind) q.set('kind', kind);
       if (cursor) q.set('cursor', cursor);
@@ -220,6 +224,7 @@ function httpBackend(base: string, key: string): Backend {
       if (!eventId && !account && !kind) return page;
       const filters = { ...(account && { account }), ...(kind && { kind }) };
       return {
+        ...page,
         data: page.data.filter(
           (row) => (!eventId || row.id === eventId) && matchesLedgerFilters(row, filters),
         ),
