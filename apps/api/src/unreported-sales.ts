@@ -8,6 +8,7 @@ export class WorksheetInputError extends Error {}
 
 interface Snapshot {
   id: string;
+  sha256: string;
   lines: BrokerStatementLine[];
 }
 
@@ -18,7 +19,7 @@ export function unreportedSalesWorksheet(
   snapshots: Snapshot[],
 ): z.infer<typeof UnreportedWorksheet> {
   const ids = new Set(snapshots.map((snapshot) => snapshot.id));
-  const replaced = new Set(request.replacements?.map((r) => r.previousId));
+  const replaced = new Map(request.replacements?.map((r) => [r.previousId, r.currentId]));
   if (
     replaced.size !== (request.replacements?.length ?? 0) ||
     request.replacements?.some(
@@ -81,5 +82,10 @@ export function unreportedSalesWorksheet(
     throw new WorksheetInputError(
       'One or more confirmations are no longer eligible. Refresh the worksheet and review the sales again.',
     );
-  return { accountName: request.accountName, statementIds, entries };
+  const statementEvidence = snapshots.map(({ id, sha256 }) => ({
+    id,
+    sha256,
+    replacedBy: replaced.get(id) ?? null,
+  }));
+  return { accountName: request.accountName, statementIds, statementEvidence, entries };
 }

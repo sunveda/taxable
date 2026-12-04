@@ -132,6 +132,24 @@ describe('accountant package', () => {
       calc.unreportedSalesWorksheet,
     );
   });
+  it('exports current and superseded upload evidence only when it was recorded', async () => {
+    const calc: Calculation = JSON.parse(fixture);
+    const worksheet = { accountName: 'broker', statementIds: ['current'], entries: [] };
+    calc.unreportedSalesWorksheet = worksheet;
+    const filename = 'broker-statement-evidence.csv';
+    const legacy = await unpack(JSON.stringify(calc));
+    expect(legacy[filename]).toBeUndefined();
+    const evidence = [
+      { id: 'old', sha256: 'a'.repeat(64), replacedBy: 'current' },
+      { id: 'current', sha256: 'b'.repeat(64), replacedBy: null },
+    ];
+    calc.unreportedSalesWorksheet = { ...worksheet, statementEvidence: evidence };
+    const current = await unpack(JSON.stringify(calc));
+    expect(rows(current[filename]!)).toEqual([evidence[0], { ...evidence[1], replacedBy: '' }]);
+    expect(current['README.txt']).toContain(filename);
+    calc.unreportedSalesWorksheet = { ...worksheet, statementIds: [], statementEvidence: [] };
+    expect(rows((await unpack(JSON.stringify(calc)))[filename]!)).toEqual([]);
+  });
   it('exports Japanese reported totals, staking income and pooled holdings from the engine', async () => {
     const calc = await demoBackend.calculate('accountant-package-test', {
       jurisdiction: 'jp',
