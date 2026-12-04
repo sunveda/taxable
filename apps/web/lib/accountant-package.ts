@@ -28,7 +28,21 @@ const amounts = new Set([
   'unitCost',
 ]);
 
-function table<T>(rows: readonly T[], columns: (keyof T & string)[]) {
+const statementColumns = [
+  'sourceLine',
+  'kind',
+  'asset',
+  'quantity',
+  'dateSold',
+  'proceeds',
+  'costBasis',
+  'coverage',
+  'dateAcquired',
+  'saleTransactionId',
+  'basisReported',
+] as const;
+
+function table<T>(rows: readonly T[], columns: readonly (keyof T & string)[]) {
   const lines = [columns.join(',')];
   for (const row of rows) {
     const fields = columns.map((key) => {
@@ -85,11 +99,12 @@ function valuationRow(
   };
 }
 
-/** Build exclusively from the JSON rendered on the open report page. */
+/** Build schedules from the supplied calculation and preserve its original JSON in the ZIP. */
 export function accountantPackage(
   json: string,
   demo: boolean,
   statement?: Statement,
+  worksheetStatements?: readonly Statement[],
 ): Promise<Uint8Array<ArrayBuffer>> {
   const calc: Calculation = JSON.parse(json);
   const comparison = calc.reconciliation;
@@ -150,7 +165,24 @@ export function accountantPackage(
           '',
         ]
       : []),
-    'calculation.json contains the complete report. Use its report ID for offline verification.',
+    ...(worksheetStatements
+      ? [
+          'worksheet-statements.json contains the snapshots used by the account-wide worksheet. Match statementId and sourceLine in worksheet-source-lines.csv.',
+          'worksheet-statements.json は口座全体のワークシートで使用した明細です。worksheet-source-lines.csv の statementId と sourceLine で照合できます。',
+          '',
+        ]
+      : []),
+    'calculation.json contains the complete report.',
+    ...(calc.provenance?.format === 'svdt-calculation-v1'
+      ? [
+          'To verify calculation.json, extract the ZIP. From the project root, set package_dir to the extracted folder and expected_report_id to the report ID you retained separately. Run:',
+          'calculation.json を検証するには ZIP を展開します。プロジェクトのルートで package_dir に展開先、expected_report_id に別途控えたレポート ID を設定し、次のコマンドを実行してください。',
+          'pnpm --filter @svdt/api --silent report verify "$package_dir/calculation.json" "$expected_report_id"',
+          'On success the command prints the report ID. / 検証に成功するとレポート ID が表示されます。',
+        ]
+      : [
+          'Offline verification is unavailable for this report format. / この形式のレポートはオフラインで検証できません。',
+        ]),
     'summary.csv uses the field names in the calculation summary. Amounts use the report currency.',
     'disposals.csv shows gross proceeds and selling costs separately. issues.csv lists items to review.',
     'valuations.csv links each disposal and income row to its recorded valuation, quote or correction. An unrecorded source means the report supplied no evidence for that field.',
@@ -327,19 +359,16 @@ export function accountantPackage(
   }
   if (statement) {
     files['broker-statement.json'] = strToU8(JSON.stringify(statement));
-    files['broker-source-lines.csv'] = table(statement.lines, [
-      'sourceLine',
-      'kind',
-      'asset',
-      'quantity',
-      'dateSold',
-      'proceeds',
-      'costBasis',
-      'coverage',
-      'dateAcquired',
-      'saleTransactionId',
-      'basisReported',
-    ]);
+    files['broker-source-lines.csv'] = table(statement.lines, statementColumns);
+  }
+  if (worksheetStatements) {
+    files['worksheet-statements.json'] = strToU8(JSON.stringify(worksheetStatements));
+    files['worksheet-source-lines.csv'] = table(
+      worksheetStatements.flatMap((source) =>
+        source.lines.map((line) => ({ ...line, statementId: source.id })),
+      ),
+      ['statementId', ...statementColumns],
+    );
   }
   if (comparison) {
     files['broker-comparison.csv'] = table(comparison.lines, [

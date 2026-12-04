@@ -31,6 +31,8 @@ export default async function SavedReports({
           {tr.downloadSaved} · <code>{id}</code>
         </a>
         {' · '}
+        <a href={'/report/saved/' + id + '/accountant-package'}>{tr.accountantPackage}</a>
+        {' · '}
         <Link prefetch={false} href={'/report/saved/' + id + '/preview'}>
           {tr.preview}
         </Link>

@@ -12,7 +12,7 @@ In `valuations.csv`, use `recordId` to find a disposal or income row. Each dispo
 
 ## Check a saved file
 
-From the repository root, run the offline report command. Give it the report ID you retained separately when you want to check that the file belongs to that specific calculation.
+From the repository root, run the offline report command. Give it the report ID you retained separately when you want to check that the file belongs to that specific calculation. For an accountant ZIP, extract it first. The bilingual README includes the command for checking the extracted `calculation.json` when the report has a v1 manifest.
 
 ```sh
 pnpm --filter @svdt/api --silent report verify original.json "$expected_report_id"
@@ -97,6 +97,10 @@ In an API-connected workspace, open **Report → Save this report**. **Saved rep
 For the partner API, first compute the report with `POST /v1/users/{userId}/calculations`. To save it, repeat the request with the same inputs and add `archiveReportId` set to the reviewed report's `provenance.reportId`. The server recalculates from the user's ledger and compares IDs. A match returns the calculation and a `Content-Location` header pointing to the saved copy. A change returns HTTP 409 and saves nothing. Saving the same ID again preserves its original timestamp.
 
 List entries with `GET /v1/users/{userId}/calculations`. Pages contain up to 50 entries sorted by report ID. Pass `nextCursor` as the next request's `cursor`. Retrieve the original JSON with `GET /v1/users/{userId}/calculations/{reportId}` using the same tenant credentials. User deletion removes all of the user's saved calculations. The current implementation stores the original response text in PostgreSQL alongside its owner and version ID.
+
+In **Saved reports**, choose **Download accountant package (ZIP)** beside a report ID to get the original calculation JSON and its schedules. The export uses that saved version even if the ledger, settings or engine have since changed. For a report with a broker reconciliation, the ZIP also includes the normalized source lines from the statement named in the saved report. For an account-wide worksheet, `worksheet-statements.json` and `worksheet-source-lines.csv` contain the exact statement IDs that the worksheet used. Source line numbers are scoped to each statement. If a linked statement cannot be retrieved, the original JSON remains available separately.
+
+Partners can add `?verify=1` to the saved calculation GET endpoint to verify both the manifest and the output hash against the requested ID. A successful response preserves the original JSON bytes and includes the saved resource path in `Content-Location`. A failed integrity check returns HTTP 409.
 
 ### Compare two archived reports
 

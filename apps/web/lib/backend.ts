@@ -85,7 +85,7 @@ export interface Backend {
     after?: string,
   ): Promise<SavedReportComparison>;
   downloadSavedComparison(userId: string, before: string, after: string): Promise<Response>;
-  downloadSavedCalculation(userId: string, reportId: string): Promise<Response>;
+  downloadSavedCalculation(userId: string, reportId: string, verify?: boolean): Promise<Response>;
   calculate(userId: string, req: CalculateRequest): Promise<Calculation>;
 }
 
@@ -232,8 +232,19 @@ function httpBackend(base: string, key: string): Backend {
           '/compare?' +
           new URLSearchParams({ after, download: '1' }),
       ),
-    downloadSavedCalculation: (userId, reportId) =>
-      request('GET', u(userId) + '/calculations/' + encodeURIComponent(reportId)),
+    downloadSavedCalculation: async (userId, reportId, verify = false) => {
+      const path = u(userId) + '/calculations/' + encodeURIComponent(reportId);
+      const response = await request('GET', path + (verify ? '?verify=1' : ''));
+      if (verify && response.headers.get('Content-Location') !== path) {
+        void response.body?.cancel().catch(() => {});
+        throw new ApiError(
+          502,
+          'verification_unconfirmed',
+          'The API did not confirm the saved report.',
+        );
+      }
+      return response;
+    },
     calculate: async (userId, req) => {
       const path = u(userId) + '/calculations';
       const res = await request('POST', path, { json: req });
