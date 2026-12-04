@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 
+// This integration test starts a new Node process for each CLI invocation.
 it('prints one result only when the report ID, figure and original CSV all match', () => {
   const reportPath = fileURLToPath(new URL('./fixtures/us-2025-calculation.json', import.meta.url));
   const report = JSON.parse(readFileSync(reportPath, 'utf8'));
@@ -71,4 +72,4 @@ it('prints one result only when the report ID, figure and original CSV all match
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
+}, 30_000);
