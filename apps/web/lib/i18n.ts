@@ -226,6 +226,8 @@ const ja = {
       not_applicable: '適用できません',
     } as Record<string, string>,
     invalidNote: 'メモは2,000文字以内のテキストで入力してください。',
+    invalidAmount:
+      '金額は 1234.56 のように入力してください。整数部は 1,234.56 のように3桁ごとに区切れます。',
     invalidCorrection: '修正内容を確認して、もう一度送信してください。',
     note: '修正メモ',
     noteSharing: 'このメモはダウンロードしたレポートに含まれます。',
@@ -699,6 +701,7 @@ const en: Dict = {
       not_applicable: "Couldn't be applied",
     },
     invalidNote: 'Enter a text note of 2,000 characters or fewer.',
+    invalidAmount: 'Enter an amount such as 1234.56. Group thousands in threes, as in 1,234.56.',
     invalidCorrection: 'Check the correction details and submit again.',
     note: 'Correction note',
     noteSharing: 'This note will be included in report downloads.',
