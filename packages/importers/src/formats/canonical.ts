@@ -103,6 +103,16 @@ export const canonicalCsv = {
           );
           continue;
         }
+        if (exported) {
+          const missing = ['id', 'account'].filter((column) => !cells[column]?.trim());
+          if (missing.length) {
+            warn(
+              'unrecognized_row',
+              `Ledger restore needs the original ${missing.join(' and ')}. Check the downloaded CSV.`,
+            );
+            continue;
+          }
+        }
       }
       const accountId = cells['account'] || ctx.accountId;
       // Quantities are positive; the column gives the direction (docs/spec/canonical-csv.md).
