@@ -105,8 +105,8 @@ export function generatedWithdrawalFees(
       importerId: canonicalCsv.id,
     });
     return new Map(
-      (previous.withdrawalRows ?? [])
-        .filter((row) => row.hasFee)
+      (previous.canonicalSourceRows ?? [])
+        .filter((row) => row.generatesFeeEvent)
         .map((row) => [`line ${row.line}`, row.id + ':fee']),
     );
   } catch (error) {

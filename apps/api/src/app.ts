@@ -488,10 +488,10 @@ export function createApp(database: Database) {
           stats: parsed.stats,
           warnings: parsed.warnings,
           events: parsed.events,
-          ...(parsed.withdrawalRows && {
+          ...(parsed.canonicalSourceRows && {
             withdrawalFeeCorrection: {
-              withdrawalIds: parsed.withdrawalRows
-                .filter((row) => !row.hasFee)
+              sourceEventIds: parsed.canonicalSourceRows
+                .filter((row) => !row.generatesFeeEvent)
                 .map((row) => row.id),
               generatedFees: (content) => generatedWithdrawalFees(content, account),
             },

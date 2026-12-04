@@ -23,8 +23,8 @@ export interface ImportContext {
 }
 
 export interface ImportResult {
-  /** Explicit-ID canonical source withdrawals. Ledger exports represent individual events instead. */
-  withdrawalRows?: { id: string; line: number; hasFee: boolean }[];
+  /** Accepted canonical source rows with explicit IDs. Ledger exports represent individual events. */
+  canonicalSourceRows?: { id: string; line: number; generatesFeeEvent: boolean }[];
   events: LedgerEvent[];
   warnings: ImportWarning[];
   /** Data rows read, rows turned into events, and rows intentionally skipped (e.g. fiat deposits). */

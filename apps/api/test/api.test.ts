@@ -2042,6 +2042,44 @@ describe('saved calculation history', () => {
     expect(await ids()).toContain(feeId);
   });
 
+  it('counts a fee once when a withdrawal is corrected to a transfer', async () => {
+    const owner = await newUser();
+    const header =
+      'timestamp,type,id,sent_asset,sent_quantity,to_account,fee_asset,fee_quantity,fee_value,fee_value_currency';
+    const upload = (row: string) =>
+      importCsv(owner, header + '\n2025-02-01T00:00:00Z,' + row, 'wallet');
+    const original = await upload('withdrawal,move,ETH,1,,BTC,0.0001,7.25,USD');
+    expect(ImportSchema.parse(await original.json()).upserted).toBe(2);
+    for (const row of ['ignore,move,,,,,,,', 'transfer,move,ETH,1,,BTC,0.0001,3,USD']) {
+      const skipped = await upload(row);
+      expect(ImportSchema.parse(await skipped.json()).upserted).toBe(0);
+    }
+    const prefix = '/v1/users/' + owner;
+    const ledger = async () =>
+      LedgerExport.parse(await (await call('GET', prefix + '/ledger-export')).json());
+    expect((await ledger()).events).toHaveLength(2);
+    const corrected = await upload('transfer,move,ETH,1,cold,BTC,0.0001,3,USD');
+    expect(ImportSchema.parse(await corrected.json())).toMatchObject({ upserted: 1, warnings: [] });
+    expect((await ledger()).events).toMatchObject([
+      {
+        id: 'canonical:wallet:move',
+        event: {
+          kind: 'transfer',
+          toAccountId: 'cold',
+          fee: { asset: 'BTC', quantity: '0.0001', value: { amount: '3', currency: 'USD' } },
+        },
+      },
+    ]);
+    const report = CalculationSchema.parse(
+      await (
+        await call('POST', prefix + '/calculations', {
+          json: { jurisdiction: 'us', taxYear: 2025 },
+        })
+      ).json(),
+    );
+    expect(report.disposals.filter((d) => d.kind === 'fee')).toMatchObject([{ proceeds: '3' }]);
+  });
+
   it('opens the original Kraken reward row from a saved income figure after a corrected import', async () => {
     const owner = await newUser();
     const header = 'txid,refid,time,type,asset,amount,fee';

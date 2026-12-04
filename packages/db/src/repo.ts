@@ -121,9 +121,9 @@ export interface SaveImportInput {
   importerId: string;
   stats: unknown;
   warnings: unknown;
-  /** Withdrawals corrected without a fee, and how to verify generated fees in the original file. */
+  /** Replacement source events and how to identify a previous withdrawal’s generated fee. */
   withdrawalFeeCorrection?: {
-    withdrawalIds: readonly string[];
+    sourceEventIds: readonly string[];
     generatedFees: (content: Uint8Array) => Map<string, string>;
   };
   events: readonly LedgerEvent[];
@@ -218,7 +218,7 @@ export async function saveImport(tx: Tx, input: SaveImportInput): Promise<SaveIm
   }
   if (input.withdrawalFeeCorrection) {
     const conflicted = new Set(conflicts);
-    const feeIds = input.withdrawalFeeCorrection.withdrawalIds
+    const feeIds = input.withdrawalFeeCorrection.sourceEventIds
       .filter((id) => seen.has(id) && !conflicted.has(id) && !seen.has(id + ':fee'))
       .map((id) => id + ':fee');
     await retireWithdrawalFees(

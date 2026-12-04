@@ -27,7 +27,7 @@ export const canonicalCsv: CsvImporter = {
   parse(table: CsvTable, ctx: ImportContext): ImportResult {
     const events: LedgerEvent[] = [];
     const warnings: ImportWarning[] = [];
-    const withdrawalRows: NonNullable<ImportResult['withdrawalRows']> = [];
+    const canonicalSourceRows: NonNullable<ImportResult['canonicalSourceRows']> = [];
     const ids = new RowIds(`canonical:${ctx.accountId}`);
     let skipped = 0;
 
@@ -255,20 +255,27 @@ export const canonicalCsv: CsvImporter = {
             sent: withValue(sent),
             sourceRef,
           });
-          if (!exported && suppliedId) withdrawalRows.push({ id, line, hasFee: Boolean(fee) });
           if (fee)
             events.push({ kind: 'fee', id: `${id}:fee`, timestamp, accountId, fee, sourceRef });
           break;
         case 'ignore':
           skipped++;
-          break;
+          continue;
         default:
           warn('unknown_type', `Unknown type "${cells['type'] ?? ''}".`);
+          continue;
+      }
+      if (!exported && suppliedId) {
+        canonicalSourceRows.push({
+          id,
+          line,
+          generatesFeeEvent: kind === 'withdrawal' && Boolean(fee),
+        });
       }
     }
     return {
       events,
-      ...(withdrawalRows.length ? { withdrawalRows } : {}),
+      ...(canonicalSourceRows.length ? { canonicalSourceRows } : {}),
       warnings,
       stats: {
         rows: table.rows.length,
