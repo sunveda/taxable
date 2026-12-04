@@ -95,6 +95,7 @@ export const events = svdt.table(
     importId: uuid('import_id').notNull(),
     importerId: text('importer_id').notNull(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
+    supersededByImportId: uuid('superseded_by_import_id'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.userId, t.id] }),

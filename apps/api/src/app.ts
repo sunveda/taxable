@@ -52,6 +52,7 @@ import {
   parseBrokerStatement,
   csvImporters,
   decodeText,
+  generatedWithdrawalFees,
   importCsv,
   matchTransfers,
   reportTransferMatches,
@@ -487,6 +488,14 @@ export function createApp(database: Database) {
           stats: parsed.stats,
           warnings: parsed.warnings,
           events: parsed.events,
+          ...(parsed.withdrawalRows && {
+            withdrawalFeeCorrection: {
+              withdrawalIds: parsed.withdrawalRows
+                .filter((row) => !row.hasFee)
+                .map((row) => row.id),
+              generatedFees: (content) => generatedWithdrawalFees(content, account),
+            },
+          }),
         });
       });
       if (!saved) return c.json(noUser, 404);

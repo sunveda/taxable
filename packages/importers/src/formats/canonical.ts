@@ -27,6 +27,7 @@ export const canonicalCsv: CsvImporter = {
   parse(table: CsvTable, ctx: ImportContext): ImportResult {
     const events: LedgerEvent[] = [];
     const warnings: ImportWarning[] = [];
+    const withdrawalRows: NonNullable<ImportResult['withdrawalRows']> = [];
     const ids = new RowIds(`canonical:${ctx.accountId}`);
     let skipped = 0;
 
@@ -254,6 +255,7 @@ export const canonicalCsv: CsvImporter = {
             sent: withValue(sent),
             sourceRef,
           });
+          if (!exported && suppliedId) withdrawalRows.push({ id, line, hasFee: Boolean(fee) });
           if (fee)
             events.push({ kind: 'fee', id: `${id}:fee`, timestamp, accountId, fee, sourceRef });
           break;
@@ -266,6 +268,7 @@ export const canonicalCsv: CsvImporter = {
     }
     return {
       events,
+      ...(withdrawalRows.length ? { withdrawalRows } : {}),
       warnings,
       stats: {
         rows: table.rows.length,
