@@ -66,6 +66,8 @@ matchTransfers(events, { windowHours?, maxFeeRatio? })
 
 From an upload result, the link labeled with the first visible source line (or a file-level warning) opens the saved receipt at the first warning on the displayed page. It preserves the selected warning type when supported. If the upload is showing only warnings with earlier entries, the saved receipt also includes unlinked warnings and highlights the corresponding row. Each upload receipt links to the current transactions for its source account. Opening an earlier entry from a warning keeps that account selected when returning to the list or downloading matching transactions. New bitFlyer receipts record possible earlier event IDs by CSV line at upload time. Older receipts recover those IDs from the retained CSV. On each read, saved warnings link only to current entries that match the account, original file and physical line. The stored warning text and line stay available.
 
+Transactions, import history and correction history display timestamps in the reporting time zone. US workspaces use the time zone selected in Settings, defaulting to New York. Japanese workspaces use Tokyo.
+
 The Transactions page can filter normalized events by the exact source account and event type. Its **Trade** filter includes buys, sales and swaps. The API accepts the same filters on `GET /v1/users/{userId}/events` as `account` and `kind`. Both filters apply before pagination. Repeat them when requesting the next cursor.
 
 ### 3.1 Format verification policy

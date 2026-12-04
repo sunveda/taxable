@@ -10,3 +10,7 @@ export const rulePacks: Readonly<Record<JurisdictionId, RulePack>> = { us, jp };
 export function getRulePack(id: JurisdictionId): RulePack {
   return rulePacks[id];
 }
+
+export function resolveTimeZone(pack: RulePack, preferred?: string | null): string {
+  return pack.timeZoneFromUser && preferred ? preferred : pack.defaultTimeZone;
+}

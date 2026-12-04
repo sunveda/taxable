@@ -1,4 +1,5 @@
 'use server';
+import { getRulePack, resolveTimeZone } from '@svdt/rule-packs';
 import { maxImportBytes } from '../lib/upload-limits';
 
 import { csvImporters } from '@svdt/importers';
@@ -135,8 +136,7 @@ export async function addOverride(
   const session = await getSession();
   const eventId = String(form.get('eventId') ?? '');
   // The zone calendar dates are read in: the rule pack's (Japan) or the user's (US).
-  const zone =
-    session.jurisdiction === 'jp' ? 'Asia/Tokyo' : (session.timeZone ?? 'America/New_York');
+  const zone = resolveTimeZone(getRulePack(session.jurisdiction), session.timeZone);
   const action = parseAction(form, session.jurisdiction, zone);
   if (!eventId || !action) return 'invalidCorrection';
   const rawNote = form.get('note');

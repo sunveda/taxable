@@ -6,7 +6,12 @@ import Transactions from './page';
 const { listEvents } = vi.hoisted(() => ({ listEvents: vi.fn() }));
 vi.mock('../../lib/backend', () => ({ getBackend: () => ({ listEvents }) }));
 vi.mock('../../lib/session', () => ({
-  getSession: async () => ({ userId: 'owner', lang: 'en', jurisdiction: 'us' }),
+  getSession: async () => ({
+    userId: 'owner',
+    lang: 'en',
+    jurisdiction: 'us',
+    timeZone: 'America/Los_Angeles',
+  }),
 }));
 
 it('returns from an empty later page to the first page of the same selection', async () => {
@@ -57,4 +62,20 @@ it.each([
   await expect(
     Transactions({ searchParams: Promise.resolve({ cursor: 'saved-page' }) }),
   ).rejects.toBe(error);
+});
+
+it('dates a year-boundary transaction in the workspace time zone', async () => {
+  listEvents.mockResolvedValueOnce({
+    data: [
+      {
+        id: 'year-boundary',
+        occurredAt: '2026-01-01T07:30:00Z',
+        accountName: 'wallet',
+        event: { kind: 'external_deposit', received: { asset: 'BTC', quantity: '1' } },
+      },
+    ],
+    nextCursor: null,
+  });
+  const html = renderToStaticMarkup(await Transactions({ searchParams: Promise.resolve({}) }));
+  expect(html).toContain('Dec 31, 2025');
 });
