@@ -5,6 +5,7 @@ import { useActionState, useMemo, useState } from 'react';
 import type { ImportWarning } from '../../lib/api-types';
 import { importFile, type ImportState } from '../actions';
 import { t, type Lang } from '../../lib/i18n';
+import { WarningRows, WARNINGS_PER_PAGE } from './warning-rows';
 import { SubmitButton } from '../submit-button';
 
 export function ImportForm({
@@ -110,8 +111,6 @@ export function ImportForm({
   );
 }
 
-const WARNINGS_PER_PAGE = 50;
-
 function WarningList({
   warnings,
   account,
@@ -123,12 +122,20 @@ function WarningList({
 }) {
   const tr = t(lang).importPage;
   const [page, setPage] = useState(0);
+  const [code, setCode] = useState('');
   const [onlyEarlierEntries, setOnlyEarlierEntries] = useState(false);
   const linkedWarnings = useMemo(
     () => warnings.filter((warning) => warning.previousEventIds?.length),
     [warnings],
   );
-  const visibleWarnings = onlyEarlierEntries ? linkedWarnings : warnings;
+  const candidates = onlyEarlierEntries ? linkedWarnings : warnings;
+  const counts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const warning of candidates) counts.set(warning.code, (counts.get(warning.code) ?? 0) + 1);
+    return counts;
+  }, [candidates]);
+  const visibleWarnings = code ? candidates.filter((warning) => warning.code === code) : candidates;
+  const names = new Map<string, string>(Object.entries(tr.warningTypeNames));
   const start = page * WARNINGS_PER_PAGE;
   const end = Math.min(start + WARNINGS_PER_PAGE, visibleWarnings.length);
   return (
@@ -140,11 +147,33 @@ function WarningList({
             type="checkbox"
             checked={onlyEarlierEntries}
             onChange={(event) => {
-              setOnlyEarlierEntries(event.target.checked);
+              const linkedOnly = event.target.checked;
+              setOnlyEarlierEntries(linkedOnly);
+              if (linkedOnly && !linkedWarnings.some((warning) => warning.code === code))
+                setCode('');
               setPage(0);
             }}
           />
           {tr.onlyEarlierEntryWarnings(linkedWarnings.length)}
+        </label>
+      )}
+      {(counts.size > 1 || code) && (
+        <label>
+          {tr.warningType}
+          <select
+            value={code}
+            onChange={(event) => {
+              setCode(event.target.value);
+              setPage(0);
+            }}
+          >
+            <option value="">{tr.warningTypeCount(tr.allWarningTypes, candidates.length)}</option>
+            {Array.from(counts, ([value, count]) => (
+              <option key={value} value={value}>
+                {tr.warningTypeCount(names.get(value) ?? value, count)}
+              </option>
+            ))}
+          </select>
         </label>
       )}
       {visibleWarnings.length > WARNINGS_PER_PAGE && (
@@ -168,25 +197,7 @@ function WarningList({
           </button>
         </div>
       )}
-      <ul className="small">
-        {visibleWarnings.slice(start, end).map((warning, i) => (
-          <li key={start + i}>
-            <strong>{tr.line(warning.line)}</strong> · <code>{warning.code}</code> ·{' '}
-            {warning.message}
-            {warning.previousEventIds?.map((eventId) => (
-              <div key={eventId}>
-                <Link
-                  prefetch={false}
-                  style={{ overflowWrap: 'anywhere' }}
-                  href={{ pathname: '/transactions', query: { account, eventId } }}
-                >
-                  {tr.previousEntry(eventId)}
-                </Link>
-              </div>
-            ))}
-          </li>
-        ))}
-      </ul>
+      <WarningRows warnings={visibleWarnings.slice(start, end)} account={account} lang={lang} />
     </>
   );
 }

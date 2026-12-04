@@ -22,6 +22,16 @@ _Status: Draft v0.2 · Last updated: 2026-10-12 · Architecture: [ADR-0017](../a
 | Broker tax forms | 1099-DA CSV/PDF | Stored as the **reported-figures** layer, not as ledger events |
 | B2B push | Tax API batch import | Partner-provided events in the canonical schema |
 
+### Downloading import history
+
+In **Import → Past imports**, select an account, select **Only imports with warnings**, or leave both filters at their defaults. History shows up to 25 matching receipts per page. Changing or clearing a filter returns to the first page. **Download matching imports (JSON)** saves all matching receipt summaries across pages in the same order. A successful empty history or a filter with no matches produces an empty `imports` array. An unavailable history offers a retry.
+
+After an upload with more than one warning type, the result lists each type and its count. Select one to review its source rows, including matches beyond the initial page. Changing the type starts on the first page of matching rows.
+
+Select a receipt’s warning count to open its saved warnings in a new tab. Both the upload result and saved receipts list warnings by ascending CSV line number, including when an importer checks a transaction in multiple passes. Warnings on the same line keep their original order. File-level warnings follow the numbered rows. Use **Warning type** to filter the whole receipt before paging. The saved-warnings API accepts the same filter as `?code=invalid_timestamp`. A filtered response echoes the code, reports the matching total and preserves source order. The history tab retains its page, filters and selected upload while you read the warnings.
+
+The `svdt.import-history.v1` file records the account and warning filters and includes each matching import ID, original timestamp, account, filename, importer ID, parser row counts and warning count. The `stats.imported` value counts source rows converted by the parser. The file is generated from the history already loaded in the browser.
+
 ## 3. Importer interface
 
 Implemented for CSV in `packages/importers` (v0.1):
@@ -50,7 +60,7 @@ matchTransfers(events, { windowHours?, maxFeeRatio? })
 - The web import receipt displays up to 50 warnings per page. Previous and Next cover every warning from that upload, including multiple warnings on the same source line. On a receipt with both linked and unlinked warnings, a checkbox shows only warnings with earlier ledger entries. Its count is the number of matching warnings. Changing the filter returns to the first page and preserves source order.
 - Coinbase conversion notes describe both sides as `Converted X A to Y B`. Each quantity must be positive. Use a decimal point for fractions and optional three-digit comma groups for thousands. An invalid amount produces a source-line warning and the row is excluded.
 
-Each upload receipt links to the current transactions for its source account. Opening an earlier entry from a warning keeps that account selected when returning to the list or downloading matching transactions. Superseded entries are excluded from receipt links.
+Each upload receipt links to the current transactions for its source account. Opening an earlier entry from a warning keeps that account selected when returning to the list or downloading matching transactions. Reopening a saved bitFlyer warning checks the original file and account against the current ledger, including for receipts created before earlier-entry links existed. Superseded entries and entries reassigned to different source bytes are excluded from the links. The stored warning text and line stay available.
 
 The Transactions page can filter normalized events by the exact source account and event type. Its **Trade** filter includes buys, sales and swaps. The API accepts the same filters on `GET /v1/users/{userId}/events` as `account` and `kind`. Both filters apply before pagination. Repeat them when requesting the next cursor.
 

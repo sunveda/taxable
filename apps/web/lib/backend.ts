@@ -1,5 +1,6 @@
 import 'server-only';
 import { matchesLedgerFilters, type LedgerEventFilters } from '@svdt/domain';
+import type { WarningCode } from '@svdt/importers';
 import {
   ApiError,
   type Calculation,
@@ -12,6 +13,7 @@ import {
   type ImportResult,
   type LedgerEvent,
   type ImportSummary,
+  type ImportWarningPage,
   type OverrideAction,
   type OverrideRow,
 } from './api-types';
@@ -67,6 +69,13 @@ export interface Backend {
     filters?: LedgerEventFilters,
   ): Promise<Response>;
   getLedgerSummary(userId: string): Promise<{ eventCount: number; sourceAccountCount: number }>;
+  getImportWarnings(
+    userId: string,
+    importId: string,
+    offset: number,
+    limit: number,
+    code?: WarningCode,
+  ): Promise<ImportWarningPage>;
   listImports(userId: string): Promise<ImportSummary[]>;
   listEvents(
     userId: string,
@@ -206,6 +215,11 @@ function httpBackend(base: string, key: string): Backend {
       return call('POST', `${u(userId)}/imports?${q}`, { bytes: content, type: 'text/csv' });
     },
     getLedgerSummary: (userId) => call('GET', `${u(userId)}/ledger-summary`),
+    getImportWarnings: (userId, importId, offset, limit, code) => {
+      const query = new URLSearchParams({ offset: String(offset), limit: String(limit) });
+      if (code) query.set('code', code);
+      return call('GET', `${u(userId)}/imports/${encodeURIComponent(importId)}/warnings?${query}`);
+    },
     listImports: async (userId) =>
       (await call<{ data: ImportSummary[] }>('GET', `${u(userId)}/imports`)).data,
     listEvents: async (userId, { limit, cursor, eventId, account, kind, includeTotal }) => {

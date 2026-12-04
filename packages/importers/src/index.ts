@@ -10,7 +10,7 @@ import { canonicalCsv } from './formats/canonical';
 import { coinbaseCsv } from './formats/coinbase';
 import { bitflyerCsv, jpIndustryStandardCsv } from './formats/japan';
 import { krakenLedgersCsv } from './formats/kraken';
-import type { CsvImporter, ImportContext, ImportResult } from './types';
+import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from './types';
 
 export * from './types';
 export { bitflyerAssetLockLines } from './formats/japan';
@@ -52,6 +52,14 @@ export interface DetectedImport extends ImportResult {
   importer: Pick<CsvImporter, 'id' | 'name' | 'format'>;
 }
 
+/** File-level warnings follow numbered rows. Equal lines retain the parser's emission order. */
+export function compareWarningLines(
+  a: Pick<ImportWarning, 'line'>,
+  b: Pick<ImportWarning, 'line'>,
+): number {
+  return (a.line ?? Number.MAX_SAFE_INTEGER) - (b.line ?? Number.MAX_SAFE_INTEGER);
+}
+
 /**
  * Detects the format of a CSV export and imports it.
  * Pass `importerId` to skip detection.
@@ -75,9 +83,11 @@ export function importCsv(
   }
   if (!chosen) throw new UnknownFormatError();
   const { importer, table } = chosen;
+  const result = importer.parse(table, ctx);
+  result.warnings.sort(compareWarningLines);
   return {
     importer: { id: importer.id, name: importer.name, format: importer.format },
-    ...importer.parse(table, ctx),
+    ...result,
   };
 }
 export {
@@ -139,18 +149,28 @@ export function readSourceRows(
   return { header: header.fields, rows };
 }
 
+type EarlierSourceEvent = { id: string; sourceRef?: string | null | undefined };
+
 /** Return receipt links only when both a historical event ID and its recorded source line match. */
-export async function linkEarlierImportEntries(
-  { warnings, priorEventIdsByLine }: ImportResult,
-  findEntries: (ids: string[]) => Promise<{ id: string; sourceRef?: string | null | undefined }[]>,
-): Promise<ImportResult['warnings']> {
+export async function linkEarlierImportEntries<W extends { line: number | null; code: string }>(
+  {
+    warnings,
+    priorEventIdsByLine,
+  }: { warnings: W[]; priorEventIdsByLine?: ImportResult['priorEventIdsByLine'] },
+  findEntries: (ids: string[]) => EarlierSourceEvent[] | Promise<EarlierSourceEvent[]>,
+): Promise<(W & { previousEventIds?: string[] })[]> {
   if (!priorEventIdsByLine?.size) return warnings;
-  const candidates = Array.from(priorEventIdsByLine.values()).flat();
+  const candidates = new Set<string>();
+  for (const { line, code } of warnings) {
+    if (line !== null && code === 'unsupported_type')
+      for (const id of priorEventIdsByLine.get(line) ?? []) candidates.add(id);
+  }
+  if (!candidates.size) return warnings;
   const existing = new Map(
-    (await findEntries(candidates)).map(({ id, sourceRef }) => [id, sourceRef]),
+    (await findEntries([...candidates])).map(({ id, sourceRef }) => [id, sourceRef]),
   );
   return warnings.map((warning) => {
-    if (warning.line === null) return warning;
+    if (warning.line === null || warning.code !== 'unsupported_type') return warning;
     const ids = priorEventIdsByLine
       .get(warning.line)
       ?.filter((id) => existing.get(id) === `line ${warning.line}`);

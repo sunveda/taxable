@@ -9,6 +9,7 @@ import {
   createTenant,
   createUser,
   listEarlierSourceEvents,
+  getImportWarnings,
   listEvents,
   listOverrides,
   loadLedger,
@@ -84,6 +85,39 @@ async function importEvents(
     }),
   );
 }
+
+it('pages older unsorted warning receipts by source line with stable ties', async () => {
+  const userId = await newUser(tenantA);
+  const warnings = [null, 10, 2, 2, 1, null].map((line, index) => ({
+    line,
+    code: index === 4 ? 'invalid_number' : 'assumption',
+    message: String(index),
+  }));
+  await withTenant(database, tenantA, async (tx) => {
+    const { importId } = await saveImport(tx, {
+      tenantId: tenantA,
+      userId,
+      accountName: 'demo',
+      filename: 'historical.csv',
+      content: file('historical fixture'),
+      encoding: 'utf-8',
+      importerId: 'kraken.ledgers.csv.v1',
+      events: [],
+      stats: {},
+      warnings,
+    });
+    expect(await getImportWarnings(tx, tenantA, userId, importId, 1, 4)).toMatchObject({
+      total: 6,
+      data: [warnings[2], warnings[3], warnings[1], warnings[0]],
+    });
+    expect(
+      await getImportWarnings(tx, tenantA, userId, importId, 2, 4, 'assumption'),
+    ).toMatchObject({
+      total: 5,
+      data: [warnings[1], warnings[0], warnings[5]],
+    });
+  });
+});
 
 describe('migrations', () => {
   it('are idempotent', async () => {

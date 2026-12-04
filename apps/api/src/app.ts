@@ -36,6 +36,7 @@ import {
   getUser,
   getLedgerSummary,
   countLedgerEvents,
+  getImportWarnings,
   listEvents,
   listEarlierSourceEvents,
   listImports,
@@ -108,6 +109,9 @@ import {
   EventPageSchema,
   EventsQuery,
   ImportQuery,
+  ImportIdParams,
+  WarningPageQuery,
+  WarningPageSchema,
   ImportListSchema,
   ImportSchema,
   LedgerSummarySchema,
@@ -573,6 +577,73 @@ export function createApp(database: Database) {
       if (!summary) return c.json(noUser, 404);
       c.header('Cache-Control', 'private, no-store');
       return c.json(summary, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/v1/users/{userId}/imports/{importId}/warnings',
+      security,
+      description:
+        'Saved warnings for one import in source order. An optional warning code filters the full receipt before pagination.',
+      request: { params: ImportIdParams, query: WarningPageQuery },
+      responses: {
+        200: ok(WarningPageSchema, 'A page of import warnings'),
+        400: err('Invalid request'),
+        401: err('Missing or invalid API key'),
+        404: err('Import not found'),
+      },
+    }),
+    async (c) => {
+      const { userId, importId } = c.req.valid('param');
+      const { offset, limit, code } = c.req.valid('query');
+      const { tenantId } = c.var.caller;
+      const page = await tenant(c, async (tx) => {
+        const saved = await getImportWarnings(tx, tenantId, userId, importId, offset, limit, code);
+        if (!saved) return null;
+        const { importerId, ...page } = saved;
+        if (
+          importerId !== 'bitflyer.trade-history.csv.v1' ||
+          !page.data.some((warning) => warning.code === 'unsupported_type')
+        )
+          return page;
+        const source = await getImportSource(tx, tenantId, userId, importId);
+        if (!source) return page;
+        // Older receipts stored only the warning text. Derive candidate IDs from the original bytes.
+        let parsed;
+        try {
+          parsed = importCsv(decodeText(source.content).text, {
+            accountId: page.accountName,
+            importerId,
+          });
+        } catch (error) {
+          if (
+            error instanceof InvalidCsvQuoteError ||
+            error instanceof UnclosedCsvQuoteError ||
+            error instanceof UnknownFormatError
+          )
+            return page;
+          throw error;
+        }
+        const data = await linkEarlierImportEntries(
+          { warnings: page.data, priorEventIdsByLine: parsed.priorEventIdsByLine },
+          (ids) =>
+            listEarlierSourceEvents(
+              tx,
+              tenantId,
+              userId,
+              page.accountName,
+              importerId,
+              { importId, sha256: source.sha256 },
+              ids,
+            ),
+        );
+        return { ...page, data };
+      });
+      if (!page) return c.json(errorBody('not_found', 'Import not found'), 404);
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(code ? { ...page, code } : page, 200);
     },
   );
 

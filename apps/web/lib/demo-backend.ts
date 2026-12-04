@@ -1,6 +1,7 @@
 import { matchesLedgerFilters } from '@svdt/domain';
 import { hash, randomUUID } from 'node:crypto';
 import {
+  compareWarningLines,
   importCsv as parseCsv,
   generatedWithdrawalFees,
   ledgerExportFormat,
@@ -23,6 +24,7 @@ import {
   type Calculation,
   type EventRow,
   type ImportSummary,
+  type ImportWarning,
   type OverrideRow,
 } from './api-types';
 import type { Backend } from './backend';
@@ -37,7 +39,10 @@ import { demoEvents } from './demo-data';
 interface Store {
   events: Map<string, EventRow>;
   retiredFeeOwners?: Map<string, string>;
-  imports: ImportSummary[];
+  imports: (ImportSummary & {
+    warnings?: ImportWarning[];
+    earlierEntries?: { source: Uint8Array; candidates: ReadonlyMap<number, readonly string[]> };
+  })[];
   overrides: OverrideRow[];
 }
 
@@ -84,6 +89,34 @@ function seed(s: Store): void {
 
 // A file is shared by its accepted event rows and released when those rows are replaced.
 const csvSources = (g.__svdtCsvSources ??= new WeakMap<EventRow, Uint8Array>());
+
+function earlierSourceEvents(
+  s: Store,
+  account: string,
+  importerId: string,
+  importId: string,
+  source: Uint8Array,
+  ids: string[],
+) {
+  const matches = new Map<Uint8Array, boolean>();
+  const earlier = [];
+  const bytes = Buffer.from(source.buffer, source.byteOffset, source.byteLength);
+  for (const id of ids) {
+    const row = s.events.get(id);
+    if (
+      !row ||
+      row.importId === importId ||
+      row.accountName !== account ||
+      row.importerId !== importerId
+    )
+      continue;
+    const original = csvSources.get(row);
+    if (!original) continue;
+    if (!matches.has(original)) matches.set(original, bytes.equals(original));
+    if (matches.get(original)) earlier.push({ id: row.id, sourceRef: row.event.sourceRef });
+  }
+  return earlier;
+}
 
 const newId = (prefix: string) => `${prefix}-${randomUUID()}`;
 
@@ -235,28 +268,15 @@ export const demoBackend: Backend = {
       importerId: parsed.importer.id,
       stats: parsed.stats,
       warningCount: parsed.warnings.length,
+      warnings: parsed.warnings,
+      ...(parsed.priorEventIdsByLine?.size && {
+        earlierEntries: { source, candidates: parsed.priorEventIdsByLine },
+      }),
       createdAt: new Date().toISOString(),
     });
-    const warnings = await linkEarlierImportEntries(parsed, async (ids) => {
-      const matches = new Map<Uint8Array, boolean>();
-      const earlier = [];
-      const bytes = Buffer.from(source.buffer, source.byteOffset, source.byteLength);
-      for (const id of ids) {
-        const row = s.events.get(id);
-        if (
-          !row ||
-          row.importId === importId ||
-          row.accountName !== account ||
-          row.importerId !== parsed.importer.id
-        )
-          continue;
-        const original = csvSources.get(row);
-        if (!original) continue;
-        if (!matches.has(original)) matches.set(original, bytes.equals(original));
-        if (matches.get(original)) earlier.push({ id: row.id, sourceRef: row.event.sourceRef });
-      }
-      return earlier;
-    });
+    const warnings = await linkEarlierImportEntries(parsed, (ids) =>
+      earlierSourceEvents(s, account, parsed.importer.id, importId, source, ids),
+    );
     return {
       importId,
       importer: {
@@ -280,8 +300,45 @@ export const demoBackend: Backend = {
     return { eventCount: events.size, sourceAccountCount: accounts.size };
   },
 
+  async getImportWarnings(userId, importId, offset, limit, code) {
+    const s = store(userId);
+    const record = s.imports.find((item) => item.id === importId);
+    if (!record) throw new ApiError(404, 'not_found', 'Import not found');
+    if (!record.warnings && record.warningCount > 0)
+      throw new ApiError(503, 'unavailable', 'Saved warning details are unavailable.');
+    const all = record.warnings ?? [];
+    const warnings = (code ? all.filter((warning) => warning.code === code) : [...all]).sort(
+      compareWarningLines,
+    );
+    const rows = warnings.slice(offset, offset + limit);
+    const review = record.earlierEntries;
+    const data = review
+      ? await linkEarlierImportEntries(
+          { warnings: rows, priorEventIdsByLine: review.candidates },
+          (ids) =>
+            earlierSourceEvents(
+              s,
+              record.accountName,
+              record.importerId,
+              importId,
+              review.source,
+              ids,
+            ),
+        )
+      : rows;
+    return {
+      ...(code ? { code } : {}),
+      accountName: record.accountName,
+      filename: record.filename,
+      total: warnings.length,
+      data,
+    };
+  },
+
   async listImports(userId) {
-    return store(userId).imports;
+    return store(userId).imports.map(
+      ({ warnings: _warnings, earlierEntries: _earlierEntries, ...summary }) => summary,
+    );
   },
 
   async listEvents(userId, { limit, cursor, eventId, account, kind, includeTotal }) {
