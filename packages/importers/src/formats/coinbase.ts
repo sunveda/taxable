@@ -1,6 +1,6 @@
 import { fiatCurrency, type AssetAmount, type LedgerEvent } from '@svdt/domain';
 import { isFiatTicker, normalizeTicker } from '../assets';
-import { assertUniqueColumns, extraValuesWarning, type CsvTable } from '../csv';
+import { assertUniqueColumns, extraValuesWarning, normalizeHeader, type CsvTable } from '../csv';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from '../types';
 import { parseAmount, parseAmountOrZero, parseTimestamp, RowIds } from '../values';
 import { countLines } from './canonical';
@@ -52,6 +52,46 @@ function conversionQuantity(raw: string) {
   if (!CONVERT_QUANTITY.test(raw)) return null;
   const quantity = parseAmount(raw);
   return quantity?.greaterThan(0) ? quantity : null;
+}
+
+function parseConversionNote(
+  note: string,
+): { problem: 'syntax' | 'sent' | 'received' } | { sent: AssetAmount; received: AssetAmount } {
+  const match = CONVERT_NOTE.exec(note.trim());
+  if (!match) return { problem: 'syntax' };
+  const sent = conversionQuantity(match[1]!);
+  if (!sent) return { problem: 'sent' };
+  const received = conversionQuantity(match[3]!);
+  if (!received) return { problem: 'received' };
+  return {
+    sent: { asset: normalizeTicker(match[2]!), quantity: sent.toFixed() },
+    received: { asset: normalizeTicker(match[4]!), quantity: received.toFixed() },
+  };
+}
+
+/** Identify retained Coinbase rows whose conversion note cannot substantiate the trade. */
+export function coinbaseConversionReviewLines(
+  importerId: string | undefined,
+  source: { header: string[]; rows: { line: number; fields: string[] }[] },
+): number[] {
+  if (importerId !== coinbaseCsv.id) return [];
+  const header = source.header.map(normalizeHeader);
+  const type = header.indexOf('Transaction Type');
+  const notes = header.indexOf('Notes');
+  if (
+    type < 0 ||
+    notes < 0 ||
+    type !== header.lastIndexOf('Transaction Type') ||
+    notes !== header.lastIndexOf('Notes')
+  )
+    return [];
+  return source.rows
+    .filter(
+      ({ fields }) =>
+        fields[type]?.trim().toLowerCase() === 'convert' &&
+        'problem' in parseConversionNote(fields[notes] ?? ''),
+    )
+    .map(({ line }) => line);
 }
 
 const requiredColumns = [
@@ -207,21 +247,17 @@ export const coinbaseCsv: CsvImporter = {
           ? { ...a, value: { amount: rowValue.toFixed(), currency: fiatQuote } }
           : a;
       if (t === 'convert') {
-        const m = CONVERT_NOTE.exec(cells['Notes'] ?? '');
-        if (!m) {
+        const conversion = parseConversionNote(cells['Notes'] ?? '');
+        if ('problem' in conversion) {
           priorEventIdsByLine.set(line, [id]);
-          return warn(
-            'unrecognized_row',
-            'Convert row: Notes must describe one conversion as "Converted X A to Y B".',
-          );
-        }
-        const sentQty = conversionQuantity(m[1]!);
-        const recvQty = conversionQuantity(m[3]!);
-        if (!sentQty || !recvQty) {
-          priorEventIdsByLine.set(line, [id]);
+          if (conversion.problem === 'syntax')
+            return warn(
+              'unrecognized_row',
+              'Convert row: Notes must describe one conversion as "Converted X A to Y B".',
+            );
           return warn(
             'invalid_number',
-            `Convert row: the ${!sentQty ? 'sent' : 'received'} amount in Notes must be positive. Use a decimal point and commas only for thousands.`,
+            `Convert row: the ${conversion.problem} amount in Notes must be positive. Use a decimal point and commas only for thousands.`,
           );
         }
         events.push({
@@ -229,8 +265,8 @@ export const coinbaseCsv: CsvImporter = {
           id,
           timestamp,
           accountId,
-          sent: { asset: normalizeTicker(m[2]!), quantity: sentQty.toFixed() },
-          received: valued({ asset: normalizeTicker(m[4]!), quantity: recvQty.toFixed() }),
+          sent: conversion.sent,
+          received: valued(conversion.received),
           ...feePart,
           sourceRef,
         });

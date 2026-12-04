@@ -7,6 +7,7 @@ import { krakenLedgersCsv } from './formats/kraken';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from './types';
 
 export * from './types';
+export { coinbaseConversionReviewLines } from './formats/coinbase';
 export { bitflyerAssetLockLines } from './formats/japan';
 export { decodeText };
 export {
