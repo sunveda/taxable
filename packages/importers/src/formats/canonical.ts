@@ -1,7 +1,7 @@
 import { parseInstant, type AssetAmount, type IncomeType, type LedgerEvent } from '@svdt/domain';
 import { ledgerCsvColumns, ledgerExportFormat } from '../ledger-export';
 import { normalizeTicker, normalizeValueCurrency } from '../assets';
-import { CsvInputError, type CsvTable } from '../csv';
+import { assertUniqueColumns, type CsvTable } from '../csv';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from '../types';
 import { parseAmount, parseTimestamp, RowIds } from '../values';
 
@@ -27,19 +27,7 @@ export const canonicalCsv: CsvImporter = {
   format: { status: 'verified', sources: ['docs/spec/canonical-csv.md'] },
   requiredColumns: ['timestamp', 'type'],
   parse(table: CsvTable, ctx: ImportContext): ImportResult {
-    const seen = new Set<string>();
-    for (const column of table.header) {
-      if (!canonicalColumns.has(column)) continue;
-      if (seen.has(column)) {
-        throw new CsvInputError(
-          'duplicate_csv_column',
-          `Duplicate canonical CSV column "${column}" on line ${table.headerLine}.`,
-          table.headerLine,
-          column,
-        );
-      }
-      seen.add(column);
-    }
+    assertUniqueColumns(table, canonicalColumns, 'canonical');
 
     const events: LedgerEvent[] = [];
     const warnings: ImportWarning[] = [];

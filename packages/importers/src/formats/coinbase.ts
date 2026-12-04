@@ -1,6 +1,6 @@
 import { fiatCurrency, type AssetAmount, type LedgerEvent } from '@svdt/domain';
 import { isFiatTicker, normalizeTicker } from '../assets';
-import type { CsvTable } from '../csv';
+import { assertUniqueColumns, type CsvTable } from '../csv';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from '../types';
 import { parseAmount, parseAmountOrZero, parseTimestamp, RowIds } from '../values';
 import { countLines } from './canonical';
@@ -54,6 +54,22 @@ function conversionQuantity(raw: string) {
   return quantity?.greaterThan(0) ? quantity : null;
 }
 
+const requiredColumns = [
+  'Timestamp',
+  'Transaction Type',
+  'Asset',
+  'Quantity Transacted',
+  'Price Currency',
+];
+const coinbaseColumns = new Set([
+  ...requiredColumns,
+  'ID',
+  'Price at Transaction',
+  'Subtotal',
+  'Fees and/or Spread',
+  'Notes',
+]);
+
 export const coinbaseCsv: CsvImporter = {
   id: 'coinbase.transactions.csv.v2',
   name: 'Coinbase transaction history (CSV)',
@@ -66,14 +82,10 @@ export const coinbaseCsv: CsvImporter = {
     ],
     notes: 'Needs anonymized real exports before enabling. Convert rows rely on the Notes text.',
   },
-  requiredColumns: [
-    'Timestamp',
-    'Transaction Type',
-    'Asset',
-    'Quantity Transacted',
-    'Price Currency',
-  ],
+  requiredColumns,
   parse(table: CsvTable, ctx: ImportContext): ImportResult {
+    assertUniqueColumns(table, coinbaseColumns, 'Coinbase');
+
     const events: LedgerEvent[] = [];
     const warnings: ImportWarning[] = [];
     let skipped = 0;

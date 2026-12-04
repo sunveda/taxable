@@ -109,6 +109,26 @@ describe('canonical CSV', () => {
 });
 
 describe('Coinbase', () => {
+  const header =
+    'ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Price at Transaction,Subtotal,Fees and/or Spread,Notes';
+  it.each(header.split(','))('flags the header line for a repeated %s column', (column) => {
+    const csv = [
+      '"report\rnotes"',
+      header + ', ' + column.replaceAll(' ', '  ') + ' ',
+      'x,2025-01-01T00:00:00Z,Buy,BTC,2,USD,10,20,0,,999',
+    ].join('\r\n');
+    expect(() => importCsv(csv, { accountId: 'cb' })).toThrowError(
+      expect.objectContaining({ code: 'duplicate_csv_column', column, line: 3 }),
+    );
+  });
+
+  it('accepts extra Coinbase headings and empty columns', () => {
+    const csv = header + ',tag,tag,,\n' + 'x,2025-01-01T00:00:00Z,Buy,BTC,2,USD,10,20,0,,a,b,,';
+    const receipt = importCsv(csv, { accountId: 'cb' });
+    expect(receipt.events).toMatchObject([{ received: { asset: 'BTC', quantity: '2' } }]);
+    expect(receipt.warnings).toEqual([]);
+  });
+
   it('uses a reported trade subtotal before a unit price and derives a value only for blank subtotals', () => {
     const header =
       'ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Price at Transaction,Subtotal';
