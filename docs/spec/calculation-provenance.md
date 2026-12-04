@@ -106,6 +106,14 @@ New broker reconciliations record the original upload SHA-256 in `reconciliation
 
 For older reports without a recorded checksum for a statement, the export checks its ID, account, year and row count. The offline command below can check those rows against an original CSV and a separately retained checksum.
 
+For a report that records a broker checksum, verify the selected statement against the report ID you retained separately. Use the extracted `broker-statement.json` for a reconciliation or `worksheet-statements.json` for an account-wide worksheet. Repeat the command for each current statement and its original upload.
+
+```sh
+pnpm --filter @svdt/api --silent report check-report-broker-statement calculation.json broker-statement.json original.csv EXPECTED_REPORT_ID STATEMENT_ID
+```
+
+The command verifies the saved calculation, account, year, selected statement ID, original bytes and normalized rows. It prints the report ID, statement ID, SHA-256 and row count. If a historical calculation has no checksum for the selected upload, use the separately retained upload checksum as described below.
+
 To verify a broker statement offline, extract the ZIP, keep the original uploaded CSV as bytes and use the statement ID and SHA-256 retained at upload. Run the command below from the project root. For an account-wide worksheet, substitute `worksheet-statements.json` and repeat the check for each source CSV and statement ID.
 
 ```sh

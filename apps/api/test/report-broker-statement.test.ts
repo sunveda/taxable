@@ -1,6 +1,7 @@
 import { hash } from 'node:crypto';
+import { fingerprintReport } from '@svdt/tax-engine/report-provenance';
 import { describe, expect, it } from 'vitest';
-import { checkBrokerStatement } from '../src/report-broker-statement';
+import { checkBrokerStatement, checkReportBrokerStatement } from '../src/report-broker-statement';
 
 const csv = Buffer.from(
   '\uFEFFkind,asset,quantity,date_sold,proceeds_usd,basis_usd,coverage,sale_transaction_id\r\n\r\nsale,BTC,0.010000000000000001,2025-08-01,-0.50,0,covered,"order,1"\r\naggregate,ETH,2,,123.00,,unknown,',
@@ -79,5 +80,127 @@ describe('offline broker statement verification', () => {
     expect(() =>
       checkBrokerStatement({ ...statement, sha256: hash('sha256', edited) }, edited, id, sha256),
     ).toThrow('SHA-256');
+  });
+});
+
+describe('report-bound broker statement verification', () => {
+  const other = 'b009fde6-ee36-4d6a-97b7-a079b9825821';
+  const evidence = { id, sha256, replacedBy: null };
+  const worksheet = { accountName: 'broker', statementIds: [id], statementEvidence: [evidence] };
+  const comparison = { statementId: id, accountName: 'broker', statementSha256: sha256 };
+  function sealed(selections: object) {
+    const payload = { taxYear: 2025, ...selections };
+    const inputs = {
+      ledger: [],
+      overrides: [],
+      prices: [],
+      openingPositions: [],
+      settings: {},
+      brokerEvidence: [],
+    };
+    const { provenance } = fingerprintReport(payload, inputs, (text) => hash('sha256', text));
+    return { ...payload, provenance };
+  }
+  function check(selections: object, snapshot: unknown = statement) {
+    const report = sealed(selections);
+    return checkReportBrokerStatement(report, snapshot, csv, report.provenance.reportId, id);
+  }
+
+  it.each([
+    { reconciliation: comparison },
+    { unreportedSalesWorksheet: worksheet },
+    {
+      reconciliation: { ...comparison, statementSha256: undefined },
+      unreportedSalesWorksheet: worksheet,
+    },
+  ])('checks the selected upload using a checksum from the saved report', (selections) => {
+    expect(check(selections, [statement])).toEqual({
+      reportId: sealed(selections).provenance.reportId,
+      statementId: id,
+      sha256,
+      rowCount: 2,
+    });
+  });
+
+  it.each([
+    [{}, 'did not select'],
+    [{ reconciliation: { ...comparison, statementSha256: undefined } }, 'did not record'],
+    [
+      { unreportedSalesWorksheet: { ...worksheet, statementEvidence: undefined } },
+      'did not record',
+    ],
+    [
+      {
+        unreportedSalesWorksheet: {
+          ...worksheet,
+          statementIds: [other],
+          statementEvidence: [
+            { ...evidence, replacedBy: other },
+            { ...evidence, id: other },
+          ],
+        },
+      },
+      'did not select',
+    ],
+    [
+      { unreportedSalesWorksheet: { ...worksheet, statementEvidence: [evidence, evidence] } },
+      'inconsistent',
+    ],
+    [
+      {
+        reconciliation: comparison,
+        unreportedSalesWorksheet: {
+          ...worksheet,
+          statementEvidence: [{ ...evidence, sha256: '0'.repeat(64) }],
+        },
+      },
+      'disagree',
+    ],
+    [
+      {
+        reconciliation: comparison,
+        unreportedSalesWorksheet: { ...worksheet, accountName: 'another broker' },
+      },
+      'account or year',
+    ],
+  ] as const)('rejects a missing, superseded or contradictory selection', (selections, error) => {
+    expect(() => check(selections)).toThrow(error);
+  });
+
+  it('checks the account, year, exact rows and CSV bytes', () => {
+    const selections = { reconciliation: comparison };
+    expect(() => check(selections, { ...statement, taxYear: 2024 })).toThrow('account or year');
+    expect(() => check(selections, { ...statement, accountName: 'elsewhere' })).toThrow(
+      'account or year',
+    );
+    expect(() =>
+      check(selections, { ...statement, lines: [...statement.lines].reverse() }),
+    ).toThrow('rows differ');
+    const report = sealed(selections);
+    expect(() =>
+      checkReportBrokerStatement(
+        report,
+        statement,
+        csv.subarray(3),
+        report.provenance.reportId,
+        id,
+      ),
+    ).toThrow('SHA-256');
+  });
+
+  it('checks the report identity and contents first', () => {
+    const report = sealed({ reconciliation: comparison });
+    expect(() => checkReportBrokerStatement(report, statement, csv, '0'.repeat(64), id)).toThrow(
+      'expected ID',
+    );
+    expect(() =>
+      checkReportBrokerStatement(
+        { ...report, taxYear: 2024 },
+        statement,
+        csv,
+        report.provenance.reportId,
+        id,
+      ),
+    ).toThrow('output hash');
   });
 });

@@ -544,6 +544,7 @@ describe('accountant package', () => {
     const current = await unpack(JSON.stringify(calc));
     expect(rows(current[filename]!)).toEqual([evidence[0], { ...evidence[1], replacedBy: '' }]);
     expect(current['README.txt']).toContain(filename);
+    expect(current['README.txt']).not.toContain('check-report-broker-statement');
     calc.unreportedSalesWorksheet = { ...worksheet, statementIds: [], statementEvidence: [] };
     expect(rows((await unpack(JSON.stringify(calc)))[filename]!)).toEqual([]);
   });

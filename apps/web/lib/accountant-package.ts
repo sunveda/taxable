@@ -203,6 +203,17 @@ export function accountantPackage(
           '',
         ]
       : []),
+    ...(calc.provenance?.format === 'svdt-calculation-v1' &&
+    ((statement && comparison?.statementSha256) ||
+      (worksheetStatements?.length &&
+        calc.unreportedSalesWorksheet?.statementEvidence?.some((item) => item.replacedBy === null)))
+      ? [
+          'To check the broker upload against this saved calculation, use the report ID you retained separately and the selected statement ID. Run once per current statement with its original CSV.',
+          '保存済みの計算結果と明細を照合するには、別途控えたレポート ID と対象の明細 ID を使用します。対象の明細ごとにアップロード原本を指定して実行してください。',
+          'pnpm --filter @svdt/api --silent report check-report-broker-statement "$package_dir/calculation.json" "$snapshot_file" "$original_csv" "$expected_report_id" "$statement_id"',
+          '',
+        ]
+      : []),
     'calculation.json contains the complete report.',
     ...(calc.provenance?.format === 'svdt-calculation-v1'
       ? [
