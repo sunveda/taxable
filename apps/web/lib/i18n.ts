@@ -72,7 +72,7 @@ const ja = {
     previousWarnings: '前の注意事項',
     nextWarnings: '次の注意事項',
     warningRange: (first: number, last: number, total: number) =>
-      `注意事項 ${total}件中 ${first}〜${last}件`,
+      `全${total}件中 ${first}〜${last}件`,
     line: (n: number | null) => (n === null ? 'ファイル全体' : `${n}行目`),
     history: '取り込み履歴',
     noHistory: 'まだ取り込みはありません。',

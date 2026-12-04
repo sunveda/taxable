@@ -1,9 +1,9 @@
 'use client';
 
 import { useActionState, useState } from 'react';
+import type { ImportWarning } from '../../lib/api-types';
 import { importFile, type ImportState } from '../actions';
 import { t, type Lang } from '../../lib/i18n';
-import type { ImportWarning } from '../../lib/api-types';
 import { SubmitButton } from '../submit-button';
 
 export function ImportForm({
@@ -85,11 +85,7 @@ export function ImportForm({
             <p className="notice warn small">{tr.conflicts(state.result.conflicts.length)}</p>
           ) : null}
           {state.result.warnings.length ? (
-            <ImportWarnings
-              key={state.result.importId}
-              warnings={state.result.warnings}
-              lang={lang}
-            />
+            <WarningList key={state.result.importId} warnings={state.result.warnings} lang={lang} />
           ) : null}
         </div>
       ) : null}
@@ -97,32 +93,45 @@ export function ImportForm({
   );
 }
 
-function ImportWarnings({ warnings, lang }: { warnings: ImportWarning[]; lang: Lang }) {
+const WARNINGS_PER_PAGE = 50;
+
+function WarningList({ warnings, lang }: { warnings: ImportWarning[]; lang: Lang }) {
   const tr = t(lang).importPage;
-  const pageSize = 50;
-  const [start, setStart] = useState(0);
-  const end = Math.min(start + pageSize, warnings.length);
+  const [page, setPage] = useState(0);
+  const start = page * WARNINGS_PER_PAGE;
+  const end = Math.min(start + WARNINGS_PER_PAGE, warnings.length);
   return (
     <>
       <h3>{tr.warnings}</h3>
-      <ul className="small">
-        {warnings.slice(start, end).map((warning, i) => (
-          <li key={start + i}>
-            <strong>{tr.line(warning.line)}</strong>: {warning.message}
-          </li>
-        ))}
-      </ul>
-      {warnings.length > pageSize && (
+      {warnings.length > WARNINGS_PER_PAGE && (
         <div className="row">
-          <button type="button" disabled={start === 0} onClick={() => setStart(start - pageSize)}>
+          <button
+            type="button"
+            className="secondary"
+            disabled={page === 0}
+            onClick={() => setPage(page - 1)}
+          >
             {tr.previousWarnings}
           </button>
           <span>{tr.warningRange(start + 1, end, warnings.length)}</span>
-          <button type="button" disabled={end === warnings.length} onClick={() => setStart(end)}>
+          <button
+            type="button"
+            className="secondary"
+            disabled={end === warnings.length}
+            onClick={() => setPage(page + 1)}
+          >
             {tr.nextWarnings}
           </button>
         </div>
       )}
+      <ul className="small">
+        {warnings.slice(start, end).map((warning, i) => (
+          <li key={start + i}>
+            <strong>{tr.line(warning.line)}</strong> · <code>{warning.code}</code> ·{' '}
+            {warning.message}
+          </li>
+        ))}
+      </ul>
     </>
   );
 }
