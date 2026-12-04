@@ -1,6 +1,6 @@
 import type { AssetAmount, Decimal, IncomeType, LedgerEvent } from '@svdt/domain';
 import { isFiatTicker, normalizeTicker } from '../assets';
-import { normalizeHeader, type CsvTable } from '../csv';
+import { assertUniqueColumns, normalizeHeader, type CsvTable } from '../csv';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from '../types';
 import { parseAmountOrZero, parseTimestamp, RowIds } from '../values';
 import { countLines } from './canonical';
@@ -128,6 +128,16 @@ function rowToEvents(args: {
   }
 }
 
+const industryRequiredColumns = [
+  '取引日時',
+  '取引種別',
+  '増加通貨名',
+  '増加数量',
+  '減少通貨名',
+  '減少数量',
+];
+const industryColumns = new Set([...industryRequiredColumns, '手数料通貨', '手数料数量']);
+
 /**
  * 業界標準フォーマット: the industry-standard trade history CSV offered by Coincheck,
  * based on the JCBA reference format. Columns describe each row as an increase, a
@@ -146,8 +156,9 @@ export const jpIndustryStandardCsv: CsvImporter = {
     ],
     notes: 'Coincheck staking rewards are in a separate 暗号資産報酬履歴 file, not this one.',
   },
-  requiredColumns: ['取引日時', '取引種別', '増加通貨名', '増加数量', '減少通貨名', '減少数量'],
+  requiredColumns: industryRequiredColumns,
   parse(table: CsvTable, ctx: ImportContext): ImportResult {
+    assertUniqueColumns(table, industryColumns, 'Japanese industry standard');
     const events: LedgerEvent[] = [];
     const warnings: ImportWarning[] = [];
     const ids = new RowIds(`jpstd:${ctx.accountId}`);
@@ -229,6 +240,23 @@ export function bitflyerAssetLockLines(
     .map(({ line }) => line);
 }
 
+const bitflyerRequiredColumns = [
+  '取引日時',
+  '取引種別',
+  '通貨1',
+  '通貨1数量',
+  '通貨2',
+  '通貨2数量',
+];
+const bitflyerColumns = new Set([
+  ...bitflyerRequiredColumns,
+  '通貨',
+  '手数料',
+  '手数料(JPY)',
+  '通貨1の対円レート',
+  '備考',
+]);
+
 /**
  * bitFlyer 取引履歴 (TradeHistory_*.csv). 13-column version, or 15 columns with
  * 手数料(JPY) and 課税区分:
@@ -252,8 +280,9 @@ export const bitflyerCsv: CsvImporter = {
     notes:
       'The signed trade legs and the fee currency on rows without a trading pair still need confirmation against real exports.',
   },
-  requiredColumns: ['取引日時', '取引種別', '通貨1', '通貨1数量', '通貨2', '通貨2数量'],
+  requiredColumns: bitflyerRequiredColumns,
   parse(table: CsvTable, ctx: ImportContext): ImportResult {
+    assertUniqueColumns(table, bitflyerColumns, 'bitFlyer');
     const events: LedgerEvent[] = [];
     const warnings: ImportWarning[] = [];
     let skipped = 0;

@@ -154,6 +154,24 @@ it.each([
     row: '2025-01-01T00:00:00Z,Buy,BTC,2,USD,20',
     column: 'Quantity Transacted',
   },
+  {
+    format: 'Kraken',
+    header: 'txid,refid,time,type,asset,amount,fee',
+    row: 'L1,D1,2025-01-01 00:00:00,deposit,ETH,2,0',
+    column: 'amount',
+  },
+  {
+    format: 'Japanese industry standard',
+    header: '取引日時,取引種別,増加通貨名,増加数量,減少通貨名,減少数量',
+    row: '2025/01/01 12:00:00,受取,ETH,2,,',
+    column: '増加数量',
+  },
+  {
+    format: 'bitFlyer',
+    header: '取引日時,取引種別,通貨1,通貨1数量,通貨2,通貨2数量',
+    row: '2025/01/01 12:00:00,受取,ETH,2,,',
+    column: '通貨1数量',
+  },
 ])(
   'rejects ambiguous $format quantities before writing and accepts the corrected upload',
   async ({ header, row, column }) => {
@@ -2001,6 +2019,38 @@ describe('saved calculation history', () => {
     const invalidDownload = await call('GET', comparePath + wrongId + '&download=1', { key });
     expect(invalidDownload.status).toBe(409);
     expect(invalidDownload.headers.get('Content-Disposition')).toBeNull();
+  });
+
+  it('still serves saved bitFlyer warnings when a legacy source has duplicate headings', async () => {
+    const { key, tenantId } = await createApiKey(database, 'direct', 'legacy-warning');
+    const owner = await newUser(key);
+    const warning = { line: 2, code: 'unsupported_type' as const, message: 'AssetLock Start' };
+    const receipt = await withTenant(database, tenantId, (tx) =>
+      saveImport(tx, {
+        tenantId,
+        userId: owner,
+        accountName: 'wallet',
+        importerId: 'bitflyer.trade-history.csv.v1',
+        content: Buffer.from(
+          '取引日時,取引種別,通貨1,通貨1数量,通貨2,通貨2数量,備考,備考\n2025/01/01 12:00:00,送付,ETH,-2,,,AssetLock Start,',
+        ),
+        filename: 'legacy.csv',
+        encoding: 'utf-8',
+        stats: { rows: 1, imported: 0, skipped: 0 },
+        warnings: [warning],
+        events: [],
+      }),
+    );
+    const response = await call('GET', `/v1/users/${owner}/imports/${receipt.importId}/warnings`, {
+      key,
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      accountName: 'wallet',
+      filename: 'legacy.csv',
+      total: 1,
+      data: [warning],
+    });
   });
 
   it('links a re-upload warning only to ledger entries backed by that source line, file and account', async () => {

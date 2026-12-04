@@ -634,7 +634,7 @@ export function createApp(database: Database) {
           } catch (error) {
             if (
               error instanceof InvalidCsvQuoteError ||
-              error instanceof UnclosedCsvQuoteError ||
+              error instanceof CsvInputError ||
               error instanceof UnknownFormatError
             )
               return page;

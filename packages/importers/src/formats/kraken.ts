@@ -6,7 +6,7 @@ import {
   type Timestamp,
 } from '@svdt/domain';
 import { normalizeTicker } from '../assets';
-import type { CsvTable } from '../csv';
+import { assertUniqueColumns, type CsvTable } from '../csv';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from '../types';
 import { parseAmount, parseAmountOrZero, parseTimestamp } from '../values';
 
@@ -78,6 +78,9 @@ interface Row {
   fee: Decimal;
 }
 
+const krakenRequiredColumns = ['refid', 'time', 'type', 'asset', 'amount', 'fee'];
+const krakenColumns = new Set([...krakenRequiredColumns, 'txid', 'subtype']);
+
 export const krakenLedgersCsv: CsvImporter = {
   id: 'kraken.ledgers.csv.v1',
   name: 'Kraken ledgers (CSV)',
@@ -92,8 +95,9 @@ export const krakenLedgersCsv: CsvImporter = {
     notes:
       'Margin, rollover and futures settlement are not supported yet. Needs anonymized real exports before enabling.',
   },
-  requiredColumns: ['refid', 'time', 'type', 'asset', 'amount', 'fee'],
+  requiredColumns: krakenRequiredColumns,
   parse(table: CsvTable, ctx: ImportContext): ImportResult {
+    assertUniqueColumns(table, krakenColumns, 'Kraken');
     const events: LedgerEvent[] = [];
     const warnings: ImportWarning[] = [];
     const accountId = ctx.accountId;

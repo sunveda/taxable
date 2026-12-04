@@ -436,6 +436,44 @@ describe('Coinbase', () => {
   });
 });
 
+describe.each([
+  {
+    format: 'Kraken',
+    columns: 'txid,refid,time,type,subtype,asset,amount,fee',
+    row: 'L1,D1,2025-01-01 00:00:00,deposit,,ETH,2,0',
+    extra: 'balance',
+  },
+  {
+    format: 'Japanese industry standard',
+    columns: '取引日時,取引種別,増加通貨名,増加数量,減少通貨名,減少数量,手数料通貨,手数料数量',
+    row: '2025/01/01 12:00:00,受取,ETH,2,,,,',
+    extra: '備考',
+  },
+  {
+    format: 'bitFlyer',
+    columns:
+      '取引日時,取引種別,通貨1,通貨1数量,通貨2,通貨2数量,通貨,手数料,手数料(JPY),通貨1の対円レート,備考',
+    row: '2025/01/01 12:00:00,受取,ETH,2,,,,,,,',
+    extra: '課税区分',
+  },
+])('$format CSV headings', ({ format, columns, row, extra }) => {
+  it.each(columns.split(','))('rejects a duplicate %s before interpreting any rows', (column) => {
+    expect(() =>
+      importCsv('preamble\n' + columns + ', ' + column + ' ', { accountId: 'wallet' }),
+    ).toThrow('Duplicate ' + format + ' CSV column "' + column + '" on line 2');
+  });
+
+  it('accepts repeated unused and unnamed headings', () => {
+    const result = importCsv(columns + ',' + extra + ',' + extra + ',,\n' + row + ',a,b,,', {
+      accountId: 'wallet',
+    });
+    expect(result.events).toMatchObject([
+      { kind: 'external_deposit', received: { quantity: '2' } },
+    ]);
+    expect(result.warnings).toEqual([]);
+  });
+});
+
 describe('Kraken ledgers', () => {
   const csv = [
     '"txid","refid","time","type","subtype","aclass","asset","wallet","amount","fee","balance"',
