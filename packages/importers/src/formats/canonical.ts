@@ -189,7 +189,7 @@ export const canonicalCsv = {
         if (unused?.length) {
           warn(
             'unrecognized_row',
-            `A ${kind} row cannot record ${unused.join(', ')}. Check the transaction type and the populated columns.`,
+            `This ${kind} row cannot record ${unused.join(', ')}. Check the transaction type and the populated columns.`,
           );
           continue;
         }
