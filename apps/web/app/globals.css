@@ -660,6 +660,11 @@ code {
   overflow-x: auto;
 }
 
+.verification-commands {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .figure-id {
   overflow-wrap: anywhere;
 }

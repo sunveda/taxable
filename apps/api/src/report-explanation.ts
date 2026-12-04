@@ -107,6 +107,11 @@ export const FigureExplanation = z
   })
   .openapi('SavedFigureExplanation');
 
+export function matchingRulePack({ id, version }: { id: string; version: string }) {
+  const pack = id === 'us' || id === 'jp' ? getRulePack(id) : undefined;
+  return pack?.version === version ? pack : undefined;
+}
+
 /** Follow references from the verified output. Never rerun the engine to explain an archived figure. */
 export function explainSavedFigure(
   raw: unknown,
@@ -161,9 +166,7 @@ export function explainSavedFigure(
     eventIds.add(m.withdrawalId);
     eventIds.add(m.depositId);
   }
-  const packId = report.rulePack.id;
-  const pack = packId === 'us' || packId === 'jp' ? getRulePack(packId) : undefined;
-  const versionedPack = pack?.version === report.rulePack.version ? pack : undefined;
+  const versionedPack = matchingRulePack(report.rulePack);
   if (form && versionedPack) ruleIds.add(versionedPack.reportRounding.rule);
   return {
     reportId,

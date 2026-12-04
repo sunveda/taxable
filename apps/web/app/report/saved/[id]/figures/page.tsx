@@ -7,6 +7,7 @@ import {
   type ArchivedSourceRows,
   type Calculation,
 } from '../../../../../lib/api-types';
+import { savedReportFilename, sourceEvidenceFilename } from '../download-filenames';
 import { getSession } from '../../../../../lib/session';
 import { t } from '../../../../../lib/i18n';
 import { AverageBasisEvidence } from '../../../average-basis';
@@ -79,7 +80,13 @@ export default async function SavedFigures({
   if (event && sourceRef?.archivedSourceHref)
     source = await backend.savedSource(userId, id, event).catch(() => null);
   const disposal = figure.disposal;
-  const selectedSource = source?.eventId === event ? source : null;
+  const selectedSource =
+    source &&
+    source.eventId === event &&
+    typeof source.sha256 === 'string' &&
+    snapshotIdPattern.test(source.sha256)
+      ? source
+      : null;
   return (
     <>
       {header}
@@ -209,6 +216,26 @@ export default async function SavedFigures({
               <p>
                 SHA-256 <code className="figure-id">{selectedSource.sha256}</code>
               </p>
+              <details>
+                <summary>{tr.verifyOffline}</summary>
+                <p>
+                  <a href={`/report/saved/${id}/download?verify=1`}>
+                    {tr.downloadVerificationReport}
+                  </a>
+                </p>
+                <p>{tr.verifyOfflineFiles}</p>
+                <pre className="verification-commands">
+                  <code>
+                    {[
+                      'files="$HOME/Downloads"',
+                      'csv="$files/original.csv"',
+                      `evidence="$files/${sourceEvidenceFilename(id, selectedSource.eventId, figure.path)}"`,
+                      `report="$files/${savedReportFilename(id)}"`,
+                      `pnpm --filter @svdt/api --silent report check-evidence "$evidence" "$report" "$csv" ${id} ${selectedSource.sha256}`,
+                    ].join('\n')}
+                  </code>
+                </pre>
+              </details>
             </>
           ) : (
             <p role="alert">{tr.sourceError}</p>

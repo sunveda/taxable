@@ -15,6 +15,7 @@ export {
   type TransferMatch,
 } from './match-transfers';
 export {
+  findHeaderIndex,
   parseCsvRecords,
   toTable,
   InvalidCsvQuoteError,

@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { sourceEvidenceFilename } from '../download-filenames';
 import { selectFigure } from '@svdt/tax-engine/figure-path';
 import { ApiError, snapshotIdPattern } from '../../../../../lib/api-types';
 import { getBackend } from '../../../../../lib/backend';
@@ -54,14 +54,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     }
     const source = await backend.savedSource(session.userId, reportId, eventId);
     if (source.eventId !== eventId) return new Response(unavailable, { status: 502, headers });
-    const selection = figure ? JSON.stringify([eventId, figure.path]) : eventId;
-    const selectionHash = createHash('sha256').update(selection).digest('hex').slice(0, 12);
     return Response.json(
       { ...source, reportId, figure },
       {
         headers: {
           ...headers,
-          'Content-Disposition': `attachment; filename="svdt-source-${reportId.slice(0, 12)}-${selectionHash}.json"`,
+          'Content-Disposition': `attachment; filename="${sourceEvidenceFilename(reportId, eventId, figure?.path)}"`,
         },
       },
     );

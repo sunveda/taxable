@@ -14,7 +14,7 @@ In `valuations.csv`, use `recordId` to find a disposal or income row. Each dispo
 
 ## Check a saved file
 
-From the repository root, run the offline report command. Give it the report ID you retained separately when you want to check that the file belongs to that specific calculation.
+From the repository root, run the offline report command. Give it the report ID you retained separately when you want to check that the file belongs to that specific calculation. For an accountant ZIP, extract it first. The bilingual README includes the command for checking the extracted `calculation.json` when the report has a v1 manifest.
 
 ```sh
 pnpm --filter @svdt/api --silent report verify original.json "$expected_report_id"
@@ -125,3 +125,33 @@ Partners can call `POST /v1/users/{userId}/calculations/{beforeId}/preview` with
 ### Download a transaction’s archived CSV rows
 
 In **Saved figures and evidence**, open **CSV rows at time of save** for a supporting transaction. **Download archived CSV rows (JSON)** saves the selected figure’s path, exact value and unit alongside the report ID, event ID, import ID, source filename and SHA-256, original headers, and recorded rows with their physical line numbers. The figure also includes the saved rule-pack version and status, rule IDs and any matching citations. A historical rule without a matching citation retains its ID and a null citation. The figure lists each linked source event ID and whether the saved explanation has an archive reference for it. The file contains the CSV cells for the selected event. The transaction ID above the CSV rows links back to its entry in the source list. From there, open another transaction to inspect or download its cells. A transaction supporting several figures can be downloaded separately for each figure. The SHA-256 identifies the original source file.
+
+On the archived CSV rows screen, expand **Verify the evidence offline** to download the matching calculation and get a single command with both JSON download filenames, the selected report ID and the archived CSV checksum. This download checks the archived calculation against the selected report ID before sending the JSON. If the check fails, the page returns an error. The ordinary JSON download in **Saved reports** still provides the stored bytes for inspection. Set the folder and original CSV path for your machine.
+
+The combined check takes the figure evidence, saved calculation, original CSV, expected report ID and an optional expected CSV checksum. Run it from the repository root.
+
+```sh
+pnpm --filter @svdt/api --silent report check-evidence evidence.json report.json original.csv EXPECTED_REPORT_ID EXPECTED_CSV_SHA256
+```
+
+Use the report ID and CSV SHA-256 from the saved figure page or from your own records. Including the checksum detects a replacement CSV even if its accompanying evidence lists the replacement’s checksum. Existing four-argument commands compare the CSV with the checksum inside the evidence file. A successful check prints a single JSON object with the figure path, value, unit, report and transaction IDs, original CSV SHA-256, checked row count and the physical start line of each checked record (`recordStartLines`). Any mismatch exits nonzero and leaves standard output empty.
+
+To check the original CSV against a downloaded evidence file, run this command offline from the repository root. Pass the original export, including its encoding and line endings.
+
+```sh
+pnpm --filter @svdt/api --silent report check-source-csv evidence.json original.csv
+```
+
+The command prints the matching SHA-256, the number of checked rows and their one-based physical start lines in file order. For example, `"recordStartLines": [4, 7]` points to the two records beginning on lines 4 and 7. A quoted field can span multiple physical lines. Each newly imported Kraken staking reward points to its own record, even when rewards share a reference ID. A trade can point to several records. Existing archives keep the line references recorded at the time of saving. It exits with a failure if the file bytes, positional headers, record start lines or listed cells differ. It works with event-only and figure-linked downloads. Its scope is the supplied CSV and the rows listed in the evidence. To verify the saved calculation, use the separate report verification command with an independently retained report ID.
+
+Use the saved calculation JSON to check the figure in an evidence download.
+
+```sh
+pnpm --filter @svdt/api --silent report check-figure evidence.json report.json
+```
+
+This verifies the calculation’s content hash and report ID, finds the figure by its recorded path, compares its exact value and unit, and follows the saved transaction history to check that the selected event supports that figure. If the download includes a rule-pack identity, rule IDs or linked transaction IDs, the command checks those too. Success prints the report ID, event ID, path, value and unit. Earlier event-only downloads can still use `check-source-csv`.
+
+For Form 8949, the matching installed rule pack supplies the rounding rule. If an older download lists an additional rule that the saved calculation alone cannot confirm, the command exits with the required pack ID and version. Earlier downloads that omit a rule list still support the amount and transaction checks.
+
+Archive availability flags and citation text come from outside the calculation JSON. Use `check-source-csv` to check the listed raw cells against the original CSV, and `verify` with an independently retained report ID to confirm the expected calculation.
