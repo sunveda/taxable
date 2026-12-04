@@ -72,7 +72,7 @@ A balance warning that identifies a wallet links to its transactions from the Ov
 
 When the list is filtered, **Matching transactions (JSON)** and **Matching transactions (CSV)** download every matching row across pages. For example, `GET /v1/users/{userId}/ledger-export/selection?account=wallet&kind=income&format=csv` exports that source account’s income. Any one of the three filters is sufficient. The JSON selection uses `svdt-transaction-selection-v1` and contains the applied filters, normalized events and their import IDs. Clear the filters to download the full archive with import metadata and correction history.
 
-The JSON archive contains the format identifier `svdt-ledger-v1`, normalized events, source import metadata and the correction history in application order. Join an event row’s `importId` to `imports[].id` before using its source line reference. Monetary amounts and quantities are decimal strings. The [JSON Schema](../../apps/web/public/schemas/ledger-export-v1.schema.json) describes each of the six event types. The separate calculation download contains derived lots and report figures for the selected year.
+The JSON archive contains the format identifier `svdt-ledger-v1`, normalized events, source import metadata and the correction history in application order. Join an event row’s `importId` to `imports[].id` to find the source filename for its line reference. Monetary amounts and quantities are decimal strings. The [JSON Schema](../../apps/web/public/schemas/ledger-export-v1.schema.json) describes each of the six event types. The separate calculation download contains derived lots and report figures for the selected year.
 
 The CSV uses the v1 import columns plus these export fields.
 

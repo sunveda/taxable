@@ -4,6 +4,7 @@ import {
   compareWarningLines,
   importCsv as parseCsv,
   generatedWithdrawalFees,
+  ledgerExportEvents,
   ledgerExportFormat,
   parseBrokerStatement,
   writeLedgerCsv,
@@ -400,7 +401,7 @@ export const demoBackend: Backend = {
         ? writeLedgerCsv(events)
         : JSON.stringify({
             format: ledgerExportFormat,
-            events,
+            events: ledgerExportEvents(events),
             imports: (await demoBackend.listImports(userId)).map(
               ({ upserted: _upserted, ...archiveReceipt }) => archiveReceipt,
             ),

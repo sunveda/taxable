@@ -9,6 +9,7 @@ import {
 } from '@svdt/db';
 import type { LedgerEventFilters } from '@svdt/domain';
 import {
+  ledgerExportEvents,
   ledgerExportFormat,
   ledgerSelectionFormat,
   writeLedgerSelection,
@@ -170,7 +171,12 @@ export async function exportLedger(
         ({ upserted: _upserted, ...archiveReceipt }) => archiveReceipt,
       );
       const overrides = await listOverrides(tx, tenantId, userId);
-      return JSON.stringify({ format: ledgerExportFormat, events, imports, overrides });
+      return JSON.stringify({
+        format: ledgerExportFormat,
+        events: ledgerExportEvents(events),
+        imports,
+        overrides,
+      });
     },
     { isolationLevel: 'repeatable read', accessMode: 'read only' },
   );

@@ -112,6 +112,7 @@ export {
 } from './broker-statement';
 
 export {
+  ledgerExportEvents,
   ledgerExportFormat,
   ledgerSelectionFormat,
   writeLedgerSelection,

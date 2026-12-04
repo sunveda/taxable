@@ -13,6 +13,18 @@ export interface LedgerExportRow {
 export const ledgerExportFormat = 'svdt-ledger-v1';
 export const ledgerTextEncoding = 'apostrophe-v1';
 export const ledgerSelectionFormat = 'svdt-transaction-selection-v1';
+/** Project transaction list rows onto the published archive and selection event schema. */
+export function ledgerExportEvents(rows: readonly LedgerExportRow[]): LedgerExportRow[] {
+  return rows.map(({ id, accountName, importId, importerId, occurredAt, event }) => ({
+    id,
+    accountName,
+    importId,
+    importerId,
+    occurredAt,
+    event,
+  }));
+}
+
 export function writeLedgerSelection(
   events: readonly LedgerExportRow[],
   filters: LedgerEventFilters,
@@ -20,14 +32,7 @@ export function writeLedgerSelection(
   return JSON.stringify({
     format: ledgerSelectionFormat,
     filters,
-    events: events.map(({ id, accountName, importId, importerId, occurredAt, event }) => ({
-      id,
-      accountName,
-      importId,
-      importerId,
-      occurredAt,
-      event,
-    })),
+    events: ledgerExportEvents(events),
   });
 }
 

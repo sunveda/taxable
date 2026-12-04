@@ -1707,6 +1707,7 @@ describe('open ledger export', () => {
     const raw = await response.json();
     expect(raw).not.toHaveProperty('imports.0.upserted');
     const archive = LedgerExport.parse(raw);
+    expect(raw).toEqual(archive);
     expect(archive.events).toHaveLength(1004);
     expect(archive.events[0]).toMatchObject({
       accountName: 'history',
