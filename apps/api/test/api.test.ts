@@ -2423,12 +2423,15 @@ describe('saved calculation history', () => {
   });
 
   it.each([
-    [',USD,,', 'invalid_number'],
-    ['3000,USD,,,unexpected', 'unrecognized_row'],
-  ] as const)('retains the withdrawal and fee on %s', async (fields, code) => {
+    [',USD,,', 'invalid_number', ''],
+    ['3000,USD,,,unexpected', 'unrecognized_row', ''],
+    ['3000,USD,,,svdt-ledger-v2', 'unrecognized_row', ',ledger_format'],
+    ['3000,USD,,,future-encoding', 'unrecognized_row', ',text_encoding'],
+  ] as const)('retains the withdrawal and fee on %s', async (fields, code, extraHeader) => {
     const owner = await newUser();
     const header =
-      'timestamp,type,id,sent_asset,sent_quantity,value,value_currency,fee_asset,fee_quantity';
+      'timestamp,type,id,sent_asset,sent_quantity,value,value_currency,fee_asset,fee_quantity' +
+      extraHeader;
     const original = '2025-02-01T00:00:00Z,withdrawal,out,ETH,1,2500,USD,BTC,0.001';
     const upload = (rows: string[]) => importCsv(owner, [header, ...rows].join('\n'), 'wallet');
     await upload([original]);

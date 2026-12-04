@@ -1,6 +1,6 @@
 import type { LedgerEvent } from '@svdt/domain';
 import { describe, expect, it } from 'vitest';
-import { importCsv, parseCsvRecords, writeLedgerCsv } from '../src';
+import { generatedWithdrawalFees, importCsv, parseCsvRecords, writeLedgerCsv } from '../src';
 
 const timestamp = '2024-01-01T00:00:00Z';
 const common = { sourceRef: 'line 4', timestamp };
@@ -78,6 +78,50 @@ describe('portable ledger CSV', () => {
       events.map(({ sourceRef: _source, ...e }) => e),
     );
     expect(result.events[0]?.sourceRef).toBe('line 2');
+  });
+
+  it('checks declared format and text encoding before restoring any event', () => {
+    const header =
+      'timestamp,type,id,received_asset,received_quantity,account,ledger_format,text_encoding';
+    const row = (id: string, format: string, encoding: string) =>
+      [timestamp, 'deposit', id, 'eip155:1/token:Case', '1', "'=vault", format, encoding].join(',');
+    const result = importCsv(
+      [
+        header,
+        row('coinbase:source:bad-format', 'svdt-ledger-v2', 'apostrophe-v1'),
+        row('coinbase:source:bad-encoding', 'svdt-ledger-v1', 'future-encoding'),
+        row('coinbase:source:good', 'svdt-ledger-v1', 'apostrophe-v1'),
+        row('plain', '', ''),
+      ].join('\n'),
+      { accountId: 'restore' },
+    );
+    expect(result.warnings.map(({ line, code, message }) => [line, code, message])).toEqual([
+      [2, 'unrecognized_row', expect.stringContaining('ledger_format')],
+      [3, 'unrecognized_row', expect.stringContaining('text_encoding')],
+    ]);
+    expect(result.events).toMatchObject([
+      {
+        id: 'coinbase:source:good',
+        accountId: '=vault',
+        received: { asset: 'eip155:1/token:Case' },
+      },
+      { id: 'canonical:restore:plain', accountId: "'=vault" },
+    ]);
+    expect(result.stats).toEqual({ rows: 4, imported: 2, skipped: 0 });
+  });
+
+  it('can still identify a fee historically generated from a now-unsupported marker', () => {
+    const csv =
+      'timestamp,type,id,sent_asset,sent_quantity,fee_asset,fee_quantity,ledger_format\n' +
+      timestamp +
+      ',withdrawal,out,ETH,1,ETH,0.1,older-custom-format';
+    expect(importCsv(csv, { accountId: 'wallet' }).events).toEqual([]);
+    expect([
+      ...generatedWithdrawalFees(
+        Uint8Array.from(csv, (char) => char.charCodeAt(0)),
+        'wallet',
+      ),
+    ]).toEqual([['line 2', 'canonical:wallet:out:fee']]);
   });
 
   it('reads explicit fiat denominations on all four money fields without changing asset identity', () => {

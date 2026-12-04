@@ -11,6 +11,7 @@ export interface LedgerExportRow {
 }
 
 export const ledgerExportFormat = 'svdt-ledger-v1';
+export const ledgerTextEncoding = 'apostrophe-v1';
 export const ledgerSelectionFormat = 'svdt-transaction-selection-v1';
 export function writeLedgerSelection(
   events: readonly LedgerExportRow[],
@@ -88,7 +89,7 @@ function eventRow({ event, importerId, importId, accountName }: LedgerExportRow)
     importer_id: importerId,
     source_ref: event.sourceRef ?? '',
     ledger_format: ledgerExportFormat,
-    text_encoding: 'apostrophe-v1',
+    text_encoding: ledgerTextEncoding,
   };
   if ('sent' in event) setAmount(row, 'sent', event.sent);
   if ('received' in event) {
