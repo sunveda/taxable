@@ -1,6 +1,6 @@
 import type { AssetAmount, Decimal, IncomeType, LedgerEvent } from '@svdt/domain';
 import { isFiatTicker, normalizeTicker } from '../assets';
-import type { CsvTable } from '../csv';
+import { normalizeHeader, type CsvTable } from '../csv';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from '../types';
 import { parseAmountOrZero, parseTimestamp, RowIds } from '../values';
 import { countLines } from './canonical';
@@ -210,6 +210,25 @@ export const jpIndustryStandardCsv: CsvImporter = {
   },
 };
 
+function isAssetLockRemark(remark: string | undefined): boolean {
+  return (
+    remark === 'AssetLock Start' || remark === 'AssetLock End' || remark === 'AssetLock Cancel'
+  );
+}
+
+/** Identify older normalized events from their retained bitFlyer source evidence. */
+export function bitflyerAssetLockLines(
+  importerId: string | undefined,
+  source: { header: string[]; rows: { line: number; fields: string[] }[] },
+): number[] {
+  if (importerId !== bitflyerCsv.id) return [];
+  const column = source.header.findIndex((name) => normalizeHeader(name) === '備考');
+  if (column < 0) return [];
+  return source.rows
+    .filter(({ fields }) => isAssetLockRemark(fields[column]?.trim()))
+    .map(({ line }) => line);
+}
+
 /**
  * bitFlyer 取引履歴 (TradeHistory_*.csv). 13-column version, or 15 columns with
  * 手数料(JPY) and 課税区分:
@@ -242,11 +261,7 @@ export const bitflyerCsv: CsvImporter = {
 
     for (const { line, cells } of table.rows) {
       const remark = cells['備考'];
-      if (
-        remark === 'AssetLock Start' ||
-        remark === 'AssetLock End' ||
-        remark === 'AssetLock Cancel'
-      ) {
+      if (isAssetLockRemark(remark)) {
         warnings.push({
           line,
           code: 'unsupported_type',

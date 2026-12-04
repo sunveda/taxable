@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { importCsv } from '../src';
+import { bitflyerAssetLockLines, importCsv } from '../src';
 
 /**
  * SYNTHETIC fixtures: hand-written from the documented headers (see each importer's
@@ -670,6 +670,24 @@ describe('Japan: 業界標準フォーマット', () => {
 });
 
 describe('Japan: bitFlyer', () => {
+  it('checks retained physical rows using the original importer and first remarks column', () => {
+    const source = {
+      header: ['取引種別', ' 備考 ', '備考'],
+      rows: [
+        { line: 4, fields: ['送付', ' AssetLock Start ', ''] },
+        { line: 7, fields: ['受取', 'AssetLock End inquiry', 'AssetLock End'] },
+        { line: 8, fields: ['AssetLock Cancel'] },
+        { line: 11, fields: ['受取', 'AssetLock End', ''] },
+      ],
+    };
+    expect(bitflyerAssetLockLines('bitflyer.trade-history.csv.v1', source)).toEqual([4, 11]);
+    expect(bitflyerAssetLockLines('svdt.canonical.v1', source)).toEqual([]);
+    expect(bitflyerAssetLockLines(undefined, source)).toEqual([]);
+    expect(
+      bitflyerAssetLockLines('bitflyer.trade-history.csv.v1', { ...source, header: ['メモ'] }),
+    ).toEqual([]);
+  });
+
   it('holds exact AssetLock remarks for review and keeps ordinary rows in a mixed export', () => {
     const result = importCsv(
       [

@@ -112,6 +112,8 @@ const ja = {
     missing: '取込元の取引が見つかりませんでした。',
     sourceLines: (lines: string) => `${lines} 行目`,
     originalRows: '元のCSV行',
+    assetLockReview: (line: number) =>
+      `CSVの${line}行目はbitFlyerのアセットロックによる移転です。この台帳の分類と手数料を確認してください。`,
     csvLine: '行番号',
     csvColumn: (n: number) => `列 ${n}`,
     sourceUnavailable: 'この取引に対応する元のCSV行を表示できません。',
@@ -506,6 +508,8 @@ const en: Dict = {
     missing: 'This source transaction could not be found.',
     sourceLines: (lines: string) => `Line${lines.includes(',') ? 's' : ''} ${lines}`,
     originalRows: 'Original CSV rows',
+    assetLockReview: (line: number) =>
+      `CSV line ${line} records a bitFlyer AssetLock movement. Review the ledger classification and any fee.`,
     csvLine: 'Line',
     csvColumn: (n: number) => `Column ${n}`,
     sourceUnavailable: 'Original CSV rows are unavailable for this transaction.',

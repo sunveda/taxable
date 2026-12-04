@@ -41,7 +41,7 @@ describe('saved source evidence download', () => {
   });
 
   it('exports all archived rows with their source and report identities', async () => {
-    savedSource.mockResolvedValue(source);
+    savedSource.mockResolvedValue({ ...source, importerId: 'kraken.ledgers.csv.v1' });
     const response = await download(reportId, query);
     expect(savedSource).toHaveBeenCalledWith('owner', reportId, source.eventId);
     expect(response.status).toBe(200);

@@ -1386,6 +1386,7 @@ export function createApp(database: Database) {
         {
           eventId,
           importId: reference.importId,
+          importerId: source.importerId,
           filename: source.filename,
           sha256: source.sha256,
           sourceRows: rows,
