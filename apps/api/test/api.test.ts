@@ -1851,6 +1851,65 @@ describe('saved calculation history', () => {
     expect(invalidDownload.headers.get('Content-Disposition')).toBeNull();
   });
 
+  it('archives the stated fiat value and physical row of a Coinbase reward from a mixed upload', async () => {
+    const owner = await newUser();
+    const header =
+      'ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Subtotal,Notes';
+    const csv = [
+      '"export\rnotes"',
+      header,
+      'bad,2025-01-09T00:00:00Z,Convert,,1,USD,10,"Converted 0,25 ETH to 1 BTC"',
+      'bad-value,2025-01-10T00:00:00Z,Rewards Income,ETH,1,USD,"1,25",',
+      'split-amount,2025-01-10T01:00:00Z,Rewards Income,ETH,1,USD,1$2.50,',
+      'valid,2025-01-11T00:00:00Z,Rewards Income,ETH,2,fiat:USD,"1,234.50",',
+    ].join('\r\n');
+    const uploaded = await importCsv(owner, csv);
+    expect(uploaded.status).toBe(201);
+    const receipt = ImportSchema.parse(await uploaded.json());
+    expect(receipt.upserted).toBe(1);
+    expect(receipt.warnings.map(({ line, code }) => [line, code])).toEqual([
+      [4, 'invalid_number'],
+      [5, 'invalid_number'],
+      [6, 'invalid_number'],
+    ]);
+
+    const path = `/v1/users/${owner}/calculations`;
+    const settings = { jurisdiction: 'us', taxYear: 2025 };
+    const report = await (await call('POST', path, { json: settings })).json();
+    expect(CalculationSchema.parse(report).income).toMatchObject([{ value: '1234.5' }]);
+    const reportId = verifyReport(report).provenance.reportId;
+    expect(
+      (await call('POST', path, { json: { ...settings, archiveReportId: reportId } })).status,
+    ).toBe(200);
+    const figure = FigureExplanation.parse(
+      await (await call('GET', path + '/' + reportId + '/explain?path=/income/0/value')).json(),
+    );
+    const [source] = figure.sourceTransactions;
+    expect(source?.eventId).toBe('coinbase:coinbase:valid');
+    const saved = await call('GET', source!.archivedSourceHref!);
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({
+      importId: receipt.importId,
+      sourceRows: {
+        rows: [
+          {
+            line: 7,
+            fields: [
+              'valid',
+              '2025-01-11T00:00:00Z',
+              'Rewards Income',
+              'ETH',
+              '2',
+              'fiat:USD',
+              '1,234.50',
+              '',
+            ],
+          },
+        ],
+      },
+    });
+  });
+
   it('opens the original Kraken reward row from a saved income figure after a corrected import', async () => {
     const owner = await newUser();
     const header = 'txid,refid,time,type,asset,amount,fee';

@@ -1,8 +1,8 @@
-import type { AssetAmount, LedgerEvent } from '@svdt/domain';
+import { fiatCurrency, type AssetAmount, type LedgerEvent } from '@svdt/domain';
 import { isFiatTicker, normalizeTicker } from '../assets';
 import type { CsvTable } from '../csv';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from '../types';
-import { parseAmount, parseTimestamp, RowIds } from '../values';
+import { parseAmount, parseAmountOrZero, parseTimestamp, RowIds } from '../values';
 import { countLines } from './canonical';
 
 /**
@@ -45,7 +45,14 @@ const INTERNAL = new Set([
   'retail eth2 deprecation',
 ]);
 
-const CONVERT_NOTE = /Converted\s+([\d.,]+)\s+(\S+)\s+to\s+([\d.,]+)\s+(\S+)/i;
+const CONVERT_NOTE = /\bConverted\s+(\S+)\s+(\S+)\s+to\s+(\S+)\s+(\S+)/i;
+const CONVERT_QUANTITY = /^(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)$/;
+
+function conversionQuantity(raw: string) {
+  if (!CONVERT_QUANTITY.test(raw)) return null;
+  const quantity = parseAmount(raw);
+  return quantity?.greaterThan(0) ? quantity : null;
+}
 
 export const coinbaseCsv: CsvImporter = {
   id: 'coinbase.transactions.csv.v2',
@@ -92,34 +99,46 @@ export const coinbaseCsv: CsvImporter = {
       const priceCurrency = (cells['Price Currency'] ?? '').trim();
       const price = parseAmount(cells['Price at Transaction']);
       const subtotal = parseAmount(cells['Subtotal'])?.abs() ?? null;
-      const fees = parseAmount(cells['Fees and/or Spread'])?.abs() ?? null;
       if (!qty) return warn('invalid_number', 'Quantity Transacted is missing or not a number.');
       const id = cells['ID'] ? `coinbase:${accountId}:${cells['ID']}` : rowIds.next(cells);
       const sourceRef = `line ${line}`;
 
       // Market value of the row in the price currency, when that is fiat.
       const rowValue = subtotal ?? (price ? qty.times(price) : null);
-      const valued = (a: AssetAmount): AssetAmount =>
-        rowValue && isFiatTicker(priceCurrency)
-          ? { ...a, value: { amount: rowValue.toFixed(), currency: priceCurrency.toUpperCase() } }
-          : a;
-      const feeAmount: AssetAmount | undefined =
-        fees && !fees.isZero() && priceCurrency
-          ? { asset: normalizeTicker(priceCurrency), quantity: fees.toFixed() }
-          : undefined;
-      const feePart = feeAmount ? { fee: feeAmount } : {};
       const base = { asset, quantity: qty.toFixed() };
 
       if (INTERNAL.has(t) || ((t === 'deposit' || t === 'withdrawal') && isFiatTicker(assetRaw))) {
         skipped++;
         return;
       }
-      if (BUY.has(t) || SELL.has(t)) {
-        if (!rowValue || !priceCurrency)
-          return warn('invalid_number', `${type} row has no Subtotal or price.`);
+      const isBuy = BUY.has(t);
+      const isBuyOrSell = isBuy || SELL.has(t);
+      let fee: AssetAmount | undefined;
+      if (isBuyOrSell || t === 'convert') {
+        const fees = parseAmountOrZero(cells['Fees and/or Spread']);
+        if (!fees) return warn('invalid_number', 'Fees and/or Spread is not a number.');
+        if (!fees.isZero()) {
+          if (!priceCurrency)
+            return warn('invalid_number', 'A nonzero Fees and/or Spread needs a Price Currency.');
+          fee = { asset: normalizeTicker(priceCurrency), quantity: fees.abs().toFixed() };
+        }
+      }
+      const feePart = fee ? { fee } : {};
+      if (isBuyOrSell) {
+        if (qty.isZero()) return warn('invalid_number', 'Quantity Transacted must be nonzero.');
+        if (!priceCurrency) return warn('invalid_number', `${type} row needs a Price Currency.`);
+        if (cells['Subtotal'] && !subtotal)
+          return warn('invalid_number', 'Subtotal is not a number.');
+        if (!rowValue || !rowValue.greaterThan(0))
+          return warn(
+            'invalid_number',
+            subtotal
+              ? 'Subtotal must be nonzero.'
+              : 'A blank Subtotal needs a positive Price at Transaction.',
+          );
         const counter = { asset: normalizeTicker(priceCurrency), quantity: rowValue.toFixed() };
         events.push(
-          BUY.has(t)
+          isBuy
             ? {
                 kind: 'trade',
                 id,
@@ -143,14 +162,45 @@ export const coinbaseCsv: CsvImporter = {
         );
         return;
       }
+      const incomeType = STAKING.has(t)
+        ? 'staking'
+        : REWARD.has(t)
+          ? 'other'
+          : AIRDROP.has(t)
+            ? 'airdrop'
+            : null;
+      const isWithdrawal = t === 'send' || t === 'withdrawal';
+      const isDeposit = t === 'receive' || t === 'deposit';
+      if (!incomeType && !isWithdrawal && !isDeposit && t !== 'convert')
+        return warn(
+          'unknown_type',
+          `Unknown Coinbase transaction type "${type}"; row not imported.`,
+        );
+
+      const fiatQuote = fiatCurrency(normalizeTicker(priceCurrency));
+      if (fiatQuote) {
+        if (cells['Subtotal'] && !subtotal)
+          return warn('invalid_number', 'Subtotal is not a number.');
+        if (!subtotal && cells['Price at Transaction'] && (!price || price.isNegative()))
+          return warn('invalid_number', 'Price at Transaction must be a non-negative number.');
+      }
+      const valued = (a: AssetAmount): AssetAmount =>
+        rowValue && fiatQuote
+          ? { ...a, value: { amount: rowValue.toFixed(), currency: fiatQuote } }
+          : a;
       if (t === 'convert') {
         const m = CONVERT_NOTE.exec(cells['Notes'] ?? '');
-        const sentQty = m ? parseAmount(m[1]) : null;
-        const recvQty = m ? parseAmount(m[3]) : null;
-        if (!m || !sentQty || !recvQty)
+        if (!m)
           return warn(
             'unrecognized_row',
             'Convert row: could not read "Converted X A to Y B" from Notes.',
+          );
+        const sentQty = conversionQuantity(m[1]!);
+        const recvQty = conversionQuantity(m[3]!);
+        if (!sentQty || !recvQty)
+          return warn(
+            'invalid_number',
+            `Convert row: the ${!sentQty ? 'sent' : 'received'} amount in Notes must be positive. Use a decimal point and commas only for thousands.`,
           );
         events.push({
           kind: 'trade',
@@ -164,7 +214,7 @@ export const coinbaseCsv: CsvImporter = {
         });
         return;
       }
-      if (t === 'send' || t === 'withdrawal') {
+      if (isWithdrawal) {
         events.push({
           kind: 'external_withdrawal',
           id,
@@ -175,7 +225,7 @@ export const coinbaseCsv: CsvImporter = {
         });
         return;
       }
-      if (t === 'receive' || t === 'deposit') {
+      if (isDeposit) {
         events.push({
           kind: 'external_deposit',
           id,
@@ -186,13 +236,6 @@ export const coinbaseCsv: CsvImporter = {
         });
         return;
       }
-      const incomeType = STAKING.has(t)
-        ? 'staking'
-        : REWARD.has(t)
-          ? 'other'
-          : AIRDROP.has(t)
-            ? 'airdrop'
-            : null;
       if (incomeType) {
         events.push({
           kind: 'income',
@@ -205,7 +248,6 @@ export const coinbaseCsv: CsvImporter = {
         });
         return;
       }
-      warn('unknown_type', `Unknown Coinbase transaction type "${type}"; row not imported.`);
     });
 
     return {

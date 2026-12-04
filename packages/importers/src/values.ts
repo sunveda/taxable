@@ -4,6 +4,9 @@ import { dec, type Decimal, type Timestamp } from '@svdt/domain';
 
 const FULL_WIDTH = /[０-９．，－＋]/g;
 
+// Commas may separate groups of three digits in the integer part of a decimal.
+const DECIMAL_CELL = /^[+-]?(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+
 function toHalfWidth(s: string): string {
   return s.replace(FULL_WIDTH, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
 }
@@ -17,10 +20,14 @@ export function parseAmount(raw: string | undefined): Decimal | null {
   let s = toHalfWidth(raw).trim();
   if (s === '') return null;
   s = s.replace(/\s+[A-Za-z]{3,5}$/, '');
-  s = s.replace(/[$¥￥€£,\s]/g, '');
-  if (/^\(.*\)$/.test(s)) s = `-${s.slice(1, -1)}`;
-  if (!/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s)) return null;
-  return dec(s.replace(/^\+/, ''));
+  // Strip one currency symbol at an edge, allowing a sign or accounting parentheses.
+  s = s.replace(/^([(+-]?\s*)[$¥￥€£]\s*|\s*[$¥￥€£](?=\s*\)?$)/u, '$1').trim();
+  if (s.startsWith('(') && s.endsWith(')')) s = `-${s.slice(1, -1).trim()}`;
+  s = s.replace(/^([+-])\s+/, '$1');
+  // Validate horizontal thousands separators with the same grouping rule as commas.
+  if (!s.includes(',')) s = s.replace(/[ \u00a0\u202f]/g, ',');
+  if (!DECIMAL_CELL.test(s)) return null;
+  return dec(s.replace(/^\+/, '').replace(/,/g, ''));
 }
 
 /** Like `parseAmount`, but an empty cell is zero. */

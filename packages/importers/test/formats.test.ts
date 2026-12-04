@@ -57,6 +57,141 @@ describe('canonical CSV', () => {
 });
 
 describe('Coinbase', () => {
+  it('uses a reported trade subtotal before a unit price and derives a value only for blank subtotals', () => {
+    const header =
+      'ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Price at Transaction,Subtotal';
+    const prefix = (id: string, type: string) => `${id},2025-01-01 00:00:00 UTC,${type},ETH`;
+    const result = importCsv(
+      [
+        header,
+        prefix('reported', 'Advanced Trade Sell') + ',-2,USD,8.9,-18.01',
+        prefix('bad-subtotal', 'Buy') + ',2,USD,9,unreadable',
+        prefix('derived', 'Buy') + ',0.125,USD,2.4,',
+        prefix('negative-price', 'Sell') + ',1,USD,-2,',
+        prefix('zero-subtotal', 'Buy') + ',1,USD,2,0',
+        prefix('zero-quantity', 'Sell') + ',0,USD,2,12',
+        prefix('bad-price', 'Buy') + ',1,USD,unreadable,',
+        prefix('reported-only', 'Sell') + ',1,USD,,3.5',
+      ].join('\n'),
+      { accountId: 'cb' },
+    );
+    expect(result.warnings.map(({ line, code }) => [line, code])).toEqual([
+      [3, 'invalid_number'],
+      [5, 'invalid_number'],
+      [6, 'invalid_number'],
+      [7, 'invalid_number'],
+      [8, 'invalid_number'],
+    ]);
+    expect(result.stats).toEqual({ rows: 8, imported: 3, skipped: 0 });
+    expect(result.events).toMatchObject([
+      { id: 'coinbase:cb:reported', received: { asset: 'fiat:USD', quantity: '18.01' } },
+      { id: 'coinbase:cb:derived', sent: { asset: 'fiat:USD', quantity: '0.3' } },
+      { id: 'coinbase:cb:reported-only', received: { asset: 'fiat:USD', quantity: '3.5' } },
+    ]);
+  });
+
+  it('reports unusable optional fiat valuations on income, movements and conversions', () => {
+    const csv = [
+      'ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Price at Transaction,Subtotal,Notes',
+      'reward,2025-01-01T00:00:00Z,Staking Income,ETH,2,USD,3,"0,25",',
+      'receive,2025-01-01T00:00:00Z,Receive,ETH,2,USD,"5,50",,',
+      'send,2025-01-01T00:00:00Z,Send,ETH,2,USD,-4,,',
+      'swap,2025-01-01T00:00:00Z,Convert,ETH,2,USD,3,nope,Converted 2 ETH to 8 SOL',
+      'subtotal,2025-01-01T00:00:00Z,Reward Income,ETH,2,USD,nope,"1,234.50",',
+      'unit,2025-01-01T00:00:00Z,Receive,ETH,2,USD,0.125,,',
+      'zero,2025-01-01T00:00:00Z,Send,ETH,2,USD,5,0,',
+      'unknown-value,2025-01-01T00:00:00Z,Reward Income,ETH,2,USD,,,',
+      'internal,2025-01-01T00:00:00Z,Pro Deposit,ETH,2,USD,nope,nope,',
+      'unknown-type,2025-01-01T00:00:00Z,New transaction,ETH,2,USD,nope,nope,',
+    ].join('\n');
+
+    const result = importCsv(csv, { accountId: 'cb' });
+    expect(result.warnings.map(({ line, code }) => [line, code])).toEqual([
+      [2, 'invalid_number'],
+      [3, 'invalid_number'],
+      [4, 'invalid_number'],
+      [5, 'invalid_number'],
+      [11, 'unknown_type'],
+    ]);
+    expect(result.stats).toEqual({ rows: 10, imported: 4, skipped: 1 });
+    expect(result.events).toMatchObject([
+      { kind: 'income', received: { value: { amount: '1234.5', currency: 'USD' } } },
+      { kind: 'external_deposit', received: { value: { amount: '0.25', currency: 'USD' } } },
+      { kind: 'external_withdrawal', sent: { value: { amount: '0', currency: 'USD' } } },
+      { kind: 'income', received: { asset: 'ETH', quantity: '2' } },
+    ]);
+    expect(result.events[3]).not.toHaveProperty('received.value');
+  });
+
+  const feeHeader =
+    'ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Subtotal,Notes,Fees and/or Spread';
+  const feeRow = (id: string, type: string, currency: string, fee: string) =>
+    [
+      id,
+      '2025-01-02 10:00:00 UTC',
+      type,
+      'ETH',
+      '1',
+      currency,
+      '20',
+      'Converted 1 ETH to 2 SOL',
+      fee,
+    ].join(',');
+
+  it.each([
+    ['Buy', 'USD', 'unreadable', 'Fees and/or Spread'],
+    ['Advanced Trade Sell', 'USD', 'unreadable', 'Fees and/or Spread'],
+    ['Convert', 'USD', 'unreadable', 'Fees and/or Spread'],
+    ['Convert', '', '0.25', 'Price Currency'],
+  ])(
+    'reports an unusable %s trade fee without losing adjacent trades',
+    (type, currency, fee, column) => {
+      const result = importCsv(
+        [
+          feeHeader,
+          feeRow('first', 'Sell', 'USD', '-0.50'),
+          feeRow('bad', type, currency, fee),
+          feeRow('last', 'Buy', 'USD', ''),
+        ].join('\n'),
+        { accountId: 'cb' },
+      );
+      expect(result.warnings).toEqual([
+        { line: 3, code: 'invalid_number', message: expect.stringContaining(column) },
+      ]);
+      expect(result.stats).toEqual({ rows: 3, imported: 2, skipped: 0 });
+      expect(result.events.map((event) => event.id)).toEqual([
+        'coinbase:cb:first',
+        'coinbase:cb:last',
+      ]);
+      expect(result.events[0]).toMatchObject({ fee: { asset: 'fiat:USD', quantity: '0.5' } });
+      expect(result.events[1]).not.toHaveProperty('fee');
+    },
+  );
+
+  it('accepts conversions with a zero or absent fee even without a price currency', () => {
+    for (const fee of ['0', '']) {
+      const result = importCsv([feeHeader, feeRow('convert', 'Convert', '', fee)].join('\n'), {
+        accountId: 'cb',
+      });
+      expect(result.warnings).toEqual([]);
+      expect(result.events[0]).toMatchObject({
+        kind: 'trade',
+        received: { asset: 'SOL', quantity: '2' },
+      });
+      expect(result.events[0]).not.toHaveProperty('fee');
+    }
+    const noFeeColumn = importCsv(
+      [
+        feeHeader.replace(',Fees and/or Spread', ''),
+        feeRow('buy', 'Buy', 'USD', '').slice(0, -1),
+      ].join('\n'),
+      { accountId: 'cb' },
+    );
+    expect(noFeeColumn.warnings).toEqual([]);
+    expect(noFeeColumn.events).toHaveLength(1);
+    expect(noFeeColumn.events[0]).not.toHaveProperty('fee');
+  });
+
   const csv = [
     'Transactions',
     'User,Jane Doe,00000000-0000-0000-0000-000000000000',
@@ -149,6 +284,41 @@ describe('Coinbase', () => {
     expect(r.events[6]).toMatchObject({ incomeType: 'airdrop' });
     expect(r.warnings.map((w) => [w.line, w.code])).toEqual([[13, 'unknown_type']]);
     expect(r.stats).toEqual({ rows: 10, imported: 7, skipped: 2 });
+  });
+
+  it('preserves precise conversion amounts and flags ambiguous or zero amounts on either leg', () => {
+    const header = 'ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Notes';
+    const row = (id: string, sent: string, received: string) =>
+      `${id},2025-01-01T00:00:00Z,Convert,ETH,1,USD,"Converted ${sent} ETH to ${received} SOL"`;
+    const result = importCsv(
+      [
+        header,
+        row('grouped', '1,234.000000000000000001', '1,234,567.25'),
+        row('comma-decimal', '0,25', '1'),
+        row('short-group', '2', '12,34'),
+        row('fraction-group', '1.23,456', '1'),
+        row('zero-sent', '0.00', '1'),
+        row('zero-received', '2', '0'),
+        row('fraction', '.5', '.002'),
+      ].join('\n'),
+      { accountId: 'cb' },
+    );
+    expect(result.events).toMatchObject([
+      {
+        id: 'coinbase:cb:grouped',
+        sent: { quantity: '1234.000000000000000001' },
+        received: { quantity: '1234567.25' },
+      },
+      { id: 'coinbase:cb:fraction', sent: { quantity: '0.5' }, received: { quantity: '0.002' } },
+    ]);
+    expect(result.warnings.map(({ line, code }) => [line, code])).toEqual([
+      [3, 'invalid_number'],
+      [4, 'invalid_number'],
+      [5, 'invalid_number'],
+      [6, 'invalid_number'],
+      [7, 'invalid_number'],
+    ]);
+    expect(result.stats).toEqual({ rows: 7, imported: 2, skipped: 0 });
   });
 });
 

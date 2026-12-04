@@ -79,6 +79,22 @@ describe('CSV parsing', () => {
     expect(warnings).toMatchObject([{ code: 'invalid_timestamp', line: 6 }]);
   });
 
+  it('reports the source line for an ambiguous quantity and imports the valid grouped quantity', () => {
+    const csv = [
+      'id,timestamp,type,received_asset,received_quantity',
+      'invalid,2025-01-01T00:00:00Z,deposit,ETH,"0,25"',
+      'valid,2025-01-01T00:00:00Z,deposit,ETH,"1,234.50"',
+    ].join('\n');
+    const { events, warnings } = importCsv(csv, { accountId: 'wallet' });
+    expect(warnings).toEqual([expect.objectContaining({ line: 2, code: 'invalid_number' })]);
+    expect(events).toEqual([
+      expect.objectContaining({
+        id: 'canonical:wallet:valid',
+        received: { asset: 'ETH', quantity: '1234.5' },
+      }),
+    ]);
+  });
+
   it('rejects files no importer recognizes', () => {
     expect(() => importCsv('foo,bar\n1,2', { accountId: 'x' })).toThrow(UnknownFormatError);
   });
@@ -88,17 +104,47 @@ describe('values', () => {
   it.each([
     ['1,234.56', '1234.56'],
     ['$1,234.56', '1234.56'],
+    ['€ 1 234.50', '1234.50'],
+    ['(1\u202f234.50 €)', '-1234.50'],
+    ['- £ 1\u00a0234', '-1234'],
+    ['￥ (１０．５)', '-10.5'],
+    ['+.5 €', '.5'],
     ['-$5.00', '-5'],
     ['¥1,000', '1000'],
     ['１２３．５', '123.5'],
     ['(12.5)', '-12.5'],
     ['0.5 USD', '0.5'],
     ['1e-8', '1e-8'],
+    ['(￥１，２３４．５０)', '-1234.5'],
+    ['+1,234.5e-2', '12.345'],
+    ['12,345,678.90 USD', '12345678.9'],
   ])('parses amount %s', (raw, expected) => {
     expect(parseAmount(raw)?.equals(expected)).toBe(true);
   });
 
-  it.each(['', 'abc', '1.2.3', '--1'])('rejects amount %j', (raw) => {
+  it.each([
+    '',
+    'abc',
+    '1.2.3',
+    '--1',
+    '0,25',
+    '０，２５',
+    '1234,567',
+    '1,,000',
+    ',123',
+    '123,',
+    '1,234.5,6',
+    '1e1,000',
+    '1$2.50',
+    '1,2€34',
+    '1 2.50',
+    '1.2 345',
+    '1e 2',
+    '1\n234',
+    '1,234 567',
+    '1 234,567',
+    '$12€',
+  ])('rejects amount %j', (raw) => {
     expect(parseAmount(raw)).toBeNull();
   });
 
