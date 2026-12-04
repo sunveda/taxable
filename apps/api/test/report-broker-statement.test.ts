@@ -3,6 +3,7 @@ import { fingerprintReport } from '@svdt/tax-engine/report-provenance';
 import { describe, expect, it } from 'vitest';
 import {
   checkBrokerStatement,
+  checkReportBrokerHistory,
   checkReportBrokerStatement,
   checkReportBrokerWorksheet,
 } from '../src/report-broker-statement';
@@ -105,6 +106,49 @@ describe('report-bound broker statement verification', () => {
     const { provenance } = fingerprintReport(payload, inputs, (text) => hash('sha256', text));
     return { ...payload, provenance };
   }
+  it('checks the complete archived history against a separately identified report', () => {
+    const oldSha = '2'.repeat(64);
+    const report = sealed({
+      unreportedSalesWorksheet: {
+        ...worksheet,
+        statementEvidence: [{ id: other, sha256: oldSha, replacedBy: id }, evidence],
+      },
+    });
+    const header = '\uFEFFid,sha256,replacedBy\r\n';
+    const oldRow = `${other},${oldSha},${id}\r\n`;
+    const currentRow = `${id},${sha256},\r\n`;
+    const history = header + oldRow + currentRow;
+    const reportId = report.provenance.reportId;
+    const check = (text: string, expectedId = reportId) =>
+      checkReportBrokerHistory(report, Buffer.from(text), expectedId);
+    expect(check(history)).toEqual({ reportId, statementsCompared: 2 });
+    expect(() => check(history, '0'.repeat(64))).toThrow();
+    for (const changed of [
+      header + oldRow,
+      history + oldRow,
+      header + currentRow + oldRow,
+      history.replace(oldSha, sha256),
+      history.replace(id + '\r\n', '\r\n'),
+      history.slice(1),
+      history.replaceAll('\r\n', '\n'),
+    ])
+      expect(() => check(changed)).toThrow('history CSV differs');
+  });
+
+  it('distinguishes empty history, unrecorded history and contradictory replacements', () => {
+    const header = Buffer.from('\uFEFFid,sha256,replacedBy\r\n');
+    function verifyHistory(selection: object) {
+      const report = sealed({ unreportedSalesWorksheet: selection });
+      return checkReportBrokerHistory(report, header, report.provenance.reportId);
+    }
+    const empty = { accountName: 'broker', statementIds: [] };
+    expect(verifyHistory({ ...empty, statementEvidence: [] }).statementsCompared).toBe(0);
+    expect(() => verifyHistory(empty)).toThrow('did not record');
+    expect(() =>
+      verifyHistory({ ...worksheet, statementEvidence: [{ ...evidence, replacedBy: other }] }),
+    ).toThrow('inconsistent');
+  });
+
   function check(selections: object, snapshot: unknown = statement) {
     const report = sealed(selections);
     return checkReportBrokerStatement(report, snapshot, csv, report.provenance.reportId, id);

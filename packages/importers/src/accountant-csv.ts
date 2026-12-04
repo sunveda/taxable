@@ -57,6 +57,12 @@ export function accountantTable<T>(rows: readonly T[], columns: readonly (keyof 
   return '\uFEFF' + lines.join('\r\n') + '\r\n';
 }
 
+export function brokerStatementHistory(
+  rows: readonly { id: string; sha256: string; replacedBy: string | null }[],
+) {
+  return accountantTable(rows, ['id', 'sha256', 'replacedBy']);
+}
+
 type ScheduleLine = Omit<BrokerStatementLine, 'saleTransactionId'> & {
   saleTransactionId?: string | undefined;
 };

@@ -1,6 +1,10 @@
 import { selectedBrokerSources } from '@svdt/domain';
 import type { ValuationSource } from '@svdt/tax-engine';
-import { accountantTable, brokerSourceSchedule } from '@svdt/importers/accountant-csv';
+import {
+  accountantTable,
+  brokerSourceSchedule,
+  brokerStatementHistory,
+} from '@svdt/importers/accountant-csv';
 import { strToU8, zip } from 'fflate';
 import { statementFileStem, statementIdPattern, type Statement } from './broker-statements';
 import type { Calculation } from './api-types';
@@ -260,6 +264,13 @@ export function accountantPackage(
           '',
           'broker-statement-evidence.csv lists each reviewed upload and its SHA-256. A blank replacedBy identifies a current statement.',
           'broker-statement-evidence.csv には確認した明細のIDと原本のSHA-256が含まれます。replacedBy が空欄の行は照合対象の明細です。',
+          ...(!demo && calc.provenance?.format === 'svdt-calculation-v1'
+            ? [
+                'To verify the correction history, set package_dir to the extracted folder and expected_report_id to the report ID you retained separately. Use the CSV directly from the ZIP.',
+                '訂正履歴を照合するには、package_dir に ZIP の展開先、expected_report_id に別途控えたレポート ID を設定し、展開した CSV をそのまま使用してください。',
+                'pnpm --filter @svdt/api --silent report check-report-broker-history "$package_dir/calculation.json" "$package_dir/broker-statement-evidence.csv" "$expected_report_id"',
+              ]
+            : []),
         ]
       : []),
   ].join('\n');
@@ -507,11 +518,9 @@ export function accountantPackage(
   const unreported = calc.unreportedSalesWorksheet;
   if (unreported) {
     if (unreported.statementEvidence) {
-      files['broker-statement-evidence.csv'] = table(unreported.statementEvidence, [
-        'id',
-        'sha256',
-        'replacedBy',
-      ]);
+      files['broker-statement-evidence.csv'] = strToU8(
+        brokerStatementHistory(unreported.statementEvidence),
+      );
     }
     const entries = unreported.entries.map((row) => ({
       accountName: unreported.accountName,

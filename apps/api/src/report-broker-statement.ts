@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { z } from '@hono/zod-openapi';
 import { selectedBrokerSources } from '@svdt/domain';
 import { checkBrokerStatementRows } from '@svdt/importers';
-import { brokerSourceSchedule } from '@svdt/importers/accountant-csv';
+import { brokerSourceSchedule, brokerStatementHistory } from '@svdt/importers/accountant-csv';
 import { verifyReport } from './report-provenance';
 import {
   BrokerStatementMeta,
@@ -78,6 +78,19 @@ function verifiedBrokerSources(report: unknown, expectedReportId: string) {
   const selected = selectedBrokerSources(sources);
   if (!selected) throw new Error('The saved correction schedule is inconsistent.');
   return { reportId: provenance.reportId, sources, selected };
+}
+
+export function checkReportBrokerHistory(
+  report: unknown,
+  history: Uint8Array,
+  expectedReportId: string,
+) {
+  const { reportId, sources } = verifiedBrokerSources(report, expectedReportId);
+  const evidence = sources.unreportedSalesWorksheet?.statementEvidence;
+  if (!evidence) throw new Error('This report did not record a broker statement history.');
+  if (!Buffer.from(brokerStatementHistory(evidence)).equals(history))
+    throw new Error('The broker statement history CSV differs from the saved worksheet.');
+  return { reportId, statementsCompared: evidence.length };
 }
 
 type VerifiedSources = ReturnType<typeof verifiedBrokerSources>;
