@@ -76,7 +76,9 @@ export const LedgerExport = z
         event,
       }),
     ),
-    imports: z.array(ImportListSchema.shape.data.element.extend({ id: z.string() })),
+    imports: z.array(
+      ImportListSchema.shape.data.element.omit({ upserted: true }).extend({ id: z.string() }),
+    ),
     overrides: z.array(
       OverrideSchema.extend({
         id: z.string(),
@@ -164,7 +166,9 @@ export async function exportLedger(
       const events = await listEvents(tx, tenantId, userId, filters ?? {});
       if (format === 'csv') return writeLedgerCsv(events);
       if (filters) return writeLedgerSelection(events, filters);
-      const imports = await listImports(tx, tenantId, userId);
+      const imports = (await listImports(tx, tenantId, userId)).map(
+        ({ upserted: _upserted, ...archiveReceipt }) => archiveReceipt,
+      );
       const overrides = await listOverrides(tx, tenantId, userId);
       return JSON.stringify({ format: ledgerExportFormat, events, imports, overrides });
     },

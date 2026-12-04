@@ -71,6 +71,7 @@ export interface ImportSummary {
   filename: string | null;
   importerId: string;
   stats: { rows: number; imported: number; skipped: number };
+  upserted?: number;
   warningCount: number;
   createdAt: string;
 }

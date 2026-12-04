@@ -83,6 +83,7 @@ function seed(s: Store): void {
     filename: 'sample-data',
     importerId: 'demo.sample.v1',
     stats: { rows: demoEvents.length, imported: demoEvents.length, skipped: 0 },
+    upserted: demoEvents.length,
     warningCount: 0,
     createdAt: '2026-01-01T00:00:00.000Z',
   });
@@ -276,6 +277,7 @@ export const demoBackend: Backend = {
       filename,
       importerId: parsed.importer.id,
       stats: parsed.stats,
+      upserted,
       warningCount: parsed.warnings.length,
       warnings: parsed.warnings,
       ...(parsed.priorEventIdsByLine?.size && {
@@ -399,7 +401,9 @@ export const demoBackend: Backend = {
         : JSON.stringify({
             format: ledgerExportFormat,
             events,
-            imports: s.imports,
+            imports: (await demoBackend.listImports(userId)).map(
+              ({ upserted: _upserted, ...archiveReceipt }) => archiveReceipt,
+            ),
             overrides: s.overrides,
           });
     return new Response(body);

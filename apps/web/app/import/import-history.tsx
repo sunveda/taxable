@@ -21,10 +21,13 @@ export function ImportHistory({
   const accountSelect = useRef<HTMLSelectElement>(null);
   const [account, setAccount] = useState('');
   const [warningsOnly, setWarningsOnly] = useState(false);
+  const [noWritesOnly, setNoWritesOnly] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
   const filtered = imports.filter(
     ({ receipt }) =>
-      (!account || receipt.accountName === account) && (!warningsOnly || receipt.warningCount > 0),
+      (!account || receipt.accountName === account) &&
+      (!warningsOnly || receipt.warningCount > 0) &&
+      (!noWritesOnly || receipt.upserted === 0),
   );
 
   // A refreshed history can have fewer matching rows than the previous one.
@@ -36,7 +39,11 @@ export function ImportHistory({
   function downloadReceipts() {
     const report = {
       format: 'svdt.import-history.v1',
-      filters: { accountName: account || null, warningsOnly },
+      filters: {
+        accountName: account || null,
+        warningsOnly,
+        ...(noWritesOnly && { noWritesOnly }),
+      },
       imports: filtered.map(({ receipt }) => receipt),
     };
     downloadJson('svdt-import-history.json', report);
@@ -73,13 +80,25 @@ export function ImportHistory({
             />
             {tr.warningFilter}
           </label>
-          {(account || warningsOnly) && (
+          <label className="history-checkbox">
+            <input
+              type="checkbox"
+              checked={noWritesOnly}
+              onChange={(event) => {
+                setNoWritesOnly(event.target.checked);
+                setPageIndex(0);
+              }}
+            />
+            {tr.noWritesFilter}
+          </label>
+          {(account || warningsOnly || noWritesOnly) && (
             <button
               type="button"
               onClick={() => {
                 setPageIndex(0);
                 setAccount('');
                 setWarningsOnly(false);
+                setNoWritesOnly(false);
                 accountSelect.current?.focus();
               }}
             >
@@ -123,13 +142,18 @@ export function ImportHistory({
           <table>
             <thead>
               <tr>
-                {[tr.historyDate, tr.account, tr.format, tr.historyRows, tr.historyWarnings].map(
-                  (label) => (
-                    <th key={label} scope="col">
-                      {label}
-                    </th>
-                  ),
-                )}
+                {[
+                  tr.historyDate,
+                  tr.account,
+                  tr.format,
+                  tr.historyRows,
+                  tr.historySaved,
+                  tr.historyWarnings,
+                ].map((label) => (
+                  <th key={label} scope="col">
+                    {label}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -150,6 +174,7 @@ export function ImportHistory({
                     <code>{receipt.importerId}</code>
                   </td>
                   <td className="num">{receipt.stats.imported}</td>
+                  <td className="num">{receipt.upserted ?? tr.writeCountUnknown}</td>
                   <td className="num">
                     {receipt.warningCount ? (
                       <a

@@ -1704,7 +1704,9 @@ describe('open ledger export', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toContain('no-store');
     expect(response.headers.get('content-disposition')).toContain('svdt-ledger.json');
-    const archive = LedgerExport.parse(await response.json());
+    const raw = await response.json();
+    expect(raw).not.toHaveProperty('imports.0.upserted');
+    const archive = LedgerExport.parse(raw);
     expect(archive.events).toHaveLength(1004);
     expect(archive.events[0]).toMatchObject({
       accountName: 'history',

@@ -134,6 +134,10 @@ export const ImportListSchema = z
         filename: z.string().nullable(),
         importerId: z.string(),
         stats: z.object({ rows: z.number(), imported: z.number(), skipped: z.number() }),
+        upserted: z.number().int().nonnegative().optional().openapi({
+          description:
+            'Transactions inserted or updated during this upload. Omitted for older receipts.',
+        }),
         warningCount: z.number().int(),
         createdAt: z.string(),
       }),
