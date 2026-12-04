@@ -124,8 +124,9 @@ export const coinbaseCsv: CsvImporter = {
         }
       }
       const feePart = fee ? { fee } : {};
+      if (qty.isZero() && ASSET_COLUMN_TYPES.has(t))
+        return warn('invalid_number', 'Quantity Transacted must be nonzero.');
       if (isBuyOrSell) {
-        if (qty.isZero()) return warn('invalid_number', 'Quantity Transacted must be nonzero.');
         if (!priceCurrency) return warn('invalid_number', `${type} row needs a Price Currency.`);
         if (cells['Subtotal'] && !subtotal)
           return warn('invalid_number', 'Subtotal is not a number.');
