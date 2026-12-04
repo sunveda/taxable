@@ -19,7 +19,7 @@ try {
   } else if (command === 'compare' && args.length === 2) {
     const [before, after] = await Promise.all(args.map(read));
     console.log(JSON.stringify(compareReports(before, after), null, 2));
-  } else if (command === 'check-evidence' && args.length === 4) {
+  } else if (command === 'check-evidence' && (args.length === 4 || args.length === 5)) {
     const [evidence, report, csv] = await Promise.all([
       read(args[0]!),
       read(args[1]!),
@@ -28,6 +28,8 @@ try {
     const figure = checkFigureEvidence(evidence, report);
     if (figure.reportId !== args[3]) throw new Error('The report ID differs from the expected ID.');
     const source = checkSourceCsv(evidence, csv);
+    if (args[4] !== undefined && source.sha256 !== args[4])
+      throw new Error('The original file differs from the expected CSV SHA-256.');
     console.log(JSON.stringify({ ...figure, ...source }));
   } else if (command === 'check-figure' && args.length === 2) {
     const [evidence, report] = await Promise.all(args.map(read));
@@ -37,7 +39,7 @@ try {
     console.log(JSON.stringify(checkSourceCsv(evidence, csv)));
   } else {
     throw new Error(
-      'Usage: report verify FILE [EXPECTED_REPORT_ID] | report compare BEFORE AFTER | report check-source-csv EVIDENCE.json ORIGINAL.csv | report check-figure EVIDENCE.json REPORT.json | report check-evidence EVIDENCE.json REPORT.json ORIGINAL.csv EXPECTED_REPORT_ID',
+      'Usage: report verify FILE [EXPECTED_REPORT_ID] | report compare BEFORE AFTER | report check-source-csv EVIDENCE.json ORIGINAL.csv | report check-figure EVIDENCE.json REPORT.json | report check-evidence EVIDENCE.json REPORT.json ORIGINAL.csv EXPECTED_REPORT_ID [EXPECTED_CSV_SHA256]',
     );
   }
 } catch (error) {

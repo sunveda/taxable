@@ -31,14 +31,24 @@ it('prints one result only when the report ID, figure and original CSV all match
     const csvPath = join(dir, 'source.csv');
     const evidencePath = join(dir, 'evidence.json');
     const cli = fileURLToPath(new URL('../src/report-cli.ts', import.meta.url));
-    const run = (expectedId: string) =>
+    const run = (expectedId: string, ...expectedCsv: string[]) =>
       spawnSync(
         process.execPath,
-        ['--import', 'tsx', cli, 'check-evidence', evidencePath, reportPath, csvPath, expectedId],
+        [
+          '--import',
+          'tsx',
+          cli,
+          'check-evidence',
+          evidencePath,
+          reportPath,
+          csvPath,
+          expectedId,
+          ...expectedCsv,
+        ],
         { encoding: 'utf8', cwd: fileURLToPath(new URL('..', import.meta.url)) },
       );
-    function expectFailure(id: string, reason: RegExp) {
-      const result = run(id);
+    function expectFailure(id: string, reason: RegExp, ...expectedCsv: string[]) {
+      const result = run(id, ...expectedCsv);
       expect(result.status).toBe(1);
       expect(result.stderr).toMatch(reason);
       expect(result.stdout).toBe('');
@@ -48,12 +58,16 @@ it('prints one result only when the report ID, figure and original CSV all match
     const valid = run(reportId);
     expect(valid.status, valid.stderr).toBe(0);
     expect(JSON.parse(valid.stdout)).toEqual({ reportId, eventId, ...figure, sha256, rowCount: 1 });
+    expect(run(reportId, sha256).stdout).toBe(valid.stdout);
     expectFailure('0'.repeat(64), /expected ID/);
     writeFileSync(evidencePath, JSON.stringify({ ...evidence, figure: { ...figure, value: '1' } }));
     expectFailure(reportId, /exact value/);
     writeFileSync(evidencePath, JSON.stringify(evidence));
     writeFileSync(csvPath, csv + '\n');
     expectFailure(reportId, /SHA-256/);
+    const replacementHash = hash('sha256', csv + '\n');
+    writeFileSync(evidencePath, JSON.stringify({ ...evidence, sha256: replacementHash }));
+    expectFailure(reportId, /expected CSV SHA-256/, sha256);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

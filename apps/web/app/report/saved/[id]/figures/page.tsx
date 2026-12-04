@@ -80,7 +80,13 @@ export default async function SavedFigures({
   if (event && sourceRef?.archivedSourceHref)
     source = await backend.savedSource(userId, id, event).catch(() => null);
   const disposal = figure.disposal;
-  const selectedSource = source?.eventId === event ? source : null;
+  const selectedSource =
+    source &&
+    source.eventId === event &&
+    typeof source.sha256 === 'string' &&
+    snapshotIdPattern.test(source.sha256)
+      ? source
+      : null;
   return (
     <>
       {header}
@@ -223,7 +229,7 @@ export default async function SavedFigures({
                       'csv="$files/original.csv"',
                       `evidence="$files/${sourceEvidenceFilename(id, selectedSource.eventId, figure.path)}"`,
                       `report="$files/${savedReportFilename(id)}"`,
-                      `pnpm --filter @svdt/api --silent report check-evidence "$evidence" "$report" "$csv" ${id}`,
+                      `pnpm --filter @svdt/api --silent report check-evidence "$evidence" "$report" "$csv" ${id} ${selectedSource.sha256}`,
                     ].join('\n')}
                   </code>
                 </pre>
