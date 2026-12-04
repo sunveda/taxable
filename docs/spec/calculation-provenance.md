@@ -12,6 +12,8 @@ On US reports, expand **Form 8949 ledger lines** and select an asset description
 
 In `valuations.csv`, use `recordId` to find a disposal or income row. Each disposal has separate proceeds and selling-cost entries, including zero costs. Each income row has one value entry. For a trade-implied amount, `impliedFromKind` and `valuedAsset` identify how the other leg was valued. An FX conversion includes the quoted currency pair, rate, provider and timestamp. Manual corrections carry their override ID. A source of `unrecorded` means the report supplied no source for that field, including older reports and zero selling costs without a fee. The engine’s explicit `missing_price` and `non_taxable` outcomes retain their own labels.
 
+In `price-suggestions.csv`, join `issueId` to `issues.csv` to review proposed unit prices. The suggested price uses the report currency. The reference quote retains its original asset, unit price, currency, provider and timestamp. `exchange_rate` identifies a fiat conversion and `direct_quote` identifies a quote for the suggested asset. Older suggestions with no reference quote are labeled `unrecorded` and retain their quoted timestamp when available. Exporting a saved calculation uses its archived proposals, even if the live fix queue has since changed.
+
 ## Check a saved file
 
 From the repository root, run the offline report command. Give it the report ID you retained separately when you want to check that the file belongs to that specific calculation. For an accountant ZIP, extract it first. The bilingual README includes the command for checking the extracted `calculation.json` when the report has a v1 manifest.
