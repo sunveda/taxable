@@ -3,8 +3,14 @@ import { isDeepStrictEqual } from 'node:util';
 import { z } from '@hono/zod-openapi';
 import { selectedBrokerSources } from '@svdt/domain';
 import { checkBrokerStatementRows } from '@svdt/importers';
+import { brokerSourceSchedule } from '@svdt/importers/accountant-csv';
 import { verifyReport } from './report-provenance';
-import { BrokerStatementMeta, CalculationSchema, UnreportedWorksheet } from './schemas';
+import {
+  BrokerStatementMeta,
+  BrokerStatementSchema,
+  CalculationSchema,
+  UnreportedWorksheet,
+} from './schemas';
 
 // Keep the stored fields intact for exact comparison with the importer's output.
 const snapshotSchema = BrokerStatementMeta.extend({ lines: z.array(z.unknown()) });
@@ -72,6 +78,7 @@ export function checkReportBrokerStatement(
   original: Uint8Array,
   expectedReportId: string,
   statementId: string,
+  schedule?: Uint8Array,
 ) {
   const { payload, provenance } = verifyReport(report, expectedReportId);
   const sources = reportSources.parse(payload);
@@ -93,5 +100,42 @@ export function checkReportBrokerStatement(
     throw new Error(
       'This report did not record a checksum for the selected statement. Use check-broker-statement with a separately retained upload checksum.',
     );
-  return { reportId: provenance.reportId, ...checkStatementSource(statement, original, checksum) };
+  const result = {
+    reportId: provenance.reportId,
+    ...checkStatementSource(statement, original, checksum),
+  };
+  if (schedule === undefined) return result;
+  // The two archived JSON formats identify different CSV schedules, even with a single statement.
+  const snapshots = Array.isArray(document)
+    ? z.array(BrokerStatementSchema).parse(document)
+    : BrokerStatementSchema.parse(document);
+  const snapshotList = Array.isArray(snapshots) ? snapshots : [snapshots];
+  const expectedIds = Array.isArray(snapshots)
+    ? sources.unreportedSalesWorksheet?.statementIds
+    : [sources.reconciliation?.statementId];
+  const snapshotIds = snapshotList.map((snapshot) => snapshot.id);
+  if (
+    !expectedIds ||
+    new Set(snapshotIds).size !== snapshotIds.length ||
+    !isDeepStrictEqual(snapshotIds, expectedIds)
+  )
+    throw new Error('Schedule snapshots differ from the statements selected for this worksheet.');
+  for (const snapshot of snapshotList) {
+    const selection = selected.get(snapshot.id);
+    if (
+      !selection ||
+      selection.conflict ||
+      selection.accountName !== snapshot.accountName ||
+      snapshot.taxYear !== sources.taxYear ||
+      snapshot.lines.length !== snapshot.lineCount ||
+      (selection.sha256 !== undefined && selection.sha256 !== snapshot.sha256)
+    )
+      throw new Error('Schedule snapshot metadata differs from the saved report.');
+  }
+  if (!Buffer.from(brokerSourceSchedule(snapshots)).equals(schedule))
+    throw new Error('The exported broker source schedule differs from its normalized snapshots.');
+  return {
+    ...result,
+    scheduleRowsCompared: snapshotList.reduce((count, s) => count + s.lineCount, 0),
+  };
 }

@@ -199,6 +199,90 @@ describe('report-bound broker statement verification', () => {
     ).toThrow('SHA-256');
   });
 
+  const columns =
+    'sourceLine,kind,asset,quantity,dateSold,proceeds,costBasis,coverage,dateAcquired,saleTransactionId,basisReported';
+  const sale = '3,sale,BTC,0.010000000000000001,2025-08-01,-0.50,0,covered,,"order,1",';
+  const aggregate = '4,aggregate,ETH,2,,123.00,,unknown,,,';
+  const schedule = (...rows: string[]) => Buffer.from('\uFEFF' + rows.join('\r\n') + '\r\n');
+  const single = schedule(columns, sale, aggregate);
+  function verifySchedule(selections: object, snapshots: unknown, sheet: Uint8Array) {
+    const report = sealed(selections);
+    return checkReportBrokerStatement(
+      report,
+      snapshots,
+      csv,
+      report.provenance.reportId,
+      id,
+      sheet,
+    );
+  }
+
+  it('compares the original reconciliation schedule byte for byte', () => {
+    const selections = { reconciliation: comparison };
+    expect(verifySchedule(selections, statement, single)).toEqual({
+      ...check(selections),
+      scheduleRowsCompared: 2,
+    });
+    for (const changed of [
+      single.subarray(3),
+      schedule(columns, sale),
+      schedule(columns, aggregate, sale),
+      schedule(columns, sale, aggregate, aggregate),
+      schedule(columns.slice(1), sale, aggregate),
+      schedule(columns, sale.replace('-0.50', '-0.5'), aggregate),
+      Buffer.from(single.toString().replaceAll('\r\n', '\n')),
+    ]) {
+      expect(() => verifySchedule(selections, statement, changed)).toThrow(
+        'differs from its normalized snapshots',
+      );
+    }
+  });
+
+  it('checks the whole worksheet in report order, including rows from other statements', () => {
+    const selections = {
+      unreportedSalesWorksheet: {
+        ...worksheet,
+        statementIds: [id, other],
+        statementEvidence: [evidence, { ...evidence, id: other }],
+      },
+    };
+    const second = { ...statement, id: other };
+    const sheet = schedule(
+      'statementId,' + columns,
+      id + ',' + sale,
+      id + ',' + aggregate,
+      other + ',' + sale,
+      other + ',' + aggregate,
+    );
+    expect(verifySchedule(selections, [statement, second], sheet)).toMatchObject({
+      rowCount: 2,
+      scheduleRowsCompared: 4,
+    });
+    for (const docs of [[second, statement], [statement], [statement, second, second], statement]) {
+      expect(() => verifySchedule(selections, docs, sheet)).toThrow('statements selected');
+    }
+    for (const changes of [
+      { accountName: 'another' },
+      { taxYear: 2024 },
+      { lineCount: 1 },
+      { sha256: '0'.repeat(64) },
+    ]) {
+      expect(() =>
+        verifySchedule(selections, [statement, { ...second, ...changes }], sheet),
+      ).toThrow('metadata');
+    }
+    expect(() =>
+      verifySchedule(
+        selections,
+        [statement, { ...second, lines: [...second.lines].reverse() }],
+        sheet,
+      ),
+    ).toThrow('differs from its normalized snapshots');
+    expect(() => verifySchedule(selections, [statement, second], single)).toThrow(
+      'differs from its normalized snapshots',
+    );
+  });
+
   it('checks the report identity and contents first', () => {
     const report = sealed({ reconciliation: comparison });
     expect(() => checkReportBrokerStatement(report, statement, csv, '0'.repeat(64), id)).toThrow(
