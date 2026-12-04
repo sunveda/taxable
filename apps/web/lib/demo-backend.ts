@@ -350,10 +350,14 @@ export const demoBackend: Backend = {
     );
   },
 
-  async listEvents(userId, { limit, cursor, eventId, account, kind, includeTotal }) {
+  async listEvents(userId, { limit, cursor, eventId, account, wallet, kind, includeTotal }) {
     const s = store(userId);
     const match = eventId ? s.events.get(eventId) : undefined;
-    const filters = { ...(account && { account }), ...(kind && { kind }) };
+    const filters = {
+      ...(account && { account }),
+      ...(wallet && { wallet }),
+      ...(kind && { kind }),
+    };
     const accepts = (row: EventRow) => matchesLedgerFilters(row, filters);
     if (match && accepts(match)) {
       const file = csvSources.get(match);

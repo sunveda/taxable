@@ -124,16 +124,29 @@ export const ledgerEventKinds = [
 ] as const satisfies readonly LedgerEvent['kind'][];
 
 export interface LedgerEventFilters {
+  wallet?: string;
   account?: string;
   kind?: LedgerEvent['kind'];
 }
 
 export function matchesLedgerFilters(
-  row: { accountName: string; event: { kind: LedgerEvent['kind'] } },
+  row: {
+    accountName: string;
+    event: {
+      kind: LedgerEvent['kind'];
+      accountId?: string;
+      fromAccountId?: string;
+      toAccountId?: string;
+    };
+  },
   filters: LedgerEventFilters,
 ): boolean {
   return (
     (!filters.account || row.accountName === filters.account) &&
+    (!filters.wallet ||
+      (row.event.kind === 'transfer'
+        ? row.event.fromAccountId === filters.wallet || row.event.toAccountId === filters.wallet
+        : row.event.accountId === filters.wallet)) &&
     (!filters.kind || row.event.kind === filters.kind)
   );
 }

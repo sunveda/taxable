@@ -26,11 +26,12 @@ export default async function Transactions({
   const eventId = first(params.eventId);
   const cursor = first(params.cursor);
   const account = first(params.account);
+  const wallet = first(params.wallet);
   const selectedKind = first(params.kind);
   const kind = ledgerEventKinds.find((value) => value === selectedKind);
   if (selectedKind && !kind) notFound();
-  const filters = { ...(account && { account }), ...(kind && { kind }) };
-  const filtered = !!(account || kind);
+  const filters = { ...(account && { account }), ...(wallet && { wallet }), ...(kind && { kind }) };
+  const filtered = !!(account || wallet || kind);
   const downloadUrl = (format: 'json' | 'csv') =>
     '/transactions/export?' + new URLSearchParams({ format, ...filters });
   const listQuery = { ...filters, ...(cursor && { cursor }) };
@@ -75,7 +76,7 @@ export default async function Transactions({
         </nav>
         {eventId ? (
           <Link href={{ pathname: '/transactions', query: listQuery }}>
-            {account || kind ? tr.backToResults : tr.all}
+            {filtered ? tr.backToResults : tr.all}
           </Link>
         ) : null}
       </div>
@@ -87,8 +88,12 @@ export default async function Transactions({
           className="card row"
         >
           <label>
-            {tr.account}
+            {tr.sourceAccount}
             <input name="account" defaultValue={account} />
+          </label>
+          <label>
+            {tr.wallet}
+            <input name="wallet" defaultValue={wallet} />
           </label>
           <label>
             {tr.type}
@@ -104,7 +109,7 @@ export default async function Transactions({
           <button type="submit" className="button">
             {tr.filter}
           </button>
-          {(account || kind) && <Link href="/transactions">{tr.clearFilters}</Link>}
+          {filtered && <Link href="/transactions">{tr.clearFilters}</Link>}
         </form>
       )}
       <section className="card">
@@ -123,7 +128,8 @@ export default async function Transactions({
               <thead>
                 <tr>
                   <th>{tr.date}</th>
-                  <th>{tr.account}</th>
+                  <th>{tr.sourceAccount}</th>
+                  <th>{tr.wallet}</th>
                   <th>{tr.type}</th>
                   <th>{tr.detail}</th>
                   <th>{tr.source}</th>
@@ -149,6 +155,11 @@ export default async function Transactions({
                       ) : (
                         r.accountName
                       )}
+                    </td>
+                    <td>
+                      {r.event.kind === 'transfer'
+                        ? r.event.fromAccountId + ' → ' + r.event.toAccountId
+                        : r.event.accountId}
                     </td>
                     <td>
                       <span className="badge">{kindLabel(r, session.lang)}</span>

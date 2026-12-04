@@ -2458,6 +2458,61 @@ describe('saved calculation history', () => {
     expect(await ids()).toContain(feeId);
   });
 
+  it('filters normalized wallet history across import sources and both ends of a transfer', async () => {
+    const owner = await newUser();
+    const prefix = '/v1/users/' + owner;
+    const header =
+      'timestamp,type,id,account,to_account,sent_asset,sent_quantity,received_asset,received_quantity';
+    const at = '2025-01-01T12:00:00Z,';
+    await importCsv(
+      owner,
+      [
+        header,
+        at + 'income,a,A & B,,,,ETH,1',
+        at + 'income,b,other,,,,ETH,2',
+        at + 'transfer,c,other,A & B,ETH,1,,',
+      ].join('\n'),
+      'combined',
+    );
+    await importCsv(
+      owner,
+      [header, at + 'transfer,d,A & B,other,ETH,1,,', at + 'transfer,e,A & B,A & B,ETH,1,,'].join(
+        '\n',
+      ),
+      'archive',
+    );
+    const query = 'wallet=A+%26+B';
+    const events = async (extra: string) =>
+      EventPageSchema.parse(
+        await (
+          await call('GET', prefix + '/events?' + query + '&includeTotal=true' + extra)
+        ).json(),
+      );
+    const first = await events('&limit=2');
+    expect(first.total).toBe(4);
+    const next = await events('&limit=2&cursor=' + encodeURIComponent(first.nextCursor!));
+    expect(next.nextCursor).toBeNull();
+    const ids = (rows: { id: string }[]) => rows.map((e) => e.id).sort();
+    expect(ids([...first.data, ...next.data])).toEqual([
+      'canonical:archive:d',
+      'canonical:archive:e',
+      'canonical:combined:a',
+      'canonical:combined:c',
+    ]);
+    expect((await events('&account=combined&kind=transfer')).data).toMatchObject([
+      { id: 'canonical:combined:c' },
+    ]);
+    expect((await events('&eventId=canonical:combined:b')).data).toEqual([]);
+    const selected = await call('GET', prefix + '/ledger-export/selection?' + query);
+    expect(selected.status).toBe(200);
+    const result = z
+      .object({ filters: z.object({ wallet: z.string() }), events: LedgerExport.shape.events })
+      .parse(await selected.json());
+    expect(result.filters).toEqual({ wallet: 'A & B' });
+    expect(ids(result.events)).toEqual(ids([...first.data, ...next.data]));
+    expect((await call('GET', prefix + '/ledger-export?' + query)).status).toBe(400);
+  });
+
   it('returns the full filtered count with each event page when requested', async () => {
     const owner = await newUser();
     const header = 'timestamp,type,id,sent_asset,sent_quantity,received_asset,received_quantity';

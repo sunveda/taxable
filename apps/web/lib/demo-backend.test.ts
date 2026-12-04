@@ -105,3 +105,28 @@ it('rejects unreadable demo page links while allowing valid dates with no follow
     nextCursor: null,
   });
 });
+
+it('finds either transfer wallet across the import account in list and selection downloads', async () => {
+  const user = 'wallet-filter-demo';
+  await demoBackend.importCsv(user, {
+    account: 'bundle',
+    filename: 'wallets.csv',
+    content: new TextEncoder().encode(
+      [
+        'timestamp,type,id,account,to_account,sent_asset,sent_quantity,received_asset,received_quantity',
+        '2025-01-01T00:00:00Z,transfer,in,other,desk,BTC,1,,',
+        '2025-01-02T00:00:00Z,income,unrelated,other,,,,ETH,1',
+        '2025-01-03T00:00:00Z,transfer,out,desk,other,BTC,1,,',
+      ].join('\n'),
+    ),
+  });
+  const selection = { account: 'bundle', wallet: 'desk' };
+  const page = await demoBackend.listEvents(user, { ...selection, limit: 1, includeTotal: true });
+  expect(page).toMatchObject({ total: 2, data: [{ id: 'canonical:bundle:in' }] });
+  const download = await (await demoBackend.exportLedger(user, 'json', selection)).json();
+  expect(download.filters).toEqual(selection);
+  expect(download.events.map((e: { id: string }) => e.id)).toEqual([
+    'canonical:bundle:in',
+    'canonical:bundle:out',
+  ]);
+});

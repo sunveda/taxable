@@ -143,6 +143,9 @@ const ja = {
     },
   },
   tx: {
+    sourceAccount: '取込元の口座',
+    wallet: '取引ウォレット',
+    walletHistory: (wallet: string) => `「${wallet}」の取引を確認`,
     schema: 'JSONスキーマ',
     exportAll: '全期間の取引履歴を保存',
     exportMatching: '絞り込んだ取引を保存',
@@ -613,6 +616,9 @@ const en: Dict = {
     },
   },
   tx: {
+    sourceAccount: 'Import account',
+    wallet: 'Transaction wallet',
+    walletHistory: (wallet: string) => `Review transactions for ${wallet}`,
     schema: 'JSON schema',
     exportAll: 'Download the full ledger',
     exportMatching: 'Download matching transactions',

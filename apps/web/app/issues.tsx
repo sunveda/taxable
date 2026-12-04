@@ -228,6 +228,17 @@ function ManualFix({
     case 'negative_balance':
       return (
         <p className="small" style={{ marginTop: 8 }}>
+          {issue.params['accountId'] && (
+            <>
+              <Link
+                prefetch={false}
+                href={{ pathname: '/transactions', query: { wallet: issue.params['accountId'] } }}
+              >
+                {tr.tx.walletHistory(issue.params['accountId'])}
+              </Link>
+              {' · '}
+            </>
+          )}
           <Link href="/import">{tr.fixes.importHistory} →</Link>
         </p>
       );
