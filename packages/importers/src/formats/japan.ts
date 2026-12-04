@@ -227,6 +227,7 @@ export const bitflyerCsv: CsvImporter = {
     status: 'unverified',
     sources: [
       'bitFlyer trade report guide (2018), fee denomination: https://bitflyer.com/pub/trade-report-renewal-and-virtual-currency-taxes-ja.pdf',
+      'bitFlyer AssetLock remarks in trade history: https://bitflyer.com/ja-jp/faq/37-12',
       'Column lists per CryptoLinC and Cryptact bitFlyer guides (13- and 15-column versions)',
     ],
     notes:
@@ -240,6 +241,19 @@ export const bitflyerCsv: CsvImporter = {
     const ids = new RowIds(`bitflyer:${ctx.accountId}`);
 
     for (const { line, cells } of table.rows) {
+      const remark = cells['備考'];
+      if (
+        remark === 'AssetLock Start' ||
+        remark === 'AssetLock End' ||
+        remark === 'AssetLock Cancel'
+      ) {
+        warnings.push({
+          line,
+          code: 'unsupported_type',
+          message: `「${remark}」はアセットロックの移転です。この行は未取り込みです。手数料と過去の取り込みを確認してください。 (AssetLock movement. Row excluded. Review any fees and earlier imports.)`,
+        });
+        continue;
+      }
       const timestamp = parseTimestamp(cells['取引日時'], JST);
       if (!timestamp) {
         warnings.push({

@@ -670,6 +670,31 @@ describe('Japan: 業界標準フォーマット', () => {
 });
 
 describe('Japan: bitFlyer', () => {
+  it('holds exact AssetLock remarks for review and keeps ordinary rows in a mixed export', () => {
+    const result = importCsv(
+      [
+        '取引日時,取引種別,通貨1,通貨1数量,通貨2,通貨2数量,手数料,備考',
+        '2025/01/01 12:00:00,送付,BTC,-2,,,,AssetLock Start',
+        '2025/01/02 12:00:00,受取,BTC,2,,,," AssetLock End "',
+        '2025/01/03 12:00:00,受取,BTC,1,,,0.01,AssetLock Cancel',
+        '2025/01/04 12:00:00,受取,BTC,3,,,,AssetLock End inquiry',
+        '2025/01/05 12:00:00,AssetLock Start,BTC,4,,,,',
+      ].join('\n'),
+      { accountId: 'bitflyer' },
+    );
+    expect(result.stats).toEqual({ rows: 5, imported: 2, skipped: 0 });
+    expect(result.warnings.map(({ line, code }) => [line, code])).toEqual([
+      [2, 'unsupported_type'],
+      [3, 'unsupported_type'],
+      [4, 'unsupported_type'],
+    ]);
+    expect(result.warnings[2]?.message).toContain('AssetLock Cancel');
+    expect(result.events.map((e) => [e.kind, e.sourceRef])).toEqual([
+      ['external_deposit', 'line 5'],
+      ['external_deposit', 'line 6'],
+    ]);
+  });
+
   const header15 =
     '取引日時,通貨,取引種別,取引価格,通貨1,通貨1数量,手数料,通貨1の対円レート,通貨2,通貨2数量,手数料(JPY),課税区分,自己・媒介,注文 ID,備考';
   const csv = [

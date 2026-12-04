@@ -1,8 +1,9 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
 import { importFile, type ImportState } from '../actions';
 import { t, type Lang } from '../../lib/i18n';
+import type { ImportWarning } from '../../lib/api-types';
 import { SubmitButton } from '../submit-button';
 
 export function ImportForm({
@@ -84,19 +85,44 @@ export function ImportForm({
             <p className="notice warn small">{tr.conflicts(state.result.conflicts.length)}</p>
           ) : null}
           {state.result.warnings.length ? (
-            <>
-              <h3>{tr.warnings}</h3>
-              <ul className="small">
-                {state.result.warnings.slice(0, 50).map((w, i) => (
-                  <li key={i}>
-                    <strong>{tr.line(w.line)}</strong>: {w.message}
-                  </li>
-                ))}
-              </ul>
-            </>
+            <ImportWarnings
+              key={state.result.importId}
+              warnings={state.result.warnings}
+              lang={lang}
+            />
           ) : null}
         </div>
       ) : null}
+    </>
+  );
+}
+
+function ImportWarnings({ warnings, lang }: { warnings: ImportWarning[]; lang: Lang }) {
+  const tr = t(lang).importPage;
+  const pageSize = 50;
+  const [start, setStart] = useState(0);
+  const end = Math.min(start + pageSize, warnings.length);
+  return (
+    <>
+      <h3>{tr.warnings}</h3>
+      <ul className="small">
+        {warnings.slice(start, end).map((warning, i) => (
+          <li key={start + i}>
+            <strong>{tr.line(warning.line)}</strong>: {warning.message}
+          </li>
+        ))}
+      </ul>
+      {warnings.length > pageSize && (
+        <div className="row">
+          <button type="button" disabled={start === 0} onClick={() => setStart(start - pageSize)}>
+            {tr.previousWarnings}
+          </button>
+          <span>{tr.warningRange(start + 1, end, warnings.length)}</span>
+          <button type="button" disabled={end === warnings.length} onClick={() => setStart(end)}>
+            {tr.nextWarnings}
+          </button>
+        </div>
+      )}
     </>
   );
 }
