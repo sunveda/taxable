@@ -19,8 +19,13 @@ export default async function Fixes() {
     .listOverrides(session.userId)
     .catch(() => null);
   const status = new Map(calc?.overrides.map((o) => [o.overrideId, o]) ?? []);
+  // History can contain a newer undo than the calculation. Only its own transaction counts.
   const revoked = new Set(
-    (overrides ?? []).flatMap((o) => (o.action.type === 'revoke' ? [o.action.overrideId] : [])),
+    (overrides ?? []).flatMap((o) =>
+      o.action.type === 'revoke' && status.get(o.action.overrideId)?.eventId === o.eventId
+        ? [o.action.overrideId]
+        : [],
+    ),
   );
   const tz = resolveTimeZone(getRulePack(session.jurisdiction), session.timeZone);
 
