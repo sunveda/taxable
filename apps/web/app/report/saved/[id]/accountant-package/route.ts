@@ -3,13 +3,32 @@ import { isDeepStrictEqual } from 'node:util';
 import { checkBrokerStatementRows } from '@svdt/importers';
 import { accountantPackage } from '../../../../../lib/accountant-package';
 import { ApiError, snapshotIdPattern, type Calculation } from '../../../../../lib/api-types';
-import type { Statement } from '../../../../../lib/broker-statements';
+import type { Statement, UnreportedWorksheet } from '../../../../../lib/broker-statements';
 import { getBackend } from '../../../../../lib/backend';
 import { getSession } from '../../../../../lib/session';
 import { t } from '../../../../../lib/i18n';
 
 const sourceMismatch = () =>
   new ApiError(409, 'statement_mismatch', 'The archived statement could not be confirmed.');
+
+function currentStatementChecksums(worksheet: UnreportedWorksheet | undefined) {
+  const checksums = new Map<string, string>();
+  if (worksheet?.statementEvidence === undefined) return checksums;
+  const current = new Set(worksheet.statementIds);
+  const seen = new Set<string>();
+  for (const { id, sha256, replacedBy } of worksheet.statementEvidence) {
+    if (seen.has(id) || !snapshotIdPattern.test(sha256)) throw sourceMismatch();
+    seen.add(id);
+    if (replacedBy === null) {
+      if (!current.has(id)) throw sourceMismatch();
+      checksums.set(id, sha256);
+    } else if (current.has(id) || !current.has(replacedBy)) {
+      throw sourceMismatch();
+    }
+  }
+  if (checksums.size !== worksheet.statementIds.length) throw sourceMismatch();
+  return checksums;
+}
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -32,22 +51,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       );
     const { reconciliation, unreportedSalesWorksheet, taxYear } = calculation;
     const sources = new Map<string, Statement>();
-    const evidence = unreportedSalesWorksheet?.statementEvidence;
-    const worksheetChecksums = new Map<string, string>();
-    if (unreportedSalesWorksheet && evidence !== undefined) {
-      const currentIds = new Set(unreportedSalesWorksheet.statementIds);
-      for (const row of evidence) {
-        if (row.replacedBy !== null) continue;
-        if (!currentIds.delete(row.id) || !snapshotIdPattern.test(row.sha256))
-          throw sourceMismatch();
-        worksheetChecksums.set(row.id, row.sha256);
-      }
-      if (
-        currentIds.size ||
-        worksheetChecksums.size !== unreportedSalesWorksheet.statementIds.length
-      )
-        throw sourceMismatch();
-    }
+    const worksheetChecksums = currentStatementChecksums(unreportedSalesWorksheet);
     // A calculation may use the same immutable upload in both worksheets.
     async function source(statementId: string, accountName: string, checksum: string | undefined) {
       const cached = sources.get(statementId);

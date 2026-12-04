@@ -58,7 +58,7 @@ function archive(fields: object) {
   downloadSavedCalculation.mockResolvedValueOnce(Response.json({ ...stored, ...fields }));
 }
 describe('archived accountant package', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => vi.resetAllMocks());
 
   it('verifies a shared upload once and omits the superseded source from the current worksheet', async () => {
     const previous = { id: 'previous', sha256: '1'.repeat(64), replacedBy: statement.id };
@@ -128,9 +128,14 @@ describe('archived accountant package', () => {
   it.each([
     { entries: [] },
     { entries: [entry, entry] },
+    { entries: [entry, { ...entry, replacedBy: entry.id }] },
+    { entries: [entry, { ...entry, id: 'old', replacedBy: 'missing' }] },
+    { entries: [entry, { ...entry, id: 'old', replacedBy: entry.id, sha256: 'invalid' }] },
     { entries: [{ ...entry, replacedBy: 'another' }] },
   ])('rejects incomplete or ambiguous current evidence', async ({ entries }) => {
     archive({ unreportedSalesWorksheet: { ...worksheet, statementEvidence: entries } });
+    getStatement.mockResolvedValue(statement);
+    getStatementSource.mockImplementation(async () => new Response(csv));
     expect((await download()).status).toBe(409);
     expect(getStatement).not.toHaveBeenCalled();
   });
