@@ -97,9 +97,13 @@ export default async function SavedFigures({
     selectedSource?.importerId === undefined
       ? ''
       : " '" + selectedSource.importerId.replaceAll("'", "'\\''") + "'";
+  const evidenceVersion = '2';
   const evidenceDigest =
     selectedSource &&
-    hash('sha256', canonicalJson(sourceEvidenceDocument(id, selectedSource, figure)));
+    hash(
+      'sha256',
+      canonicalJson(sourceEvidenceDocument(id, selectedSource, figure, evidenceVersion)),
+    );
   return (
     <>
       {header}
@@ -219,7 +223,11 @@ export default async function SavedFigures({
                 <a
                   href={
                     `/report/saved/${id}/source-evidence?` +
-                    new URLSearchParams({ eventId: selectedSource.eventId, path: figure.path })
+                    new URLSearchParams({
+                      eventId: selectedSource.eventId,
+                      path: figure.path,
+                      version: evidenceVersion,
+                    })
                   }
                 >
                   {tr.downloadSource}
@@ -242,7 +250,7 @@ export default async function SavedFigures({
                     {[
                       'files="$HOME/Downloads"',
                       'csv="$files/original.csv"',
-                      `evidence="$files/${sourceEvidenceFilename(id, selectedSource.eventId, figure.path)}"`,
+                      `evidence="$files/${sourceEvidenceFilename(id, selectedSource.eventId, figure.path, evidenceVersion)}"`,
                       `report="$files/${savedReportFilename(id)}"`,
                       `pnpm --filter @svdt/api --silent report check-evidence "$evidence" "$report" "$csv" ${id} ${selectedSource.sha256} ${evidenceDigest}${importerArgument}`,
                     ].join('\n')}
