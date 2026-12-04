@@ -42,7 +42,7 @@ import type {
 } from './types';
 import { Valuer } from './valuation';
 
-export const ENGINE_VERSION = '0.8.1';
+export const ENGINE_VERSION = '0.8.2';
 
 // Colons delimit opening lot IDs. Escape percent first to keep literal escape sequences distinct.
 const openingIdPart = (value: string) => value.replaceAll('%', '%25').replaceAll(':', '%3A');
@@ -347,6 +347,31 @@ export function calculate(input: CalculationInput): CalculationResult {
     seq: number,
     what: string,
   ): Decimal => {
+    const sameAccount = eff.fromAccountId === eff.toAccountId;
+    if (sameAccount || scope === 'per_user') {
+      // Pooled cost basis does not establish how many units the sending wallet held.
+      const accountId = eff.fromAccountId;
+      const held = physical.get(holdingKey(accountId, eff.asset)) ?? ZERO;
+      const available = held.isPositive() ? held : ZERO;
+      if (eff.quantity.greaterThan(available)) {
+        const shortfall = eff.quantity.minus(available).toFixed();
+        const reason = sameAccount ? 'same_account_transfer' : 'transfer_source_balance';
+        addIssue(
+          {
+            kind: 'negative_balance',
+            eventIds: item.eventId ? [item.eventId] : [],
+            asset: eff.asset,
+            taxYear: item.year,
+            impact: { min: ZERO, max: ZERO },
+            impactKnown: false,
+            message: `The recorded transfer ${sameAccount ? 'within' : 'from'} ${accountId} exceeds its available balance by ${shortfall} ${eff.asset}. Check the account names and import any missing history.`,
+            params: { asset: eff.asset, accountId, shortfall, reason },
+          },
+          `${item.id}:${eff.asset}`,
+        );
+      }
+      if (sameAccount) return ZERO;
+    }
     adjustPhysical(eff.fromAccountId, eff.asset, eff.quantity.negated());
     adjustPhysical(eff.toAccountId, eff.asset, eff.quantity);
     if (scope === 'per_user') {
@@ -510,40 +535,14 @@ export function calculate(input: CalculationInput): CalculationResult {
         return;
       }
       case 'move': {
-        if (eff.fromAccountId === eff.toAccountId) {
-          // The principal stays in this wallet. Only the separately processed fee spends units.
-          const accountId = eff.fromAccountId;
-          const held = physical.get(holdingKey(accountId, eff.asset)) ?? ZERO;
-          if (eff.quantity.greaterThan(held)) {
-            const shortfall = eff.quantity.minus(held.isPositive() ? held : ZERO).toFixed();
-            addIssue(
-              {
-                kind: 'negative_balance',
-                eventIds: item.eventId ? [item.eventId] : [],
-                asset: eff.asset,
-                taxYear: item.year,
-                impact: { min: ZERO, max: ZERO },
-                impactKnown: false,
-                message: `The recorded transfer within ${accountId} exceeds its available balance by ${shortfall} ${eff.asset}. Check the account names and import any missing history.`,
-                params: { asset: eff.asset, accountId, shortfall, reason: 'same_account_transfer' },
-              },
-              `${item.id}:${eff.asset}`,
-            );
-          }
-          return;
-        }
         moveUnits(item, eff, seq, 'Transfers');
         return;
       }
       case 'remove': {
-        const held = physical.get(holdingKey(eff.accountId, eff.asset)) ?? ZERO;
         let removedBasis: Decimal;
         if (eff.withdrawal) {
           // Sent to the user's own wallet (the default) or not yet classified: still the
           // user's coins, so they keep their basis in the unconnected-wallets account.
-          if (scope === 'per_user' && eff.quantity.greaterThan(held)) {
-            shortfallIssue(item, eff.asset, eff.quantity.minus(held), null, 'Sends');
-          }
           removedBasis = moveUnits(
             item,
             {

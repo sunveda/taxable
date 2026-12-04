@@ -37,6 +37,53 @@ describe('JP: total average method (総平均法), the default', () => {
     expect(r.lots.map((l) => l.origin)).toEqual(['purchase']);
   });
 
+  it.each(['TOTAL_AVERAGE', 'MOVING_AVERAGE'] as const)(
+    'checks the sending wallet after fees while retaining %s basis across transfers',
+    (method) => {
+      const outbound = transfer(
+        '2025-02-01T03:00:00Z',
+        'source',
+        'destination',
+        'BTC',
+        '1.5',
+        amt('0.1', 'BTC', ['150', 'JPY']),
+      );
+      const withdrawal = {
+        kind: 'external_withdrawal' as const,
+        id: 'withdrawal',
+        accountId: 'source',
+        timestamp: '2025-02-03T03:00:00Z',
+        sent: amt('0.25', 'BTC'),
+      };
+      const r = calculate({
+        rulePack: jp,
+        taxYear: 2025,
+        methods: { byAsset: { BTC: method } },
+        events: [
+          buy('2025-01-01T03:00:00Z', 'source', amt('1.1', 'BTC'), jpy('1100')),
+          buy('2025-01-02T03:00:00Z', 'other', amt('4', 'BTC'), jpy('4000')),
+          outbound,
+          transfer('2025-02-02T03:00:00Z', 'destination', 'other', 'BTC', '1.5'),
+          withdrawal,
+        ],
+      });
+      const gaps = r.issues
+        .filter((i) => i.kind === 'negative_balance')
+        .map((i) => [i.eventIds[0], i.params['accountId'], i.params['shortfall'], i.impactKnown]);
+      expect(gaps).toHaveLength(2);
+      expect(gaps).toEqual(
+        expect.arrayContaining([
+          [outbound.id, 'source', '0.5', false],
+          [withdrawal.id, 'source', '0.25', false],
+        ]),
+      );
+      expect(r.holdings.map((h) => [s(h.quantity), s(h.costBasis)])).toEqual([['5', '5000']]);
+      expect(r.disposals.map((d) => [d.kind, s(d.costBasis), s(d.proceeds)])).toEqual([
+        ['fee', '100', '150'],
+      ]);
+    },
+  );
+
   it('uses one average for the whole year, including later purchases', () => {
     const r = calculate({ rulePack: jp, taxYear: 2025, events: year });
     expect(r.methods['BTC']).toBe('TOTAL_AVERAGE');
