@@ -1,16 +1,31 @@
 import { selectedBrokerSources, type BrokerReportSources } from '@svdt/domain';
 import { snapshotIdPattern } from '../../../../../lib/api-types';
-import { statementIdPattern } from '../../../../../lib/broker-statements';
+import { canBundleOriginals, statementIdPattern } from '../../../../../lib/broker-statements';
 import type { Lang } from '../../../../../lib/i18n';
 import { brokerCopy } from '../../../../broker-statements/copy';
 
-export function BrokerSources({ report, lang }: { report: BrokerReportSources; lang: Lang }) {
+export function BrokerSources({
+  report,
+  reportId,
+  lang,
+}: {
+  report: BrokerReportSources;
+  reportId: string;
+  lang: Lang;
+}) {
   const sources = selectedBrokerSources(report);
   if (sources?.size === 0) return null;
   const tr = brokerCopy(lang);
   return (
     <details className="report-download">
       <summary>{tr.originals}</summary>
+      {canBundleOriginals(sources) && (
+        <p>
+          <a href={`/report/saved/${reportId}/accountant-package?originals=1`} download>
+            {tr.packageWithOriginals}
+          </a>
+        </p>
+      )}
       {sources ? (
         <ul>
           {Array.from(sources, ([id, source]) => {

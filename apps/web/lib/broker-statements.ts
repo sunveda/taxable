@@ -1,4 +1,5 @@
-import type { BrokerStatementLine } from '@svdt/domain';
+import { snapshotIdPattern } from './api-types';
+import type { BrokerStatementLine, selectedBrokerSources } from '@svdt/domain';
 import type { reconcileBrokerStatement } from '@svdt/tax-engine';
 
 export interface StatementMeta {
@@ -18,6 +19,21 @@ export type Reconciliation = Omit<EngineComparison, 'form8949Worksheet'> & {
 };
 
 export const statementIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+/** Only a complete, checksum-pinned selection can be offered as an originals bundle. */
+export function canBundleOriginals(sources: ReturnType<typeof selectedBrokerSources>) {
+  return (
+    sources !== null &&
+    sources.size > 0 &&
+    Array.from(sources).every(
+      ([id, source]) =>
+        statementIdPattern.test(id) &&
+        !source.conflict &&
+        typeof source.sha256 === 'string' &&
+        snapshotIdPattern.test(source.sha256),
+    )
+  );
+}
+
 export function matchesStatementId(statement: Statement, id: string) {
   return (
     typeof statement?.id === 'string' &&
