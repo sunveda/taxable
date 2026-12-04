@@ -14,11 +14,15 @@ export function ImportForm({
   accounts,
 }: {
   lang: Lang;
-  formats: { id: string; name: string; verified: boolean }[];
+  formats: { id: string; name: string; requiredColumns: readonly string[]; verified: boolean }[];
   accounts: string[];
 }) {
   const tr = t(lang).importPage;
   const [state, action] = useActionState<ImportState, FormData>(importFile, { status: 'idle' });
+  const unmatchedFormat =
+    state.status === 'error' && state.error === 'unknownFormat'
+      ? formats.find((format) => format.id === state.importerId)
+      : undefined;
   return (
     <>
       <form action={action} className="stack">
@@ -43,7 +47,11 @@ export function ImportForm({
         </label>
         <label>
           {tr.format}
-          <select name="importerId" defaultValue="">
+          <select
+            key={unmatchedFormat?.id ?? ''}
+            name="importerId"
+            defaultValue={unmatchedFormat?.id ?? ''}
+          >
             <option value="">{tr.auto}</option>
             {formats.map((f) => (
               <option key={f.id} value={f.id}>
@@ -61,7 +69,9 @@ export function ImportForm({
       {state.status === 'error' ? (
         <p className="notice error" role="alert" style={{ marginTop: 16 }}>
           {state.line ? <strong>{tr.line(state.line)} · </strong> : null}
-          {tr.errors[state.error]}
+          {unmatchedFormat
+            ? tr.requiredHeader(unmatchedFormat.name, unmatchedFormat.requiredColumns)
+            : tr.errors[state.error]}
           {state.detail ? <span className="small"> ({state.detail})</span> : null}
         </p>
       ) : null}

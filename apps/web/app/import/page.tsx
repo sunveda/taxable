@@ -25,7 +25,12 @@ export default async function ImportPage() {
         Number(b.markets.includes(session.jurisdiction)) -
         Number(a.markets.includes(session.jurisdiction)),
     )
-    .map((i) => ({ id: i.id, name: i.name, verified: i.format.status === 'verified' }));
+    .map((i) => ({
+      id: i.id,
+      name: i.name,
+      requiredColumns: i.requiredColumns,
+      verified: i.format.status === 'verified',
+    }));
   const accounts = [...new Set(imports?.map((entry) => entry.accountName))];
   const tz = session.jurisdiction === 'jp' ? 'Asia/Tokyo' : 'America/New_York';
 

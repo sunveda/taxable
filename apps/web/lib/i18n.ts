@@ -124,6 +124,8 @@ const ja = {
     retryHistory: '履歴を再読み込み',
     reloadingHistory: '履歴を読み込み中…',
     noHistory: 'まだ取り込みはありません。',
+    requiredHeader: (name: string, columns: readonly string[]) =>
+      `${name} の見出し行には、次の列名がすべて必要です。CSVの見出しと選択した形式を確認してください。必須の列名：${columns.join('、')}`,
     unverifiedNote:
       'この形式は実際のエクスポートでの検証前です。結果を取引所の記録と照らし合わせてください。',
     errors: {
@@ -577,6 +579,8 @@ const en: Dict = {
     retryHistory: 'Retry loading history',
     reloadingHistory: 'Loading history…',
     noHistory: 'No imports yet.',
+    requiredHeader: (name: string, columns: readonly string[]) =>
+      `Check the CSV header or choose a different format. ${name} requires all of these columns in one row: ${columns.join(', ')}.`,
     unverifiedNote:
       "This format hasn't been checked against real exports yet. Compare the result with your exchange's records.",
     errors: {
