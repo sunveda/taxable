@@ -18,6 +18,12 @@ vi.mock('../../lib/data', () => ({
         { overrideId: 'basis', eventId: 'deposit-a', status: 'applied' },
         { overrideId: 'price', eventId: 'match', status: 'superseded' },
         { overrideId: 'orphan', eventId: 'removed', status: 'event_not_found' },
+        {
+          overrideId: 'wrong-undo',
+          eventId: 'deposit-a',
+          status: 'not_applicable',
+          reason: 'target_not_found',
+        },
       ],
     },
   }),
@@ -72,4 +78,18 @@ it('links available sources and keeps missing or uncalculated targets as text', 
   expect(links).toEqual(['wallet:send', 'vault:receive', 'deposit-a']);
   expect(html).toContain('<code>removed</code>');
   expect(html).toContain('<code>pending</code>');
+});
+
+it('explains a rejected undo alongside its correction history entry', async () => {
+  listOverrides.mockResolvedValue([
+    {
+      id: 'wrong-undo',
+      eventId: 'deposit-a',
+      createdAt: '2025-01-01T00:00:00Z',
+      action: { type: 'revoke', overrideId: 'missing' },
+    },
+  ]);
+  const html = renderToStaticMarkup(await Fixes());
+  expect(html).toContain('Choose a correction saved for this transaction to undo.');
+  expect(html).not.toContain('target_not_found');
 });
