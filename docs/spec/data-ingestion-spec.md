@@ -41,7 +41,7 @@ matchTransfers(events, { windowHours?, maxFeeRatio? })
 ```
 
 - One module per source. Parsing is pure; network fetch (API sync, indexers) will be a separate layer so it can be mocked.
-- CSV amount cells use a decimal point for fractions. Optional commas separate groups of three digits in the integer part, as in `"1,234.50"`. Quote cells containing commas. The amount parser rejects ambiguous forms such as `"0,25"`.
+- CSV amount cells use a decimal point for fractions. Optional commas separate groups of three digits in the integer part, as in `"1,234.50"`. Quote cells containing commas. A space, nonbreaking space or narrow nonbreaking space may also separate thousands groups in place of commas. A currency symbol may appear before or after the amount. The parser rejects ambiguous forms such as `"0,25"`, `1 2.50` and `1$2.50`.
 - API and on-chain importers will emit the same `LedgerEvent`s.
 - For Coinbase buys and sells, the reported subtotal takes precedence over the unit price. If the subtotal is blank, the importer multiplies the absolute quantity by a positive unit price. An unreadable or zero reported subtotal, a zero traded quantity, or an unusable fallback price produces a row warning. Signed sale quantities and subtotals are read as magnitudes.
 - On Coinbase income, crypto movements and conversions, fiat market value is optional. A reported subtotal takes precedence over the unit price, including when the subtotal is zero. A blank subtotal allows a non-negative unit price. An unreadable supplied subtotal or unusable fallback price produces a source-line warning and excludes the row. Two blank fields leave the market value unknown. A fiat quote such as `USD` or `fiat:USD` records the ISO currency code `USD` in the valuation.

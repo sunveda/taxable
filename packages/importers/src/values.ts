@@ -20,8 +20,12 @@ export function parseAmount(raw: string | undefined): Decimal | null {
   let s = toHalfWidth(raw).trim();
   if (s === '') return null;
   s = s.replace(/\s+[A-Za-z]{3,5}$/, '');
-  s = s.replace(/[$¥￥€£\s]/g, '');
-  if (/^\(.*\)$/.test(s)) s = `-${s.slice(1, -1)}`;
+  // Strip one currency symbol at an edge, allowing a sign or accounting parentheses.
+  s = s.replace(/^([(+-]?\s*)[$¥￥€£]\s*|\s*[$¥￥€£](?=\s*\)?$)/u, '$1').trim();
+  if (s.startsWith('(') && s.endsWith(')')) s = `-${s.slice(1, -1).trim()}`;
+  s = s.replace(/^([+-])\s+/, '$1');
+  // Validate horizontal thousands separators with the same grouping rule as commas.
+  if (!s.includes(',')) s = s.replace(/[ \u00a0\u202f]/g, ',');
   if (!DECIMAL_CELL.test(s)) return null;
   return dec(s.replace(/^\+/, '').replace(/,/g, ''));
 }

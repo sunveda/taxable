@@ -1860,6 +1860,7 @@ describe('saved calculation history', () => {
       header,
       'bad,2025-01-09T00:00:00Z,Convert,,1,USD,10,"Converted 0,25 ETH to 1 BTC"',
       'bad-value,2025-01-10T00:00:00Z,Rewards Income,ETH,1,USD,"1,25",',
+      'split-amount,2025-01-10T01:00:00Z,Rewards Income,ETH,1,USD,1$2.50,',
       'valid,2025-01-11T00:00:00Z,Rewards Income,ETH,2,fiat:USD,"1,234.50",',
     ].join('\r\n');
     const uploaded = await importCsv(owner, csv);
@@ -1869,6 +1870,7 @@ describe('saved calculation history', () => {
     expect(receipt.warnings.map(({ line, code }) => [line, code])).toEqual([
       [4, 'invalid_number'],
       [5, 'invalid_number'],
+      [6, 'invalid_number'],
     ]);
 
     const path = `/v1/users/${owner}/calculations`;
@@ -1891,7 +1893,7 @@ describe('saved calculation history', () => {
       sourceRows: {
         rows: [
           {
-            line: 6,
+            line: 7,
             fields: [
               'valid',
               '2025-01-11T00:00:00Z',
