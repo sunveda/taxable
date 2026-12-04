@@ -195,7 +195,8 @@ type Issue = {
 - An override whose event is gone (e.g. after re-import) raises `orphaned_override` with unknown impact; it is never silently dropped.
 - `CalculationResult.overrides` reports every override's status: `applied`, `superseded`, `revoked`, `event_not_found` or `not_applicable` (with `reason`).
 - **Negative balance** issues (sold more than acquired) are a major source of errors in
-  incumbents. Their impact assumes zero basis until resolved.
+  incumbents. When the basis pool lacks units, their impact assumes zero basis until resolved.
+- Engine 0.8.3 also checks the disposing wallet when the rule pack pools basis across accounts. The fix queue identifies units with pooled basis that the wallet’s recorded balance cannot cover. This warning has unknown impact and preserves the pooled cost and gain. Any units missing from the pool itself appear in the existing zero-basis warning. An earlier transfer into the disposing wallet can resolve the wallet warning.
 
 ## 9. 1099-DA reconciliation (US)
 

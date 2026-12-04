@@ -427,6 +427,8 @@ const ja = {
       case 'negative_balance':
         if (p['reason'] === 'same_account_transfer')
           return `${p['accountId']} 内の振替数量が、この口座の記録上の残高を ${p['shortfall']} ${p['asset']} 上回っています。口座名を確認し、不足している取引履歴を取り込んでください。`;
+        if (p['reason'] === 'disposal_source_balance')
+          return `${p['accountId']} から払い出した数量のうち ${p['shortfall']} ${p['asset']} は、全口座の取得価額を適用できますが、この口座の履歴では残高が不足しています。口座名を確認し、不足している振替や取得の履歴を取り込んでください。`;
         if (p['reason'] === 'transfer_source_balance')
           return `${p['accountId']} からの送金数量が、この口座の記録上の残高を ${p['shortfall']} ${p['asset']} 上回っています。送金元の口座名を確認し、不足している取引履歴を取り込んでください。`;
         return `履歴上の保有量より ${p['shortfall']} ${p['asset']} 多く払い出しています。不足分は取得価額0円として計算しています。不足している取引履歴を取り込んでください。`;
