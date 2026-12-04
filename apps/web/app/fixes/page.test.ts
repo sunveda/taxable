@@ -9,10 +9,16 @@ vi.mock('../../lib/data', () => ({
     session: { userId: 'owner', lang: 'en', jurisdiction: 'us', taxYear: 2025 },
     calc: {
       issues: [],
-      transferMatches: [],
+      transferMatches: [
+        { transferId: 'match', withdrawalId: 'wallet:send', depositId: 'vault:receive' },
+      ],
       reportingCurrency: 'USD',
       timeZone: 'UTC',
-      overrides: [{ overrideId: 'basis', eventId: 'deposit-a', status: 'applied' }],
+      overrides: [
+        { overrideId: 'basis', eventId: 'deposit-a', status: 'applied' },
+        { overrideId: 'price', eventId: 'match', status: 'superseded' },
+        { overrideId: 'orphan', eventId: 'removed', status: 'event_not_found' },
+      ],
     },
   }),
 }));
@@ -44,3 +50,26 @@ it.each([
     expect(html.includes('name="overrideId" value="basis"')).toBe(undoVisible);
   },
 );
+
+it('links available sources and keeps missing or uncalculated targets as text', async () => {
+  listOverrides.mockResolvedValue(
+    [
+      ['basis', 'deposit-a'],
+      ['price', 'match'],
+      ['orphan', 'removed'],
+      ['new', 'pending'],
+    ].map(([id, eventId]) => ({
+      id,
+      eventId,
+      createdAt: '2025-01-01T00:00:00Z',
+      action: { type: 'set_unit_price', asset: 'BTC', unitPrice: '120' },
+    })),
+  );
+  const html = renderToStaticMarkup(await Fixes());
+  const links = Array.from(html.matchAll(/href="\/transactions\?eventId=([^"]+)"/g), ([, id]) =>
+    decodeURIComponent(id!),
+  );
+  expect(links).toEqual(['wallet:send', 'vault:receive', 'deposit-a']);
+  expect(html).toContain('<code>removed</code>');
+  expect(html).toContain('<code>pending</code>');
+});
