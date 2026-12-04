@@ -71,6 +71,8 @@ const ja = {
     skipped: (n: number) => `スキップ ${n}件`,
     supersededWithdrawalFees: (n: number) =>
       `この訂正により、以前の出金手数料${n}件が現在の台帳から除かれました。`,
+    conflictingIds: (first: number, last: number, total: number) =>
+      `台帳の取引ID（全${total}件中${first}〜${last}件）`,
     conflicts: (n: number) => `ファイル内または別の口座とIDが重複したため未登録 ${n}件`,
     warnings: '注意が必要な行',
     accountTransactions: (account: string) => `「${account}」の取引を見る`,
@@ -545,6 +547,8 @@ const en: Dict = {
     skipped: (n: number) => `${n} skipped`,
     supersededWithdrawalFees: (n: number) =>
       `This correction removed ${n} previous withdrawal ${n === 1 ? 'fee' : 'fees'} from the current ledger.`,
+    conflictingIds: (first: number, last: number, total: number) =>
+      `Ledger transaction IDs (${first}–${last} of ${total})`,
     conflicts: (n: number) =>
       `${n} not saved because the ID repeats in the file or belongs to another account`,
     warnings: 'Rows that need attention',

@@ -13,7 +13,11 @@ vi.mock('react', async (original) => ({
   useActionState: () => [receipt(), () => {}, false],
 }));
 
-function renderReceipt(warnings: ImportWarning[]) {
+function renderReceipt(
+  warnings: ImportWarning[],
+  conflicts: string[] = [],
+  lang: 'en' | 'ja' = 'en',
+) {
   receipt.mockReturnValue({
     status: 'done',
     account: 'wallet-2',
@@ -25,11 +29,11 @@ function renderReceipt(warnings: ImportWarning[]) {
       warnings,
       upserted: 0,
       supersededWithdrawalFees: 0,
-      conflicts: [],
+      conflicts,
     },
   });
   return renderToStaticMarkup(
-    createElement(ImportForm, { lang: 'en', formats: [], accounts: ['other'] }),
+    createElement(ImportForm, { lang, formats: [], accounts: ['other'] }),
   );
 }
 
@@ -108,5 +112,18 @@ it.each([{ warnings: [linked] }, { warnings: [unlinked] }, { warnings: [] }])(
   'omits the filter for a single warning group',
   ({ warnings }) => {
     expect(renderReceipt(warnings)).not.toContain('type="checkbox"');
+  },
+);
+
+it.each(['en', 'ja'] as const)(
+  'links each distinct conflicting ID across source accounts in %s',
+  (lang) => {
+    const conflicts = ['id&1', 'id&1', ...Array.from({ length: 50 }, (_, i) => 'id/' + i)];
+    const html = renderReceipt([], conflicts, lang);
+    expect(html).toContain(lang === 'en' ? '52 not saved' : '未登録 52件');
+    expect(html).toContain(lang === 'en' ? '1–50 of 51' : '全51件中1〜50件');
+    expect(html.match(/href="\/transactions\?eventId=id%261"/g)).toHaveLength(1);
+    expect(html).toContain('href="/transactions?eventId=id%2F48"');
+    expect(html).not.toContain('eventId=id%2F49');
   },
 );
