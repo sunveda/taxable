@@ -51,6 +51,7 @@ export interface ImportResult {
   stats: { rows: number; imported: number; skipped: number };
   warnings: ImportWarning[];
   upserted: number;
+  supersededWithdrawalFees: number;
   conflicts: string[];
 }
 

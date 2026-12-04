@@ -134,6 +134,7 @@ export interface SaveImportResult {
   sha256: string;
   /** Events written (new or re-normalized). */
   upserted: number;
+  supersededWithdrawalFees: number;
   /** Ids already used by another account of this user, or repeated in the file; not written. */
   conflicts: string[];
 }
@@ -216,12 +217,13 @@ export async function saveImport(tx: Tx, input: SaveImportInput): Promise<SaveIm
     const ok = new Set(written.map((w) => w.id));
     for (const e of chunk) if (!ok.has(e.id)) conflicts.push(e.id);
   }
+  let supersededWithdrawalFees = 0;
   if (input.withdrawalFeeCorrection) {
     const conflicted = new Set(conflicts);
     const feeIds = input.withdrawalFeeCorrection.sourceEventIds
       .filter((id) => seen.has(id) && !conflicted.has(id) && !seen.has(id + ':fee'))
       .map((id) => id + ':fee');
-    await retireWithdrawalFees(
+    supersededWithdrawalFees = await retireWithdrawalFees(
       tx,
       input,
       importId,
@@ -229,7 +231,7 @@ export async function saveImport(tx: Tx, input: SaveImportInput): Promise<SaveIm
       input.withdrawalFeeCorrection.generatedFees,
     );
   }
-  return { importId, sha256, upserted, conflicts };
+  return { importId, sha256, upserted, supersededWithdrawalFees, conflicts };
 }
 
 /** The parent upsert serializes competing corrections. Compare the fee's import ID again
@@ -240,7 +242,8 @@ async function retireWithdrawalFees(
   correctingImportId: string,
   feeIds: readonly string[],
   generatedFees: (content: Uint8Array) => Map<string, string>,
-): Promise<void> {
+): Promise<number> {
+  let retired = 0;
   const scope = and(
     eq(events.tenantId, tenantId),
     eq(events.userId, userId),
@@ -271,14 +274,17 @@ async function retireWithdrawalFees(
     const verified = generatedFees(source.content);
     const ids = rows.filter((row) => verified.get(row.sourceRef) === row.id).map((row) => row.id);
     for (let i = 0; i < ids.length; i += CHUNK) {
-      await tx
+      const updated = await tx
         .update(events)
         .set({ supersededByImportId: correctingImportId, updatedAt: sql`now()` })
         .where(
           and(scope, eq(events.importId, importId), inArray(events.id, ids.slice(i, i + CHUNK))),
-        );
+        )
+        .returning({ id: events.id });
+      retired += updated.length;
     }
   }
+  return retired;
 }
 
 export async function getImportSource(tx: Tx, tenantId: string, userId: string, importId: string) {

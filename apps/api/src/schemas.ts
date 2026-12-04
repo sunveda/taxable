@@ -90,9 +90,13 @@ export const ImportSchema = z
     stats: z.object({ rows: z.number(), imported: z.number(), skipped: z.number() }),
     warnings: z.array(WarningSchema),
     upserted: z.number().int(),
-    conflicts: z
-      .array(z.string())
-      .openapi({ description: 'Event ids already used by another account; not written.' }),
+    supersededWithdrawalFees: z.number().int().nonnegative().openapi({
+      description:
+        'Previously generated withdrawal fees removed from the current ledger by this import.',
+    }),
+    conflicts: z.array(z.string()).openapi({
+      description: 'Event IDs repeated in the file or already used by another account.',
+    }),
   })
   .openapi('Import');
 

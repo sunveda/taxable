@@ -67,7 +67,9 @@ const ja = {
     rows: (n: number) => `${n}行`,
     imported: (n: number) => `取り込み ${n}件`,
     skipped: (n: number) => `スキップ ${n}件`,
-    conflicts: (n: number) => `別の口座と重複したため未登録 ${n}件`,
+    supersededWithdrawalFees: (n: number) =>
+      `この訂正により、以前の出金手数料${n}件が現在の台帳から除かれました。`,
+    conflicts: (n: number) => `ファイル内または別の口座とIDが重複したため未登録 ${n}件`,
     warnings: '注意が必要な行',
     line: (n: number | null) => (n === null ? 'ファイル全体' : `${n}行目`),
     history: '取り込み履歴',
@@ -456,7 +458,10 @@ const en: Dict = {
     rows: (n: number) => `${n} rows`,
     imported: (n: number) => `${n} imported`,
     skipped: (n: number) => `${n} skipped`,
-    conflicts: (n: number) => `${n} not saved: id already used by another account`,
+    supersededWithdrawalFees: (n: number) =>
+      `This correction removed ${n} previous withdrawal ${n === 1 ? 'fee' : 'fees'} from the current ledger.`,
+    conflicts: (n: number) =>
+      `${n} not saved because the ID repeats in the file or belongs to another account`,
     warnings: 'Rows that need attention',
     line: (n: number | null) => (n === null ? 'File' : `Line ${n}`),
     history: 'Past imports',

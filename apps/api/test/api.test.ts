@@ -2009,8 +2009,13 @@ describe('saved calculation history', () => {
     expect(await ids()).toContain(feeId);
     await upload([withdrawal + 'BTC,-1,,']);
     expect(await ids()).toContain(feeId);
-    for (const noFee of [',,,', 'BTC,0,,']) {
-      expect((await upload([withdrawal + noFee])).status).toBe(201);
+    for (const [noFee, count] of [
+      [',,,', 1],
+      ['BTC,0,,', 0],
+    ] as const) {
+      const correction = await upload([withdrawal + noFee]);
+      expect(correction.status).toBe(201);
+      expect(await correction.json()).toMatchObject({ supersededWithdrawalFees: count });
       expect(await ids()).toEqual(['canonical:wallet:out']);
     }
     const current = CalculationSchema.parse(
