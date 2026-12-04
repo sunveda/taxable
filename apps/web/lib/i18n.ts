@@ -204,6 +204,7 @@ const ja = {
     orManual: 'または自分で入力',
     unitPrice: '単価（1単位あたり）',
     costBasis: '取得価額（合計）',
+    quotedAt: '参考価格の日時',
     acquiredAt: '取得日（任意）',
     proceeds: '売却・支払額（任意）',
     save: '保存',
@@ -443,12 +444,12 @@ const ja = {
         return i.message + (i.impactKnown ? ` (${fmt(i.impact.max)})` : '');
     }
   },
-  suggestion(i: Issue, currency: string): string | null {
+  suggestion(i: Issue, currency: string, _hasQuoteTime: boolean): string | null {
     const s = i.suggestedResolution;
     if (!s) return null;
     const a = s.override.action;
     if (a.type === 'set_unit_price') {
-      return `最も近い時点の価格 ${a.unitPrice} ${currency}/${a.asset} を使う（${s.params['quotedAt']?.slice(0, 10) ?? ''}時点）`;
+      return `最も近い時点の価格 ${a.unitPrice} ${currency}/${a.asset} を使う`;
     }
     if (a.type === 'classify_withdrawal' && a.as === 'own_wallet') {
       return '自分のウォレットへの移動として確定する';
@@ -663,6 +664,7 @@ const en: Dict = {
     orManual: 'Or enter it yourself',
     unitPrice: 'Price per unit',
     costBasis: 'Total cost basis',
+    quotedAt: 'Quoted at',
     acquiredAt: 'Acquired on (optional)',
     proceeds: 'Proceeds (optional)',
     save: 'Save',
@@ -876,7 +878,10 @@ const en: Dict = {
   issue(i: Issue): string {
     return i.message;
   },
-  suggestion(i: Issue): string | null {
+  suggestion(i: Issue, currency: string, hasQuoteTime: boolean): string | null {
+    const action = i.suggestedResolution?.override.action;
+    if (hasQuoteTime && action?.type === 'set_unit_price')
+      return `Use ${action.unitPrice} ${currency} per ${action.asset}, the nearest known price.`;
     return i.suggestedResolution?.message ?? null;
   },
 };

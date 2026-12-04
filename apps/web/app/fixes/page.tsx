@@ -40,6 +40,7 @@ export default async function Fixes() {
           <IssueList
             issues={calc.issues}
             transferMatches={calc.transferMatches}
+            timeZone={calc.timeZone}
             currency={calc.reportingCurrency}
             lang={session.lang}
           />
