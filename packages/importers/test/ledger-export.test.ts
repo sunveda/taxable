@@ -150,6 +150,35 @@ describe('portable ledger CSV', () => {
     ]);
   });
 
+  it('keeps the withdrawal and its separately valued fee on the same source row', () => {
+    const csv = [
+      'timestamp,type,id,sent_asset,sent_quantity,value,value_currency,fee_asset,fee_quantity,fee_value,fee_value_currency',
+      timestamp + ',withdrawal,out,ETH,1,2500,USD,BTC,0.0001,7.25,fiat:USD',
+      timestamp + ',withdrawal,missing-fee,ETH,1,2500,USD,,,7.25,USD',
+      timestamp + ',withdrawal,negative-fee,ETH,1,2500,USD,BTC,0.0001,-0.01,USD',
+    ].join('\n');
+    const result = importCsv(csv, { accountId: 'wallet' });
+    expect(result.stats).toEqual({ rows: 3, imported: 1, skipped: 0 });
+    expect(result.warnings.map(({ line, code }) => [line, code])).toEqual([
+      [3, 'invalid_number'],
+      [4, 'invalid_number'],
+    ]);
+    expect(result.events).toMatchObject([
+      {
+        kind: 'external_withdrawal',
+        id: 'canonical:wallet:out',
+        sourceRef: 'line 2',
+        sent: { asset: 'ETH', quantity: '1', value: { amount: '2500', currency: 'USD' } },
+      },
+      {
+        kind: 'fee',
+        id: 'canonical:wallet:out:fee',
+        sourceRef: 'line 2',
+        fee: { asset: 'BTC', quantity: '0.0001', value: { amount: '7.25', currency: 'USD' } },
+      },
+    ]);
+  });
+
   it('rejects incomplete independent valuations', () => {
     const base =
       'timestamp,type,account,sent_asset,sent_quantity,received_asset,received_quantity,fee_value,fee_value_currency\n';

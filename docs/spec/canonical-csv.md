@@ -26,6 +26,7 @@ the format the [ledger download](#downloading-the-ledger) writes.
 | `received_asset`, `received_quantity` | trade, income, deposit | What arrived |
 | `fee_asset`, `fee_quantity` | trade, transfer, fee, withdrawal | Fee paid (separate from `sent_quantity`) |
 | `value`, `value_currency` | trade, income, deposit, withdrawal, fee | Market value of the received (or sent/fee) amount, if known |
+| `fee_value`, `fee_value_currency` | trade, transfer, withdrawal | Market value of the attached fee. A withdrawal records the fee as its own event linked to the same CSV row. |
 | `to_account` | transfer | Destination account the user owns |
 | `income_type` | income | `staking`, `mining`, `airdrop`, `interest`, `hard_fork`, `other` |
 | `cost_basis`, `cost_basis_currency` | deposit | Original cost of coins arriving from outside, if known. Must not be negative |

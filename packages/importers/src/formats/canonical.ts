@@ -137,7 +137,9 @@ export const canonicalCsv: CsvImporter = {
         const currency = cells[column + '_currency'];
         if (!filled(column) && !currency) continue;
         const value = parseAmount(cells[column]);
-        const supported = kind === 'trade' || (kind === 'transfer' && column === 'fee_value');
+        const supported =
+          kind === 'trade' ||
+          (column === 'fee_value' && (kind === 'transfer' || kind === 'withdrawal'));
         if (!supported || !leg || !currency || !value || value.lessThan(0)) {
           warn('invalid_number', `${column} needs a leg, non-negative amount and currency.`);
           invalidLeg = true;
