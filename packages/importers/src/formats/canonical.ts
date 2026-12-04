@@ -1,5 +1,5 @@
 import { parseInstant, type AssetAmount, type IncomeType, type LedgerEvent } from '@svdt/domain';
-import { ledgerCsvColumns, ledgerExportFormat } from '../ledger-export';
+import { ledgerCsvColumns, ledgerExportFormat, ledgerTextEncoding } from '../ledger-export';
 import { normalizeTicker, normalizeValueCurrency } from '../assets';
 import { assertUniqueColumns, extraValuesWarning, type CsvTable } from '../csv';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from '../types';
@@ -54,7 +54,7 @@ export const canonicalCsv = {
 
     for (const { line, cells: raw, hasExtraValues } of table.rows) {
       const cells =
-        raw['text_encoding'] === 'apostrophe-v1'
+        raw['text_encoding'] === ledgerTextEncoding
           ? Object.fromEntries(
               Object.entries(raw).map(([key, value]) => [
                 key,
@@ -86,6 +86,23 @@ export const canonicalCsv = {
       if (hasExtraValues && purpose === 'import') {
         warnings.push(extraValuesWarning(line));
         continue;
+      }
+      // Historical fee lookup must replay the marker handling used by earlier imports.
+      if (purpose === 'import') {
+        if (raw['ledger_format'] && raw['ledger_format'] !== ledgerExportFormat) {
+          warn(
+            'unrecognized_row',
+            `Unsupported ledger_format. Use ${ledgerExportFormat} for a ledger export.`,
+          );
+          continue;
+        }
+        if (raw['text_encoding'] && raw['text_encoding'] !== ledgerTextEncoding) {
+          warn(
+            'unrecognized_row',
+            `Unsupported text_encoding. Use ${ledgerTextEncoding} for spreadsheet-escaped text.`,
+          );
+          continue;
+        }
       }
       const accountId = cells['account'] || ctx.accountId;
       // Quantities are positive; the column gives the direction (docs/spec/canonical-csv.md).
