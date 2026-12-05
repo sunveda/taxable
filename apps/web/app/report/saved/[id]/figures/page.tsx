@@ -11,6 +11,7 @@ import { getSession } from '../../../../../lib/session';
 import { t } from '../../../../../lib/i18n';
 import { AverageBasisEvidence } from '../../../average-basis';
 import { Fragment } from 'react';
+import { SourceCorrections } from './source-corrections';
 import { BrokerSources } from './broker-sources';
 import { FigureList, figurePageSize } from './figure-list';
 
@@ -118,6 +119,7 @@ export default async function SavedFigures({
                 <p>
                   SHA-256 <code className="figure-id">{selectedSource.sha256}</code>
                 </p>
+                <SourceCorrections report={report} sourceId={selectedSource.eventId} lang={lang} />
               </>
             ) : (
               <p role="alert">{tr.sourceError}</p>

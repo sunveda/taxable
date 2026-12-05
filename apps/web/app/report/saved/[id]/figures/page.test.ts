@@ -76,3 +76,58 @@ it('withholds unrelated or mismatched correction sources', async () => {
   expect(html).toContain('role="alert"');
   expect(html).not.toContain(source.filename);
 });
+
+it('joins each archived leg to its own corrections and those on the matched transfer', async () => {
+  const send = 'sender';
+  const pair = 'matched-id';
+  const makeEntry = (id: string, eventId: string) => ({
+    id,
+    eventId,
+    author: 'reviewer',
+    createdAt: '2025-01-01T02:00:00Z',
+    note: id + ' note',
+    action: { type: 'set_cost_basis', costBasis: '10', acquiredAt: '2025-01-01T02:00:00Z' },
+  });
+  const correctionHistory = [
+    makeEntry('deposit-fix', event),
+    makeEntry('transfer-fix', pair),
+    { ...makeEntry('undo', pair), action: { type: 'revoke', overrideId: 'transfer-fix' } },
+    makeEntry('withdrawal-fix', send),
+    makeEntry('unrelated-fix', 'another'),
+  ];
+  const calculation = {
+    ...report,
+    correctionSourceEventIds: [event, send],
+    reportingCurrency: 'USD',
+    timeZone: 'America/New_York',
+    transferMatches: [{ transferId: pair, depositId: event, withdrawalId: send }],
+    correctionHistory,
+    overrides: correctionHistory.map(({ id, eventId }) => ({
+      overrideId: id,
+      eventId,
+      status:
+        id === 'deposit-fix' ? 'event_not_found' : id === 'transfer-fix' ? 'revoked' : 'applied',
+      reason: id === 'deposit-fix' ? 'matched_transfer_source' : undefined,
+    })),
+  };
+  downloadSavedCalculation.mockImplementation(async () => Response.json(calculation));
+  const first = await page(event);
+  for (const text of [
+    'deposit-fix note',
+    'transfer-fix note',
+    'undo note',
+    'reviewer',
+    'Withdrawn',
+    'Withdrew an earlier correction',
+    'is part of a matched transfer',
+    '2024-12-31',
+  ])
+    expect(first).toContain(text);
+  expect(first).not.toContain('withdrawal-fix note');
+  expect(first).not.toContain('unrelated-fix note');
+  savedSource.mockResolvedValue({ ...source, eventId: send });
+  const second = await page(send);
+  expect(second).toContain('withdrawal-fix note');
+  expect(second).toContain('transfer-fix note');
+  expect(second).not.toContain('deposit-fix note');
+});
