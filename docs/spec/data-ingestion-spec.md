@@ -129,7 +129,8 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 | Coincheck 暗号資産報酬履歴 (staking) | JP | CSV | ⏳ format needed |
 | Crypto.com App Token Wallet | US | CSV | 🟡 implemented, unverified |
 | Gemini, Robinhood Crypto, Binance.US | US | CSV, then API | ⏳ |
-| bitbank, GMO Coin, SBI VC Trade, bitTrade | JP | CSV (several may offer 業界標準フォーマット) | ⏳ |
+| GMO Coin 明細 CSV | JP | JPY spot exchange and dealer trades | 🟡 implemented, unverified |
+| bitbank, SBI VC Trade, bitTrade | JP | CSV (several may offer 業界標準フォーマット) | ⏳ |
 | Exchange API sync (Coinbase, Kraken, bitFlyer) | US/JP | Read-only API keys (ADR-0014) | ⏳ |
 | BTC, EVM (Ethereum, Base, Arbitrum, Optimism, Polygon), Solana | all | Address import via indexer | ⏳ |
 
@@ -164,4 +165,5 @@ For an intact Token Wallet export, the importer groups dust entries by UTC times
 - **Time:** exports use JST without an offset. Importers attach `+09:00`; Japan has no DST.
 - **Labels:** 取引種別 values vary by exchange. Importers decide what happened from structure (増加/減少 columns, signed quantities). Labels are used only to recognise income (ステーキング, 貸暗号資産, エアドロップ, 報酬 …). Anything else crypto-in-only becomes a deposit with unknown basis, for the user to review.
 - **Values:** bitFlyer's positive 通貨1の対円レート values the crypto amount in 通貨1 on either side of a trade or movement. A withdrawal carries the absolute quantity times that rate in JPY, independently of any fee. A blank or zero rate leaves the value unknown. A negative or unreadable rate produces an `invalid_number` warning on the source line and excludes that row.
+- **GMO Coin:** Extract the statement CSV from the downloaded ZIP and select the account it belongs to. The importer checks each spot purchase or sale against the signed yen settlement. A charged order fee is recorded separately. A maker rebate reduces the yen paid on a buy or increases the yen received on a sale. Within a statement, repeated numeric execution IDs are compared separately for the exchange and dealer. Equivalent fills count once. Conflicting or malformed fills with the same ID are withheld together, and the receipt identifies the source lines. Pure JPY deposits and withdrawals are skipped. Other settlement categories and inconsistent rows produce line-specific warnings. This format has been tested with synthetic statements and a published worked example. [GMO Coin export instructions](https://support.coin.z.com/hc/ja/articles/115007387148) · [Worked statement](https://cryptolinc.com/blog/gmo-coin-pl-calculation)
 - **Industry standard format:** Coincheck's 業界標準フォーマット follows the JCBA reference format (2021). Other Japanese exchanges adopting it should be covered by the same importer once verified.
