@@ -2,19 +2,6 @@ import type { Calculation } from '../../../../../lib/api-types';
 import { dateTime } from '../../../../../lib/format';
 import { correctionReason, t, type Lang } from '../../../../../lib/i18n';
 
-export function correctionSourceIds(report: Calculation, correctionId: string) {
-  const sources = report.correctionSourceEventIds ?? [];
-  if (!correctionId) return sources;
-  const entry = report.correctionHistory?.find((entry) => entry.id === correctionId);
-  if (!entry) return [];
-  const transfer = report.transferMatches.find((match) => match.transferId === entry.eventId);
-  return sources.filter((sourceId) =>
-    transfer
-      ? sourceId === transfer.withdrawalId || sourceId === transfer.depositId
-      : sourceId === entry.eventId,
-  );
-}
-
 export function SourceCorrections({
   report,
   sourceId,

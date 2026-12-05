@@ -114,6 +114,14 @@ For older reports without a recorded checksum for a statement, the export checks
 
 For newly saved API reports, **Saved figures and evidence** lists original CSV rows for corrections dated to the report year. Select a transaction ID to view the archived filename, physical line numbers, cells and import checksum alongside the report. The adjacent JSON download contains the same archived rows. The preview lists the saved corrections for the selected transaction, including each correction ID from `overrides.csv`, its action, outcome, author, time and any note. A correction made to a matched transfer appears on both source legs. A correction made directly to one leg appears only on that leg. Paste a correction ID from `overrides.csv` to list its archived source rows and see that correction in the row preview. Choose **Show all correction sources** to return to the full list. The calculation lists the available IDs in `correctionSourceEventIds`. Later imports do not change those archived references.
 
+After looking up a correction ID, select one of its source transactions and expand **Verify the evidence offline**. Save the transaction evidence JSON and the verified calculation JSON. The page supplies a command with the two download filenames, the report and correction IDs, and the checksum of the selected evidence. Set the original CSV path and run the command from the repository root.
+
+```sh
+pnpm --filter @svdt/api --silent report check-correction-source evidence.json calculation.json original.csv "$expected_report_id" "$correction_id" "$expected_evidence_sha256"
+```
+
+The check verifies the saved calculation, confirms that the correction is linked to the selected source in that report, and compares the evidence and original CSV with the selected download. It prints the report, correction and transaction IDs, the original CSV checksum, and the physical line numbers it checked. A mismatch exits with an error.
+
 In **Saved reports**, open **Saved figures and evidence** and expand **Original broker statements** to download an original CSV using the checksum saved in that report. A statement selected by both worksheets appears once. Older records without a checksum show the statement ID without a download.
 
 For a report that records a broker checksum, verify the selected statement against the report ID you retained separately. Use the extracted `broker-statement.json` for a reconciliation or `worksheet-statements.json` for an account-wide worksheet. Repeat the command for each current statement and its original upload.
