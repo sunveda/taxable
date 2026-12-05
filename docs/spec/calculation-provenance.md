@@ -112,6 +112,8 @@ New broker reconciliations record the original upload SHA-256 in `reconciliation
 
 For older reports without a recorded checksum for a statement, the export checks its ID, account, year and row count. The offline command below can check those rows against an original CSV and a separately retained checksum.
 
+For newly saved API reports, **Saved figures and evidence** lists original CSV rows for corrections dated to the report year. Each link downloads an evidence JSON file with the import checksum and physical rows captured when the report was saved. A correction on a matched transfer can have two source files. The calculation lists the available IDs in `correctionSourceEventIds`. Later imports do not change those archived references.
+
 In **Saved reports**, open **Saved figures and evidence** and expand **Original broker statements** to download an original CSV using the checksum saved in that report. A statement selected by both worksheets appears once. Older records without a checksum show the statement ID without a download.
 
 For a report that records a broker checksum, verify the selected statement against the report ID you retained separately. Use the extracted `broker-statement.json` for a reconciliation or `worksheet-statements.json` for an account-wide worksheet. Repeat the command for each current statement and its original upload.

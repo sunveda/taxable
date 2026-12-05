@@ -1775,6 +1775,60 @@ describe('open ledger export', () => {
 });
 
 describe('saved calculation history', () => {
+  it('pins both CSV sources of an in-year corrected transfer without financial rows', async () => {
+    const user = await newUser();
+    const root = '/v1/users/' + user;
+    const header = 'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,id';
+    await importCsv(user, header + '\n2025-02-01T10:00:00Z,withdrawal,USD,50,,,send', 'sender');
+    const upload = (qty: string) =>
+      importCsv(
+        user,
+        header +
+          `\n2025-02-01T10:05:00Z,deposit,,,USD,${qty},receive\n2025-03-01T10:05:00Z,deposit,,,USD,12,unrelated`,
+        'vault',
+      );
+    await upload('50');
+    await importCsv(user, header + '\n2024-01-01T12:00:00Z,deposit,,,USD,22,prior', 'other');
+    await call('POST', root + '/overrides', {
+      json: {
+        eventId: 'canonical:other:prior',
+        action: { type: 'set_cost_basis', costBasis: '22' },
+      },
+    });
+    const send = 'canonical:sender:send';
+    const receive = 'canonical:vault:receive';
+    const transfer = `transfer:${send}>${receive}`;
+    await call('POST', root + '/overrides', {
+      json: { eventId: transfer, action: { type: 'set_unit_price', asset: 'BTC', unitPrice: '1' } },
+    });
+    const path = root + '/calculations';
+    const settings = { jurisdiction: 'us', taxYear: 2025 };
+    const calculation = (await (await call('POST', path, { json: settings })).json()) as {
+      provenance: { reportId: string };
+      correctionSourceEventIds?: string[];
+      lots: unknown[];
+    };
+    expect(calculation.lots).toEqual([]);
+    expect(calculation.correctionSourceEventIds).toEqual([send, receive]);
+    const reportId = calculation.provenance.reportId;
+    expect(
+      (await call('POST', path, { json: { ...settings, archiveReportId: reportId } })).status,
+    ).toBe(200);
+    await upload('30');
+    const source = (id: string) =>
+      call('GET', path + '/' + reportId + '/sources?eventId=' + encodeURIComponent(id));
+    for (const id of [send, receive]) {
+      const response = await source(id);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        eventId: id,
+        sourceRows: { rows: [{ line: 2, fields: expect.arrayContaining(['50']) }] },
+      });
+    }
+    expect((await source('canonical:vault:unrelated')).status).toBe(404);
+    expect((await source('canonical:other:prior')).status).toBe(404);
+  });
+
   it('dates corrections on matched sources by their own local transaction dates', async () => {
     const user = await newUser();
     const root = '/v1/users/' + user;

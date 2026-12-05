@@ -235,6 +235,7 @@ export interface Calculation {
   holdings: Holding[];
   issues: Issue[];
   correctionHistory?: Override[];
+  correctionSourceEventIds?: string[];
   overrides: { overrideId: string; eventId: string; status: string; reason?: string }[];
   // Archived reports created before match evidence contain only the three IDs.
   transferMatches: (Omit<TransferMatch, 'evidence'> & {
