@@ -120,7 +120,7 @@ After looking up a correction ID, select one of its source transactions and expa
 pnpm --filter @svdt/api --silent report check-correction-source evidence.json calculation.json original.csv "$expected_report_id" "$correction_id" "$expected_evidence_sha256"
 ```
 
-The check verifies the saved calculation, confirms that the correction is linked to the selected source in that report, and compares the evidence and original CSV with the selected download. It prints the report, correction and transaction IDs, the original CSV checksum, and the physical line numbers it checked. A mismatch exits with an error.
+The check verifies the saved calculation, confirms that the correction is linked to the selected source in that report, and compares the evidence and original CSV with the selected download. It prints the report and correction IDs, the original CSV checksum, and the physical line numbers it checked. In the result, `eventId` is the source transaction whose CSV you checked. `correctionEventId` is the transaction the correction targeted. The saved lookup and the check identify the source role as direct, withdrawal or deposit. For a matched transfer, the two legs share a correction target and each has its own source transaction ID. A mismatch exits with an error.
 
 In **Saved reports**, open **Saved figures and evidence** and expand **Original broker statements** to download an original CSV using the checksum saved in that report. A statement selected by both worksheets appears once. Older records without a checksum show the statement ID without a download.
 
@@ -150,13 +150,29 @@ pnpm --filter @svdt/api --silent report check-report-broker-worksheet "$package_
 
 The command verifies the spreadsheet and reparses each selected original against its saved checksum and normalized rows. It reads only the files named by the worksheet and prints one JSON result after all originals pass. The result includes the report ID, the spreadsheet row count and each statement's ID, SHA-256 and row count in worksheet order. A missing or changed file fails the command with empty standard output. Older statements without a recorded checksum can be checked individually with a separately retained checksum.
 
-To check the transaction correction schedule, extract the accountant ZIP and use the report ID you retained separately.
+To check the correction schedules together, extract the accountant ZIP and use the report ID you retained separately. The directory form reads `calculation.json` and `overrides.csv`. It requires `correction-sources.csv` when the saved calculation records links, and checks the index whenever it is present. A missing required file or mismatched CSV exits with an error.
+
+```sh
+pnpm --filter @svdt/api --silent report check-report-corrections "$package_dir" "$expected_report_id"
+```
+
+To check only the transaction correction schedule, pass the two files explicitly.
 
 ```sh
 pnpm --filter @svdt/api --silent report check-report-corrections "$package_dir/calculation.json" "$package_dir/overrides.csv" "$expected_report_id"
 ```
 
 The command verifies the saved calculation and compares the original CSV bytes, including row order, outcomes, actions, authors, notes and revocation targets. It returns the report ID and number of outcomes checked. A header-only schedule is valid for zero outcomes. For older v1 reports without saved action details, the current exporter labels the outcomes `unrecorded`. Re-export older ZIPs with the current exporter if they use a different column layout.
+
+When a report records source transactions for in-year corrections, the ZIP includes `correction-sources.csv`. Join its `overrideId` to `overrides.csv`. The `eventId` is the correction target, and `sourceEventId` identifies the original transaction in **Saved figures and evidence**. A direct correction has one `direct` row. A matched transfer lists each available archived leg as `withdrawal` or `deposit`. Rows follow the saved correction order and then the archived source order. Corrections without an archived source have no row. A ZIP with no source links omits the file.
+
+When a matched transfer is missing archived CSV rows for either leg, the lookup names that leg and its transaction ID. Only legs with archived rows have preview and download links.
+
+Pass the index as the final argument to check both spreadsheets in one command. The result includes `sourceLinksCompared`. Changing, adding, removing or reordering a row fails verification.
+
+```sh
+pnpm --filter @svdt/api --silent report check-report-corrections "$package_dir/calculation.json" "$package_dir/overrides.csv" "$expected_report_id" "$package_dir/correction-sources.csv"
+```
 
 To verify the broker statement replacement history without the original uploads, use the evidence CSV directly from the extracted ZIP and the report ID you retained separately.
 

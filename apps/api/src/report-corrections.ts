@@ -1,6 +1,6 @@
-import { correctionSchedule } from '@svdt/importers/accountant-csv';
+import { correctionSchedule, correctionSourceSchedule } from '@svdt/importers/accountant-csv';
 import { z } from 'zod';
-import { correctionSourceIds } from '@svdt/tax-engine/report-provenance';
+import { correctionSourceRows } from '@svdt/tax-engine/report-provenance';
 import { checkSourceCsv } from './report-source-csv';
 import { digest, verifyReport } from './report-provenance';
 import { CalculationSchema } from './schemas';
@@ -25,14 +25,31 @@ function hasScheduleFields(value: unknown): value is z.infer<typeof scheduleFiel
   return scheduleFields.safeParse(value).success;
 }
 
-export function checkReportCorrections(report: unknown, csv: Uint8Array, expectedReportId: string) {
+export function checkReportCorrections(
+  report: unknown,
+  csv: Uint8Array,
+  expectedReportId: string,
+  sourceIndex?: Uint8Array | null,
+) {
   const { payload, provenance } = verifyReport(report, expectedReportId);
   // Schema parsing can reorder object keys. The CSV contains the archived action JSON verbatim.
   if (!hasScheduleFields(payload))
     throw new Error('This report lacks a valid transaction correction schedule.');
   if (!Buffer.from(correctionSchedule(payload)).equals(csv))
     throw new Error('The transaction correction CSV differs from the saved calculation.');
-  return { reportId: provenance.reportId, outcomesCompared: payload.overrides.length };
+  const result = { reportId: provenance.reportId, outcomesCompared: payload.overrides.length };
+  // An explicit null means the package directory has no source-index file.
+  if (sourceIndex === undefined) return result;
+  if (sourceIndex === null && !('correctionSourceEventIds' in payload))
+    return { ...result, sourceLinksCompared: 0 };
+  const sources = correctionSources.safeParse(payload);
+  if (!sources.success) throw new Error('This report lacks archived correction source references.');
+  const rows = correctionSourceRows(sources.data);
+  if (sourceIndex === null) {
+    if (rows.length) throw new Error('The package is missing correction-sources.csv.');
+  } else if (!Buffer.from(correctionSourceSchedule(rows)).equals(sourceIndex))
+    throw new Error('The correction source CSV differs from the saved calculation.');
+  return { ...result, sourceLinksCompared: rows.length };
 }
 
 const correctionSources = z.object({
@@ -64,7 +81,19 @@ export function checkCorrectionSource(
     throw new Error('The evidence document differs from the selected archived source.');
   const sources = correctionSources.safeParse(payload);
   const { eventId } = selection.data;
-  if (!sources.success || !correctionSourceIds(sources.data, correctionId).includes(eventId))
-    throw new Error('This saved report does not link the correction to that source.');
-  return { reportId: expectedReportId, correctionId, eventId, ...checkSourceCsv(evidence, csv) };
+  const link =
+    sources.success && correctionId
+      ? correctionSourceRows(sources.data, correctionId).find(
+          (row) => row.sourceEventId === eventId,
+        )
+      : undefined;
+  if (!link) throw new Error('This saved report does not link the correction to that source.');
+  return {
+    reportId: expectedReportId,
+    correctionId,
+    eventId,
+    correctionEventId: link.eventId,
+    sourceRole: link.sourceRole,
+    ...checkSourceCsv(evidence, csv),
+  };
 }

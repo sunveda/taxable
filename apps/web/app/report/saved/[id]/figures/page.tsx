@@ -5,7 +5,7 @@ import { getBackend } from '../../../../../lib/backend';
 import { snapshotIdPattern, type Calculation } from '../../../../../lib/api-types';
 import { savedReportFilename, sourceEvidenceFilename } from '../download-filenames';
 import { hash } from 'node:crypto';
-import { canonicalJson, correctionSourceIds } from '@svdt/tax-engine/report-provenance';
+import { canonicalJson, correctionSourceRows } from '@svdt/tax-engine/report-provenance';
 import { sourceEvidenceDocument } from '../source-evidence/document';
 import { getSession } from '../../../../../lib/session';
 import { t } from '../../../../../lib/i18n';
@@ -78,10 +78,28 @@ export default async function SavedFigures({
     if (!report || report.provenance?.reportId !== id) return invalid;
     const correctionId = correction?.trim() ?? '';
     const sources = correctionId
-      ? correctionSourceIds(report, correctionId)
-      : (report.correctionSourceEventIds ?? []);
+      ? correctionSourceRows(report, correctionId)
+      : (report.correctionSourceEventIds ?? []).map((sourceEventId) => ({
+          sourceEventId,
+          sourceRole: undefined,
+        }));
+    const correctionTarget =
+      correctionId && report.correctionHistory?.find((entry) => entry.id === correctionId);
+    const transfer =
+      correctionTarget &&
+      report.transferMatches?.find((match) => match.transferId === correctionTarget.eventId);
+    const missingLegs = transfer
+      ? (
+          [
+            { role: 'withdrawal', id: transfer.withdrawalId },
+            { role: 'deposit', id: transfer.depositId },
+          ] as const
+        ).filter((leg) => !sources.some((row) => row.sourceEventId === leg.id))
+      : [];
     const selectedSource =
-      typeof event === 'string' && sources.includes(event) ? await archivedRows(event) : null;
+      typeof event === 'string' && sources.some((row) => row.sourceEventId === event)
+        ? await archivedRows(event)
+        : null;
     const evidenceDigest =
       selectedSource && correctionId
         ? hash('sha256', canonicalJson(sourceEvidenceDocument(id, selectedSource, undefined, '2')))
@@ -122,10 +140,20 @@ export default async function SavedFigures({
                 </Link>
               </p>
             )}
-            {sources.length === 0 && <p role="status">{tr.noCorrectionRows}</p>}
+            {sources.length === 0 && missingLegs.length === 0 && (
+              <p role="status">{tr.noCorrectionRows}</p>
+            )}
             <ul>
-              {sources.map((eventId) => (
+              {sources.map(({ sourceEventId: eventId, sourceRole }, index) => (
                 <li key={eventId}>
+                  {sourceRole && (
+                    <>
+                      <span id={`correction-source-role-${index}`}>
+                        {tr.correctionSourceRole[sourceRole]}
+                      </span>
+                      {' · '}
+                    </>
+                  )}
                   <Link
                     prefetch={false}
                     href={{
@@ -139,6 +167,7 @@ export default async function SavedFigures({
                       hash: 'correction-rows',
                     }}
                     aria-current={selectedSource?.eventId === eventId ? 'location' : undefined}
+                    aria-describedby={sourceRole ? `correction-source-role-${index}` : undefined}
                     aria-label={tr.savedSource + ' · ' + eventId}
                   >
                     <code className="figure-id">{eventId}</code>
@@ -154,6 +183,12 @@ export default async function SavedFigures({
                   >
                     {tr.downloadSource}
                   </a>
+                </li>
+              ))}
+              {missingLegs.map((leg) => (
+                <li key={leg.id}>
+                  {tr.correctionSourceRole[leg.role]} · {tr.missingLegRows}{' '}
+                  <code className="figure-id">{leg.id}</code>
                 </li>
               ))}
             </ul>

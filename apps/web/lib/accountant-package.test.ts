@@ -283,6 +283,52 @@ describe('accountant package', () => {
     });
   });
 
+  it('joins corrections to available archived transfer legs in the ZIP', async () => {
+    const calc: Calculation = JSON.parse(fixture);
+    const deposit = 'in,"東京"',
+      withdrawal = '=sender',
+      pair = 'transfer';
+    const targets = [deposit, pair, 'missing'];
+    calc.transferMatches = [{ transferId: pair, withdrawalId: withdrawal, depositId: deposit }];
+    calc.correctionSourceEventIds = [deposit, withdrawal];
+    calc.correctionHistory = targets.map((eventId, i) => ({
+      id: 'fix-' + i,
+      eventId,
+      action: { type: 'set_unit_price', asset: 'BTC', unitPrice: '1' },
+      createdAt: '2025-01-02T10:00:00Z',
+      author: 'owner',
+    }));
+    calc.overrides = calc.correctionHistory.map(({ id, eventId }) => ({
+      overrideId: id,
+      eventId,
+      status: 'applied',
+    }));
+    calc.overrides.push({ overrideId: 'other-year', eventId: deposit, status: 'applied' });
+    const files = await unpack(JSON.stringify(calc));
+    expect(rows(files['correction-sources.csv']!)).toEqual([
+      { overrideId: 'fix-0', eventId: deposit, sourceEventId: deposit, sourceRole: 'direct' },
+      { overrideId: 'fix-1', eventId: pair, sourceEventId: deposit, sourceRole: 'deposit' },
+      {
+        overrideId: 'fix-1',
+        eventId: pair,
+        sourceEventId: "'" + withdrawal,
+        sourceRole: 'withdrawal',
+      },
+    ]);
+    expect(files['README.txt']).toContain(
+      'report check-report-corrections "$package_dir" "$expected_report_id"',
+    );
+    calc.correctionSourceEventIds = [withdrawal];
+    const partial = await unpack(JSON.stringify(calc));
+    expect(rows(partial['correction-sources.csv']!)).toEqual([
+      rows(files['correction-sources.csv']!)[2],
+    ]);
+    delete calc.correctionSourceEventIds;
+    const old = await unpack(JSON.stringify(calc));
+    expect(old['correction-sources.csv']).toBeUndefined();
+    expect(old['README.txt']).not.toContain('correction-sources.csv');
+  });
+
   it('preserves historical engine bytes and the archived disposal amounts', async () => {
     const json = readFileSync(
       new URL('../../api/test/fixtures/us-2025-calculation-v0.4.0.json', import.meta.url),
