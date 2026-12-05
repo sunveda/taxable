@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   bitflyerAssetLockReviews,
   coinbaseConversionReviewLines,
+  coinbaseMissingValuationCurrencyLines,
   csvImporters,
   decodeText,
   findHeaderIndex,
@@ -49,6 +50,12 @@ export function checkSourceCsv(evidence: unknown, bytes: Uint8Array, expectedImp
       message:
         'The conversion note is ambiguous. Check the assets and quantities against the original Coinbase record.',
     })),
+    ...coinbaseMissingValuationCurrencyLines(importerId, sourceRows).map((line) => ({
+      line,
+      code: 'coinbase_missing_valuation_currency',
+      message:
+        'The source row gives a subtotal or unit price without a price currency. Check the currency against the original Coinbase record.',
+    })),
     ...bitflyerAssetLockReviews(importerId, sourceRows).map(({ line, code }) => ({
       line,
       code,
@@ -57,7 +64,7 @@ export function checkSourceCsv(evidence: unknown, bytes: Uint8Array, expectedImp
           ? 'This row has multiple remarks columns and an AssetLock marker. Compare the row with the original bitFlyer record before classifying the movement or fee.'
           : 'This bitFlyer AssetLock movement needs review. Check its ledger classification and any fee.',
     })),
-  ];
+  ].sort((a, b) => a.line - b.line);
   return {
     sha256,
     ...(importerId !== undefined ? { importerId } : {}),

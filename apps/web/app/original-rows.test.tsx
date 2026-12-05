@@ -70,3 +70,58 @@ it.each([
   expect(html).toContain('<td style="white-space:pre-wrap">ordinary</td>');
   expect(html).toContain('<td style="white-space:pre-wrap">AssetLock Start</td>');
 });
+
+const valuationHeader = [
+  ' Price  Currency ',
+  'Asset',
+  'Transaction Type',
+  'Price at Transaction',
+  'Subtotal',
+];
+const valuationRows = [
+  { line: 3, fields: [' ', 'ETH', ' Rewards Income ', '', '-0.00'] },
+  { line: 4, fields: ['', 'ETH', 'Send', '1.25', ''] },
+  { line: 5, fields: ['', 'ETH', 'Deposit', '', ''] },
+  { line: 6, fields: ['USD', 'ETH', 'Receive', '1', ''] },
+  { line: 7, fields: ['', 'USD', 'Withdrawal', '3', ''] },
+  { line: 8, fields: ['', 'ETH', 'Convert', '', '8'] },
+  { line: 9, fields: ['', 'ETH', 'Buy', '', '8'] },
+];
+
+it.each([
+  ['en', 'CSV line 3', 'CSV line 4', 'price currency'],
+  ['ja', 'CSVの3行目', 'CSVの4行目', '価格の通貨'],
+] as const)(
+  'identifies archived Coinbase values with a missing currency in %s',
+  (lang, first, second, text) => {
+    const html = renderToStaticMarkup(
+      <OriginalRows
+        lang={lang}
+        row={{ ...source, sourceRows: { header: valuationHeader, rows: valuationRows } }}
+      />,
+    );
+    expect(html.match(/class="notice warn"/g)).toHaveLength(2);
+    for (const token of [first, second, text, '-0.00', '1.25']) expect(html).toContain(token);
+  },
+);
+
+it('requires identifiable Coinbase valuation headings and source format', () => {
+  for (const [importerId, header] of [
+    [undefined, valuationHeader],
+    ['svdt.canonical.v1', valuationHeader],
+    [source.importerId, [...valuationHeader, 'Price Currency']],
+    [source.importerId, [...valuationHeader, 'Transaction Type']],
+    [source.importerId, valuationHeader.map((h) => (h.includes('Currency') ? 'Other' : h))],
+  ] as const) {
+    const html = renderToStaticMarkup(
+      <OriginalRows
+        lang="en"
+        row={{
+          ...(importerId && { importerId }),
+          sourceRows: { header: [...header], rows: valuationRows },
+        }}
+      />,
+    );
+    expect(html).not.toContain('class="notice warn"');
+  }
+});
