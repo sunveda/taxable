@@ -1201,7 +1201,7 @@ export function createApp(database: Database) {
       c.header('Cache-Control', 'private, no-store');
       const payload = {
         ...report,
-        ...reportCorrectionHistory(overrides, matched.events, result),
+        ...reportCorrectionHistory(overrides, matched.events, result, ledger),
         ...(reconciliation && { reconciliation }),
         ...(unreportedSalesWorksheetResult && {
           unreportedSalesWorksheet: unreportedSalesWorksheetResult,

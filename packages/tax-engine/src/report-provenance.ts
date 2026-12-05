@@ -9,19 +9,25 @@ export const canonicalJson = stableStringify;
 /** Attach only notes for transactions dated in the selected report year. */
 export function reportCorrectionHistory(
   overrides: Override[],
-  events: readonly LedgerEvent[],
+  calculatedEvents: readonly LedgerEvent[],
   report: Pick<CalculationResult, 'timeZone' | 'taxYear'>,
+  sourceEvents: readonly LedgerEvent[] = [],
 ) {
   if (!overrides.length) return {};
-  const corrected = new Set(overrides.map((o) => o.eventId));
-  const inYear = new Set(
-    events
-      .filter(
-        (e) =>
-          corrected.has(e.id) && localDate(e.timestamp, report.timeZone).year === report.taxYear,
-      )
-      .map((e) => e.id),
-  );
+  const undated = new Set(overrides.map((o) => o.eventId));
+  const inYear = new Set<string>();
+  // Matched transfers have calculation IDs; their original legs keep independent ledger dates.
+  for (const events of [calculatedEvents, sourceEvents]) {
+    if (!undated.size) break;
+    for (const event of events) {
+      if (
+        undated.delete(event.id) &&
+        localDate(event.timestamp, report.timeZone).year === report.taxYear
+      ) {
+        inYear.add(event.id);
+      }
+    }
+  }
   return { correctionHistory: overrides.filter((o) => inYear.has(o.eventId)) };
 }
 
