@@ -529,6 +529,11 @@ button,
   display: inline-block;
 }
 
+.receipt-download {
+  max-width: 100%;
+  white-space: normal;
+}
+
 button:hover,
 .button:hover {
   filter: brightness(1.05);

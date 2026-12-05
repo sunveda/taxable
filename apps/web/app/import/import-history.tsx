@@ -133,7 +133,7 @@ export function ImportHistory({
             </button>
           </nav>
         )}
-        <button type="button" onClick={downloadReceipts}>
+        <button type="button" className="receipt-download" onClick={downloadReceipts}>
           {tr.downloadMatchingImports}
         </button>
       </div>
