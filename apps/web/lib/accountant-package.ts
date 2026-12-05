@@ -4,6 +4,7 @@ import {
   accountantTable,
   brokerSourceSchedule,
   brokerStatementHistory,
+  correctionSchedule,
 } from '@svdt/importers/accountant-csv';
 import { strToU8, zip } from 'fflate';
 import { statementFileStem, statementIdPattern, type Statement } from './broker-statements';
@@ -64,24 +65,6 @@ export function accountantPackage(
   verifiedOriginals?: ReadonlyMap<string, Uint8Array>,
 ): Promise<Uint8Array<ArrayBuffer>> {
   const calc: Calculation = JSON.parse(json);
-  const corrections = new Map(calc.correctionHistory?.map((entry) => [entry.id, entry]));
-  const correctionRows = calc.overrides.map((outcome) => {
-    const entry = corrections.get(outcome.overrideId);
-    return {
-      ...outcome,
-      evidenceStatus: entry
-        ? 'recorded'
-        : calc.correctionHistory
-          ? 'outside_report_scope'
-          : 'unrecorded',
-      actionType: entry?.action.type,
-      actionDetails: entry?.action,
-      revokesOverrideId: entry?.action.type === 'revoke' ? entry.action.overrideId : undefined,
-      author: entry?.author,
-      createdAt: entry?.createdAt,
-      note: entry?.note,
-    };
-  });
   const comparison = calc.reconciliation;
   if (
     statement &&
@@ -220,11 +203,14 @@ export function accountantPackage(
           'calculation.json を検証するには ZIP を展開します。プロジェクトのルートで package_dir に展開先、expected_report_id に別途控えたレポート ID を設定し、次のコマンドを実行してください。',
           'pnpm --filter @svdt/api --silent report verify "$package_dir/calculation.json" "$expected_report_id"',
           'On success the command prints the report ID. / 検証に成功するとレポート ID が表示されます。',
+          'To verify the transaction corrections in overrides.csv, use the CSV directly from this ZIP.',
+          '取引の修正内容を照合するには、この ZIP から展開した overrides.csv をそのまま使用してください。',
+          'pnpm --filter @svdt/api --silent report check-report-corrections "$package_dir/calculation.json" "$package_dir/overrides.csv" "$expected_report_id"',
         ]
       : [
           'Offline verification is unavailable for this report format. / この形式のレポートはオフラインで検証できません。',
         ]),
-    ...(correctionRows.length
+    ...(calc.overrides.length
       ? [
           'overrides.csv includes correction actions, authors, timestamps and optional notes. revokesOverrideId identifies the correction withdrawn. outside_report_scope means the target transaction could not be dated to this report year. unrecorded means a historical report saved only the outcome.',
           'overrides.csv には修正内容、入力者、日時、任意のメモが含まれます。revokesOverrideId は取り消した修正の ID です。outside_report_scope は対象取引をこの年に特定できない場合、unrecorded は過去のレポートに処理結果のみが保存された場合を示します。',
@@ -440,19 +426,7 @@ export function accountantPackage(
         'matchedTransferId',
       ],
     ),
-    'overrides.csv': table(correctionRows, [
-      'overrideId',
-      'eventId',
-      'status',
-      'reason',
-      'evidenceStatus',
-      'actionType',
-      'actionDetails',
-      'revokesOverrideId',
-      'author',
-      'createdAt',
-      'note',
-    ]),
+    'overrides.csv': strToU8(correctionSchedule(calc)),
     'transfer-matches.csv': table(
       calc.transferMatches.map(({ evidence, ...ids }) => ({
         ...ids,

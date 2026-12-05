@@ -142,7 +142,15 @@ pnpm --filter @svdt/api --silent report check-report-broker-worksheet "$package_
 
 The command verifies the spreadsheet and reparses each selected original against its saved checksum and normalized rows. It reads only the files named by the worksheet and prints one JSON result after all originals pass. The result includes the report ID, the spreadsheet row count and each statement's ID, SHA-256 and row count in worksheet order. A missing or changed file fails the command with empty standard output. Older statements without a recorded checksum can be checked individually with a separately retained checksum.
 
-To verify the correction history without the original uploads, use the evidence CSV directly from the extracted ZIP and the report ID you retained separately.
+To check the transaction correction schedule, extract the accountant ZIP and use the report ID you retained separately.
+
+```sh
+pnpm --filter @svdt/api --silent report check-report-corrections "$package_dir/calculation.json" "$package_dir/overrides.csv" "$expected_report_id"
+```
+
+The command verifies the saved calculation and compares the original CSV bytes, including row order, outcomes, actions, authors, notes and revocation targets. It returns the report ID and number of outcomes checked. A header-only schedule is valid for zero outcomes. For older v1 reports without saved action details, the current exporter labels the outcomes `unrecorded`. Re-export older ZIPs with the current exporter if they use a different column layout.
+
+To verify the broker statement replacement history without the original uploads, use the evidence CSV directly from the extracted ZIP and the report ID you retained separately.
 
 ```sh
 pnpm --filter @svdt/api --silent report check-report-broker-history "$package_dir/calculation.json" "$package_dir/broker-statement-evidence.csv" "$expected_report_id"
