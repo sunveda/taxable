@@ -1775,6 +1775,55 @@ describe('open ledger export', () => {
 });
 
 describe('saved calculation history', () => {
+  it('dates corrections on matched sources by their own local transaction dates', async () => {
+    const user = await newUser();
+    const root = '/v1/users/' + user;
+    const depositId = 'canonical:vault:receive';
+    const withdrawalId = 'canonical:coinbase:send';
+    const transferId = `transfer:${withdrawalId}>${depositId}`;
+    const savePrice = async (eventId: string, note: string) =>
+      OverrideSchema.parse(
+        await (
+          await call('POST', root + '/overrides', {
+            json: {
+              eventId,
+              note,
+              action: { type: 'set_unit_price', asset: 'BTC', unitPrice: '100' },
+            },
+          })
+        ).json(),
+      );
+    await importCsv(
+      user,
+      'timestamp,type,received_asset,received_quantity,id\n2025-01-01T05:05:00Z,deposit,BTC,0.99,receive',
+      'vault',
+    );
+    const deposit = await savePrice(depositId, 'Original deposit receipt');
+    await importCsv(
+      user,
+      'timestamp,type,sent_asset,sent_quantity,id\n2025-01-01T04:55:00Z,withdrawal,BTC,1,send',
+    );
+    const withdrawal = await savePrice(withdrawalId, 'Original withdrawal receipt');
+    const transfer = await savePrice(transferId, 'Confirmed transfer fee');
+    const report = async (taxYear: number) =>
+      CalculationSchema.parse(
+        await (
+          await call('POST', root + '/calculations', {
+            json: { jurisdiction: 'us', taxYear, timeZone: 'America/New_York' },
+          })
+        ).json(),
+      );
+
+    const first = await report(2024);
+    expect(first.transferMatches).toMatchObject([{ transferId, withdrawalId, depositId }]);
+    expect(first.correctionHistory).toEqual([withdrawal, transfer]);
+    const second = await report(2025);
+    expect(second.correctionHistory).toEqual([deposit]);
+    expect(second.overrides).toContainEqual(
+      expect.objectContaining({ overrideId: deposit.id, status: 'event_not_found' }),
+    );
+  });
+
   it('seals correction evidence and keeps the saved version after a revocation', async () => {
     const user = await newUser();
     await importCsv(user);

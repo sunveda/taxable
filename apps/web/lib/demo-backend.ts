@@ -476,7 +476,7 @@ export const demoBackend: Backend = {
         {
           ...result,
           transferMatches: reportTransferMatches(matched.matches, result),
-          ...reportCorrectionHistory(overrides, matched.events, result),
+          ...reportCorrectionHistory(overrides, matched.events, result, ledger),
           ...(reconciliation && { reconciliation }),
         },
         {
