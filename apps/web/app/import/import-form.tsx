@@ -5,6 +5,17 @@ import { importFile, type ImportState } from '../actions';
 import { t, type Lang } from '../../lib/i18n';
 import { SubmitButton } from '../submit-button';
 
+const tradeExample = {
+  timestamp: '2025-01-02T10:00:00Z',
+  type: 'trade',
+  sent_asset: 'USD',
+  sent_quantity: '1000',
+  received_asset: 'BTC',
+  received_quantity: '0.01',
+  fee_asset: 'USD',
+  fee_quantity: '5',
+};
+
 export function ImportForm({
   lang,
   formats,
@@ -61,6 +72,44 @@ export function ImportForm({
           {state.detail ? <span className="small"> ({state.detail})</span> : null}
         </p>
       ) : null}
+
+      <details
+        className="explain"
+        key={state.status === 'error' ? state.error : 'guide'}
+        open={state.status === 'error' && state.error === 'unknownFormat'}
+      >
+        <summary>{tr.templateGuide}</summary>
+        <p>
+          <a href="/templates/svdt-canonical-v1.csv" download>
+            {tr.downloadTemplate}
+          </a>
+        </p>
+        <p>{tr.templateInstructions}</p>
+        <dl>
+          {Object.entries(tr.templateTypes).map(([type, description]) => (
+            <div key={type}>
+              <dt>
+                <code>{type}</code>
+              </dt>
+              <dd>{description}</dd>
+            </div>
+          ))}
+        </dl>
+        <table>
+          <caption>{tr.tradeExample}</caption>
+          <tbody>
+            {Object.entries(tradeExample).map(([column, value]) => (
+              <tr key={column}>
+                <th scope="row">
+                  <code>{column}</code>
+                </th>
+                <td>{value}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p>{tr.exampleAccount}</p>
+      </details>
 
       {state.status === 'done' ? (
         <div style={{ marginTop: 20 }} role="status">
