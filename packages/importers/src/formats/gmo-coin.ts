@@ -25,7 +25,15 @@ const requiredColumns = [
   '注文手数料',
   'レバレッジ手数料',
 ];
-const recognizedColumns = new Set([...requiredColumns, '授受区分']);
+const transferLabels = ['授受区分', '送付先/送付元', 'トランザクションID'];
+const transferAmounts = ['数量', '送付手数料'];
+const spotMovementLabels = [...transferLabels, '入出金区分'];
+const spotMovementAmounts = [...transferAmounts, '入出金金額'];
+const recognizedColumns = new Set([
+  ...requiredColumns,
+  ...spotMovementLabels,
+  ...spotMovementAmounts,
+]);
 
 export const gmoCoinCsv: CsvImporter = {
   id: 'gmo-coin.statement.csv.v1',
@@ -67,12 +75,24 @@ export const gmoCoinCsv: CsvImporter = {
         continue;
       }
       const asset = cells['銘柄名'] ?? '';
-      if (
-        category === '日本円入出金' &&
-        asset === 'JPY' &&
-        !cells['売買区分'] &&
-        !cells['授受区分']
-      ) {
+      const cash = category === '日本円入出金' && asset === 'JPY' && !cells['売買区分'];
+      if (spot || cash) {
+        const labels = spot ? spotMovementLabels : transferLabels;
+        const amounts = spot ? spotMovementAmounts : transferAmounts;
+        // Only blank and explicit zero amounts can be ignored.
+        const movement =
+          labels.find((column) => cells[column]) ??
+          amounts.find((column) => cells[column] && !amount(cells[column])?.isZero());
+        if (movement) {
+          warnings.push({
+            line,
+            code: 'unrecognized_row',
+            message: `別の資金移動を確認してください (review separate movement field: ${movement}).`,
+          });
+          continue;
+        }
+      }
+      if (cash) {
         skipped++;
         continue;
       }

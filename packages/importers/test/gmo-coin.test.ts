@@ -43,7 +43,7 @@ describe('GMO Coin settlement statements', () => {
     });
   });
 
-  it.each(['日本円受渡金額', '約定ID', '授受区分'])(
+  it.each(['日本円受渡金額', '約定ID', '授受区分', '送付手数料', '入出金金額'])(
     'rejects repeated %s before writing',
     (column) => {
       expect(() => parse(['GMOコイン', header + ',' + column, sell].join('\n'))).toThrow(
@@ -85,6 +85,38 @@ describe('GMO Coin settlement statements', () => {
       }
     },
   );
+
+  it.each([
+    ['送付手数料', '0.0001'],
+    ['数量', '１'],
+    ['送付先/送付元', 'sample destination'],
+    ['トランザクションID', 'example-id'],
+    ['授受区分', '送付'],
+    ['入出金区分', '出金'],
+    ['入出金金額', '-500'],
+    ['送付手数料', 'unknown'],
+  ])('withholds a spot fill with separate movement evidence in %s', (column, value) => {
+    const mixed = sell.split(',');
+    mixed[header.split(',').indexOf(column)] = value;
+    const result = parse([header, sell, mixed.join(','), buy].join('\n'));
+    expect(result.events.map((event) => event.sourceRef)).toEqual(['line 4']);
+    expect(result.warnings.map((w) => [w.line, w.code])).toEqual([
+      [2, 'unrecognized_row'],
+      [3, 'unrecognized_row'],
+    ]);
+    expect(result.warnings[1]?.message).toContain(column);
+  });
+
+  it('accepts zero-valued movement fields on a spot row and flags a mixed cash row', () => {
+    const trade = sell.split(',');
+    const mixedCash = cash.split(',');
+    for (const field of ['送付手数料', '数量', '入出金金額'])
+      trade[header.split(',').indexOf(field)] = '０.００';
+    mixedCash[header.split(',').indexOf('送付手数料')] = '0.001';
+    const result = parse([header, trade.join(','), cash, mixedCash.join(',')].join('\n'));
+    expect(result.stats).toEqual({ rows: 3, imported: 1, skipped: 1 });
+    expect(result.warnings).toMatchObject([{ line: 4, code: 'unrecognized_row' }]);
+  });
 
   it('reconciles both sides for rebates and fees in a full Japanese ledger calculation', () => {
     const chargedBuy = buy
