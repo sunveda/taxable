@@ -150,7 +150,13 @@ pnpm --filter @svdt/api --silent report check-report-broker-worksheet "$package_
 
 The command verifies the spreadsheet and reparses each selected original against its saved checksum and normalized rows. It reads only the files named by the worksheet and prints one JSON result after all originals pass. The result includes the report ID, the spreadsheet row count and each statement's ID, SHA-256 and row count in worksheet order. A missing or changed file fails the command with empty standard output. Older statements without a recorded checksum can be checked individually with a separately retained checksum.
 
-To check the transaction correction schedule, extract the accountant ZIP and use the report ID you retained separately.
+To check the correction schedules together, extract the accountant ZIP and use the report ID you retained separately. The directory form reads `calculation.json` and `overrides.csv`. It requires `correction-sources.csv` when the saved calculation records links, and checks the index whenever it is present. A missing required file or mismatched CSV exits with an error.
+
+```sh
+pnpm --filter @svdt/api --silent report check-report-corrections "$package_dir" "$expected_report_id"
+```
+
+To check only the transaction correction schedule, pass the two files explicitly.
 
 ```sh
 pnpm --filter @svdt/api --silent report check-report-corrections "$package_dir/calculation.json" "$package_dir/overrides.csv" "$expected_report_id"

@@ -316,7 +316,7 @@ describe('accountant package', () => {
       },
     ]);
     expect(files['README.txt']).toContain(
-      '"$expected_report_id" "$package_dir/correction-sources.csv"',
+      'report check-report-corrections "$package_dir" "$expected_report_id"',
     );
     calc.correctionSourceEventIds = [withdrawal];
     const partial = await unpack(JSON.stringify(calc));

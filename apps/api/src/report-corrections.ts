@@ -29,7 +29,7 @@ export function checkReportCorrections(
   report: unknown,
   csv: Uint8Array,
   expectedReportId: string,
-  sourceIndex?: Uint8Array,
+  sourceIndex?: Uint8Array | null,
 ) {
   const { payload, provenance } = verifyReport(report, expectedReportId);
   // Schema parsing can reorder object keys. The CSV contains the archived action JSON verbatim.
@@ -38,11 +38,16 @@ export function checkReportCorrections(
   if (!Buffer.from(correctionSchedule(payload)).equals(csv))
     throw new Error('The transaction correction CSV differs from the saved calculation.');
   const result = { reportId: provenance.reportId, outcomesCompared: payload.overrides.length };
+  // An explicit null means the package directory has no source-index file.
   if (sourceIndex === undefined) return result;
+  if (sourceIndex === null && !('correctionSourceEventIds' in payload))
+    return { ...result, sourceLinksCompared: 0 };
   const sources = correctionSources.safeParse(payload);
   if (!sources.success) throw new Error('This report lacks archived correction source references.');
   const rows = correctionSourceRows(sources.data);
-  if (!Buffer.from(correctionSourceSchedule(rows)).equals(sourceIndex))
+  if (sourceIndex === null) {
+    if (rows.length) throw new Error('The package is missing correction-sources.csv.');
+  } else if (!Buffer.from(correctionSourceSchedule(rows)).equals(sourceIndex))
     throw new Error('The correction source CSV differs from the saved calculation.');
   return { ...result, sourceLinksCompared: rows.length };
 }

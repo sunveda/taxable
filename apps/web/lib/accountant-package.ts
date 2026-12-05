@@ -206,10 +206,9 @@ export function accountantPackage(
           'calculation.json を検証するには ZIP を展開します。プロジェクトのルートで package_dir に展開先、expected_report_id に別途控えたレポート ID を設定し、次のコマンドを実行してください。',
           'pnpm --filter @svdt/api --silent report verify "$package_dir/calculation.json" "$expected_report_id"',
           'On success the command prints the report ID. / 検証に成功するとレポート ID が表示されます。',
-          'To verify the transaction corrections in overrides.csv, use the CSV directly from this ZIP.',
-          '取引の修正内容を照合するには、この ZIP から展開した overrides.csv をそのまま使用してください。',
-          'pnpm --filter @svdt/api --silent report check-report-corrections "$package_dir/calculation.json" "$package_dir/overrides.csv" "$expected_report_id"' +
-            (correctionSources.length ? ' "$package_dir/correction-sources.csv"' : ''),
+          'To verify the correction schedules, run this command on the extracted ZIP folder.',
+          '修正内容と根拠の一覧を照合するには、ZIP の展開先を指定して次のコマンドを実行してください。',
+          'pnpm --filter @svdt/api --silent report check-report-corrections "$package_dir" "$expected_report_id"',
         ]
       : [
           'Offline verification is unavailable for this report format. / この形式のレポートはオフラインで検証できません。',

@@ -18,12 +18,12 @@ function verify<T extends Parameters<typeof correctionSchedule>[0]>(payload: T) 
   const csv = correctionSchedule(payload);
   return {
     csv,
-    check: (text = csv, id = provenance.reportId, sourceIndex?: string) =>
+    check: (text = csv, id = provenance.reportId, sourceIndex?: string | null) =>
       checkReportCorrections(
         { ...payload, provenance },
         Buffer.from(text),
         id,
-        sourceIndex === undefined ? undefined : Buffer.from(sourceIndex),
+        sourceIndex == null ? sourceIndex : Buffer.from(sourceIndex),
       ),
   };
 }
@@ -171,6 +171,11 @@ it('checks correction-source CSV bytes against links in the verified calculation
     sourceLinksCompared: 2,
   });
   expect(check()).not.toHaveProperty('sourceLinksCompared');
+  expect(() => check(undefined, undefined, null)).toThrow('missing correction-sources.csv');
+  expect(verify({ overrides: [] }).check(undefined, undefined, null)).toMatchObject({
+    outcomesCompared: 0,
+    sourceLinksCompared: 0,
+  });
   for (const changed of [
     header + send,
     header + receive + send,
