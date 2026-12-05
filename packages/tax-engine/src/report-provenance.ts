@@ -31,6 +31,26 @@ export function reportCorrectionHistory(
   return { correctionHistory: overrides.filter((o) => inYear.has(o.eventId)) };
 }
 
+export function correctionSourceIds(
+  report: {
+    correctionHistory?: readonly { id: string; eventId: string }[] | undefined;
+    correctionSourceEventIds?: readonly string[] | undefined;
+    transferMatches: readonly { transferId: string; withdrawalId: string; depositId: string }[];
+  },
+  correctionId: string,
+) {
+  const sources = report.correctionSourceEventIds ?? [];
+  if (!correctionId) return [];
+  const entry = report.correctionHistory?.find((entry) => entry.id === correctionId);
+  if (!entry) return [];
+  const transfer = report.transferMatches.find((match) => match.transferId === entry.eventId);
+  return sources.filter((sourceId) =>
+    transfer
+      ? sourceId === transfer.withdrawalId || sourceId === transfer.depositId
+      : sourceId === entry.eventId,
+  );
+}
+
 /** Explain missing correction targets that are still present as source legs of a matched transfer. */
 export function reportMatchedSourceCorrections(
   report: Pick<CalculationResult, 'issues' | 'overrides'>,

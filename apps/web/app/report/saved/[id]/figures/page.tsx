@@ -5,15 +5,20 @@ import { getBackend } from '../../../../../lib/backend';
 import { snapshotIdPattern, type Calculation } from '../../../../../lib/api-types';
 import { savedReportFilename, sourceEvidenceFilename } from '../download-filenames';
 import { hash } from 'node:crypto';
-import { canonicalJson } from '@svdt/tax-engine/report-provenance';
+import { canonicalJson, correctionSourceIds } from '@svdt/tax-engine/report-provenance';
 import { sourceEvidenceDocument } from '../source-evidence/document';
 import { getSession } from '../../../../../lib/session';
 import { t } from '../../../../../lib/i18n';
 import { AverageBasisEvidence } from '../../../average-basis';
 import { Fragment } from 'react';
-import { correctionSourceIds, SourceCorrections } from './source-corrections';
+import { SourceCorrections } from './source-corrections';
 import { BrokerSources } from './broker-sources';
 import { FigureList, figurePageSize } from './figure-list';
+
+// Render imported IDs as literal arguments in the copyable shell commands.
+function shellArgument(value: string) {
+  return "'" + value.replaceAll("'", "'\\''") + "'";
+}
 
 export default async function SavedFigures({
   params,
@@ -72,9 +77,15 @@ export default async function SavedFigures({
       .catch(() => null);
     if (!report || report.provenance?.reportId !== id) return invalid;
     const correctionId = correction?.trim() ?? '';
-    const sources = correctionSourceIds(report, correctionId);
+    const sources = correctionId
+      ? correctionSourceIds(report, correctionId)
+      : (report.correctionSourceEventIds ?? []);
     const selectedSource =
       typeof event === 'string' && sources.includes(event) ? await archivedRows(event) : null;
+    const evidenceDigest =
+      selectedSource && correctionId
+        ? hash('sha256', canonicalJson(sourceEvidenceDocument(id, selectedSource, undefined, '2')))
+        : undefined;
     return (
       <>
         {header}
@@ -165,6 +176,38 @@ export default async function SavedFigures({
                   correctionId={correctionId}
                   lang={lang}
                 />
+                {evidenceDigest && (
+                  <details>
+                    <summary>{tr.verifyOffline}</summary>
+                    <p>{tr.verifyCorrectionSourceFiles}</p>
+                    <p>
+                      <a
+                        href={
+                          `/report/saved/${id}/source-evidence?` +
+                          new URLSearchParams({ eventId: selectedSource.eventId, version: '2' })
+                        }
+                        download
+                      >
+                        {tr.downloadSource}
+                      </a>
+                      {' · '}
+                      <a href={`/report/saved/${id}/download?verify=1`}>
+                        {tr.downloadCorrectionReport}
+                      </a>
+                    </p>
+                    <pre className="verification-commands">
+                      <code>
+                        {[
+                          'files="$HOME/Downloads"',
+                          'csv="$files/original.csv"',
+                          `evidence="$files/${sourceEvidenceFilename(id, selectedSource.eventId, undefined, '2')}"`,
+                          `report="$files/${savedReportFilename(id)}"`,
+                          `pnpm --filter @svdt/api --silent report check-correction-source "$evidence" "$report" "$csv" ${id} ${shellArgument(correctionId)} ${evidenceDigest}`,
+                        ].join('\n')}
+                      </code>
+                    </pre>
+                  </details>
+                )}
               </>
             ) : (
               <p role="alert">{tr.sourceError}</p>
@@ -189,11 +232,8 @@ export default async function SavedFigures({
   const sourceRef = figure.sourceTransactions.find((s) => s.eventId === event);
   const selectedSource = event && sourceRef?.archivedSourceHref ? await archivedRows(event) : null;
   const disposal = figure.disposal;
-  // The command is copied into a shell. Quote the archived ID as one literal argument.
   const importerArgument =
-    selectedSource?.importerId === undefined
-      ? ''
-      : " '" + selectedSource.importerId.replaceAll("'", "'\\''") + "'";
+    selectedSource?.importerId === undefined ? '' : ' ' + shellArgument(selectedSource.importerId);
   const evidenceVersion = '2';
   const evidenceDigest =
     selectedSource &&

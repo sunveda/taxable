@@ -1,6 +1,8 @@
 import { correctionSchedule } from '@svdt/importers/accountant-csv';
 import { z } from 'zod';
-import { verifyReport } from './report-provenance';
+import { correctionSourceIds } from '@svdt/tax-engine/report-provenance';
+import { checkSourceCsv } from './report-source-csv';
+import { digest, verifyReport } from './report-provenance';
 import { CalculationSchema } from './schemas';
 
 // Demo archives also use string identifiers for corrections and revocations.
@@ -31,4 +33,38 @@ export function checkReportCorrections(report: unknown, csv: Uint8Array, expecte
   if (!Buffer.from(correctionSchedule(payload)).equals(csv))
     throw new Error('The transaction correction CSV differs from the saved calculation.');
   return { reportId: provenance.reportId, outcomesCompared: payload.overrides.length };
+}
+
+const correctionSources = z.object({
+  correctionHistory: z.array(z.object({ id: z.string(), eventId: z.string() })),
+  correctionSourceEventIds: z.array(z.string()),
+  transferMatches: z.array(
+    z.object({ transferId: z.string(), withdrawalId: z.string(), depositId: z.string() }),
+  ),
+});
+const evidenceSelection = z.object({
+  reportId: z.string(),
+  eventId: z.string(),
+  figure: z.undefined().optional(),
+});
+
+export function checkCorrectionSource(
+  evidence: unknown,
+  report: unknown,
+  csv: Uint8Array,
+  expectedReportId: string,
+  correctionId: string,
+  expectedEvidenceDigest: string,
+) {
+  const { payload } = verifyReport(report, expectedReportId);
+  const selection = evidenceSelection.safeParse(evidence);
+  if (!selection.success || selection.data.reportId !== expectedReportId)
+    throw new Error('Expected transaction evidence from the selected report.');
+  if (digest(evidence) !== expectedEvidenceDigest)
+    throw new Error('The evidence document differs from the selected archived source.');
+  const sources = correctionSources.safeParse(payload);
+  const { eventId } = selection.data;
+  if (!sources.success || !correctionSourceIds(sources.data, correctionId).includes(eventId))
+    throw new Error('This saved report does not link the correction to that source.');
+  return { reportId: expectedReportId, correctionId, eventId, ...checkSourceCsv(evidence, csv) };
 }

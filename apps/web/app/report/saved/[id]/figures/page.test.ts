@@ -159,6 +159,7 @@ it('finds archived rows by the exact in-year correction ID and scopes the row pr
   const leg = await lookup('deposit-fix', send);
   expect(leg).not.toContain('event=sender');
   expect(leg).toContain('role="alert"');
+  expect(leg).not.toContain('check-correction-source');
   for (const unknown of ['transfer', 'older-year']) {
     expect(await lookup(unknown, event)).toContain('no archived CSV rows for that correction ID');
   }
@@ -166,6 +167,8 @@ it('finds archived rows by the exact in-year correction ID and scopes the row pr
   expect(savedSource).not.toHaveBeenCalled();
   const preview = await lookup('transfer-fix', event);
   expect(preview).toContain('transfer-fix note');
+  expect(preview).toContain('check-correction-source');
+  expect(preview).toContain('/download?verify=1');
   expect(preview).not.toContain('deposit-fix note');
   expect(savedSource).toHaveBeenCalledWith('owner', id, event);
   expect(await lookup('')).toContain('section=lots&amp;offset=25&amp;event=sender');

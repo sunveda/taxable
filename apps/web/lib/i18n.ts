@@ -349,6 +349,9 @@ const ja = {
     sourceTransaction: '根拠となる取引',
     downloadSource: '保存時のCSV行をダウンロード（JSON）',
     savedDownloadVerificationError: '保存済みの計算内容とレポートIDの一致を確認できませんでした。',
+    verifyCorrectionSourceFiles:
+      '両方のJSONを同じフォルダーに保存してください。プロジェクトのルートで files を保存先、csv を元のCSVファイルのパスに設定すると、修正IDに対応する保存済みの行と元のファイルを照合できます。',
+    downloadCorrectionReport: 'この修正の保存済み計算をダウンロード（JSON）',
     verifyOffline: '根拠ファイルをオフラインで検証する',
     downloadVerificationReport: 'この数値を含む保存済み計算をダウンロード（JSON）',
     verifyOfflineFiles:
@@ -847,6 +850,9 @@ const en: Dict = {
     downloadSource: 'Download archived CSV rows (JSON)',
     savedDownloadVerificationError:
       'The saved calculation could not be verified against the selected report ID.',
+    verifyCorrectionSourceFiles:
+      'Save both JSON files in one folder. From the project root, set files to that folder and csv to your original CSV to check the archived rows for this correction.',
+    downloadCorrectionReport: 'Download the saved calculation for this correction (JSON)',
     verifyOffline: 'Verify the evidence offline',
     downloadVerificationReport: 'Download the saved calculation for this figure (JSON)',
     verifyOfflineFiles:

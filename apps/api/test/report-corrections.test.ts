@@ -1,8 +1,9 @@
+import { digest } from '../src/report-provenance';
 import { hash } from 'node:crypto';
 import { correctionSchedule } from '@svdt/importers/accountant-csv';
 import { fingerprintReport } from '@svdt/tax-engine/report-provenance';
 import { describe, expect, it } from 'vitest';
-import { checkReportCorrections } from '../src/report-corrections';
+import { checkCorrectionSource, checkReportCorrections } from '../src/report-corrections';
 
 function verify(payload: Parameters<typeof correctionSchedule>[0]) {
   const inputs = {
@@ -66,4 +67,84 @@ describe('transaction correction schedule verification', () => {
     expect(() => scoped.check(historical.csv)).toThrow('CSV differs');
     expect(verify({ overrides: [] }).check().outcomesCompared).toBe(0);
   });
+});
+
+it('verifies the selected correction, archived source and physical CSV rows together', () => {
+  const payload = {
+    correctionHistory: [
+      { id: 'direct', eventId: 'receive' },
+      { id: 'pair-fix', eventId: 'pair' },
+    ],
+    correctionSourceEventIds: ['send', 'receive'],
+    transferMatches: [{ transferId: 'pair', withdrawalId: 'send', depositId: 'receive' }],
+    overrides: [{ overrideId: 'outside-year', eventId: 'receive' }],
+  };
+  const inputs = {
+    ledger: [],
+    overrides: [],
+    prices: [],
+    openingPositions: [],
+    settings: {},
+    brokerEvidence: [],
+  };
+  const { provenance } = fingerprintReport(payload, inputs, (text) => hash('sha256', text));
+  const report = { ...payload, provenance };
+  const header = 'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,id';
+  const row = '2025-02-01T10:05:00Z,deposit,,,USD,50,rx';
+  const csv = Buffer.from(header + '\n' + row);
+  const evidence = {
+    reportId: provenance.reportId,
+    eventId: 'receive',
+    filename: 'deposit.csv',
+    importId: '4be877df-a807-4dd7-ab72-610fdfe34bb3',
+    importerId: 'svdt.canonical.v1',
+    sha256: hash('sha256', csv),
+    sourceRows: { header: header.split(','), rows: [{ line: 2, fields: row.split(',') }] },
+  };
+  const check = (
+    correction: string,
+    document: unknown = evidence,
+    checksum = digest(document),
+    original = csv,
+  ) => checkCorrectionSource(document, report, original, provenance.reportId, correction, checksum);
+  expect(check('direct')).toMatchObject({
+    eventId: 'receive',
+    correctionId: 'direct',
+    recordStartLines: [2],
+    importerId: evidence.importerId,
+  });
+  expect(check('pair-fix')).toMatchObject({ correctionId: 'pair-fix' });
+  const sentRow = '2025-02-01T10:00:00Z,withdrawal,USD,50,,,tx';
+  const sentCsv = Buffer.from(header + '\n' + sentRow);
+  const withdrawal = {
+    ...evidence,
+    eventId: 'send',
+    filename: 'withdrawal.csv',
+    sha256: hash('sha256', sentCsv),
+    sourceRows: { header: header.split(','), rows: [{ line: 2, fields: sentRow.split(',') }] },
+  };
+  expect(check('pair-fix', withdrawal, digest(withdrawal), sentCsv)).toMatchObject({
+    eventId: 'send',
+  });
+  expect(() => check('direct', withdrawal)).toThrow('does not link');
+  for (const correction of ['', 'outside-year', 'unknown'])
+    expect(() => check(correction)).toThrow('does not link');
+  expect(() => check('direct', { ...evidence, reportId: 'another' })).toThrow('selected report');
+  expect(() => check('direct', { ...evidence, figure: {} })).toThrow('transaction evidence');
+  expect(() =>
+    check('direct', { ...evidence, filename: 'replacement.csv' }, digest(evidence)),
+  ).toThrow('evidence document');
+  expect(() => check('direct', evidence, digest(evidence), Buffer.from(row))).toThrow(
+    'CSV SHA-256',
+  );
+  expect(() =>
+    checkCorrectionSource(
+      evidence,
+      { ...report, correctionHistory: [] },
+      csv,
+      provenance.reportId,
+      'direct',
+      digest(evidence),
+    ),
+  ).toThrow('output hash');
 });
