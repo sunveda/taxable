@@ -31,24 +31,43 @@ export function reportCorrectionHistory(
   return { correctionHistory: overrides.filter((o) => inYear.has(o.eventId)) };
 }
 
-export function correctionSourceIds(
-  report: {
-    correctionHistory?: readonly { id: string; eventId: string }[] | undefined;
-    correctionSourceEventIds?: readonly string[] | undefined;
-    transferMatches: readonly { transferId: string; withdrawalId: string; depositId: string }[];
-  },
-  correctionId: string,
-) {
-  const sources = report.correctionSourceEventIds ?? [];
-  if (!correctionId) return [];
-  const entry = report.correctionHistory?.find((entry) => entry.id === correctionId);
-  if (!entry) return [];
-  const transfer = report.transferMatches.find((match) => match.transferId === entry.eventId);
-  return sources.filter((sourceId) =>
-    transfer
-      ? sourceId === transfer.withdrawalId || sourceId === transfer.depositId
-      : sourceId === entry.eventId,
-  );
+type CorrectionSourceReport = {
+  correctionHistory?: readonly { id: string; eventId: string }[] | undefined;
+  correctionSourceEventIds?: readonly string[] | undefined;
+  transferMatches: readonly { transferId: string; withdrawalId: string; depositId: string }[];
+};
+
+/** Keep the saved correction order and, for transfers, the archived source order. */
+export function correctionSourceRows(report: CorrectionSourceReport, correctionId?: string) {
+  const history = report.correctionHistory;
+  const sources = report.correctionSourceEventIds;
+  if (!sources?.length || !history?.length) return [];
+  const position = new Map(sources.map((id, index) => [id, index]));
+  const transfers = new Map(report.transferMatches.map((match) => [match.transferId, match]));
+  return history.flatMap(({ id, eventId }) => {
+    if (correctionId !== undefined && correctionId !== id) return [];
+    const transfer = transfers.get(eventId);
+    const candidates = transfer ? [transfer.withdrawalId, transfer.depositId] : [eventId];
+    return candidates
+      .filter((source) => position.has(source))
+      .sort((a, b) => position.get(a)! - position.get(b)!)
+      .map((sourceEventId) => ({
+        overrideId: id,
+        eventId,
+        sourceEventId,
+        sourceRole: transfer
+          ? sourceEventId === transfer.withdrawalId
+            ? 'withdrawal'
+            : 'deposit'
+          : 'direct',
+      }));
+  });
+}
+
+export function correctionSourceIds(report: CorrectionSourceReport, correctionId: string) {
+  return correctionId
+    ? correctionSourceRows(report, correctionId).map((row) => row.sourceEventId)
+    : [];
 }
 
 /** Explain missing correction targets that are still present as source legs of a matched transfer. */

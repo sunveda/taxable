@@ -1,10 +1,12 @@
 import { selectedBrokerSources } from '@svdt/domain';
+import { correctionSourceRows } from '@svdt/tax-engine/report-provenance';
 import type { ValuationSource } from '@svdt/tax-engine';
 import {
   accountantTable,
   brokerSourceSchedule,
   brokerStatementHistory,
   correctionSchedule,
+  correctionSourceSchedule,
 } from '@svdt/importers/accountant-csv';
 import { strToU8, zip } from 'fflate';
 import { statementFileStem, statementIdPattern, type Statement } from './broker-statements';
@@ -106,6 +108,7 @@ export function accountantPackage(
   });
   const ledgerLines = calc.summary.model === 'us_capital_gains' ? calc.summary.form8949 : undefined;
   const worksheetSources = worksheetStatements?.length ? selectedBrokerSources(calc) : undefined;
+  const correctionSources = correctionSourceRows(calc);
   const readme = [
     'svdt accountant package v1 / 税理士向け資料',
     demo ? 'Demo / サンプルデータ' : 'Account report / アカウントのレポート',
@@ -205,11 +208,18 @@ export function accountantPackage(
           'On success the command prints the report ID. / 検証に成功するとレポート ID が表示されます。',
           'To verify the transaction corrections in overrides.csv, use the CSV directly from this ZIP.',
           '取引の修正内容を照合するには、この ZIP から展開した overrides.csv をそのまま使用してください。',
-          'pnpm --filter @svdt/api --silent report check-report-corrections "$package_dir/calculation.json" "$package_dir/overrides.csv" "$expected_report_id"',
+          'pnpm --filter @svdt/api --silent report check-report-corrections "$package_dir/calculation.json" "$package_dir/overrides.csv" "$expected_report_id"' +
+            (correctionSources.length ? ' "$package_dir/correction-sources.csv"' : ''),
         ]
       : [
           'Offline verification is unavailable for this report format. / この形式のレポートはオフラインで検証できません。',
         ]),
+    ...(correctionSources.length
+      ? [
+          'In correction-sources.csv, join overrideId to overrides.csv. For each sourceEventId, sourceRole identifies a direct correction or the withdrawal or deposit supporting a transfer correction.',
+          'correction-sources.csv の overrideId は overrides.csv の修正 ID に対応します。sourceEventId は元の取引 ID です。sourceRole は直接修正した取引（direct）、または振替の出金（withdrawal）・入金（deposit）を示します。',
+        ]
+      : []),
     ...(calc.overrides.length
       ? [
           'overrides.csv includes correction actions, authors, timestamps and optional notes. revokesOverrideId identifies the correction withdrawn. outside_report_scope means the target transaction could not be dated to this report year. unrecorded means a historical report saved only the outcome.',
@@ -427,6 +437,9 @@ export function accountantPackage(
       ],
     ),
     'overrides.csv': strToU8(correctionSchedule(calc)),
+    ...(correctionSources.length && {
+      'correction-sources.csv': strToU8(correctionSourceSchedule(correctionSources)),
+    }),
     'transfer-matches.csv': table(
       calc.transferMatches.map(({ evidence, ...ids }) => ({
         ...ids,

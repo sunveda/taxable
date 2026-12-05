@@ -5,7 +5,7 @@ import { fingerprintReport } from '@svdt/tax-engine/report-provenance';
 import { describe, expect, it } from 'vitest';
 import { checkCorrectionSource, checkReportCorrections } from '../src/report-corrections';
 
-function verify(payload: Parameters<typeof correctionSchedule>[0]) {
+function verify<T extends Parameters<typeof correctionSchedule>[0]>(payload: T) {
   const inputs = {
     ledger: [],
     overrides: [],
@@ -18,8 +18,13 @@ function verify(payload: Parameters<typeof correctionSchedule>[0]) {
   const csv = correctionSchedule(payload);
   return {
     csv,
-    check: (text = csv, id = provenance.reportId) =>
-      checkReportCorrections({ ...payload, provenance }, Buffer.from(text), id),
+    check: (text = csv, id = provenance.reportId, sourceIndex?: string) =>
+      checkReportCorrections(
+        { ...payload, provenance },
+        Buffer.from(text),
+        id,
+        sourceIndex === undefined ? undefined : Buffer.from(sourceIndex),
+      ),
   };
 }
 const outcome = { overrideId: 'ov-1', eventId: 'trade', status: 'revoked' };
@@ -147,4 +152,34 @@ it('verifies the selected correction, archived source and physical CSV rows toge
       digest(evidence),
     ),
   ).toThrow('output hash');
+});
+
+it('checks correction-source CSV bytes against links in the verified calculation', () => {
+  const archive = {
+    overrides: [outcome],
+    correctionHistory: [{ ...entry, eventId: 'trade' }],
+    transferMatches: [{ transferId: 'trade', depositId: 'receive', withdrawalId: 'send' }],
+    correctionSourceEventIds: ['send', 'receive'],
+  };
+  const { check } = verify(archive);
+  const header = '\uFEFFoverrideId,eventId,sourceEventId,sourceRole\r\n';
+  const send = 'ov-1,trade,send,withdrawal\r\n',
+    receive = 'ov-1,trade,receive,deposit\r\n';
+  const csv = header + send + receive;
+  expect(check(undefined, undefined, csv)).toMatchObject({
+    outcomesCompared: 1,
+    sourceLinksCompared: 2,
+  });
+  expect(check()).not.toHaveProperty('sourceLinksCompared');
+  for (const changed of [
+    header + send,
+    header + receive + send,
+    csv + send,
+    csv.replace('withdrawal', 'direct'),
+  ])
+    expect(() => check(undefined, undefined, changed)).toThrow('correction source CSV differs');
+  expect(() => check(undefined, 'another report', csv)).toThrow('expected ID');
+  expect(() => verify({ overrides: [] }).check(undefined, undefined, header)).toThrow(
+    'lacks archived',
+  );
 });

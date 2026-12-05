@@ -158,6 +158,14 @@ pnpm --filter @svdt/api --silent report check-report-corrections "$package_dir/c
 
 The command verifies the saved calculation and compares the original CSV bytes, including row order, outcomes, actions, authors, notes and revocation targets. It returns the report ID and number of outcomes checked. A header-only schedule is valid for zero outcomes. For older v1 reports without saved action details, the current exporter labels the outcomes `unrecorded`. Re-export older ZIPs with the current exporter if they use a different column layout.
 
+When a report records source transactions for in-year corrections, the ZIP includes `correction-sources.csv`. Join its `overrideId` to `overrides.csv`. The `eventId` is the correction target, and `sourceEventId` identifies the original transaction in **Saved figures and evidence**. A direct correction has one `direct` row. A matched transfer lists each available archived leg as `withdrawal` or `deposit`. Rows follow the saved correction order and then the archived source order. Corrections without an archived source have no row. A ZIP with no source links omits the file.
+
+Pass the index as the final argument to check both spreadsheets in one command. The result includes `sourceLinksCompared`. Changing, adding, removing or reordering a row fails verification.
+
+```sh
+pnpm --filter @svdt/api --silent report check-report-corrections "$package_dir/calculation.json" "$package_dir/overrides.csv" "$expected_report_id" "$package_dir/correction-sources.csv"
+```
+
 To verify the broker statement replacement history without the original uploads, use the evidence CSV directly from the extracted ZIP and the report ID you retained separately.
 
 ```sh

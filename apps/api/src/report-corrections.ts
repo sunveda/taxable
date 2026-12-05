@@ -1,6 +1,6 @@
-import { correctionSchedule } from '@svdt/importers/accountant-csv';
+import { correctionSchedule, correctionSourceSchedule } from '@svdt/importers/accountant-csv';
 import { z } from 'zod';
-import { correctionSourceIds } from '@svdt/tax-engine/report-provenance';
+import { correctionSourceIds, correctionSourceRows } from '@svdt/tax-engine/report-provenance';
 import { checkSourceCsv } from './report-source-csv';
 import { digest, verifyReport } from './report-provenance';
 import { CalculationSchema } from './schemas';
@@ -25,14 +25,26 @@ function hasScheduleFields(value: unknown): value is z.infer<typeof scheduleFiel
   return scheduleFields.safeParse(value).success;
 }
 
-export function checkReportCorrections(report: unknown, csv: Uint8Array, expectedReportId: string) {
+export function checkReportCorrections(
+  report: unknown,
+  csv: Uint8Array,
+  expectedReportId: string,
+  sourceIndex?: Uint8Array,
+) {
   const { payload, provenance } = verifyReport(report, expectedReportId);
   // Schema parsing can reorder object keys. The CSV contains the archived action JSON verbatim.
   if (!hasScheduleFields(payload))
     throw new Error('This report lacks a valid transaction correction schedule.');
   if (!Buffer.from(correctionSchedule(payload)).equals(csv))
     throw new Error('The transaction correction CSV differs from the saved calculation.');
-  return { reportId: provenance.reportId, outcomesCompared: payload.overrides.length };
+  const result = { reportId: provenance.reportId, outcomesCompared: payload.overrides.length };
+  if (sourceIndex === undefined) return result;
+  const sources = correctionSources.safeParse(payload);
+  if (!sources.success) throw new Error('This report lacks archived correction source references.');
+  const rows = correctionSourceRows(sources.data);
+  if (!Buffer.from(correctionSourceSchedule(rows)).equals(sourceIndex))
+    throw new Error('The correction source CSV differs from the saved calculation.');
+  return { ...result, sourceLinksCompared: rows.length };
 }
 
 const correctionSources = z.object({
