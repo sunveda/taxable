@@ -46,6 +46,12 @@ export function CorrectionForm({
       {error && (
         <p className="notice error" role="alert">
           {copy[error]}
+          {error === 'targetUnavailable' && (
+            <>
+              {' '}
+              <a href="/fixes">{copy.openCurrentQueue}</a>
+            </>
+          )}
         </p>
       )}
     </form>

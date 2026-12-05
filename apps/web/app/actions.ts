@@ -129,7 +129,7 @@ export async function importFile(_prev: ImportState, form: FormData): Promise<Im
 }
 
 /** Applies a suggested resolution or a correction typed in the fix queue. */
-type CorrectionError = 'invalidCorrection' | 'invalidAmount' | 'invalidNote';
+type CorrectionError = 'invalidCorrection' | 'invalidAmount' | 'invalidNote' | 'targetUnavailable';
 
 export async function addOverride(
   _previous: CorrectionError | null,
@@ -146,7 +146,13 @@ export async function addOverride(
   if (rawNote !== null && typeof rawNote !== 'string') return 'invalidNote';
   const note = rawNote?.replace(/\r\n?/g, '\n').trim();
   if (note && note.length > overrideNoteMaxLength) return 'invalidNote';
-  await getBackend().addOverride(session.userId, { eventId, action, ...(note && { note }) });
+  try {
+    await getBackend().addOverride(session.userId, { eventId, action, ...(note && { note }) });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 422 && error.code === 'unknown_event')
+      return 'targetUnavailable';
+    throw error;
+  }
   revalidatePath('/', 'layout');
   return null;
 }

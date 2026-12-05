@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../lib/api-types';
 import { addOverride } from './actions';
 
 const write = vi.hoisted(() => vi.fn());
@@ -57,4 +58,19 @@ describe('web correction notes', () => {
       expect(write).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('correction submission after a ledger change', () => {
+  it('returns a recoverable form error when the target no longer exists', async () => {
+    write.mockRejectedValueOnce(new ApiError(422, 'unknown_event', 'No such event'));
+    expect(await addOverride(null, correction('Keep this explanation'))).toBe('targetUnavailable');
+  });
+
+  it.each([
+    new ApiError(422, 'invalid_request', 'Invalid correction'),
+    new ApiError(503, 'unavailable', 'API unavailable'),
+  ])('preserves other backend failures', async (error) => {
+    write.mockRejectedValueOnce(error);
+    await expect(addOverride(null, correction())).rejects.toBe(error);
+  });
 });
