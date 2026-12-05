@@ -3,6 +3,7 @@ import { CsvInputError, findHeaderIndex, parseCsvRecords, tableFromHeader, toTab
 import { canonicalCsv } from './formats/canonical';
 import { coinbaseCsv } from './formats/coinbase';
 import { cryptoComCsv } from './formats/cryptocom';
+import { gmoCoinCsv } from './formats/gmo-coin';
 import { bitflyerCsv, jpIndustryStandardCsv } from './formats/japan';
 import { krakenLedgersCsv } from './formats/kraken';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from './types';
@@ -41,6 +42,7 @@ export const csvImporters: readonly CsvImporter[] = [
   krakenLedgersCsv,
   jpIndustryStandardCsv,
   bitflyerCsv,
+  gmoCoinCsv,
 ];
 
 export class UnknownFormatError extends Error {
