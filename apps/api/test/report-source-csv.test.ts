@@ -89,6 +89,13 @@ describe('check the CSV behind a saved figure offline', () => {
       code: 'coinbase_conversion_note',
     },
     {
+      importerId: 'coinbase.transactions.csv.v2',
+      columns: 'Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Subtotal',
+      flagged: '2025-01-01T00:00:00Z,Rewards Income,ETH,2,,0',
+      ordinary: '2025-01-01T00:00:00Z,Rewards Income,ETH,2,USD,0',
+      code: 'coinbase_missing_valuation_currency',
+    },
+    {
       importerId: 'bitflyer.trade-history.csv.v1',
       columns: '取引日時,取引種別,通貨1,通貨1数量,通貨2,通貨2数量,備考',
       flagged: '2025/01/01 12:00:00,送付,BTC,-1,,,AssetLock Start',

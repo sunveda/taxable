@@ -246,6 +246,8 @@ const ja = {
     missing: '取込元の取引が見つかりませんでした。',
     sourceLines: (lines: string) => `${lines} 行目`,
     originalRows: '元のCSV行',
+    coinbaseMissingValuationCurrency: (line: number) =>
+      `CSVの${line}行目には小計または単価がありますが、価格の通貨が未記入です。Coinbaseの元の記録で通貨を確認してください。`,
     coinbaseConversionReview: (line: number) =>
       `CSVの${line}行目のメモから、交換した資産と数量を特定できません。台帳の取引をCoinbaseの元の記録と照合してください。`,
     assetLockAmbiguous: (line: number) =>
@@ -748,6 +750,8 @@ const en: Dict = {
     missing: 'This source transaction could not be found.',
     sourceLines: (lines: string) => `Line${lines.includes(',') ? 's' : ''} ${lines}`,
     originalRows: 'Original CSV rows',
+    coinbaseMissingValuationCurrency: (line: number) =>
+      `CSV line ${line} gives a subtotal or unit price without a price currency. Check the currency against the original Coinbase record.`,
     coinbaseConversionReview: (line: number) =>
       `The conversion note on CSV line ${line} does not identify both assets and quantities clearly. Compare this trade with the original Coinbase record.`,
     assetLockAmbiguous: (line: number) =>

@@ -22,10 +22,7 @@ const SELL = new Set(['sell', 'advanced trade sell', 'advance trade sell']);
 const STAKING = new Set(['staking income', 'inflation reward']);
 const REWARD = new Set(['rewards income', 'reward income']);
 const AIRDROP = new Set(['learning reward', 'coinbase earn']);
-// These events take their asset from the column. A conversion names both assets in Notes.
-const ASSET_COLUMN_TYPES = new Set([
-  ...BUY,
-  ...SELL,
+const INCOME_AND_MOVEMENT_TYPES = new Set([
   ...STAKING,
   ...REWARD,
   ...AIRDROP,
@@ -34,6 +31,8 @@ const ASSET_COLUMN_TYPES = new Set([
   'receive',
   'deposit',
 ]);
+// A conversion identifies its assets in Notes.
+const ASSET_COLUMN_TYPES = new Set([...BUY, ...SELL, ...INCOME_AND_MOVEMENT_TYPES]);
 /** Movements inside Coinbase that don't change what the user holds. */
 const INTERNAL = new Set([
   'pro deposit',
@@ -69,10 +68,12 @@ function parseConversionNote(
   };
 }
 
+type SourceRows = { header: string[]; rows: { line: number; fields: string[] }[] };
+
 /** Identify retained Coinbase rows whose conversion note cannot substantiate the trade. */
 export function coinbaseConversionReviewLines(
   importerId: string | undefined,
-  source: { header: string[]; rows: { line: number; fields: string[] }[] },
+  source: SourceRows,
 ): number[] {
   if (importerId !== coinbaseCsv.id) return [];
   const header = source.header.map(normalizeHeader);
@@ -91,6 +92,35 @@ export function coinbaseConversionReviewLines(
         fields[type]?.trim().toLowerCase() === 'convert' &&
         'problem' in parseConversionNote(fields[notes] ?? ''),
     )
+    .map(({ line }) => line);
+}
+
+export function coinbaseMissingValuationCurrencyLines(
+  importerId: string | undefined,
+  source: SourceRows,
+): number[] {
+  if (importerId !== coinbaseCsv.id) return [];
+  const header = source.header.map(normalizeHeader);
+  const column = (name: string) => {
+    const index = header.indexOf(name);
+    return index === header.lastIndexOf(name) ? index : -1;
+  };
+  const type = column('Transaction Type');
+  const asset = column('Asset');
+  const currency = column('Price Currency');
+  const subtotal = column('Subtotal');
+  const price = column('Price at Transaction');
+  if (type < 0 || asset < 0 || currency < 0 || (subtotal < 0 && price < 0)) return [];
+  return source.rows
+    .filter(({ fields }) => {
+      const kind = fields[type]?.trim().toLowerCase() ?? '';
+      const ticker = fields[asset]?.trim();
+      if (!ticker || !INCOME_AND_MOVEMENT_TYPES.has(kind)) return false;
+      if ((kind === 'deposit' || kind === 'withdrawal') && isFiatTicker(ticker)) return false;
+      return (
+        !fields[currency]?.trim() && Boolean(fields[subtotal]?.trim() || fields[price]?.trim())
+      );
+    })
     .map(({ line }) => line);
 }
 
