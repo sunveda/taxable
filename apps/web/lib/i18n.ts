@@ -60,6 +60,9 @@ const ja = {
     downloadTemplate: '標準CSVテンプレートをダウンロード',
     templateInstructions:
       '見出しはそのままにして、取引を1行ずつ入力し、UTF-8のCSVとして保存してください。timestamp にはタイムゾーン付きの日時を入力します（例 2025-01-02T19:00:00+09:00）。数量は正の数で入力し、type には次のいずれかを指定してください。',
+    tradeExample: '入力例：1,000 USDで0.01 BTCを購入し、別途5 USDの手数料を支払った場合',
+    exampleAccount:
+      'この例では、表にない列は空欄にします。account が空欄の場合は、取り込み時に指定した口座名が使われます。',
     templateTypes: {
       trade:
         '売買・交換。sent_asset と sent_quantity に支払った通貨と数量、received_asset と received_quantity に受け取った通貨と数量を入力します。',
@@ -320,6 +323,9 @@ const en: Dict = {
     downloadTemplate: 'Download the blank canonical CSV',
     templateInstructions:
       'Keep the column headers, add one transaction per row, and save as UTF-8 CSV. Include the time zone in timestamp (for example, 2025-01-02T10:00:00Z). Enter positive quantities and use one of the following values for type.',
+    tradeExample: 'Example purchase of 0.01 BTC for 1,000 USD with a separate 5 USD fee',
+    exampleAccount:
+      'Leave the other columns blank for this example. A blank account uses the account name you enter on the import form.',
     templateTypes: {
       trade:
         'For a purchase, sale or swap, enter what you paid in sent_asset and sent_quantity and what you received in received_asset and received_quantity.',
