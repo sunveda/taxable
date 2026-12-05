@@ -231,11 +231,16 @@ export function coinbaseUnitConflictReviews(importerId: string | undefined, sour
   if (importerId !== coinbaseCsv.id) return [];
   const table = toTable([{ line: 0, fields: source.header }, ...source.rows], requiredColumns, 1);
   if (!table) return [];
-  // ID and timestamp do not participate in an amount-unit comparison.
   const repeated = coinbaseDuplicateColumns(importerId, source.header);
-  if (repeated.some((column) => column !== 'ID' && column !== 'Timestamp')) return [];
+  if (repeated.includes('Transaction Type')) return [];
   return table.rows.flatMap(({ cells, line, hasExtraValues }) => {
     if (hasExtraValues) return [];
+    const type = cells['Transaction Type']?.toLowerCase();
+    // A potentially fiat deposit or withdrawal may have been intentionally skipped.
+    if ((type === 'deposit' || type === 'withdrawal') && repeated.includes('Asset')) return [];
+    for (const column of repeated) delete cells[column];
+    // An ambiguous subtotal cannot establish that the fallback unit price was used.
+    if (repeated.includes('Subtotal')) delete cells['Price at Transaction'];
     return coinbaseUnitConflicts(cells).map((issue) => ({
       line,
       ...issue,
