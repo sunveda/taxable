@@ -249,6 +249,112 @@ describe('Coinbase', () => {
     );
   });
 
+  it('checks the currency code on the Coinbase amount used for each valuation or fee', () => {
+    const rows = [
+      'trade,Buy,ETH,1,JPY,20,100 USD,0,',
+      'income,Rewards Income,ETH,2,EUR,10 USD,,0,',
+      'move,Send,ETH,1,USD,,15 CAD,,',
+      'converted,Convert,BTC,1,USD,,22 EUR,,Converted 1 BTC to 2 ETH',
+      'fee,Sell,ETH,1,USD,,20,0.25 USDT,',
+      'crypto,Buy,ETH,1,BTC,,0.5 XBT,0.01 BTC,',
+      'ok,Receive,ETH,2,fiat:USD,9 EUR,10 usd,,',
+      'zero,Rewards Income,ETH,1,JPY,,0 USD,,',
+      'internal,Pro Deposit,ETH,1,USD,,55 EUR,,',
+      'nonfiat,Receive,ETH,1,BTC,,1 EUR,,',
+      'unknown,New type,ETH,1,JPY,,10 USD,,',
+      'explicit,Buy,ETH,1,fiat:BTC,,20 XBT,,',
+    ];
+    const result = importCsv(
+      [header, ...rows.map((row) => row.replace(',', ',2025-01-01T01:00:00Z,'))].join('\n'),
+      { accountId: 'cb' },
+    );
+    expect(result.warnings.map(({ line, code }) => [line, code])).toEqual([
+      [2, 'invalid_number'],
+      [3, 'invalid_number'],
+      [4, 'invalid_number'],
+      [5, 'invalid_number'],
+      [6, 'invalid_number'],
+      [9, 'invalid_number'],
+      [12, 'unknown_type'],
+      [13, 'invalid_number'],
+    ]);
+    for (const [index, field, code] of [
+      [0, 'Subtotal', 'USD'],
+      [1, 'Price at Transaction', 'USD'],
+      [4, 'Fees and/or Spread', 'USDT'],
+    ] as const) {
+      expect(result.warnings[index]?.message).toContain(field);
+      expect(result.warnings[index]?.message).toContain(code);
+    }
+    expect(result.events).toMatchObject([
+      { sent: { asset: 'BTC', quantity: '0.5' }, fee: { asset: 'BTC', quantity: '0.01' } },
+      { received: { value: { amount: '10', currency: 'USD' } } },
+      { id: 'coinbase:cb:nonfiat' },
+    ]);
+    expect(result.stats).toEqual({ rows: 12, skipped: 1, imported: 3 });
+    expect(result.priorEventIdsByLine?.get(2)).toEqual(['coinbase:cb:trade']);
+  });
+
+  it('checks the asset on a quantity used for a transaction or conversion valuation', () => {
+    const rows = [
+      ['bad', 'Buy', 'ETH', '2 BTC', 'USD', '', '10', '', ''],
+      ['sell', 'Sell', 'BTC', '-2 xbt', 'USD', '', '10', '', ''],
+      ['', 'Rewards Income', 'ETH', '2 USD', 'USD', '', '12', '', ''],
+      ['', 'Rewards Income', 'ETH', '2 USD', 'USD', '', '12', '', ''],
+      ['send', 'Send', 'ETH', '-1 BTC', '', '', '', '', ''],
+      ['receive', 'Receive', 'ETH', '2 eth', '', '', '', '', ''],
+      ['valued', 'Convert', 'ETH', '2 BTC', 'USD', '10', '', '', 'Converted 2 ETH to 1 SOL'],
+      ['subtotal', 'Convert', 'ETH', '2 BTC', 'USD', '10', '42', '', 'Converted 2 ETH to 1 SOL'],
+      ['fiat', 'Deposit', 'JPY', '2 USD', '', '', '', '', ''],
+      ['internal', 'Pro Withdrawal', 'ETH', '2 BTC', '', '', '', '', ''],
+      ['bad-note-unit', 'Convert', '', '2 CAD', 'JPY', '30', '', '', 'Converted 2 BTC to 1 ETH'],
+      ['note-unit', 'Convert', '', '2 xbt', 'JPY', '30', '', '', 'Converted 2 BTC to 1 ETH'],
+      [
+        'conflicting-note',
+        'Convert',
+        'DOGE',
+        '2 DOGE',
+        'JPY',
+        '30',
+        '',
+        '',
+        'Converted 2 BTC to 1 ETH',
+      ],
+    ];
+    const csv = [
+      header,
+      ...rows.map(([id, ...fields]) => [id, '2025-01-01T00:00:00Z', ...fields].join(',')),
+    ].join('\n');
+    const result = importCsv(csv, { accountId: 'cb' });
+    expect(result.warnings.map(({ line, code }) => [line, code])).toEqual([
+      [2, 'invalid_number'],
+      [4, 'invalid_number'],
+      [5, 'invalid_number'],
+      [6, 'invalid_number'],
+      [8, 'invalid_number'],
+      [12, 'invalid_number'],
+      [14, 'invalid_number'],
+    ]);
+    expect(result.warnings[0]?.message).toBe('Quantity Transacted states BTC but Asset is ETH.');
+    expect(result.events).toMatchObject([
+      { id: 'coinbase:cb:sell', sent: { asset: 'BTC', quantity: '2' } },
+      { id: 'coinbase:cb:receive', received: { asset: 'ETH', quantity: '2' } },
+      {
+        id: 'coinbase:cb:subtotal',
+        received: { asset: 'SOL', value: { amount: '42', currency: 'USD' } },
+      },
+      {
+        id: 'coinbase:cb:note-unit',
+        received: { asset: 'ETH', value: { amount: '60', currency: 'JPY' } },
+      },
+    ]);
+    expect(result.stats).toEqual({ rows: 13, imported: 4, skipped: 2 });
+    expect(result.warnings.at(-1)?.message).toContain('BTC or ETH');
+    const first = result.priorEventIdsByLine?.get(4)?.[0];
+    expect(first).toMatch(/^coinbase:cb:/);
+    expect(result.priorEventIdsByLine?.get(5)).toEqual([first + ':2']);
+  });
+
   it('accepts extra Coinbase headings and empty columns', () => {
     const csv = header + ',tag,tag,,\n' + 'x,2025-01-01T00:00:00Z,Buy,BTC,2,USD,10,20,0,,a,b,,';
     const receipt = importCsv(csv, { accountId: 'cb' });
