@@ -135,23 +135,23 @@ it('joins each archived leg to its own corrections and those on the matched tran
   expect(second).not.toContain('deposit-fix note');
 });
 
+const lookup = async (correction: string | string[], selection?: string) =>
+  renderToStaticMarkup(
+    await SavedFigures({
+      params: Promise.resolve({ id }),
+      searchParams: Promise.resolve({
+        section: 'lots',
+        offset: '25',
+        correction,
+        ...(selection && { event: selection }),
+      }),
+    }),
+  );
+
 it('finds archived rows by the exact in-year correction ID and scopes the row preview', async () => {
   const calculation = matchedCalculation();
   calculation.overrides.push({ ...calculation.overrides[0]!, overrideId: 'older-year' });
   downloadSavedCalculation.mockImplementation(async () => Response.json(calculation));
-  const lookup = async (correction: string | string[], selection?: string) =>
-    renderToStaticMarkup(
-      await SavedFigures({
-        params: Promise.resolve({ id }),
-        searchParams: Promise.resolve({
-          section: 'lots',
-          offset: '25',
-          correction,
-          ...(selection && { event: selection }),
-        }),
-      }),
-    );
-
   const pair = await lookup(' transfer-fix ');
   expect(pair).toContain('correction=transfer-fix&amp;event=sender');
   expect(pair).toContain('correction=transfer-fix&amp;event=canonical%3Avault');
@@ -172,4 +172,41 @@ it('finds archived rows by the exact in-year correction ID and scopes the row pr
   expect(preview).not.toContain('deposit-fix note');
   expect(savedSource).toHaveBeenCalledWith('owner', id, event);
   expect(await lookup('')).toContain('section=lots&amp;offset=25&amp;event=sender');
+});
+
+it('follows effective withdrawals in both directions on the same archived transfer leg', async () => {
+  const calculation = matchedCalculation();
+  const undo = calculation.correctionHistory[2]!;
+  const outcome = calculation.overrides[2]!;
+  for (const [id, eventId, status] of [
+    ['undo-again', undo.eventId, 'applied'],
+    ['failed', undo.eventId, 'not_applicable'],
+    ['wrong-event', event, 'applied'],
+  ] as const) {
+    calculation.correctionHistory.push({ ...undo, id, eventId, note: id + ' note' });
+    calculation.overrides.push({ ...outcome, overrideId: id, eventId, status });
+  }
+  downloadSavedCalculation.mockImplementation(async () => Response.json(calculation));
+  const href = (target: string) =>
+    '/report/saved/' +
+    id +
+    '/figures?section=lots&amp;offset=25&amp;correction=' +
+    target +
+    '&amp;event=' +
+    encodeURIComponent(event) +
+    '#linked-corrections';
+  const original = await lookup('transfer-fix', event);
+  expect(original).toContain(href('undo'));
+  expect(original).toContain(href('undo-again'));
+  expect(original).not.toContain(href('failed'));
+  expect(original).not.toContain(href('wrong-event'));
+  expect(original).not.toContain('undo note');
+  const withdrawal = await lookup('undo', event);
+  expect(withdrawal).toContain(href('transfer-fix'));
+  expect(withdrawal).not.toContain('transfer-fix note');
+  for (const invalid of ['failed', 'wrong-event']) {
+    const html = await lookup(invalid, event);
+    expect(html).toContain('transfer-fix');
+    expect(html).not.toContain(href('transfer-fix'));
+  }
 });

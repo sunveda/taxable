@@ -173,6 +173,9 @@ export default async function SavedFigures({
                 <SourceCorrections
                   report={report}
                   sourceId={selectedSource.eventId}
+                  pathname={pathname}
+                  section={section}
+                  offset={offset}
                   correctionId={correctionId}
                   lang={lang}
                 />
