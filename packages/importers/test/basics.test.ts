@@ -154,6 +154,9 @@ describe('values', () => {
     '1,234 567',
     '1 234,567',
     '$12€',
+    '2 1INCH',
+    '2 ETH2',
+    '2 OP',
   ])('rejects amount %j', (raw) => {
     expect(parseAmount(raw)).toBeNull();
   });

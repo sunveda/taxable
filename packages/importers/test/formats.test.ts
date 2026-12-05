@@ -249,6 +249,54 @@ describe('Coinbase', () => {
     );
   });
 
+  it('reads short and alphanumeric Coinbase tickers on quantities, prices and fees', () => {
+    const csv = [
+      header,
+      'buy,2025-01-01T00:00:00Z,Buy,1INCH,3 1inch,OP,2 op,,0.25 OP,',
+      'income,2025-01-02T00:00:00Z,Rewards Income,ETH,0.5 eth2,USD,,20 USD,,',
+      'sell,2025-01-03T00:00:00Z,Sell,OP,4 OP,RENDER,,12 RENDER,,',
+      'convert,2025-01-04T00:00:00Z,Convert,1INCH,2 1INCH,USD,3 USD,,,Converted 2 1INCH to 1 OP',
+    ].join('\n');
+    const result = importCsv(csv, { accountId: 'wallet' });
+    expect(result.warnings).toEqual([]);
+    expect(result.events).toMatchObject([
+      {
+        sent: { asset: 'OP', quantity: '6' },
+        received: { asset: '1INCH', quantity: '3' },
+        fee: { asset: 'OP', quantity: '0.25' },
+      },
+      { received: { asset: 'ETH', quantity: '0.5', value: { amount: '20', currency: 'USD' } } },
+      { sent: { asset: 'OP', quantity: '4' }, received: { asset: 'RENDER', quantity: '12' } },
+      { received: { asset: 'OP', value: { amount: '6', currency: 'USD' } } },
+    ]);
+  });
+
+  it('distinguishes grouped exponents, conflicting tickers and malformed Coinbase amounts', () => {
+    const quantities = [
+      '1 234e2',
+      '1e-3 OP',
+      '2 ETH2',
+      '1 USD OP',
+      '1 2.50 OP',
+      '1 e2',
+      '1 234e2 op',
+    ];
+    const csv = [
+      header,
+      ...quantities.map((quantity, i) =>
+        [i, '2025-01-01T00:00:00Z', 'Receive', 'OP', quantity, '', '', '', '', ''].join(','),
+      ),
+    ].join('\n');
+    const result = importCsv(csv, { accountId: 'wallet' });
+    expect(result.events).toMatchObject([
+      { received: { quantity: '123400' } },
+      { received: { quantity: '0.001' } },
+      { received: { quantity: '123400' } },
+    ]);
+    expect(result.warnings.map(({ line }) => line)).toEqual([4, 5, 6, 7]);
+    expect(result.warnings[0]?.message).toBe('Quantity Transacted states ETH2 but Asset is OP.');
+  });
+
   it('checks the currency code on the Coinbase amount used for each valuation or fee', () => {
     const rows = [
       'trade,Buy,ETH,1,JPY,20,100 USD,0,',

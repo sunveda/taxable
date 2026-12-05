@@ -8,13 +8,7 @@ import {
   type CsvTable,
 } from '../csv';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from '../types';
-import {
-  parseAmount,
-  parseAmountOrZero,
-  parseTimestamp,
-  RowIds,
-  trailingAmountCode,
-} from '../values';
+import { parseAmount, parseNumericCell, parseTimestamp, RowIds } from '../values';
 import { countLines } from './canonical';
 
 /**
@@ -58,6 +52,20 @@ const INTERNAL = new Set([
 
 const CONVERT_NOTE = /^Converted\s+(\S+)\s+(\S+)\s+to\s+(\S+)\s+(\S+)$/i;
 const CONVERT_QUANTITY = /^(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)$/;
+
+function splitCoinbaseAmount(raw = '') {
+  const text = raw.trimEnd();
+  const suffix = /\s([A-Za-z0-9]+)$/.exec(text);
+  const unit = suffix?.[1];
+  // A trailing thousands group can include an exponent, as in "1 234e2".
+  if (suffix && unit && /[A-Za-z]/.test(unit) && !/^\d*e\d+$/i.test(unit))
+    return { numericText: text.slice(0, suffix.index), unit };
+  return { numericText: text, unit: undefined };
+}
+
+function parseCoinbaseAmount(raw: string | undefined) {
+  return parseNumericCell(splitCoinbaseAmount(raw).numericText);
+}
 
 function matchesAmountCode(code: string, asset: string): boolean {
   const fiat = fiatCurrency(asset);
@@ -196,10 +204,10 @@ function coinbaseUnitConflicts(cells: Record<string, string>): UnitConflict[] {
   const isTrade = BUY.has(type) || SELL.has(type);
   const issues: UnitConflict[] = [];
   function check(field: string, reference: 'Asset' | 'Price Currency') {
-    const unit = trailingAmountCode(cells[field]);
+    const { numericText, unit } = splitCoinbaseAmount(cells[field]);
     const expected = cells[reference];
     if (!unit || !expected || matchesAmountCode(unit, normalizeTicker(expected))) return;
-    const amount = parseAmount(cells[field]);
+    const amount = parseNumericCell(numericText);
     if (amount && !(field === 'Fees and/or Spread' && amount.isZero()))
       issues.push({ field, unit, reference, expected: [expected] });
   }
@@ -209,11 +217,11 @@ function coinbaseUnitConflicts(cells: Record<string, string>): UnitConflict[] {
   if (isTrade || fiatQuote)
     check(cells['Subtotal'] ? 'Subtotal' : 'Price at Transaction', 'Price Currency');
   if (type === 'convert' && fiatQuote && !cells['Subtotal']) {
-    const unit = trailingAmountCode(cells[quantityField]);
+    const { numericText, unit } = splitCoinbaseAmount(cells[quantityField]);
     if (
       unit &&
-      parseAmount(cells[quantityField]) &&
-      parseAmount(cells['Price at Transaction'])?.gte(0)
+      parseNumericCell(numericText) &&
+      parseCoinbaseAmount(cells['Price at Transaction'])?.gte(0)
     ) {
       const conversion = parseConversionNote(cells['Notes'] ?? '');
       if (!('problem' in conversion)) {
@@ -287,10 +295,10 @@ export const coinbaseCsv: CsvImporter = {
       const asset = normalizeTicker(assetRaw);
       if (!asset && ASSET_COLUMN_TYPES.has(t))
         return warn('unrecognized_row', `${type} row needs an Asset.`);
-      const qty = parseAmount(cells['Quantity Transacted'])?.abs();
+      const qty = parseCoinbaseAmount(cells['Quantity Transacted'])?.abs();
       const priceCurrency = (cells['Price Currency'] ?? '').trim();
-      const price = parseAmount(cells['Price at Transaction']);
-      const subtotal = parseAmount(cells['Subtotal'])?.abs() ?? null;
+      const price = parseCoinbaseAmount(cells['Price at Transaction']);
+      const subtotal = parseCoinbaseAmount(cells['Subtotal'])?.abs() ?? null;
       if (!qty) return warn('invalid_number', 'Quantity Transacted is missing or not a number.');
       const id = cells['ID'] ? `coinbase:${accountId}:${cells['ID']}` : rowIds.next(cells);
       if (hasExtraValues) {
@@ -318,7 +326,7 @@ export const coinbaseCsv: CsvImporter = {
       }
       let fee: AssetAmount | undefined;
       if (isBuyOrSell || t === 'convert') {
-        const fees = parseAmountOrZero(cells['Fees and/or Spread']);
+        const fees = parseCoinbaseAmount(cells['Fees and/or Spread'] || '0');
         if (!fees) return warn('invalid_number', 'Fees and/or Spread is not a number.');
         if (!fees.isZero()) {
           if (!priceCurrency)
