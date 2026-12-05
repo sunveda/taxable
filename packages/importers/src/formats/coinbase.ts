@@ -54,6 +54,11 @@ const INTERNAL = new Set([
 const CONVERT_NOTE = /^Converted\s+(\S+)\s+(\S+)\s+to\s+(\S+)\s+(\S+)$/i;
 const CONVERT_QUANTITY = /^(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)$/;
 
+function matchesAmountCode(code: string, asset: string): boolean {
+  const fiat = fiatCurrency(asset);
+  return fiat ? code.toUpperCase() === fiat : normalizeTicker(code) === asset;
+}
+
 function conversionQuantity(raw: string) {
   if (!CONVERT_QUANTITY.test(raw)) return null;
   const quantity = parseAmount(raw);
@@ -178,18 +183,20 @@ export const coinbaseCsv: CsvImporter = {
       const isBuyOrSell = isBuy || SELL.has(t);
       const quoteAsset = normalizeTicker(priceCurrency);
       const fiatQuote = fiatCurrency(quoteAsset);
-      function currencyMatches(field: string): boolean {
+      function currencyMatches(field: string, unitColumn: 'Asset' | 'Price Currency'): boolean {
         const code = trailingAmountCode(cells[field]);
-        if (
-          !code ||
-          (fiatQuote ? code.toUpperCase() === fiatQuote : normalizeTicker(code) === quoteAsset)
-        )
-          return true;
+        if (!code) return true;
+        const expected = unitColumn === 'Asset' ? asset : quoteAsset;
+        if (matchesAmountCode(code, expected)) return true;
         priorEventIdsByLine.set(line, [id]);
-        warn('invalid_number', `${field} states ${code} but Price Currency is ${priceCurrency}.`);
+        warn(
+          'invalid_number',
+          `${field} states ${code} but ${unitColumn} is ${cells[unitColumn]}.`,
+        );
         return false;
       }
       const valuationColumn = cells['Subtotal'] ? 'Subtotal' : 'Price at Transaction';
+      if (ASSET_COLUMN_TYPES.has(t) && !currencyMatches('Quantity Transacted', 'Asset')) return;
       let fee: AssetAmount | undefined;
       if (isBuyOrSell || t === 'convert') {
         const fees = parseAmountOrZero(cells['Fees and/or Spread']);
@@ -197,7 +204,7 @@ export const coinbaseCsv: CsvImporter = {
         if (!fees.isZero()) {
           if (!priceCurrency)
             return warn('invalid_number', 'A nonzero Fees and/or Spread needs a Price Currency.');
-          if (!currencyMatches('Fees and/or Spread')) return;
+          if (!currencyMatches('Fees and/or Spread', 'Price Currency')) return;
           fee = { asset: quoteAsset, quantity: fees.abs().toFixed() };
         }
       }
@@ -206,7 +213,7 @@ export const coinbaseCsv: CsvImporter = {
         return warn('invalid_number', 'Quantity Transacted must be nonzero.');
       if (isBuyOrSell) {
         if (!priceCurrency) return warn('invalid_number', `${type} row needs a Price Currency.`);
-        if (!currencyMatches(valuationColumn)) return;
+        if (!currencyMatches(valuationColumn, 'Price Currency')) return;
         if (cells['Subtotal'] && !subtotal)
           return warn('invalid_number', 'Subtotal is not a number.');
         if (!rowValue || !rowValue.greaterThan(0))
@@ -269,7 +276,7 @@ export const coinbaseCsv: CsvImporter = {
         );
       }
       if (fiatQuote) {
-        if (!currencyMatches(valuationColumn)) return;
+        if (!currencyMatches(valuationColumn, 'Price Currency')) return;
         if (cells['Subtotal'] && !subtotal)
           return warn('invalid_number', 'Subtotal is not a number.');
         if (!subtotal && cells['Price at Transaction'] && (!price || price.lessThan(0)))
@@ -292,6 +299,22 @@ export const coinbaseCsv: CsvImporter = {
             'invalid_number',
             `Convert row: the ${conversion.problem} amount in Notes must be positive. Use a decimal point and commas only for thousands.`,
           );
+        }
+        if (fiatQuote && !subtotal && price) {
+          // The unit price multiplies Quantity Transacted. A stated unit must belong to this trade.
+          if (asset && !currencyMatches('Quantity Transacted', 'Asset')) return;
+          const code = trailingAmountCode(cells['Quantity Transacted']);
+          if (
+            code &&
+            !matchesAmountCode(code, conversion.sent.asset) &&
+            !matchesAmountCode(code, conversion.received.asset)
+          ) {
+            priorEventIdsByLine.set(line, [id]);
+            return warn(
+              'invalid_number',
+              `Quantity Transacted states ${code} but the conversion in Notes requires ${conversion.sent.asset} or ${conversion.received.asset}.`,
+            );
+          }
         }
         events.push({
           kind: 'trade',
