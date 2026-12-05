@@ -92,3 +92,33 @@ it.each([
   expect(html).toContain(expected);
   expect(html).not.toContain('acquired_after_receipt');
 });
+
+it('links a matched withdrawal to its sources and keeps an absent correction target as text', () => {
+  const orphan = (eventId: string): Issue => ({
+    id: 'orphan-' + eventId,
+    kind: 'orphaned_override',
+    eventIds: [eventId],
+    asset: null,
+    taxYear: 2025,
+    message: 'The transaction is missing.',
+    params: { eventId },
+    impact: { min: '0', max: '0' },
+    impactKnown: false,
+  });
+  const html = renderToStaticMarkup(
+    <IssueList
+      issues={[orphan('send'), orphan('missing')]}
+      transferMatches={[
+        { transferId: 'pair', withdrawalId: 'send', depositId: 'receive', evidence: null },
+      ]}
+      currency="USD"
+      timeZone="UTC"
+      lang="en"
+    />,
+  );
+  expect(html).toContain('send is part of a matched transfer');
+  expect(html).toContain('href="/transactions?eventId=send"');
+  expect(html).toContain('href="/transactions?eventId=receive"');
+  expect(html).toContain('<code>missing</code>');
+  expect(html).not.toContain('href="/transactions?eventId=missing"');
+});

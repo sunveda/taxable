@@ -8,7 +8,7 @@ import { dateTime } from '../../lib/format';
 import { correctionReason, t } from '../../lib/i18n';
 import { CorrectionForm } from '../correction-form';
 import { IssueList } from '../issues';
-import { SourceLinks } from '../source-links';
+import { indexTransferMatches, SourceLinks } from '../source-links';
 import { YearSwitcher } from '../year-switcher';
 
 export const metadata: Metadata = { title: 'Fix queue' };
@@ -20,7 +20,7 @@ export default async function Fixes() {
     .listOverrides(session.userId)
     .catch(() => null);
   const status = new Map(calc?.overrides.map((o) => [o.overrideId, o]) ?? []);
-  const matches = new Map(calc?.transferMatches.map((match) => [match.transferId, match]));
+  const matches = indexTransferMatches(calc?.transferMatches ?? []);
   // History can contain a newer undo than the calculation. Only its own transaction counts.
   const revoked = new Set(
     (overrides ?? []).flatMap((o) =>
@@ -72,7 +72,10 @@ export default async function Fixes() {
               <tbody>
                 {[...overrides].reverse().map((o) => {
                   const s = status.get(o.id);
-                  const label = s ? (tr.fixes.status[s.status] ?? s.status) : '—';
+                  const sourceMatch =
+                    s?.status === 'event_not_found' ? matches.bySource.get(o.eventId) : undefined;
+                  const statusKey = sourceMatch ? 'not_applicable' : s?.status;
+                  const label = statusKey ? (tr.fixes.status[statusKey] ?? statusKey) : '—';
                   const canUndo =
                     o.action.type !== 'revoke' && s?.status === 'applied' && !revoked.has(o.id);
                   return (
@@ -83,8 +86,11 @@ export default async function Fixes() {
                       <td>
                         {tr.fixes.action(o.action, calc?.reportingCurrency ?? '', tz)}
                         <div className="small muted">
-                          {s && s.status !== 'event_not_found' ? (
-                            <SourceLinks id={o.eventId} match={matches.get(o.eventId)} />
+                          {sourceMatch || (s && s.status !== 'event_not_found') ? (
+                            <SourceLinks
+                              id={o.eventId}
+                              match={sourceMatch ?? matches.byTransfer.get(o.eventId)}
+                            />
                           ) : (
                             <code>{o.eventId}</code>
                           )}
@@ -100,6 +106,9 @@ export default async function Fixes() {
                         <span className={`badge ${s?.status === 'applied' ? 'good' : ''}`}>
                           {label}
                         </span>
+                        {sourceMatch && (
+                          <div className="small">{tr.fixes.matchedSourceCorrection(o.eventId)}</div>
+                        )}
                         {s?.status === 'not_applicable' && (
                           <div className="small">{correctionReason(session.lang, s.reason)}</div>
                         )}

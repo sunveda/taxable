@@ -297,6 +297,8 @@ const ja = {
     importHistory: '不足している取引履歴を取り込む',
     event: '対象の取引',
     resolved: '修正履歴',
+    matchedSourceCorrection: (id: string) =>
+      `${id} は振替の一部として計算されるため、この取引単独に対する修正は適用されていません。`,
     status: {
       applied: '適用中',
       superseded: '新しい修正で置き換え',
@@ -786,6 +788,8 @@ const en: Dict = {
     importHistory: 'Import the missing history',
     event: 'Transaction',
     resolved: 'Your corrections',
+    matchedSourceCorrection: (id: string) =>
+      `${id} is part of a matched transfer. The correction on this individual transaction was not applied.`,
     status: {
       applied: 'Applied',
       superseded: 'Replaced by a newer one',
