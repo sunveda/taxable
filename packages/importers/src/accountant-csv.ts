@@ -57,6 +57,58 @@ export function accountantTable<T>(rows: readonly T[], columns: readonly (keyof 
   return '\uFEFF' + lines.join('\r\n') + '\r\n';
 }
 
+type CorrectionReport = {
+  overrides: readonly {
+    overrideId: string;
+    eventId: string;
+    status: string;
+    reason?: string | undefined;
+  }[];
+  correctionHistory?:
+    | readonly {
+        id: string;
+        action: { type: string; overrideId?: string | undefined };
+        author: string;
+        createdAt: string;
+        note?: string | undefined;
+      }[]
+    | undefined;
+};
+
+export function correctionSchedule({ overrides, correctionHistory }: CorrectionReport) {
+  const corrections = new Map(correctionHistory?.map((entry) => [entry.id, entry]));
+  const correctionRows = overrides.map((outcome) => {
+    const entry = corrections.get(outcome.overrideId);
+    return {
+      ...outcome,
+      evidenceStatus: entry
+        ? 'recorded'
+        : correctionHistory
+          ? 'outside_report_scope'
+          : 'unrecorded',
+      actionType: entry?.action.type,
+      actionDetails: entry?.action,
+      revokesOverrideId: entry?.action.type === 'revoke' ? entry.action.overrideId : undefined,
+      author: entry?.author,
+      createdAt: entry?.createdAt,
+      note: entry?.note,
+    };
+  });
+  return accountantTable(correctionRows, [
+    'overrideId',
+    'eventId',
+    'status',
+    'reason',
+    'evidenceStatus',
+    'actionType',
+    'actionDetails',
+    'revokesOverrideId',
+    'author',
+    'createdAt',
+    'note',
+  ]);
+}
+
 export function brokerStatementHistory(
   rows: readonly { id: string; sha256: string; replacedBy: string | null }[],
 ) {
