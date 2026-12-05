@@ -18,6 +18,7 @@ vi.mock('../../lib/data', () => ({
         { overrideId: 'basis', eventId: 'deposit-a', status: 'applied' },
         { overrideId: 'price', eventId: 'match', status: 'superseded' },
         { overrideId: 'orphan', eventId: 'removed', status: 'event_not_found' },
+        { overrideId: 'source-price', eventId: 'vault:receive', status: 'event_not_found' },
         {
           overrideId: 'wrong-undo',
           eventId: 'deposit-a',
@@ -92,4 +93,20 @@ it('explains a rejected undo alongside its correction history entry', async () =
   const html = renderToStaticMarkup(await Fixes());
   expect(html).toContain('Choose a correction saved for this transaction to undo.');
   expect(html).not.toContain('target_not_found');
+});
+
+it('identifies a correction on a matched deposit and links both original transactions', async () => {
+  listOverrides.mockResolvedValue([
+    {
+      id: 'source-price',
+      eventId: 'vault:receive',
+      createdAt: '2025-01-01T00:00:00Z',
+      action: { type: 'set_unit_price', asset: 'BTC', unitPrice: '120' },
+    },
+  ]);
+  const html = renderToStaticMarkup(await Fixes());
+  expect(html).toContain('vault:receive is part of a matched transfer');
+  expect(html).not.toContain('Transaction not found');
+  expect(html).toContain('href="/transactions?eventId=wallet%3Asend"');
+  expect(html).toContain('href="/transactions?eventId=vault%3Areceive"');
 });

@@ -1,6 +1,17 @@
 import Link from 'next/link';
 import type { Calculation } from '../lib/api-types';
 
+export function indexTransferMatches(matches: Calculation['transferMatches']) {
+  const byTransfer = new Map<string, Calculation['transferMatches'][number]>();
+  const bySource = new Map<string, Calculation['transferMatches'][number]>();
+  for (const match of matches) {
+    byTransfer.set(match.transferId, match);
+    bySource.set(match.withdrawalId, match);
+    bySource.set(match.depositId, match);
+  }
+  return { byTransfer, bySource };
+}
+
 export function SourceLinks({
   id,
   match,

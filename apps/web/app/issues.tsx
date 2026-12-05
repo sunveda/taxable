@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { Calculation, Issue } from '../lib/api-types';
 import { asset, money, swing } from '../lib/format';
 import { t, type Lang } from '../lib/i18n';
-import { SourceLinks } from './source-links';
+import { indexTransferMatches, SourceLinks } from './source-links';
 import { CorrectionForm } from './correction-form';
 
 /** Fix-queue items, in the engine's order (largest impact first, unknowns never buried). */
@@ -24,7 +24,7 @@ export function IssueList({
   const tr = t(lang);
   const shown = limit ? issues.slice(0, limit) : issues;
   if (shown.length === 0) return <p className="empty">{tr.fixes.empty}</p>;
-  const matches = new Map(transferMatches.map((m) => [m.transferId, m]));
+  const matches = indexTransferMatches(transferMatches);
   return (
     <ul className="issues">
       {shown.map((i) => (
@@ -49,7 +49,7 @@ function IssueItem({
   lang,
 }: {
   issue: Issue;
-  matches: ReadonlyMap<string, Calculation['transferMatches'][number]>;
+  matches: ReturnType<typeof indexTransferMatches>;
   currency: string;
   timeZone: string;
   lang: Lang;
@@ -58,6 +58,8 @@ function IssueItem({
   const fmt = (v: string) => money(v, currency);
   const amount = swing(issue.impact);
   const eventId = issue.eventIds[0];
+  const orphaned = issue.kind === 'orphaned_override';
+  const sourceMatch = orphaned && eventId ? matches.bySource.get(eventId) : undefined;
   const resolution = issue.suggestedResolution;
   const priceAction =
     resolution?.override.action.type === 'set_unit_price' ? resolution.override.action : undefined;
@@ -83,14 +85,25 @@ function IssueItem({
         )}
       </div>
       <div>
-        <div>{tr.issue(issue, fmt)}</div>
+        <div>
+          {sourceMatch && eventId
+            ? tr.fixes.matchedSourceCorrection(eventId)
+            : tr.issue(issue, fmt)}
+        </div>
         {eventId ? (
           <div className="small muted">
             {tr.fixes.event}:{' '}
             {Array.from(new Set(issue.eventIds), (id, i) => (
               <span key={id}>
                 {i > 0 && ' · '}
-                <SourceLinks id={id} match={matches.get(id)} />
+                {orphaned && !matches.bySource.has(id) ? (
+                  <code>{id}</code>
+                ) : (
+                  <SourceLinks
+                    id={id}
+                    match={orphaned ? matches.bySource.get(id) : matches.byTransfer.get(id)}
+                  />
+                )}
               </span>
             ))}{' '}
             · {issue.taxYear}
