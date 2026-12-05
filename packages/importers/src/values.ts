@@ -2,6 +2,12 @@ import { dec, type Decimal, type Timestamp } from '@svdt/domain';
 
 /** Parsing helpers shared by format modules. All pure; failures return `null`. */
 
+const AMOUNT_CODE = /\s+([A-Za-z]{3,5})$/;
+
+export function trailingAmountCode(raw: string | undefined): string | undefined {
+  return raw?.trimEnd().match(AMOUNT_CODE)?.[1];
+}
+
 const FULL_WIDTH = /[０-９．，－＋]/g;
 
 // Commas may separate groups of three digits in the integer part of a decimal.
@@ -19,7 +25,7 @@ export function parseAmount(raw: string | undefined): Decimal | null {
   if (raw === undefined) return null;
   let s = toHalfWidth(raw).trim();
   if (s === '') return null;
-  s = s.replace(/\s+[A-Za-z]{3,5}$/, '');
+  s = s.replace(AMOUNT_CODE, '');
   // Strip one currency symbol at an edge, allowing a sign or accounting parentheses.
   s = s.replace(/^([(+-]?\s*)[$¥￥€£]\s*|\s*[$¥￥€£](?=\s*\)?$)/u, '$1').trim();
   if (s.startsWith('(') && s.endsWith(')')) s = `-${s.slice(1, -1).trim()}`;

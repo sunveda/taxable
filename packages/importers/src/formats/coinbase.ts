@@ -1,8 +1,20 @@
 import { fiatCurrency, type AssetAmount, type LedgerEvent } from '@svdt/domain';
 import { isFiatTicker, normalizeTicker } from '../assets';
-import { assertUniqueColumns, extraValuesWarning, normalizeHeader, type CsvTable } from '../csv';
+import {
+  assertUniqueColumns,
+  extraValuesWarning,
+  normalizeHeader,
+  toTable,
+  type CsvTable,
+} from '../csv';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from '../types';
-import { parseAmount, parseAmountOrZero, parseTimestamp, RowIds } from '../values';
+import {
+  parseAmount,
+  parseAmountOrZero,
+  parseTimestamp,
+  RowIds,
+  trailingAmountCode,
+} from '../values';
 import { countLines } from './canonical';
 
 /**
@@ -46,6 +58,11 @@ const INTERNAL = new Set([
 
 const CONVERT_NOTE = /^Converted\s+(\S+)\s+(\S+)\s+to\s+(\S+)\s+(\S+)$/i;
 const CONVERT_QUANTITY = /^(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)$/;
+
+function matchesAmountCode(code: string, asset: string): boolean {
+  const fiat = fiatCurrency(asset);
+  return fiat ? code.toUpperCase() === fiat : normalizeTicker(code) === asset;
+}
 
 function conversionQuantity(raw: string) {
   if (!CONVERT_QUANTITY.test(raw)) return null;
@@ -140,6 +157,98 @@ const coinbaseColumns = new Set([
   'Notes',
 ]);
 
+/** Older imports can retain multiple columns with the same recognized heading. */
+export function coinbaseDuplicateColumns(
+  importerId: string | undefined,
+  header: string[],
+): string[] {
+  if (importerId !== coinbaseCsv.id) return [];
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
+  for (const name of header.map(normalizeHeader)) {
+    if (!coinbaseColumns.has(name)) continue;
+    if (seen.has(name)) repeated.add(name);
+    seen.add(name);
+  }
+  return [...repeated];
+}
+
+type UnitConflict = {
+  field: string;
+  unit: string;
+  reference: 'Asset' | 'Price Currency' | 'Notes';
+  expected: string[];
+};
+
+function unitConflictMessage({ field, unit, reference, expected }: UnitConflict): string {
+  return reference === 'Notes'
+    ? `${field} states ${unit} but the conversion in Notes requires ${expected.join(' or ')}.`
+    : `${field} states ${unit} but ${reference} is ${expected[0]}.`;
+}
+
+/** Check only units on amounts that contribute to a recorded asset, valuation or fee. */
+function coinbaseUnitConflicts(cells: Record<string, string>): UnitConflict[] {
+  const type = cells['Transaction Type']?.toLowerCase() ?? '';
+  const asset = cells['Asset'] ?? '';
+  if (!ASSET_COLUMN_TYPES.has(type) && type !== 'convert') return [];
+  if ((type === 'deposit' || type === 'withdrawal') && isFiatTicker(asset)) return [];
+  const fiatQuote = fiatCurrency(normalizeTicker(cells['Price Currency'] ?? ''));
+  const isTrade = BUY.has(type) || SELL.has(type);
+  const issues: UnitConflict[] = [];
+  function check(field: string, reference: 'Asset' | 'Price Currency') {
+    const unit = trailingAmountCode(cells[field]);
+    const expected = cells[reference];
+    if (!unit || !expected || matchesAmountCode(unit, normalizeTicker(expected))) return;
+    const amount = parseAmount(cells[field]);
+    if (amount && !(field === 'Fees and/or Spread' && amount.isZero()))
+      issues.push({ field, unit, reference, expected: [expected] });
+  }
+  const quantityField = 'Quantity Transacted';
+  if (type !== 'convert') check(quantityField, 'Asset');
+  if (isTrade || type === 'convert') check('Fees and/or Spread', 'Price Currency');
+  if (isTrade || fiatQuote)
+    check(cells['Subtotal'] ? 'Subtotal' : 'Price at Transaction', 'Price Currency');
+  if (type === 'convert' && fiatQuote && !cells['Subtotal']) {
+    const unit = trailingAmountCode(cells[quantityField]);
+    if (
+      unit &&
+      parseAmount(cells[quantityField]) &&
+      parseAmount(cells['Price at Transaction'])?.gte(0)
+    ) {
+      const conversion = parseConversionNote(cells['Notes'] ?? '');
+      if (!('problem' in conversion)) {
+        check(quantityField, 'Asset');
+        const expected = [conversion.sent.asset, conversion.received.asset];
+        if (!expected.some((ticker) => matchesAmountCode(unit, ticker)))
+          issues.push({ field: quantityField, unit, reference: 'Notes', expected });
+      }
+    }
+  }
+  return issues;
+}
+
+export function coinbaseUnitConflictReviews(importerId: string | undefined, source: SourceRows) {
+  if (importerId !== coinbaseCsv.id) return [];
+  const table = toTable([{ line: 0, fields: source.header }, ...source.rows], requiredColumns, 1);
+  if (!table) return [];
+  const repeated = coinbaseDuplicateColumns(importerId, source.header);
+  if (repeated.includes('Transaction Type')) return [];
+  return table.rows.flatMap(({ cells, line, hasExtraValues }) => {
+    if (hasExtraValues) return [];
+    const type = cells['Transaction Type']?.toLowerCase();
+    // A potentially fiat deposit or withdrawal may have been intentionally skipped.
+    if ((type === 'deposit' || type === 'withdrawal') && repeated.includes('Asset')) return [];
+    for (const column of repeated) delete cells[column];
+    // An ambiguous subtotal cannot establish that the fallback unit price was used.
+    if (repeated.includes('Subtotal')) delete cells['Price at Transaction'];
+    return coinbaseUnitConflicts(cells).map((issue) => ({
+      line,
+      ...issue,
+      message: unitConflictMessage(issue),
+    }));
+  });
+}
+
 export const coinbaseCsv: CsvImporter = {
   id: 'coinbase.transactions.csv.v2',
   name: 'Coinbase transaction history (CSV)',
@@ -200,6 +309,13 @@ export const coinbaseCsv: CsvImporter = {
       }
       const isBuy = BUY.has(t);
       const isBuyOrSell = isBuy || SELL.has(t);
+      const quoteAsset = normalizeTicker(priceCurrency);
+      const fiatQuote = fiatCurrency(quoteAsset);
+      const [unitConflict] = coinbaseUnitConflicts(cells);
+      if (unitConflict) {
+        priorEventIdsByLine.set(line, [id]);
+        return warn('invalid_number', unitConflictMessage(unitConflict));
+      }
       let fee: AssetAmount | undefined;
       if (isBuyOrSell || t === 'convert') {
         const fees = parseAmountOrZero(cells['Fees and/or Spread']);
@@ -207,7 +323,7 @@ export const coinbaseCsv: CsvImporter = {
         if (!fees.isZero()) {
           if (!priceCurrency)
             return warn('invalid_number', 'A nonzero Fees and/or Spread needs a Price Currency.');
-          fee = { asset: normalizeTicker(priceCurrency), quantity: fees.abs().toFixed() };
+          fee = { asset: quoteAsset, quantity: fees.abs().toFixed() };
         }
       }
       const feePart = fee ? { fee } : {};
@@ -224,7 +340,7 @@ export const coinbaseCsv: CsvImporter = {
               ? 'Subtotal must be nonzero.'
               : 'A blank Subtotal needs a positive Price at Transaction.',
           );
-        const counter = { asset: normalizeTicker(priceCurrency), quantity: rowValue.toFixed() };
+        const counter = { asset: quoteAsset, quantity: rowValue.toFixed() };
         events.push(
           isBuy
             ? {
@@ -265,7 +381,17 @@ export const coinbaseCsv: CsvImporter = {
           `Unknown Coinbase transaction type "${type}"; row not imported.`,
         );
 
-      const fiatQuote = fiatCurrency(normalizeTicker(priceCurrency));
+      if (
+        t !== 'convert' &&
+        !priceCurrency &&
+        (cells['Subtotal'] || cells['Price at Transaction'])
+      ) {
+        priorEventIdsByLine.set(line, [id]);
+        return warn(
+          'invalid_number',
+          'A stated Subtotal or Price at Transaction needs a Price Currency.',
+        );
+      }
       if (fiatQuote) {
         if (cells['Subtotal'] && !subtotal)
           return warn('invalid_number', 'Subtotal is not a number.');

@@ -2431,6 +2431,29 @@ describe('saved calculation history', () => {
     ]);
   });
 
+  it('preserves a Coinbase reward when a re-import omits its valuation currency', async () => {
+    const owner = await newUser();
+    const header =
+      'ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Subtotal';
+    const row = 'reward,2025-01-01T00:00:00Z,Rewards Income,ETH,1,';
+    const upload = (rows: string[]) => importCsv(owner, [header, ...rows].join('\n'), 'cb');
+    expect((await upload([row + 'USD,12'])).status).toBe(201);
+    const changed = await upload([row + ',10', 'next,2025-01-02T00:00:00Z,Receive,ETH,2,USD,20']);
+    expect(changed.status).toBe(201);
+    expect(ImportSchema.parse(await changed.json())).toMatchObject({
+      upserted: 1,
+      stats: { rows: 2, imported: 1 },
+      warnings: [{ line: 2, code: 'invalid_number' }],
+    });
+    const ledger = LedgerExport.parse(
+      await (await call('GET', '/v1/users/' + owner + '/ledger-export')).json(),
+    );
+    expect(ledger.events.map(({ event }) => event)).toMatchObject([
+      { id: 'coinbase:cb:reward', received: { value: { amount: '12', currency: 'USD' } } },
+      { id: 'coinbase:cb:next', received: { value: { amount: '20', currency: 'USD' } } },
+    ]);
+  });
+
   it('archives the stated fiat value and physical row of a Coinbase reward from a mixed upload', async () => {
     const owner = await newUser();
     const header =

@@ -159,6 +159,124 @@ describe('check the CSV behind a saved figure offline', () => {
     ]);
   });
 
+  it('reports conflicting units only on verified Coinbase lines that use those amounts', () => {
+    const importerId = 'coinbase.transactions.csv.v2';
+    const rows = [
+      'Rewards Income,ETH,2 BTC,USD,,12 CAD,,',
+      'Buy,ETH,1,JPY,,100 USD,,',
+      'Sell,BTC,1 xbt,USD,,42,1 EUR,',
+      'Convert,,1 CAD,USD,10,,,Converted 1 BTC to 2 ETH',
+      'Receive,ETH,2,USD,20 JPY,40 USD,,',
+      'Deposit,JPY,2 USD,JPY,,400,,',
+    ];
+    const original = Buffer.from(
+      [
+        '"export\rnotes"',
+        'Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Price at Transaction,Subtotal,Fees and/or Spread,Notes',
+        ...rows.map((row) => '2025-01-01T00:00:00Z,' + row),
+      ].join('\r\n'),
+    );
+    const archived = {
+      ...evidence,
+      importerId,
+      sha256: hash('sha256', original),
+      sourceRows: readSourceRows(original, importerId, 'lines 4, 5, 6, 7, 8, 9'),
+    };
+    const verified = checkSourceCsv(archived, original);
+    expect(verified.reviewWarnings?.map(({ line, code }) => [line, code])).toEqual(
+      [4, 4, 5, 6, 7].map((line) => [line, 'coinbase_amount_unit_conflict']),
+    );
+    for (const [index, text] of [
+      'Quantity Transacted',
+      'Subtotal',
+      'Subtotal',
+      'Fees and/or Spread',
+      'Notes',
+    ].entries())
+      expect(verified.reviewWarnings?.[index]?.message).toContain(text);
+    expect(
+      checkSourceCsv(
+        { ...archived, sourceRows: readSourceRows(original, importerId, 'lines 8, 9') },
+        original,
+      ),
+    ).not.toHaveProperty('reviewWarnings');
+  });
+
+  it.each([
+    ['ID, ID ,ID,Memo,Memo', 'ID', true],
+    ['Asset, Asset ,ID, ID ', 'Asset, ID', false],
+    ['Memo,Memo,,', '', true],
+  ])('checks archived Coinbase rows with repeated headings %s', (extra, repeated, unitConflict) => {
+    const importerId = 'coinbase.transactions.csv.v2';
+    const columns = 'Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,' + extra;
+    const row = '2025-01-01T00:00:00Z,Rewards Income,ETH,2 BTC,USD,';
+    const original = Buffer.from(['"export\rnotes"', columns, row, row].join('\r\n'));
+    const sourceRows = readSourceRows(original, importerId, 'lines 4, 5');
+    const archived = { ...evidence, sha256: hash('sha256', original), sourceRows };
+    const { reviewWarnings } = checkSourceCsv(archived, original, importerId);
+    expect(reviewWarnings).toEqual([
+      ...(repeated
+        ? [
+            {
+              line: 3,
+              code: 'coinbase_duplicate_columns',
+              message: expect.stringContaining(repeated),
+            },
+          ]
+        : []),
+      ...(unitConflict
+        ? [4, 5].map((line) => ({
+            line,
+            code: 'coinbase_amount_unit_conflict',
+            message: expect.stringContaining('BTC'),
+          }))
+        : []),
+    ]);
+    expect(checkSourceCsv(archived, original)).not.toHaveProperty('reviewWarnings');
+  });
+
+  it.each([
+    ['Buy', 'Notes', 'Quantity Transacted,Fees and/or Spread,Subtotal'],
+    ['Buy', 'Subtotal', 'Quantity Transacted,Fees and/or Spread'],
+    ['Buy', 'Asset', 'Fees and/or Spread,Subtotal'],
+    ['Buy', 'Price Currency', 'Quantity Transacted'],
+    ['Buy', 'Transaction Type', ''],
+    ['Deposit', 'Asset', ''],
+    ['Withdrawal', 'Asset', ''],
+    ['Convert', 'Subtotal', 'Fees and/or Spread'],
+  ])('keeps independent %s comparisons when %s repeats', (kind, repeated, fields) => {
+    const importerId = 'coinbase.transactions.csv.v2';
+    const columns =
+      'Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Price at Transaction,Subtotal,Fees and/or Spread,Notes,';
+    const row = [
+      '2025-01-01T00:00:00Z',
+      kind,
+      'ETH',
+      '2 SOL',
+      'USD',
+      '5 EUR',
+      '10 EUR',
+      '1 CAD',
+      'Converted 2 ETH to 1 BTC',
+      'other',
+    ];
+    const original = Buffer.from([columns + repeated, row.join(',')].join('\n'));
+    const sourceRows = readSourceRows(original, importerId, 'line 2');
+    const { reviewWarnings } = checkSourceCsv(
+      {
+        ...evidence,
+        importerId,
+        sha256: hash('sha256', original),
+        sourceRows,
+      },
+      original,
+    );
+    expect(reviewWarnings?.map(({ message }) => message.split(' states ')[0]).slice(1)).toEqual(
+      fields ? fields.split(',') : [],
+    );
+    expect(reviewWarnings?.[0]).toMatchObject({ line: 1, code: 'coinbase_duplicate_columns' });
+  });
+
   it('detects changed file bytes even when the decoded records are identical', () => {
     expect(() => checkSourceCsv(evidence, csv.subarray(3))).toThrow('SHA-256');
   });

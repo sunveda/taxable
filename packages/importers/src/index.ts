@@ -9,7 +9,9 @@ import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from './
 export * from './types';
 export {
   coinbaseConversionReviewLines,
+  coinbaseDuplicateColumns,
   coinbaseMissingValuationCurrencyLines,
+  coinbaseUnitConflictReviews,
 } from './formats/coinbase';
 export { bitflyerAssetLockLines, bitflyerAssetLockReviews } from './formats/japan';
 export { decodeText };

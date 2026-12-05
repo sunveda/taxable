@@ -1,7 +1,9 @@
 import {
   bitflyerAssetLockReviews,
   coinbaseConversionReviewLines,
+  coinbaseDuplicateColumns,
   coinbaseMissingValuationCurrencyLines,
+  coinbaseUnitConflictReviews,
 } from '@svdt/importers';
 import type { EventRow } from '../lib/api-types';
 import { t, type Lang } from '../lib/i18n';
@@ -15,12 +17,16 @@ export function OriginalRows({
 }) {
   const tr = t(lang).tx;
   const source = row.sourceRows;
+  const repeated = source ? coinbaseDuplicateColumns(row.importerId, source.header) : [];
   const width =
     source?.rows.reduce((n, record) => Math.max(n, record.fields.length), source.header.length) ??
     0;
   return (
     <section className="card">
       <h2>{tr.originalRows}</h2>
+      {repeated.length > 0 && (
+        <p className="notice warn">{tr.coinbaseDuplicateColumns(repeated.join(', '))}</p>
+      )}
       {source &&
         bitflyerAssetLockReviews(row.importerId, source).map(({ line, code }) => (
           <p className="notice warn" key={line}>
@@ -41,6 +47,14 @@ export function OriginalRows({
             {tr.coinbaseMissingValuationCurrency(line)}
           </p>
         ))}
+      {source &&
+        coinbaseUnitConflictReviews(row.importerId, source).map(
+          ({ line, field, unit, reference, expected }) => (
+            <p className="notice warn" key={`${line}-${field}-${reference}`}>
+              {tr.coinbaseUnitConflict(line, field, unit, reference, expected.join(' / '))}
+            </p>
+          ),
+        )}
       {source ? (
         <div className="table-wrap">
           <table>
