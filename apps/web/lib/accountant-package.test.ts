@@ -25,6 +25,28 @@ function rows(csv: string) {
   );
 }
 describe('accountant package', () => {
+  it('exports the recorded matched transfer ID and leaves historical orphan issues unlinked', async () => {
+    const calc: Calculation = JSON.parse(fixture);
+    const transferId = 'transfer:withdrawal>deposit,1';
+    const base = { ...calc.issues[0]!, kind: 'orphaned_override', eventIds: ['withdrawal'] };
+    calc.transferMatches = [{ transferId, withdrawalId: 'withdrawal', depositId: 'deposit,1' }];
+    calc.issues = [
+      {
+        ...base,
+        id: 'current',
+        params: { eventId: 'withdrawal', reason: 'matched_transfer_source', transferId },
+      },
+      { ...base, id: 'historical', params: { eventId: 'withdrawal' } },
+    ];
+    const files = await unpack(JSON.stringify(calc));
+    const [match] = rows(files['transfer-matches.csv']!);
+    expect(match?.transferId).toBe(transferId);
+    expect(rows(files['issues.csv']!).map((issue) => issue.matchedTransferId)).toEqual([
+      transferId,
+      '',
+    ]);
+  });
+
   it('exports only recorded balance warning details and preserves shortfall precision', async () => {
     const calc: Calculation = JSON.parse(fixture);
     const base = calc.issues[0]!;

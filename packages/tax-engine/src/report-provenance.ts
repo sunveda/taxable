@@ -31,6 +31,38 @@ export function reportCorrectionHistory(
   return { correctionHistory: overrides.filter((o) => inYear.has(o.eventId)) };
 }
 
+/** Explain missing correction targets that are still present as source legs of a matched transfer. */
+export function reportMatchedSourceCorrections(
+  report: Pick<CalculationResult, 'issues' | 'overrides'>,
+  matches: readonly { transferId: string; withdrawalId: string; depositId: string }[],
+) {
+  if (!matches.length || !report.overrides.some((outcome) => outcome.status === 'event_not_found'))
+    return {};
+  const bySource = new Map<string, string>();
+  for (const match of matches) {
+    bySource.set(match.withdrawalId, match.transferId);
+    bySource.set(match.depositId, match.transferId);
+  }
+  return {
+    overrides: report.overrides.map((outcome) =>
+      outcome.status === 'event_not_found' && bySource.has(outcome.eventId)
+        ? { ...outcome, reason: 'matched_transfer_source' }
+        : outcome,
+    ),
+    issues: report.issues.map((issue) => {
+      if (issue.kind !== 'orphaned_override') return issue;
+      const eventId = issue.params['eventId'];
+      const transferId = eventId && bySource.get(eventId);
+      if (!transferId) return issue;
+      return {
+        ...issue,
+        message: `Correction ${issue.params['overrideId']} was not applied because transaction ${eventId} is part of matched transfer ${transferId}.`,
+        params: { ...issue.params, reason: 'matched_transfer_source', transferId },
+      };
+    }),
+  };
+}
+
 /** Canonical JSON keeps arrays ordered and preserves every Decimal as its exact JSON string. */
 export function fingerprintReport(
   payload: object,

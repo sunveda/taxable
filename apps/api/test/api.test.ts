@@ -1820,8 +1820,24 @@ describe('saved calculation history', () => {
     const second = await report(2025);
     expect(second.correctionHistory).toEqual([deposit]);
     expect(second.overrides).toContainEqual(
-      expect.objectContaining({ overrideId: deposit.id, status: 'event_not_found' }),
+      expect.objectContaining({
+        overrideId: deposit.id,
+        status: 'event_not_found',
+        reason: 'matched_transfer_source',
+      }),
     );
+    for (const source of [withdrawal, deposit]) {
+      const issue = second.issues.find((entry) => entry.params['overrideId'] === source.id);
+      expect(issue).toMatchObject({
+        kind: 'orphaned_override',
+        eventIds: [source.eventId],
+        params: { eventId: source.eventId, reason: 'matched_transfer_source', transferId },
+      });
+      expect(issue?.message).toContain(transferId);
+    }
+    expect(second.overrides.find((outcome) => outcome.overrideId === transfer.id)).toMatchObject({
+      status: 'applied',
+    });
   });
 
   it('seals correction evidence and keeps the saved version after a revocation', async () => {

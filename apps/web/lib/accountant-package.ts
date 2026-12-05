@@ -418,6 +418,7 @@ export function accountantPackage(
           ...i,
           impactMin: i.impactKnown ? i.impact.min : null,
           impactMax: i.impactKnown ? i.impact.max : null,
+          matchedTransferId: i.kind === 'orphaned_override' ? i.params['transferId'] : undefined,
           balanceReason: balance?.['reason'],
           accountId: balance?.['accountId'],
           shortfallQuantity: balance?.['shortfall'],
@@ -436,6 +437,7 @@ export function accountantPackage(
         'balanceReason',
         'accountId',
         'shortfallQuantity',
+        'matchedTransferId',
       ],
     ),
     'overrides.csv': table(correctionRows, [
