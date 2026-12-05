@@ -308,6 +308,9 @@ const ja = {
     invalidAmount:
       '金額は 1234.56 のように入力してください。整数部は 1,234.56 のように3桁ごとに区切れます。',
     invalidCorrection: '修正内容を確認して、もう一度送信してください。',
+    targetUnavailable:
+      '台帳が更新され、対象の取引または振替の組み合わせが見つかりません。修正は保存されていません。',
+    openCurrentQueue: '最新の要確認項目を開く',
     note: '修正メモ',
     noteSharing: 'このメモはダウンロードしたレポートに含まれます。',
     addNote: 'メモを追加（任意）',
@@ -793,6 +796,9 @@ const en: Dict = {
     invalidNote: 'Enter a text note of 2,000 characters or fewer.',
     invalidAmount: 'Enter an amount such as 1234.56. Group thousands in threes, as in 1,234.56.',
     invalidCorrection: 'Check the correction details and submit again.',
+    targetUnavailable:
+      'The transaction or transfer match is no longer available. Your correction was not saved.',
+    openCurrentQueue: 'Open the current Fix queue',
     note: 'Correction note',
     noteSharing: 'This note will be included in report downloads.',
     addNote: 'Add a note (optional)',

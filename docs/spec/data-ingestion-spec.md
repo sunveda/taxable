@@ -87,7 +87,7 @@ The Transactions page can filter normalized events by the exact source account a
 - The pair becomes one `transfer`, with the shortfall as its fee.
 - When either side falls in the selected tax year in the report’s time zone, the report records both source accounts, timestamps, exact quantities, the asset and the inferred fee. It links the original transactions. The accountant package labels each pair in `transfer-matches.csv` as `recorded`, `outside_report_year` or `unrecorded` (older saved matches). The last two retain the source IDs and leave the evidence columns blank.
 - A deposit with an imported cost basis or original acquisition date stays a separate transaction. A date alone preserves the lot’s acquisition date and leaves its missing basis visible in the fix queue. The withdrawal can still match another eligible deposit.
-- A new correction targeting a derived transfer must name the pair selected in the current ledger. If a later import changes the match, submitting the old pair returns HTTP 422 (`unknown_event`) and leaves correction history intact. An undo can still refer to the old pair while its source rows exist.
+- A new correction targeting a derived transfer must name the pair selected in the current ledger. If a later import changes the match, submitting the old pair returns HTTP 422 (`unknown_event`) and leaves correction history intact. The web form explains the failed save and links to the current Fix queue. An undo can still refer to the old pair while its source rows exist.
 - Unmatched rows stay external and appear in the engine's fix queue.
 
 ## 4. On-chain decoding
