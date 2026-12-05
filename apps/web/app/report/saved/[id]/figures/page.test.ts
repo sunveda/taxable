@@ -112,6 +112,44 @@ function matchedCalculation() {
   };
 }
 
+it.each([
+  { archived: [event], missing: [[send, 'Transfer withdrawal']] },
+  { archived: [send], missing: [[event, 'Transfer deposit']] },
+  {
+    archived: [],
+    missing: [
+      [send, 'Transfer withdrawal'],
+      [event, 'Transfer deposit'],
+    ],
+  },
+])(
+  'identifies each missing transfer receipt without offering a download',
+  async ({ archived, missing }) => {
+    const calculation = { ...matchedCalculation(), correctionSourceEventIds: archived };
+    downloadSavedCalculation.mockImplementation(async () => Response.json(calculation));
+    async function lookup(correction: string) {
+      return renderToStaticMarkup(
+        await SavedFigures({
+          params: Promise.resolve({ id }),
+          searchParams: Promise.resolve({ correction }),
+        }),
+      );
+    }
+    const html = await lookup('transfer-fix');
+    for (const [sourceId = '', role] of missing) {
+      expect(html).toContain(role + ' · No archived CSV rows');
+      expect(html).toContain(sourceId.replaceAll('&', '&amp;') + '</code>');
+      expect(html).not.toContain('eventId=' + encodeURIComponent(sourceId));
+    }
+    for (const sourceId of archived)
+      expect(html).toContain('eventId=' + encodeURIComponent(sourceId));
+    for (const correction of ['', 'deposit-fix', 'unrelated-fix', 'unknown']) {
+      expect(await lookup(correction)).not.toContain(' · No archived CSV rows');
+    }
+    expect(savedSource).not.toHaveBeenCalled();
+  },
+);
+
 it('joins each archived leg to its own corrections and those on the matched transfer', async () => {
   downloadSavedCalculation.mockImplementation(async () => Response.json(matchedCalculation()));
   const first = await page(event);
@@ -181,41 +219,3 @@ it('finds archived rows by the exact in-year correction ID and scopes the row pr
   expect(savedSource).toHaveBeenCalledWith('owner', id, event);
   expect(await lookup('')).toContain('section=lots&amp;offset=25&amp;event=sender');
 });
-
-it.each([
-  { archived: [event], missing: [[send, 'Transfer withdrawal']] },
-  { archived: [send], missing: [[event, 'Transfer deposit']] },
-  {
-    archived: [],
-    missing: [
-      [send, 'Transfer withdrawal'],
-      [event, 'Transfer deposit'],
-    ],
-  },
-])(
-  'identifies each missing transfer receipt without offering a download',
-  async ({ archived, missing }) => {
-    const calculation = { ...matchedCalculation(), correctionSourceEventIds: archived };
-    downloadSavedCalculation.mockImplementation(async () => Response.json(calculation));
-    async function lookup(correction: string) {
-      return renderToStaticMarkup(
-        await SavedFigures({
-          params: Promise.resolve({ id }),
-          searchParams: Promise.resolve({ correction }),
-        }),
-      );
-    }
-    const html = await lookup('transfer-fix');
-    for (const [sourceId = '', role] of missing) {
-      expect(html).toContain(role + ' · No archived CSV rows');
-      expect(html).toContain(sourceId.replaceAll('&', '&amp;') + '</code>');
-      expect(html).not.toContain('eventId=' + encodeURIComponent(sourceId));
-    }
-    for (const sourceId of archived)
-      expect(html).toContain('eventId=' + encodeURIComponent(sourceId));
-    for (const correction of ['', 'deposit-fix', 'unrelated-fix', 'unknown']) {
-      expect(await lookup(correction)).not.toContain(' · No archived CSV rows');
-    }
-    expect(savedSource).not.toHaveBeenCalled();
-  },
-);
