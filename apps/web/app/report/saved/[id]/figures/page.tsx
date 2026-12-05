@@ -2,11 +2,7 @@ import Link from 'next/link';
 import { selectFigure } from '@svdt/tax-engine/figure-path';
 import { OriginalRows } from '../../../../original-rows';
 import { getBackend } from '../../../../../lib/backend';
-import {
-  snapshotIdPattern,
-  type ArchivedSourceRows,
-  type Calculation,
-} from '../../../../../lib/api-types';
+import { snapshotIdPattern, type Calculation } from '../../../../../lib/api-types';
 import { savedReportFilename, sourceEvidenceFilename } from '../download-filenames';
 import { hash } from 'node:crypto';
 import { canonicalJson } from '@svdt/tax-engine/report-provenance';
@@ -15,6 +11,7 @@ import { getSession } from '../../../../../lib/session';
 import { t } from '../../../../../lib/i18n';
 import { AverageBasisEvidence } from '../../../average-basis';
 import { Fragment } from 'react';
+import { correctionSourceIds, SourceCorrections } from './source-corrections';
 import { BrokerSources } from './broker-sources';
 import { FigureList, figurePageSize } from './figure-list';
 
@@ -23,10 +20,16 @@ export default async function SavedFigures({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ path?: string; section?: string; offset?: string; event?: string }>;
+  searchParams: Promise<{
+    path?: string;
+    section?: string;
+    offset?: string;
+    event?: string;
+    correction?: string | string[];
+  }>;
 }) {
   const { id } = await params;
-  const { path, section, offset = '0', event } = await searchParams;
+  const { path, section, offset = '0', event, correction } = await searchParams;
   const { userId, lang } = await getSession();
   const backend = getBackend();
   const labels = t(lang);
@@ -47,11 +50,20 @@ export default async function SavedFigures({
     </>
   );
   if (backend.mode === 'demo' || !snapshotIdPattern.test(id)) return invalid;
+  async function archivedRows(eventId: string) {
+    const source = await backend.savedSource(userId, id, eventId).catch(() => null);
+    return source?.eventId === eventId &&
+      typeof source.sha256 === 'string' &&
+      snapshotIdPattern.test(source.sha256)
+      ? source
+      : null;
+  }
   if (path === undefined) {
     if (
       typeof offset !== 'string' ||
       !/^(0|[1-9]\d{0,8})$/.test(offset) ||
-      (section !== undefined && typeof section !== 'string')
+      (section !== undefined && typeof section !== 'string') ||
+      (correction !== undefined && typeof correction !== 'string')
     )
       return invalid;
     const report = await backend
@@ -59,31 +71,105 @@ export default async function SavedFigures({
       .then((r) => r.json() as Promise<Calculation>)
       .catch(() => null);
     if (!report || report.provenance?.reportId !== id) return invalid;
+    const correctionId = correction?.trim() ?? '';
+    const sources = correctionSourceIds(report, correctionId);
+    const selectedSource =
+      typeof event === 'string' && sources.includes(event) ? await archivedRows(event) : null;
     return (
       <>
         {header}
         <p>
           {tr.reportId} <code className="figure-id">{id}</code>
         </p>
-        {!!report.correctionSourceEventIds?.length && (
-          <details className="report-download">
+        {(!!report.correctionSourceEventIds?.length || !!correctionId) && (
+          <details
+            id="correction-sources"
+            className="report-download"
+            open={event !== undefined || correction !== undefined}
+          >
             <summary>{tr.correctionSources}</summary>
+            <form action={pathname + '#correction-sources'} method="get">
+              {section && <input type="hidden" name="section" value={section} />}
+              <input type="hidden" name="offset" value={offset} />
+              <label>
+                {tr.lookupCorrection}{' '}
+                <input key={correctionId} name="correction" defaultValue={correctionId} />
+              </label>{' '}
+              <button type="submit">{tr.findCorrectionRows}</button>
+            </form>
+            {correctionId && (
+              <p>
+                <Link
+                  prefetch={false}
+                  href={{
+                    pathname,
+                    query: { section, offset, correction: '' },
+                    hash: 'correction-sources',
+                  }}
+                >
+                  {tr.showCorrectionSources}
+                </Link>
+              </p>
+            )}
+            {sources.length === 0 && <p role="status">{tr.noCorrectionRows}</p>}
             <ul>
-              {report.correctionSourceEventIds.map((eventId) => (
+              {sources.map((eventId) => (
                 <li key={eventId}>
+                  <Link
+                    prefetch={false}
+                    href={{
+                      pathname,
+                      query: {
+                        section,
+                        offset,
+                        ...(correctionId && { correction: correctionId }),
+                        event: eventId,
+                      },
+                      hash: 'correction-rows',
+                    }}
+                    aria-current={selectedSource?.eventId === eventId ? 'location' : undefined}
+                    aria-label={tr.savedSource + ' · ' + eventId}
+                  >
+                    <code className="figure-id">{eventId}</code>
+                  </Link>
+                  {' · '}
                   <a
+                    aria-label={tr.downloadSource + ' · ' + eventId}
                     href={
                       `/report/saved/${id}/source-evidence?` +
                       new URLSearchParams({ eventId, version: '2' })
                     }
                     download
                   >
-                    <code>{eventId}</code>
+                    {tr.downloadSource}
                   </a>
                 </li>
               ))}
             </ul>
           </details>
+        )}
+        {event !== undefined && (
+          <div id="correction-rows">
+            {selectedSource ? (
+              <>
+                <p>
+                  {tr.sourceTransaction} <code className="figure-id">{selectedSource.eventId}</code>
+                </p>
+                <OriginalRows row={selectedSource} lang={lang} />
+                <p>
+                  SHA-256 <code className="figure-id">{selectedSource.sha256}</code>
+                </p>
+                <SourceCorrections
+                  report={report}
+                  sourceId={selectedSource.eventId}
+                  correctionId={correctionId}
+                  lang={lang}
+                />
+              </>
+            ) : (
+              <p role="alert">{tr.sourceError}</p>
+            )}
+          </div>
         )}
         <BrokerSources report={report} reportId={id} lang={lang} />
         <FigureList
@@ -101,17 +187,8 @@ export default async function SavedFigures({
   const figure = await backend.explainFigure(userId, id, path).catch(() => null);
   if (!figure || figure.reportId !== id || figure.path !== path) return invalid;
   const sourceRef = figure.sourceTransactions.find((s) => s.eventId === event);
-  let source: ArchivedSourceRows | null = null;
-  if (event && sourceRef?.archivedSourceHref)
-    source = await backend.savedSource(userId, id, event).catch(() => null);
+  const selectedSource = event && sourceRef?.archivedSourceHref ? await archivedRows(event) : null;
   const disposal = figure.disposal;
-  const selectedSource =
-    source &&
-    source.eventId === event &&
-    typeof source.sha256 === 'string' &&
-    snapshotIdPattern.test(source.sha256)
-      ? source
-      : null;
   // The command is copied into a shell. Quote the archived ID as one literal argument.
   const importerArgument =
     selectedSource?.importerId === undefined
