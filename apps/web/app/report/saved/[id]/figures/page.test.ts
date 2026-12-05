@@ -156,6 +156,14 @@ it('finds archived rows by the exact in-year correction ID and scopes the row pr
   expect(pair).toContain('correction=transfer-fix&amp;event=sender');
   expect(pair).toContain('correction=transfer-fix&amp;event=canonical%3Avault');
   expect(pair).toContain('section=lots&amp;offset=25&amp;correction=#correction-sources');
+  const sourceList = pair.split('<ul>')[1]!.split('</ul>')[0]!;
+  const items = sourceList.split('</li>');
+  expect(items.find((item) => item.includes('event=sender'))).toContain('Transfer withdrawal');
+  expect(items.find((item) => item.includes('event=canonical%3Avault'))).toContain(
+    'Transfer deposit',
+  );
+  expect(await lookup('deposit-fix')).toContain('Direct correction');
+  expect(await lookup('')).not.toContain('Transfer withdrawal');
   const leg = await lookup('deposit-fix', send);
   expect(leg).not.toContain('event=sender');
   expect(leg).toContain('role="alert"');

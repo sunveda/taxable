@@ -1,6 +1,6 @@
 import { correctionSchedule, correctionSourceSchedule } from '@svdt/importers/accountant-csv';
 import { z } from 'zod';
-import { correctionSourceIds, correctionSourceRows } from '@svdt/tax-engine/report-provenance';
+import { correctionSourceRows } from '@svdt/tax-engine/report-provenance';
 import { checkSourceCsv } from './report-source-csv';
 import { digest, verifyReport } from './report-provenance';
 import { CalculationSchema } from './schemas';
@@ -81,7 +81,19 @@ export function checkCorrectionSource(
     throw new Error('The evidence document differs from the selected archived source.');
   const sources = correctionSources.safeParse(payload);
   const { eventId } = selection.data;
-  if (!sources.success || !correctionSourceIds(sources.data, correctionId).includes(eventId))
-    throw new Error('This saved report does not link the correction to that source.');
-  return { reportId: expectedReportId, correctionId, eventId, ...checkSourceCsv(evidence, csv) };
+  const link =
+    sources.success && correctionId
+      ? correctionSourceRows(sources.data, correctionId).find(
+          (row) => row.sourceEventId === eventId,
+        )
+      : undefined;
+  if (!link) throw new Error('This saved report does not link the correction to that source.');
+  return {
+    reportId: expectedReportId,
+    correctionId,
+    eventId,
+    correctionEventId: link.eventId,
+    sourceRole: link.sourceRole,
+    ...checkSourceCsv(evidence, csv),
+  };
 }

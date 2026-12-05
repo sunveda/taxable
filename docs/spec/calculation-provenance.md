@@ -120,7 +120,7 @@ After looking up a correction ID, select one of its source transactions and expa
 pnpm --filter @svdt/api --silent report check-correction-source evidence.json calculation.json original.csv "$expected_report_id" "$correction_id" "$expected_evidence_sha256"
 ```
 
-The check verifies the saved calculation, confirms that the correction is linked to the selected source in that report, and compares the evidence and original CSV with the selected download. It prints the report, correction and transaction IDs, the original CSV checksum, and the physical line numbers it checked. A mismatch exits with an error.
+The check verifies the saved calculation, confirms that the correction is linked to the selected source in that report, and compares the evidence and original CSV with the selected download. It prints the report and correction IDs, the original CSV checksum, and the physical line numbers it checked. In the result, `eventId` is the source transaction whose CSV you checked. `correctionEventId` is the transaction the correction targeted. The saved lookup and the check identify the source role as direct, withdrawal or deposit. For a matched transfer, the two legs share a correction target and each has its own source transaction ID. A mismatch exits with an error.
 
 In **Saved reports**, open **Saved figures and evidence** and expand **Original broker statements** to download an original CSV using the checksum saved in that report. A statement selected by both worksheets appears once. Older records without a checksum show the statement ID without a download.
 

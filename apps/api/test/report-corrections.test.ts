@@ -115,10 +115,17 @@ it('verifies the selected correction, archived source and physical CSV rows toge
   expect(check('direct')).toMatchObject({
     eventId: 'receive',
     correctionId: 'direct',
+    correctionEventId: 'receive',
+    sourceRole: 'direct',
     recordStartLines: [2],
     importerId: evidence.importerId,
   });
-  expect(check('pair-fix')).toMatchObject({ correctionId: 'pair-fix' });
+  expect(check('pair-fix')).toMatchObject({
+    correctionId: 'pair-fix',
+    eventId: 'receive',
+    correctionEventId: 'pair',
+    sourceRole: 'deposit',
+  });
   const sentRow = '2025-02-01T10:00:00Z,withdrawal,USD,50,,,tx';
   const sentCsv = Buffer.from(header + '\n' + sentRow);
   const withdrawal = {
@@ -130,6 +137,8 @@ it('verifies the selected correction, archived source and physical CSV rows toge
   };
   expect(check('pair-fix', withdrawal, digest(withdrawal), sentCsv)).toMatchObject({
     eventId: 'send',
+    correctionEventId: 'pair',
+    sourceRole: 'withdrawal',
   });
   expect(() => check('direct', withdrawal)).toThrow('does not link');
   for (const correction of ['', 'outside-year', 'unknown'])

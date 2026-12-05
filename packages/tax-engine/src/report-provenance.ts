@@ -51,16 +51,19 @@ export function correctionSourceRows(report: CorrectionSourceReport, correctionI
     return candidates
       .filter((source) => position.has(source))
       .sort((a, b) => position.get(a)! - position.get(b)!)
-      .map((sourceEventId) => ({
-        overrideId: id,
-        eventId,
-        sourceEventId,
-        sourceRole: transfer
-          ? sourceEventId === transfer.withdrawalId
-            ? 'withdrawal'
-            : 'deposit'
-          : 'direct',
-      }));
+      .map(
+        (sourceEventId) =>
+          ({
+            overrideId: id,
+            eventId,
+            sourceEventId,
+            sourceRole: transfer
+              ? sourceEventId === transfer.withdrawalId
+                ? 'withdrawal'
+                : 'deposit'
+              : 'direct',
+          }) as const,
+      );
   });
 }
 

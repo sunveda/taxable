@@ -346,6 +346,11 @@ const ja = {
     nextRows: '次の明細',
     savedRow: '保存された明細',
     savedSource: '保存時のCSV行',
+    correctionSourceRole: {
+      direct: '直接修正した取引',
+      withdrawal: '振替の出金',
+      deposit: '振替の入金',
+    },
     sourceTransaction: '根拠となる取引',
     downloadSource: '保存時のCSV行をダウンロード（JSON）',
     savedDownloadVerificationError: '保存済みの計算内容とレポートIDの一致を確認できませんでした。',
@@ -846,6 +851,11 @@ const en: Dict = {
     nextRows: 'Next rows',
     savedRow: 'Saved row',
     savedSource: 'CSV rows at time of save',
+    correctionSourceRole: {
+      direct: 'Direct correction',
+      withdrawal: 'Transfer withdrawal',
+      deposit: 'Transfer deposit',
+    },
     sourceTransaction: 'Source transaction',
     downloadSource: 'Download archived CSV rows (JSON)',
     savedDownloadVerificationError:
