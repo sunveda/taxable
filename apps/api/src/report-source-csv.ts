@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   bitflyerAssetLockReviews,
   coinbaseConversionReviewLines,
+  coinbaseDuplicateColumns,
   coinbaseMissingValuationCurrencyLines,
   coinbaseUnitConflictReviews,
   csvImporters,
@@ -44,7 +45,17 @@ export function checkSourceCsv(evidence: unknown, bytes: Uint8Array, expectedImp
   const matching = records.filter(({ line }) => line > header.line && lines.has(line));
   if (!isDeepStrictEqual(matching, sourceRows.rows))
     throw new Error('Archived CSV lines or fields do not match the original file.');
+  const repeated = coinbaseDuplicateColumns(importerId, header.fields);
   const reviewWarnings = [
+    ...(repeated.length
+      ? [
+          {
+            line: header.line,
+            code: 'coinbase_duplicate_columns',
+            message: `Repeated Coinbase CSV headings (${repeated.join(', ')}). Compare the values in those columns with the original Coinbase record.`,
+          },
+        ]
+      : []),
     ...coinbaseConversionReviewLines(importerId, sourceRows).map((line) => ({
       line,
       code: 'coinbase_conversion_note',

@@ -157,6 +157,22 @@ const coinbaseColumns = new Set([
   'Notes',
 ]);
 
+/** Older imports can retain multiple columns with the same recognized heading. */
+export function coinbaseDuplicateColumns(
+  importerId: string | undefined,
+  header: string[],
+): string[] {
+  if (importerId !== coinbaseCsv.id) return [];
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
+  for (const name of header.map(normalizeHeader)) {
+    if (!coinbaseColumns.has(name)) continue;
+    if (seen.has(name)) repeated.add(name);
+    seen.add(name);
+  }
+  return [...repeated];
+}
+
 type UnitConflict = {
   field: string;
   unit: string;
@@ -215,8 +231,9 @@ export function coinbaseUnitConflictReviews(importerId: string | undefined, sour
   if (importerId !== coinbaseCsv.id) return [];
   const table = toTable([{ line: 0, fields: source.header }, ...source.rows], requiredColumns, 1);
   if (!table) return [];
-  const recognized = table.header.filter((field) => coinbaseColumns.has(field));
-  if (new Set(recognized).size !== recognized.length) return [];
+  // ID and timestamp do not participate in an amount-unit comparison.
+  const repeated = coinbaseDuplicateColumns(importerId, source.header);
+  if (repeated.some((column) => column !== 'ID' && column !== 'Timestamp')) return [];
   return table.rows.flatMap(({ cells, line, hasExtraValues }) => {
     if (hasExtraValues) return [];
     return coinbaseUnitConflicts(cells).map((issue) => ({

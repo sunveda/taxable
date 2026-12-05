@@ -45,7 +45,7 @@ it('requires known Coinbase evidence and unambiguous type and notes headings', (
         }}
       />,
     );
-    expect(html).not.toContain('class="notice warn"');
+    expect(html).not.toContain('does not identify both assets');
   }
 });
 
@@ -122,7 +122,7 @@ it('requires identifiable Coinbase valuation headings and source format', () => 
         }}
       />,
     );
-    expect(html).not.toContain('class="notice warn"');
+    expect(html).not.toContain('without a price currency');
   }
 });
 
@@ -151,5 +151,14 @@ it.each([
     expect(notice).toContain(value);
   expect(html).toContain('>2 BTC</td>');
   expect(render('svdt.canonical.v1', header)).not.toContain('notice warn');
-  expect(render(source.importerId, [...header, ' Asset '])).not.toContain('notice warn');
+  const ambiguous = render(source.importerId, [...header, ' Asset ']);
+  expect(ambiguous).not.toContain(lineLabel);
+  expect(ambiguous).toContain(
+    lang === 'en' ? 'Repeated Coinbase CSV headings' : 'CoinbaseのCSVに重複する列名',
+  );
+  expect(ambiguous.match(/class="notice warn"/g)).toHaveLength(1);
+  expect(
+    render(source.importerId, [...header, 'ID', ' ID ']).match(/class="notice warn"/g),
+  ).toHaveLength(2);
+  expect(render('svdt.canonical.v1', [...header, ' Asset '])).not.toContain('notice warn');
 });
