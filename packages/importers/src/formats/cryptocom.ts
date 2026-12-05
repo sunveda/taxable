@@ -8,10 +8,10 @@ import {
   type TradeEvent,
   type ValueInput,
 } from '@svdt/domain';
-import type { CsvRow } from '../csv';
+import { assertUniqueColumns, extraValuesWarning, type CsvRow } from '../csv';
 import { isFiatTicker, normalizeTicker } from '../assets';
 import type { CsvImporter, ImportWarning } from '../types';
-import { parseAmount, parseTimestamp, RowIds } from '../values';
+import { parseNumericCell, parseTimestamp, RowIds } from '../values';
 
 const columns = [
   'Timestamp (UTC)',
@@ -24,6 +24,8 @@ const columns = [
   'Native Amount',
   'Transaction Kind',
 ];
+
+const recognizedColumns = new Set([...columns, 'Native Amount (in USD)', 'Transaction Hash']);
 
 type Operation =
   | 'buy'
@@ -64,7 +66,7 @@ const operations = new Map<string, Operation>([
 
 function walletValue(cells: CsvRow['cells'], usd = false): ValueInput | undefined {
   const currency = usd ? 'USD' : (cells['Native Currency'] ?? '').toUpperCase();
-  const amount = parseAmount(cells[usd ? 'Native Amount (in USD)' : 'Native Amount']);
+  const amount = parseNumericCell(cells[usd ? 'Native Amount (in USD)' : 'Native Amount']);
   if (currency.length === 3 && isFiatTicker(currency) && amount?.isFinite() && !amount.isZero()) {
     return { currency, amount: amount.abs().toFixed() };
   }
@@ -109,7 +111,7 @@ function dustTrades(
   const debits: DustLeg[] = [];
   for (const { cells, line } of rows) {
     const asset = normalizeTicker(cells['Currency'] ?? '');
-    const amount = parseAmount(cells['Amount']);
+    const amount = parseNumericCell(cells['Amount']);
     const incoming = cells['Transaction Kind'] === 'dust_conversion_credited';
     if (
       !asset ||
@@ -224,14 +226,25 @@ export const cryptoComCsv: CsvImporter = {
   },
   requiredColumns: columns,
   parse(table, { accountId }) {
+    assertUniqueColumns(table, recognizedColumns, 'Crypto.com Token Wallet');
     const ids = new RowIds(`cryptocom:${accountId}`);
     const events: LedgerEvent[] = [];
     const warnings: ImportWarning[] = [];
     let skipped = 0;
     const dustByTime = new Map<string, CsvRow[]>();
+    const incompleteDustTimes = new Set<string>();
     for (const row of table.rows) {
       const { cells, line } = row;
       const kind = cells['Transaction Kind'] ?? '';
+      if (row.hasExtraValues) {
+        warnings.push(extraValuesWarning(line));
+        // An extra field can shift the dust kind past its heading, hiding a debit from the group.
+        if (!operations.has(kind)) {
+          const timestamp = parseTimestamp(cells['Timestamp (UTC)'], 'Z');
+          if (timestamp) incompleteDustTimes.add(timestamp);
+        }
+        continue;
+      }
       const warn = (code: ImportWarning['code'], message: string) =>
         warnings.push({ line, code, message });
       if (kind === 'dust_conversion_debited' || kind === 'dust_conversion_credited') {
@@ -263,13 +276,13 @@ export const cryptoComCsv: CsvImporter = {
         continue;
       }
       const currency = cells['Currency'] ?? '';
-      const amount = parseAmount(cells['Amount']);
+      const amount = parseNumericCell(cells['Amount']);
       if (!currency || !amount?.isFinite() || amount.isZero()) {
         warn('invalid_number', 'Expected Currency and a finite, nonzero Amount.');
         continue;
       }
       const nativeCurrency = (cells['Native Currency'] ?? '').toUpperCase();
-      const nativeAmount = parseAmount(cells['Native Amount']);
+      const nativeAmount = parseNumericCell(cells['Native Amount']);
       const value = walletValue(cells);
       const asset = normalizeTicker(currency);
       const leg = { asset, quantity: amount.abs().toFixed() };
@@ -308,7 +321,7 @@ export const cryptoComCsv: CsvImporter = {
       };
       if (operation === 'buy' || operation === 'sell' || operation === 'swap') {
         const toCurrency = cells['To Currency'] ?? '';
-        const toAmount = parseAmount(cells['To Amount']);
+        const toAmount = parseNumericCell(cells['To Amount']);
         const sentFiat = isFiatTicker(currency);
         const receivedFiat = isFiatTicker(toCurrency);
         if (
@@ -374,6 +387,17 @@ export const cryptoComCsv: CsvImporter = {
     }
     let imported = events.length;
     for (const [timestamp, rows] of dustByTime) {
+      if (incompleteDustTimes.has(timestamp)) {
+        for (const { line } of rows) {
+          warnings.push({
+            line,
+            code: 'unrecognized_row',
+            message:
+              'Cannot reconstruct the dust conversion. Check the row with extra fields at this timestamp.',
+          });
+        }
+        continue;
+      }
       const trades = dustTrades(rows, timestamp, accountId, ids, warnings);
       if (trades.length) {
         events.push(...trades);

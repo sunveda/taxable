@@ -9,6 +9,63 @@ const read = (rows: string[], header = columns, accountId = 'wallet') =>
   importCsv([header, ...rows].join('\n'), { accountId });
 
 describe('Crypto.com App Token Wallet', () => {
+  it.each(['Amount', 'Transaction Kind', 'Native Amount (in USD)', 'Transaction Hash'])(
+    'rejects a repeated %s before importing any rows',
+    (column) => {
+      const header = columns + ',Transaction Hash,' + column;
+      const csv = ['Token Wallet', header, row('BTC,1,,,USD,2,2', 'crypto_deposit')].join('\n');
+      expect(() => importCsv(csv, { accountId: 'wallet' })).toThrow(
+        expect.objectContaining({ code: 'duplicate_csv_column', line: 2, column }),
+      );
+    },
+  );
+
+  it.each([
+    row('DOT,-2,,,USD,-3,-3', 'dust_conversion_debited') + ',unexpected',
+    row('DOT,-2,,,USD,-3,-3,shifted', 'dust_conversion_debited'),
+  ])('withholds an incomplete dust group and imports independent rows', (malformed) => {
+    const otherDate = '2025-02-15 02:00:00';
+    const r = read([
+      row('UNI,-1,,,USD,-2,-2', 'dust_conversion_debited'),
+      row('CRO,9,,,USD,9,9', 'dust_conversion_credited'),
+      malformed,
+      row('ETH,0.1,,,USD,5,5', 'crypto_deposit') + ',,,',
+      row('BTC,0.2,,,USD,10,10', 'crypto_deposit') + ',unexpected',
+      row('DOT,-3,,,USD,-7,-7', 'dust_conversion_debited').replace(date, otherDate),
+      row('CRO,7,,,USD,7,7', 'dust_conversion_credited').replace(date, otherDate),
+    ]);
+    expect(r.stats).toEqual({ rows: 7, imported: 3, skipped: 0 });
+    expect(r.events).toMatchObject([
+      { kind: 'external_deposit', received: { asset: 'ETH', quantity: '0.1' } },
+      {
+        kind: 'trade',
+        sent: { asset: 'DOT', quantity: '3' },
+        received: { asset: 'CRO', quantity: '7' },
+      },
+    ]);
+    expect(r.warnings.map((w) => w.line)).toEqual([2, 3, 4, 6]);
+    expect(r.warnings[2]?.message).toMatch(/beyond the CSV header/);
+  });
+
+  it('keeps a currency label in an amount from changing the units of a transaction', () => {
+    const result = read([
+      row('ETH,2 BTC,,,USD,10,10', 'crypto_deposit'),
+      row('USD,-10,ETH,2 BTC,USD,10,10', 'viban_purchase'),
+      row('ETH,2,,,JPY,100 EUR,5', 'crypto_earn_interest_paid'),
+    ]);
+    expect(result.events).toMatchObject([
+      {
+        kind: 'income',
+        received: { asset: 'ETH', quantity: '2', value: { amount: '5', currency: 'USD' } },
+      },
+    ]);
+    expect(result.warnings.map(({ line, code }) => [line, code])).toEqual([
+      [2, 'invalid_number'],
+      [3, 'unrecognized_row'],
+      [4, 'assumption'],
+    ]);
+  });
+
   it('uses actual fiat legs, values crypto swaps, and flags estimated card charges', () => {
     const r = read([
       row('EUR,-75,BTC,0.003,EUR,79,85', 'viban_purchase'),
