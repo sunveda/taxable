@@ -43,6 +43,49 @@ describe('GMO Coin settlement statements', () => {
     });
   });
 
+  it.each(['日本円受渡金額', '約定ID', '授受区分'])(
+    'rejects repeated %s before writing',
+    (column) => {
+      expect(() => parse(['GMOコイン', header + ',' + column, sell].join('\n'))).toThrow(
+        expect.objectContaining({ code: 'duplicate_csv_column', line: 2, column }),
+      );
+    },
+  );
+
+  it('warns for overlong trade and cash rows while accepting empty trailing fields', () => {
+    const result = parse([header, cash + ',extra', sell + ',extra', buy + ',,'].join('\n'));
+    expect(result.stats).toEqual({ rows: 3, imported: 1, skipped: 0 });
+    expect(result.warnings.map((w) => w.line)).toEqual([2, 3]);
+    expect(result.events[0]?.sourceRef).toBe('line 4');
+  });
+
+  it('counts equivalent executions once, preserves the first source line and scopes IDs by venue', () => {
+    const dealer = sell.replace('取引所現物取引', '販売所取引');
+    const equivalent = sell.replace('0.001,', '０．００１０,');
+    const result = parse([header, sell, equivalent, dealer].join('\n'));
+    expect(result.stats).toEqual({ rows: 3, imported: 2, skipped: 1 });
+    expect(result.events.map((e) => [e.id, e.sourceRef])).toEqual([
+      ['gmo:gmo:exchange:7001', 'line 2'],
+      ['gmo:gmo:dealer:7001', 'line 4'],
+    ]);
+    expect(result.warnings).toMatchObject([{ line: 3, code: 'assumption' }]);
+  });
+
+  it.each([sell.replace('0.001,', '0.002,'), sell + ',extra', sell.replace('12170,', '700,')])(
+    'withholds conflicting executions in either order and keeps independent trades',
+    (other) => {
+      for (const repeated of [
+        [other, sell],
+        [sell, other],
+      ]) {
+        const result = parse([header, repeated[0], buy, repeated[1], sell].join('\n'));
+        expect(result.stats).toEqual({ rows: 4, imported: 1, skipped: 0 });
+        expect(result.events[0]?.sourceRef).toBe('line 3');
+        expect(result.warnings.map((w) => w.line)).toEqual([2, 4, 5]);
+      }
+    },
+  );
+
   it('reconciles both sides for rebates and fees in a full Japanese ledger calculation', () => {
     const chargedBuy = buy
       .replace('-29579', '-29582')

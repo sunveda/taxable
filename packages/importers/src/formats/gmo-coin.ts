@@ -1,5 +1,6 @@
-import { dec, type Decimal, type LedgerEvent } from '@svdt/domain';
+import { dec, type Decimal, type TradeEvent } from '@svdt/domain';
 import { isFiatTicker, normalizeTicker } from '../assets';
+import { assertUniqueColumns, extraValuesWarning } from '../csv';
 import type { CsvImporter, ImportWarning } from '../types';
 import { parseTimestamp, RowIds } from '../values';
 
@@ -9,6 +10,22 @@ function amount(raw: string | undefined): Decimal | null {
   if (!/^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(value)) return null;
   return dec(value.replaceAll(',', ''));
 }
+
+const requiredColumns = [
+  '日時',
+  '精算区分',
+  '日本円受渡金額',
+  '約定ID',
+  '建玉ID',
+  '銘柄名',
+  '取引区分',
+  '売買区分',
+  '約定数量',
+  '約定金額',
+  '注文手数料',
+  'レバレッジ手数料',
+];
+const recognizedColumns = new Set([...requiredColumns, '授受区分']);
 
 export const gmoCoinCsv: CsvImporter = {
   id: 'gmo-coin.statement.csv.v1',
@@ -25,27 +42,30 @@ export const gmoCoinCsv: CsvImporter = {
     notes:
       'JPY spot purchases and sales. Checked against a published worked example. An anonymized original CSV is still needed.',
   },
-  requiredColumns: [
-    '日時',
-    '精算区分',
-    '日本円受渡金額',
-    '約定ID',
-    '建玉ID',
-    '銘柄名',
-    '取引区分',
-    '売買区分',
-    '約定数量',
-    '約定金額',
-    '注文手数料',
-    'レバレッジ手数料',
-  ],
+  requiredColumns,
   parse(table, { accountId }) {
-    const events: LedgerEvent[] = [];
+    assertUniqueColumns(table, recognizedColumns, 'GMO Coin');
+    const fills = new Map<string, number[]>();
+    const accepted = new Map<number, { event: TradeEvent; terms: string }>();
     const warnings: ImportWarning[] = [];
     const rowIds = new RowIds(`gmo:${accountId}:row`);
     let skipped = 0;
-    for (const { line, cells } of table.rows) {
+    for (const { line, cells, hasExtraValues } of table.rows) {
       const category = cells['精算区分'];
+      const spot = category === '取引所現物取引' || category === '販売所取引';
+      const fillId = cells['約定ID'] ?? '';
+      const venue = category === '販売所取引' ? 'dealer' : 'exchange';
+      const id =
+        spot && /^[0-9]+$/.test(fillId) ? `gmo:${accountId}:${venue}:${fillId}` : undefined;
+      if (id) {
+        const lines = fills.get(id);
+        if (lines) lines.push(line);
+        else fills.set(id, [line]);
+      }
+      if (hasExtraValues) {
+        warnings.push(extraValuesWarning(line, 'ja'));
+        continue;
+      }
       const asset = cells['銘柄名'] ?? '';
       if (
         category === '日本円入出金' &&
@@ -56,7 +76,7 @@ export const gmoCoinCsv: CsvImporter = {
         skipped++;
         continue;
       }
-      if (category !== '取引所現物取引' && category !== '販売所取引') {
+      if (!spot) {
         warnings.push({
           line,
           code: 'unsupported_type',
@@ -117,22 +137,53 @@ export const gmoCoinCsv: CsvImporter = {
       // the net consideration for a rebated fill and retain separate positive fees.
       const yen = { asset: 'fiat:JPY', quantity: (fee.lt(0) ? settled.abs() : gross).toFixed() };
       const crypto = { asset: normalizeTicker(asset), quantity: quantity.toFixed() };
-      const fillId = cells['約定ID'];
-      const venue = category === '販売所取引' ? 'dealer' : 'exchange';
-      events.push({
+      const event: TradeEvent = {
         kind: 'trade',
-        id:
-          fillId && /^[0-9]+$/.test(fillId)
-            ? `gmo:${accountId}:${venue}:${fillId}`
-            : rowIds.next(cells),
+        id: id ?? rowIds.next(cells),
         timestamp,
         accountId,
         sent: buy ? yen : crypto,
         received: buy ? crypto : yen,
         ...(fee.gt(0) ? { fee: { asset: 'fiat:JPY', quantity: fee.toFixed() } } : {}),
         sourceRef: `line ${line}`,
-      });
+      };
+      // Compare the reported gross and fee separately even when two rebates yield the same net yen.
+      const terms = JSON.stringify([
+        Date.parse(timestamp),
+        crypto.asset,
+        buy,
+        crypto.quantity,
+        gross.toFixed(),
+        fee.toFixed(),
+      ]);
+      accepted.set(line, { event, terms });
     }
+    for (const lines of fills.values()) {
+      if (lines.length < 2) continue;
+      const firstLine = lines[0]!;
+      const first = accepted.get(firstLine);
+      const agree = first && lines.every((line) => accepted.get(line)?.terms === first.terms);
+      for (const line of lines) {
+        if (!accepted.has(line)) continue; // A malformed execution already has its own warning.
+        if (agree && line === firstLine) continue;
+        accepted.delete(line);
+        if (agree) {
+          warnings.push({
+            line,
+            code: 'assumption',
+            message: `${firstLine}行目と同じ約定です (duplicate execution from line ${firstLine}).`,
+          });
+          skipped++;
+        } else {
+          warnings.push({
+            line,
+            code: 'unrecognized_row',
+            message: '同じ約定IDの行で内容が一致しません (conflicting execution rows).',
+          });
+        }
+      }
+    }
+    const events = Array.from(accepted.values(), ({ event }) => event);
     return {
       events,
       warnings,
