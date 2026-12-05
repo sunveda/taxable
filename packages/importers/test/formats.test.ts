@@ -322,6 +322,39 @@ describe('Coinbase', () => {
     expect(result.events[3]).not.toHaveProperty('received.value');
   });
 
+  it('requires a price currency for stated Coinbase income and movement valuations and accepts genuinely unvalued rows', () => {
+    const csv = [
+      'ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Price at Transaction,Subtotal,Notes',
+      'reward,2025-01-01T00:00:00Z,Rewards Income,ETH,1, ,,-0.00,',
+      'send,2025-01-01T00:00:00Z,Send,ETH,-2,,1.25,,',
+      'receive,2025-01-01T00:00:00Z,Receive,ETH,2,,,12,',
+      'deposit,2025-01-01T00:00:00Z,Deposit,ETH,2,,0,,',
+      'unvalued,2025-01-01T00:00:00Z,Receive,ETH,2,,,,',
+      'internal,2025-01-01T00:00:00Z,Pro Deposit,ETH,2,,,4,',
+      'other,2025-01-01T00:00:00Z,Unrecognized,ETH,2,,,4,',
+    ].join('\n');
+    const result = importCsv(csv, { accountId: 'cb' });
+    expect(result.stats).toEqual({ rows: 7, imported: 1, skipped: 1 });
+    expect(result.events).toMatchObject([{ id: 'coinbase:cb:unvalued' }]);
+    expect(result.events[0]).not.toHaveProperty('received.value');
+    expect(result.warnings.map(({ line, code }) => [line, code])).toEqual([
+      [2, 'invalid_number'],
+      [3, 'invalid_number'],
+      [4, 'invalid_number'],
+      [5, 'invalid_number'],
+      [8, 'unknown_type'],
+    ]);
+    expect(Array.from(result.priorEventIdsByLine ?? [])).toEqual([
+      [2, ['coinbase:cb:reward']],
+      [3, ['coinbase:cb:send']],
+      [4, ['coinbase:cb:receive']],
+      [5, ['coinbase:cb:deposit']],
+    ]);
+    expect(result.warnings.slice(0, 4).every((w) => w.message.includes('Price Currency'))).toBe(
+      true,
+    );
+  });
+
   it('rejects zero-unit Coinbase income and crypto movements while preserving skipped rows', () => {
     const csv = [
       'ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Subtotal',

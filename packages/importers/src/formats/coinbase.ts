@@ -235,6 +235,17 @@ export const coinbaseCsv: CsvImporter = {
           `Unknown Coinbase transaction type "${type}"; row not imported.`,
         );
 
+      if (
+        t !== 'convert' &&
+        !priceCurrency &&
+        (cells['Subtotal'] || cells['Price at Transaction'])
+      ) {
+        priorEventIdsByLine.set(line, [id]);
+        return warn(
+          'invalid_number',
+          'A stated Subtotal or Price at Transaction needs a Price Currency.',
+        );
+      }
       const fiatQuote = fiatCurrency(normalizeTicker(priceCurrency));
       if (fiatQuote) {
         if (cells['Subtotal'] && !subtotal)
