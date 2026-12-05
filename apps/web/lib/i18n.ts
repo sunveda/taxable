@@ -359,6 +359,7 @@ const ja = {
     downloadSourceScope:
       'このファイルには、選択した取引のCSV行と、この金額の根拠となる取引の一覧が含まれます。',
     currentEvent: '現在の取引',
+    withdrawalRecord: '取り消しの記録',
     linkedCorrections: 'このCSV行に関連する修正',
     correctionId: '修正ID',
     lookupCorrection: 'overrides.csv の修正ID',
@@ -860,6 +861,7 @@ const en: Dict = {
     downloadSourceScope:
       'The file includes CSV rows for the selected transaction and lists the transactions behind this figure.',
     currentEvent: 'Current transaction',
+    withdrawalRecord: 'Withdrawal record',
     linkedCorrections: 'Corrections linked to these CSV rows',
     correctionId: 'Correction ID',
     lookupCorrection: 'Correction ID from overrides.csv',
