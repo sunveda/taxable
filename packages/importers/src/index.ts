@@ -2,6 +2,7 @@ import { decodeText } from './text';
 import { CsvInputError, findHeaderIndex, parseCsvRecords, tableFromHeader, toTable } from './csv';
 import { canonicalCsv } from './formats/canonical';
 import { coinbaseCsv } from './formats/coinbase';
+import { cryptoComCsv } from './formats/cryptocom';
 import { bitflyerCsv, jpIndustryStandardCsv } from './formats/japan';
 import { krakenLedgersCsv } from './formats/kraken';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from './types';
@@ -36,6 +37,7 @@ export {
 export const csvImporters: readonly CsvImporter[] = [
   canonicalCsv,
   coinbaseCsv,
+  cryptoComCsv,
   krakenLedgersCsv,
   jpIndustryStandardCsv,
   bitflyerCsv,

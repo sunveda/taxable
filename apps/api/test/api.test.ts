@@ -78,6 +78,9 @@ const CSV = `timestamp,type,sent_asset,sent_quantity,received_asset,received_qua
 2025-07-01T10:00:00Z,withdrawal,BTC,0.01,,,,,t3
 `;
 
+const cryptoComHeader =
+  'Timestamp (UTC),Transaction Description,Currency,Amount,To Currency,To Amount,Native Currency,Native Amount,Native Amount (in USD),Transaction Kind';
+
 const importCsv = (userId: string, csv = CSV, account = 'coinbase', key = keyA) =>
   call('POST', `/v1/users/${userId}/imports?account=${account}&filename=history.csv`, {
     key,
@@ -279,6 +282,82 @@ describe('import → fix queue → override → recalculate', () => {
       expect(await list.json()).toMatchObject({ data: [] });
     }
     expect((await importCsv(userId, CSV)).status).toBe(201);
+  });
+
+  it('imports overlapping Crypto.com Token Wallet CSVs and calculates from the executed fiat legs', async () => {
+    const userId = await newUser();
+
+    const buy = '2025-01-01 12:00:00,Buy,USD,-70,BTC,0.002,USD,73,73,viban_purchase';
+    const sell = '2025-02-01 12:00:00,Sell,BTC,-0.002,USD,90,USD,92,92,crypto_viban_exchange';
+    const unknown = '2025-03-01 12:00:00,Review,CRO,1,,,USD,1,1,unmapped_credit';
+    const first = await importCsv(
+      userId,
+      [cryptoComHeader, buy, sell, unknown].join('\n'),
+      'token-wallet',
+    );
+    expect(first.status).toBe(201);
+    expect(await first.json()).toMatchObject({
+      importer: { id: 'cryptocom.token-wallet.csv.v1', status: 'unverified' },
+      stats: { rows: 3, imported: 2, skipped: 0 },
+      warnings: [{ line: 4, code: 'unsupported_type' }],
+    });
+    const revisedDisplay =
+      '2025-02-01 12:00:00,売却,BTC,-0.0020,USD,90.00,JPY,13800,91,crypto_viban_exchange,hash';
+    const overlap = [cryptoComHeader + ',Transaction Hash', revisedDisplay].join('\n');
+    const second = await importCsv(userId, overlap, 'token-wallet');
+    expect(second.status).toBe(201);
+    expect(await second.json()).toMatchObject({ upserted: 1, conflicts: [] });
+    const ledger = await (await call('GET', `/v1/users/${userId}/events`)).json();
+    expect(ledger).toMatchObject({
+      data: [
+        { event: { kind: 'trade', sent: { quantity: '70' } } },
+        { event: { kind: 'trade', received: { quantity: '90' } } },
+      ],
+    });
+    const calculation = await calculate(userId);
+    expect(calculation.disposals).toMatchObject([{ gain: '20' }]);
+  });
+
+  it('carries a shared dust conversion credit into the subsequent CRO sale on repeat imports', async () => {
+    const userId = await newUser();
+    const dust = [
+      '2025-02-01 12:00:00,Convert Dust,CRO,3,,,USD,9,9,dust_conversion_credited',
+      '2025-02-01 12:00:00,Convert Dust,UNI,-1,,,USD,-6,-6,dust_conversion_debited',
+      '2025-02-01 12:00:00,Convert Dust,DOT,-1,,,USD,-3,-3,dust_conversion_debited',
+    ];
+    const full = [
+      cryptoComHeader,
+      '2025-01-01 12:00:00,Buy,USD,-4,UNI,1,USD,4,4,viban_purchase',
+      '2025-01-01 12:00:00,Buy,USD,-2,DOT,1,USD,2,2,viban_purchase',
+      ...dust,
+      '2025-03-01 12:00:00,Sell,CRO,-3,USD,15,USD,15,15,crypto_viban_exchange',
+    ];
+    const uploaded = await importCsv(userId, full.join('\n'), 'wallet');
+    expect(uploaded.status).toBe(201);
+    expect(await uploaded.json()).toMatchObject({
+      stats: { rows: 6, imported: 6, skipped: 0 },
+      upserted: 5,
+      warnings: [{ line: 4, code: 'assumption' }],
+    });
+    const overlap = await importCsv(
+      userId,
+      [cryptoComHeader, ...dust.reverse()].join('\n'),
+      'wallet',
+    );
+    expect(await overlap.json()).toMatchObject({
+      stats: { rows: 3, imported: 3 },
+      upserted: 2,
+      conflicts: [],
+    });
+    const calculation = await calculate(userId);
+    expect(calculation.disposals).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ asset: 'UNI', proceeds: '6', gain: '2' }),
+        expect.objectContaining({ asset: 'DOT', proceeds: '3', gain: '1' }),
+      ]),
+    );
+    expect(calculation.summary.shortTerm.gain).toBe('9');
+    expect(calculation.issues).toEqual([]);
   });
 
   it('runs the whole loop', async () => {

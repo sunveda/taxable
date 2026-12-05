@@ -127,7 +127,8 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 | Coincheck (業界標準フォーマット) | JP | CSV | 🟡 implemented, unverified |
 | bitFlyer | JP | CSV (取引履歴) | 🟡 implemented, unverified |
 | Coincheck 暗号資産報酬履歴 (staking) | JP | CSV | ⏳ format needed |
-| Gemini, Robinhood Crypto, Crypto.com, Binance.US | US | CSV, then API | ⏳ |
+| Crypto.com App Token Wallet | US | CSV | 🟡 implemented, unverified |
+| Gemini, Robinhood Crypto, Binance.US | US | CSV, then API | ⏳ |
 | bitbank, GMO Coin, SBI VC Trade, bitTrade | JP | CSV (several may offer 業界標準フォーマット) | ⏳ |
 | Exchange API sync (Coinbase, Kraken, bitFlyer) | US/JP | Read-only API keys (ADR-0014) | ⏳ |
 | BTC, EVM (Ethereum, Base, Arbitrum, Optimism, Polygon), Solana | all | Address import via indexer | ⏳ |
@@ -144,6 +145,16 @@ Coinbase buys, sells, sends, withdrawals, receives, deposits and income rows req
 - Zero quantities, including signed zero, invalidate a trade leg or a crypto transfer. The importer ignores fee-credit (`KFEE`) rows when checking trade quantities. A zero-amount crypto withdrawal with a positive fee records only the fee. Otherwise the zero withdrawal is flagged.
 - **Pending + credited rows.** Kraken lists a funding movement twice: pending (blank `txid`) and credited (with `txid`). A blank-`txid` deposit or withdrawal is skipped when the same `refid` has a credited row of the same type and asset, including its staking or earn suffix. A spot deposit and a staking deposit can share a reference and still represent separate movements. Without a credited twin it is imported, with an `assumption` warning.
 - **Spot ↔ staking.** Rows on staking assets (`DOT.S`, `ETH2.S`, …) are internal. The spot-side withdrawal or deposit is paired with the closest staking row of the same quantity (≤ 2% apart, within 14 days) and skipped too, so staking never strips basis. When pending and credited entries describe one movement, only the credited entry participates in matching on either side.
+
+### Crypto.com App Token Wallet CSV
+
+Choose **Token Wallet** when exporting from the Crypto.com App. Taxable reads UTC timestamps, signed wallet movements, explicit two-leg purchases, sales and swaps, Crypto Earn interest, staking rewards and credited referral or Supercharger bonuses. Transfers between the App and Exchange import as movements for matching against the other account. Internal Earn, lockup and purchase-order reservation rows are skipped. Cash Wallet, Visa card statements and Exchange trade files are separate formats. [Crypto.com export instructions](https://help.crypto.com/en/articles/3438579-how-do-i-export-my-transaction-history-app)
+
+Explicit fiat legs supply the actual payment or proceeds. Other valued legs use the native amount when available and fall back to a reported USD equivalent with a warning. A single-leg card purchase uses the native valuation as estimated cost and raises a warning to check the card charge. Unsupported kinds, including cashback, reversals and token migrations, return a source-line warning. Review them before using the report. The format has been exercised with public fixtures and still needs an anonymized customer export.
+
+The currency columns identify the units. A text currency code inside a quantity makes that quantity unreadable. Repeated headings used by the Token Wallet importer reject the file, including duplicate optional valuation and transaction hash columns. A row with populated fields past its header gets a line-specific warning. If an overlong row has a dust or unreadable transaction kind, the other dust legs at that timestamp are held for review together. Independently identifiable movements and complete conversions at other times still import.
+
+For an intact Token Wallet export, the importer groups dust entries by UTC timestamp. One CRO credit and up to five distinct asset debits become one swap per debit. For several debits, the importer splits the received CRO and its stated value in proportion to the debits’ reported USD amounts, falling back to a shared native currency. The credit line carries an allocation warning and each swap links all contributing lines. Ambiguous or unallocatable groups return a warning for each row. Use complete exports for each selected date range. If someone removes a debit from a multi-asset conversion, the remaining rows can look like a valid smaller conversion because the credit carries no constituent count. A single debit needs no estimated allocation and can retain exact quantities even when the statement rounds its fiat value to zero. [Crypto.com dust conversions](https://help.crypto.com/en/articles/3701820-how-to-convert-crypto-dust-into-cro)
 
 ## 8. Japan-specific handling
 - **Encoding:** files may be Shift_JIS. `decodeText` tries strict UTF-8 first, then Shift_JIS. Hermes lacks Shift_JIS, so mobile uploads are decoded server-side.
