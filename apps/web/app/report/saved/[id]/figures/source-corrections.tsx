@@ -2,13 +2,28 @@ import type { Calculation } from '../../../../../lib/api-types';
 import { dateTime } from '../../../../../lib/format';
 import { correctionReason, t, type Lang } from '../../../../../lib/i18n';
 
+export function correctionSourceIds(report: Calculation, correctionId: string) {
+  const sources = report.correctionSourceEventIds ?? [];
+  if (!correctionId) return sources;
+  const entry = report.correctionHistory?.find((entry) => entry.id === correctionId);
+  if (!entry) return [];
+  const transfer = report.transferMatches.find((match) => match.transferId === entry.eventId);
+  return sources.filter((sourceId) =>
+    transfer
+      ? sourceId === transfer.withdrawalId || sourceId === transfer.depositId
+      : sourceId === entry.eventId,
+  );
+}
+
 export function SourceCorrections({
   report,
   sourceId,
+  correctionId,
   lang,
 }: {
   report: Calculation;
   sourceId: string;
+  correctionId: string;
   lang: Lang;
 }) {
   if (!report.correctionHistory?.length) return null;
@@ -16,7 +31,9 @@ export function SourceCorrections({
     (match) => match.withdrawalId === sourceId || match.depositId === sourceId,
   );
   const entries = report.correctionHistory.filter(
-    (entry) => entry.eventId === sourceId || entry.eventId === transfer?.transferId,
+    (entry) =>
+      (!correctionId || entry.id === correctionId) &&
+      (entry.eventId === sourceId || entry.eventId === transfer?.transferId),
   );
   if (!entries.length) return null;
   const outcomes = new Map(report.overrides.map((outcome) => [outcome.overrideId, outcome]));

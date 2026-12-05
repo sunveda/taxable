@@ -77,8 +77,8 @@ it('withholds unrelated or mismatched correction sources', async () => {
   expect(html).not.toContain(source.filename);
 });
 
-it('joins each archived leg to its own corrections and those on the matched transfer', async () => {
-  const send = 'sender';
+const send = 'sender';
+function matchedCalculation() {
   const pair = 'matched-id';
   const makeEntry = (id: string, eventId: string) => ({
     id,
@@ -95,7 +95,7 @@ it('joins each archived leg to its own corrections and those on the matched tran
     makeEntry('withdrawal-fix', send),
     makeEntry('unrelated-fix', 'another'),
   ];
-  const calculation = {
+  return {
     ...report,
     correctionSourceEventIds: [event, send],
     reportingCurrency: 'USD',
@@ -110,7 +110,10 @@ it('joins each archived leg to its own corrections and those on the matched tran
       reason: id === 'deposit-fix' ? 'matched_transfer_source' : undefined,
     })),
   };
-  downloadSavedCalculation.mockImplementation(async () => Response.json(calculation));
+}
+
+it('joins each archived leg to its own corrections and those on the matched transfer', async () => {
+  downloadSavedCalculation.mockImplementation(async () => Response.json(matchedCalculation()));
   const first = await page(event);
   for (const text of [
     'deposit-fix note',
@@ -130,4 +133,40 @@ it('joins each archived leg to its own corrections and those on the matched tran
   expect(second).toContain('withdrawal-fix note');
   expect(second).toContain('transfer-fix note');
   expect(second).not.toContain('deposit-fix note');
+});
+
+it('finds archived rows by the exact in-year correction ID and scopes the row preview', async () => {
+  const calculation = matchedCalculation();
+  calculation.overrides.push({ ...calculation.overrides[0]!, overrideId: 'older-year' });
+  downloadSavedCalculation.mockImplementation(async () => Response.json(calculation));
+  const lookup = async (correction: string | string[], selection?: string) =>
+    renderToStaticMarkup(
+      await SavedFigures({
+        params: Promise.resolve({ id }),
+        searchParams: Promise.resolve({
+          section: 'lots',
+          offset: '25',
+          correction,
+          ...(selection && { event: selection }),
+        }),
+      }),
+    );
+
+  const pair = await lookup(' transfer-fix ');
+  expect(pair).toContain('correction=transfer-fix&amp;event=sender');
+  expect(pair).toContain('correction=transfer-fix&amp;event=canonical%3Avault');
+  expect(pair).toContain('section=lots&amp;offset=25&amp;correction=#correction-sources');
+  const leg = await lookup('deposit-fix', send);
+  expect(leg).not.toContain('event=sender');
+  expect(leg).toContain('role="alert"');
+  for (const unknown of ['transfer', 'older-year']) {
+    expect(await lookup(unknown, event)).toContain('no archived CSV rows for that correction ID');
+  }
+  expect(await lookup(['transfer-fix', 'deposit-fix'])).toContain('role="alert"');
+  expect(savedSource).not.toHaveBeenCalled();
+  const preview = await lookup('transfer-fix', event);
+  expect(preview).toContain('transfer-fix note');
+  expect(preview).not.toContain('deposit-fix note');
+  expect(savedSource).toHaveBeenCalledWith('owner', id, event);
+  expect(await lookup('')).toContain('section=lots&amp;offset=25&amp;event=sender');
 });

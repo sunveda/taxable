@@ -11,7 +11,7 @@ import { getSession } from '../../../../../lib/session';
 import { t } from '../../../../../lib/i18n';
 import { AverageBasisEvidence } from '../../../average-basis';
 import { Fragment } from 'react';
-import { SourceCorrections } from './source-corrections';
+import { correctionSourceIds, SourceCorrections } from './source-corrections';
 import { BrokerSources } from './broker-sources';
 import { FigureList, figurePageSize } from './figure-list';
 
@@ -20,10 +20,16 @@ export default async function SavedFigures({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ path?: string; section?: string; offset?: string; event?: string }>;
+  searchParams: Promise<{
+    path?: string;
+    section?: string;
+    offset?: string;
+    event?: string;
+    correction?: string | string[];
+  }>;
 }) {
   const { id } = await params;
-  const { path, section, offset = '0', event } = await searchParams;
+  const { path, section, offset = '0', event, correction } = await searchParams;
   const { userId, lang } = await getSession();
   const backend = getBackend();
   const labels = t(lang);
@@ -56,7 +62,8 @@ export default async function SavedFigures({
     if (
       typeof offset !== 'string' ||
       !/^(0|[1-9]\d{0,8})$/.test(offset) ||
-      (section !== undefined && typeof section !== 'string')
+      (section !== undefined && typeof section !== 'string') ||
+      (correction !== undefined && typeof correction !== 'string')
     )
       return invalid;
     const report = await backend
@@ -64,27 +71,60 @@ export default async function SavedFigures({
       .then((r) => r.json() as Promise<Calculation>)
       .catch(() => null);
     if (!report || report.provenance?.reportId !== id) return invalid;
+    const correctionId = correction?.trim() ?? '';
+    const sources = correctionSourceIds(report, correctionId);
     const selectedSource =
-      typeof event === 'string' && report.correctionSourceEventIds?.includes(event)
-        ? await archivedRows(event)
-        : null;
+      typeof event === 'string' && sources.includes(event) ? await archivedRows(event) : null;
     return (
       <>
         {header}
         <p>
           {tr.reportId} <code className="figure-id">{id}</code>
         </p>
-        {!!report.correctionSourceEventIds?.length && (
-          <details className="report-download" open={event !== undefined}>
+        {(!!report.correctionSourceEventIds?.length || !!correctionId) && (
+          <details
+            id="correction-sources"
+            className="report-download"
+            open={event !== undefined || correction !== undefined}
+          >
             <summary>{tr.correctionSources}</summary>
+            <form action={pathname + '#correction-sources'} method="get">
+              {section && <input type="hidden" name="section" value={section} />}
+              <input type="hidden" name="offset" value={offset} />
+              <label>
+                {tr.lookupCorrection}{' '}
+                <input key={correctionId} name="correction" defaultValue={correctionId} />
+              </label>{' '}
+              <button type="submit">{tr.findCorrectionRows}</button>
+            </form>
+            {correctionId && (
+              <p>
+                <Link
+                  prefetch={false}
+                  href={{
+                    pathname,
+                    query: { section, offset, correction: '' },
+                    hash: 'correction-sources',
+                  }}
+                >
+                  {tr.showCorrectionSources}
+                </Link>
+              </p>
+            )}
+            {sources.length === 0 && <p role="status">{tr.noCorrectionRows}</p>}
             <ul>
-              {report.correctionSourceEventIds.map((eventId) => (
+              {sources.map((eventId) => (
                 <li key={eventId}>
                   <Link
                     prefetch={false}
                     href={{
                       pathname,
-                      query: { section, offset, event: eventId },
+                      query: {
+                        section,
+                        offset,
+                        ...(correctionId && { correction: correctionId }),
+                        event: eventId,
+                      },
                       hash: 'correction-rows',
                     }}
                     aria-current={selectedSource?.eventId === eventId ? 'location' : undefined}
@@ -119,7 +159,12 @@ export default async function SavedFigures({
                 <p>
                   SHA-256 <code className="figure-id">{selectedSource.sha256}</code>
                 </p>
-                <SourceCorrections report={report} sourceId={selectedSource.eventId} lang={lang} />
+                <SourceCorrections
+                  report={report}
+                  sourceId={selectedSource.eventId}
+                  correctionId={correctionId}
+                  lang={lang}
+                />
               </>
             ) : (
               <p role="alert">{tr.sourceError}</p>
