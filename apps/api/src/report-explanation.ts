@@ -35,16 +35,28 @@ const archive = z.object({
   transferMatches: z.array(match),
 });
 
+type SourceLedger = readonly { event: LedgerEvent; importId: string }[];
+type SourceMatches = readonly Pick<TransferMatch, 'transferId' | 'withdrawalId' | 'depositId'>[];
+
 /** Preserve only import references reachable from the report's recorded rows. */
 export function collectSavedSources(
-  ledger: readonly { event: LedgerEvent; importId: string }[],
+  ledger: SourceLedger,
   report: Pick<CalculationResult, 'disposals' | 'income' | 'expenses' | 'lots'>,
-  matches: readonly Pick<TransferMatch, 'transferId' | 'withdrawalId' | 'depositId'>[],
+  matches: SourceMatches,
 ) {
   const referenced = new Set<string>();
   for (const rows of [report.disposals, report.income, report.expenses, report.lots]) {
     for (const row of rows) if (row.eventId !== null) referenced.add(row.eventId);
   }
+  return collectReferencedSources(ledger, referenced, matches);
+}
+
+export function collectReferencedSources(
+  ledger: SourceLedger,
+  referenced: Set<string>,
+  matches: SourceMatches,
+) {
+  if (!referenced.size) return {};
   for (const item of matches) {
     if (referenced.has(item.transferId)) {
       referenced.add(item.withdrawalId);

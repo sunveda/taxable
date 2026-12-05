@@ -65,6 +65,26 @@ export default async function SavedFigures({
         <p>
           {tr.reportId} <code className="figure-id">{id}</code>
         </p>
+        {!!report.correctionSourceEventIds?.length && (
+          <details className="report-download">
+            <summary>{tr.correctionSources}</summary>
+            <ul>
+              {report.correctionSourceEventIds.map((eventId) => (
+                <li key={eventId}>
+                  <a
+                    href={
+                      `/report/saved/${id}/source-evidence?` +
+                      new URLSearchParams({ eventId, version: '2' })
+                    }
+                    download
+                  >
+                    <code>{eventId}</code>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         <BrokerSources report={report} reportId={id} lang={lang} />
         <FigureList
           report={report}

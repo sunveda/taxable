@@ -669,6 +669,12 @@ export const CalculationSchema = z
         reason: z.string().optional(),
       }),
     ),
+    correctionSourceEventIds: z
+      .array(z.string())
+      .optional()
+      .describe(
+        'CSV source event IDs for this report year’s corrections, available when archived.',
+      ),
     correctionHistory: z
       .array(
         z

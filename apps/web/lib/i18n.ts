@@ -356,6 +356,7 @@ const ja = {
     downloadSourceScope:
       'このファイルには、選択した取引のCSV行と、この金額の根拠となる取引の一覧が含まれます。',
     currentEvent: '現在の取引',
+    correctionSources: '修正の元になったCSV行をダウンロード',
     sourceError: '保存時のCSV行を取得できませんでした。',
     unroundedDisposal: '丸め前の譲渡明細',
     feeExpenses: '経費',
@@ -847,6 +848,7 @@ const en: Dict = {
     downloadSourceScope:
       'The file includes CSV rows for the selected transaction and lists the transactions behind this figure.',
     currentEvent: 'Current transaction',
+    correctionSources: 'Download original CSV rows for corrections',
     sourceError: 'The archived CSV rows could not be loaded.',
     unroundedDisposal: 'Underlying disposal before rounding',
     feeExpenses: 'Expenses',

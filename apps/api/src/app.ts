@@ -5,6 +5,7 @@ import { normalizeQuotes } from './price-snapshots';
 import { compareSavedReports } from './report-comparison';
 import {
   collectSavedSources,
+  collectReferencedSources,
   ExplainFigureQuery,
   FigureExplanation,
   explainSavedFigure,
@@ -1202,10 +1203,18 @@ export function createApp(database: Database) {
           }
         : undefined;
       c.header('Cache-Control', 'private, no-store');
+      const history = reportCorrectionHistory(overrides, matched.events, result, ledger);
+      const correctionSources = collectReferencedSources(
+        data.ledger,
+        new Set(history.correctionHistory?.map((entry) => entry.eventId)),
+        report.transferMatches,
+      );
+      const correctionSourceEventIds = Object.keys(correctionSources);
       const payload = {
         ...report,
         ...reportMatchedSourceCorrections(result, matched.matches),
-        ...reportCorrectionHistory(overrides, matched.events, result, ledger),
+        ...history,
+        ...(correctionSourceEventIds.length && { correctionSourceEventIds }),
         ...(reconciliation && { reconciliation }),
         ...(unreportedSalesWorksheetResult && {
           unreportedSalesWorksheet: unreportedSalesWorksheetResult,
@@ -1246,7 +1255,10 @@ export function createApp(database: Database) {
       return {
         report: sealed,
         sourceRefs: captureSources
-          ? collectSavedSources(data.ledger, result, report.transferMatches)
+          ? {
+              ...collectSavedSources(data.ledger, result, report.transferMatches),
+              ...correctionSources,
+            }
           : null,
       };
     } catch (e) {
@@ -1511,7 +1523,7 @@ export function createApp(database: Database) {
       path: '/v1/users/{userId}/calculations/{reportId}/sources',
       security,
       description:
-        'Read the original CSV rows for an event referenced by a saved figure, using the import recorded when the archive was first saved.',
+        'Read the original CSV rows for an event referenced by a saved figure or an in-year correction, using the import recorded when the archive was first saved.',
       request: { params: SavedCalculationParams, query: SavedSourceQuery },
       responses: {
         200: ok(SavedSourceRows, 'Source rows at archive time'),
