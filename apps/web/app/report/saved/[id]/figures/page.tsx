@@ -83,6 +83,19 @@ export default async function SavedFigures({
           sourceEventId,
           sourceRole: undefined,
         }));
+    const correctionTarget =
+      correctionId && report.correctionHistory?.find((entry) => entry.id === correctionId);
+    const transfer =
+      correctionTarget &&
+      report.transferMatches?.find((match) => match.transferId === correctionTarget.eventId);
+    const missingLegs = transfer
+      ? (
+          [
+            { role: 'withdrawal', id: transfer.withdrawalId },
+            { role: 'deposit', id: transfer.depositId },
+          ] as const
+        ).filter((leg) => !sources.some((row) => row.sourceEventId === leg.id))
+      : [];
     const selectedSource =
       typeof event === 'string' && sources.some((row) => row.sourceEventId === event)
         ? await archivedRows(event)
@@ -127,7 +140,9 @@ export default async function SavedFigures({
                 </Link>
               </p>
             )}
-            {sources.length === 0 && <p role="status">{tr.noCorrectionRows}</p>}
+            {sources.length === 0 && missingLegs.length === 0 && (
+              <p role="status">{tr.noCorrectionRows}</p>
+            )}
             <ul>
               {sources.map(({ sourceEventId: eventId, sourceRole }, index) => (
                 <li key={eventId}>
@@ -168,6 +183,12 @@ export default async function SavedFigures({
                   >
                     {tr.downloadSource}
                   </a>
+                </li>
+              ))}
+              {missingLegs.map((leg) => (
+                <li key={leg.id}>
+                  {tr.correctionSourceRole[leg.role]} · {tr.missingLegRows}{' '}
+                  <code className="figure-id">{leg.id}</code>
                 </li>
               ))}
             </ul>
