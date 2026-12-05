@@ -9,7 +9,10 @@ import {
   FigureExplanation,
   explainSavedFigure,
 } from './report-explanation';
-import { reportCorrectionHistory } from '@svdt/tax-engine/report-provenance';
+import {
+  reportCorrectionHistory,
+  reportMatchedSourceCorrections,
+} from '@svdt/tax-engine/report-provenance';
 import { digest, sealReport, verifyReport } from './report-provenance';
 import { unreportedSalesWorksheet, WorksheetInputError } from './unreported-sales';
 import { createRoute, OpenAPIHono, type z } from '@hono/zod-openapi';
@@ -1201,6 +1204,7 @@ export function createApp(database: Database) {
       c.header('Cache-Control', 'private, no-store');
       const payload = {
         ...report,
+        ...reportMatchedSourceCorrections(result, matched.matches),
         ...reportCorrectionHistory(overrides, matched.events, result, ledger),
         ...(reconciliation && { reconciliation }),
         ...(unreportedSalesWorksheetResult && {

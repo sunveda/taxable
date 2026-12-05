@@ -20,7 +20,11 @@ import {
   UnknownFormatError,
 } from '@svdt/importers';
 import { getRulePack } from '@svdt/rule-packs';
-import { fingerprintReport, reportCorrectionHistory } from '@svdt/tax-engine/report-provenance';
+import {
+  fingerprintReport,
+  reportCorrectionHistory,
+  reportMatchedSourceCorrections,
+} from '@svdt/tax-engine/report-provenance';
 import { calculate, reconcileBrokerStatement, type Override } from '@svdt/tax-engine';
 import {
   ApiError,
@@ -476,6 +480,7 @@ export const demoBackend: Backend = {
         {
           ...result,
           transferMatches: reportTransferMatches(matched.matches, result),
+          ...reportMatchedSourceCorrections(result, matched.matches),
           ...reportCorrectionHistory(overrides, matched.events, result, ledger),
           ...(reconciliation && { reconciliation }),
         },
