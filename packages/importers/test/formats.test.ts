@@ -249,6 +249,52 @@ describe('Coinbase', () => {
     );
   });
 
+  it('checks the currency code on the Coinbase amount used for each valuation or fee', () => {
+    const rows = [
+      'trade,Buy,ETH,1,JPY,20,100 USD,0,',
+      'income,Rewards Income,ETH,2,EUR,10 USD,,0,',
+      'move,Send,ETH,1,USD,,15 CAD,,',
+      'converted,Convert,BTC,1,USD,,22 EUR,,Converted 1 BTC to 2 ETH',
+      'fee,Sell,ETH,1,USD,,20,0.25 USDT,',
+      'crypto,Buy,ETH,1,BTC,,0.5 XBT,0.01 BTC,',
+      'ok,Receive,ETH,2,fiat:USD,9 EUR,10 usd,,',
+      'zero,Rewards Income,ETH,1,JPY,,0 USD,,',
+      'internal,Pro Deposit,ETH,1,USD,,55 EUR,,',
+      'nonfiat,Receive,ETH,1,BTC,,1 EUR,,',
+      'unknown,New type,ETH,1,JPY,,10 USD,,',
+      'explicit,Buy,ETH,1,fiat:BTC,,20 XBT,,',
+    ];
+    const result = importCsv(
+      [header, ...rows.map((row) => row.replace(',', ',2025-01-01T01:00:00Z,'))].join('\n'),
+      { accountId: 'cb' },
+    );
+    expect(result.warnings.map(({ line, code }) => [line, code])).toEqual([
+      [2, 'invalid_number'],
+      [3, 'invalid_number'],
+      [4, 'invalid_number'],
+      [5, 'invalid_number'],
+      [6, 'invalid_number'],
+      [9, 'invalid_number'],
+      [12, 'unknown_type'],
+      [13, 'invalid_number'],
+    ]);
+    for (const [index, field, code] of [
+      [0, 'Subtotal', 'USD'],
+      [1, 'Price at Transaction', 'USD'],
+      [4, 'Fees and/or Spread', 'USDT'],
+    ] as const) {
+      expect(result.warnings[index]?.message).toContain(field);
+      expect(result.warnings[index]?.message).toContain(code);
+    }
+    expect(result.events).toMatchObject([
+      { sent: { asset: 'BTC', quantity: '0.5' }, fee: { asset: 'BTC', quantity: '0.01' } },
+      { received: { value: { amount: '10', currency: 'USD' } } },
+      { id: 'coinbase:cb:nonfiat' },
+    ]);
+    expect(result.stats).toEqual({ rows: 12, skipped: 1, imported: 3 });
+    expect(result.priorEventIdsByLine?.get(2)).toEqual(['coinbase:cb:trade']);
+  });
+
   it('accepts extra Coinbase headings and empty columns', () => {
     const csv = header + ',tag,tag,,\n' + 'x,2025-01-01T00:00:00Z,Buy,BTC,2,USD,10,20,0,,a,b,,';
     const receipt = importCsv(csv, { accountId: 'cb' });
