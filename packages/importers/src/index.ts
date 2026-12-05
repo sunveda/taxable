@@ -10,6 +10,7 @@ export * from './types';
 export {
   coinbaseConversionReviewLines,
   coinbaseMissingValuationCurrencyLines,
+  coinbaseUnitConflictReviews,
 } from './formats/coinbase';
 export { bitflyerAssetLockLines, bitflyerAssetLockReviews } from './formats/japan';
 export { decodeText };

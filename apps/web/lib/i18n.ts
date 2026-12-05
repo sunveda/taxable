@@ -246,6 +246,14 @@ const ja = {
     missing: '取込元の取引が見つかりませんでした。',
     sourceLines: (lines: string) => `${lines} 行目`,
     originalRows: '元のCSV行',
+    coinbaseUnitConflict: (
+      line: number,
+      field: string,
+      unit: string,
+      reference: string,
+      expected: string,
+    ) =>
+      `CSVの${line}行目では、${field} の単位は ${unit}、${reference} の記載は ${expected} です。Coinbaseの元の記録で単位を確認してください。`,
     coinbaseMissingValuationCurrency: (line: number) =>
       `CSVの${line}行目には小計または単価がありますが、価格の通貨が未記入です。Coinbaseの元の記録で通貨を確認してください。`,
     coinbaseConversionReview: (line: number) =>
@@ -750,6 +758,14 @@ const en: Dict = {
     missing: 'This source transaction could not be found.',
     sourceLines: (lines: string) => `Line${lines.includes(',') ? 's' : ''} ${lines}`,
     originalRows: 'Original CSV rows',
+    coinbaseUnitConflict: (
+      line: number,
+      field: string,
+      unit: string,
+      reference: string,
+      expected: string,
+    ) =>
+      `On CSV line ${line}, ${field} gives ${unit} while ${reference} gives ${expected}. Check the units against the original Coinbase record.`,
     coinbaseMissingValuationCurrency: (line: number) =>
       `CSV line ${line} gives a subtotal or unit price without a price currency. Check the currency against the original Coinbase record.`,
     coinbaseConversionReview: (line: number) =>

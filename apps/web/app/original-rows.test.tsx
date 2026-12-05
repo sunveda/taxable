@@ -125,3 +125,31 @@ it('requires identifiable Coinbase valuation headings and source format', () => 
     expect(html).not.toContain('class="notice warn"');
   }
 });
+
+it.each([
+  ['en', 'CSV line 7'],
+  ['ja', 'CSVの7行目'],
+] as const)('shows the archived quantity unit conflict in %s', (lang, lineLabel) => {
+  const header = [
+    'Timestamp',
+    'Transaction Type',
+    'Asset',
+    'Quantity Transacted',
+    'Price Currency',
+    'Subtotal',
+  ];
+  const rows = [
+    { line: 7, fields: ['2025-01-01T00:00:00Z', 'Rewards Income', 'ETH', '2 BTC', 'USD', '20'] },
+  ];
+  const render = (importerId: string, columns: string[]) =>
+    renderToStaticMarkup(
+      <OriginalRows lang={lang} row={{ importerId, sourceRows: { header: columns, rows } }} />,
+    );
+  const html = render(source.importerId, header);
+  const notice = html.match(/<p class="notice warn">(.+?)<\/p>/)?.[1];
+  for (const value of [lineLabel, 'Quantity Transacted', 'BTC', 'Asset', 'ETH'])
+    expect(notice).toContain(value);
+  expect(html).toContain('>2 BTC</td>');
+  expect(render('svdt.canonical.v1', header)).not.toContain('notice warn');
+  expect(render(source.importerId, [...header, ' Asset '])).not.toContain('notice warn');
+});

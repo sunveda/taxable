@@ -2,6 +2,7 @@ import {
   bitflyerAssetLockReviews,
   coinbaseConversionReviewLines,
   coinbaseMissingValuationCurrencyLines,
+  coinbaseUnitConflictReviews,
 } from '@svdt/importers';
 import type { EventRow } from '../lib/api-types';
 import { t, type Lang } from '../lib/i18n';
@@ -41,6 +42,14 @@ export function OriginalRows({
             {tr.coinbaseMissingValuationCurrency(line)}
           </p>
         ))}
+      {source &&
+        coinbaseUnitConflictReviews(row.importerId, source).map(
+          ({ line, field, unit, reference, expected }) => (
+            <p className="notice warn" key={`${line}-${field}-${reference}`}>
+              {tr.coinbaseUnitConflict(line, field, unit, reference, expected.join(' / '))}
+            </p>
+          ),
+        )}
       {source ? (
         <div className="table-wrap">
           <table>

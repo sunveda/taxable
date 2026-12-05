@@ -4,6 +4,7 @@ import {
   bitflyerAssetLockReviews,
   coinbaseConversionReviewLines,
   coinbaseMissingValuationCurrencyLines,
+  coinbaseUnitConflictReviews,
   csvImporters,
   decodeText,
   findHeaderIndex,
@@ -55,6 +56,11 @@ export function checkSourceCsv(evidence: unknown, bytes: Uint8Array, expectedImp
       code: 'coinbase_missing_valuation_currency',
       message:
         'The source row gives a subtotal or unit price without a price currency. Check the currency against the original Coinbase record.',
+    })),
+    ...coinbaseUnitConflictReviews(importerId, sourceRows).map(({ line, message }) => ({
+      line,
+      code: 'coinbase_amount_unit_conflict',
+      message,
     })),
     ...bitflyerAssetLockReviews(importerId, sourceRows).map(({ line, code }) => ({
       line,
