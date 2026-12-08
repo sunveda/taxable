@@ -244,11 +244,19 @@ export async function listEvents(
   tx: Tx,
   tenantId: string,
   userId: string,
-  opts: { limit?: number; eventId?: string; after?: { occurredAt: string; id: string } },
+  opts: {
+    limit?: number;
+    account?: string;
+    kind?: LedgerEvent['kind'];
+    eventId?: string;
+    after?: { occurredAt: string; id: string };
+  },
 ): Promise<EventRow[]> {
   const scope = and(
     eq(events.tenantId, tenantId),
     eq(events.userId, userId),
+    opts.account === undefined ? undefined : eq(events.accountName, opts.account),
+    opts.kind === undefined ? undefined : eq(events.kind, opts.kind),
     opts.eventId === undefined ? undefined : eq(events.id, opts.eventId),
   );
   const query = tx

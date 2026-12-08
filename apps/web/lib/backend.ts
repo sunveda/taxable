@@ -1,4 +1,5 @@
 import 'server-only';
+import { matchesLedgerFilters, type LedgerEventFilters } from '@svdt/domain';
 import {
   ApiError,
   type Calculation,
@@ -7,6 +8,7 @@ import {
   type SavedReportComparison,
   type EventPage,
   type ImportResult,
+  type LedgerEvent,
   type ImportSummary,
   type OverrideAction,
   type OverrideRow,
@@ -56,11 +58,21 @@ export interface Backend {
     cursor?: string,
   ): Promise<{ data: StatementMeta[]; nextCursor: string | null }>;
   getStatement(userId: string, id: string): Promise<Statement>;
-  exportLedger(userId: string, format: 'json' | 'csv'): Promise<Response>;
+  exportLedger(
+    userId: string,
+    format: 'json' | 'csv',
+    filters?: LedgerEventFilters,
+  ): Promise<Response>;
   listImports(userId: string): Promise<ImportSummary[]>;
   listEvents(
     userId: string,
-    opts: { limit: number; cursor?: string; eventId?: string },
+    opts: {
+      limit: number;
+      cursor?: string;
+      eventId?: string;
+      account?: string;
+      kind?: LedgerEvent['kind'];
+    },
   ): Promise<EventPage>;
   listOverrides(userId: string): Promise<OverrideRow[]>;
   addOverride(
@@ -174,7 +186,10 @@ function httpBackend(base: string, key: string): Backend {
     },
     getStatement: (userId, id) =>
       call('GET', `${u(userId)}/broker-statements/${encodeURIComponent(id)}`),
-    exportLedger: (userId, format) => request('GET', `${u(userId)}/ledger-export?format=${format}`),
+    exportLedger: (userId, format, filters) => {
+      const q = new URLSearchParams({ format, ...filters });
+      return request('GET', `${u(userId)}/ledger-export${filters ? '/selection' : ''}?${q}`);
+    },
     importCsv: (userId, { account, filename, importerId, content }) => {
       const q = new URLSearchParams({ account });
       if (filename) q.set('filename', filename);
@@ -183,18 +198,26 @@ function httpBackend(base: string, key: string): Backend {
     },
     listImports: async (userId) =>
       (await call<{ data: ImportSummary[] }>('GET', `${u(userId)}/imports`)).data,
-    listEvents: async (userId, { limit, cursor, eventId }) => {
+    listEvents: async (userId, { limit, cursor, eventId, account, kind }) => {
       const q = new URLSearchParams({ limit: String(limit) });
+      if (account) q.set('account', account);
+      if (kind) q.set('kind', kind);
       if (cursor) q.set('cursor', cursor);
       if (eventId) {
         q.set('eventId', eventId);
         q.set('includeSourceRows', 'true');
       }
       const page = await call<EventPage>('GET', `${u(userId)}/events?${q}`);
-      // Older APIs ignore the exact-ID filter; never present another event as the source.
-      return eventId
-        ? { data: page.data.filter((row) => row.id === eventId), nextCursor: null }
-        : page;
+      // Older servers ignore unknown query parameters. Keep their page cursor usable,
+      // but never show a different account, kind, or event as a match.
+      if (!eventId && !account && !kind) return page;
+      const filters = { ...(account && { account }), ...(kind && { kind }) };
+      return {
+        data: page.data.filter(
+          (row) => (!eventId || row.id === eventId) && matchesLedgerFilters(row, filters),
+        ),
+        nextCursor: eventId ? null : page.nextCursor,
+      };
     },
     listOverrides: async (userId) =>
       (await call<{ data: OverrideRow[] }>('GET', `${u(userId)}/overrides`)).data,

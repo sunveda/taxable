@@ -1,3 +1,4 @@
+import { ledgerEventKinds } from '@svdt/domain';
 import { z } from '@hono/zod-openapi';
 
 /** Request/response schemas. The OpenAPI 3.1 document is generated from these (ADR-0011). */
@@ -112,6 +113,11 @@ export const ImportListSchema = z
   .openapi('ImportList');
 
 export const EventsQuery = z.object({
+  account: z.string().min(1).optional().openapi({ description: 'Exact source account name.' }),
+  kind: z
+    .enum(ledgerEventKinds)
+    .optional()
+    .openapi({ description: 'Normalized ledger event type.' }),
   includeSourceRows: z
     .enum(['true', 'false'])
     .optional()

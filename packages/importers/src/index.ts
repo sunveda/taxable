@@ -68,7 +68,13 @@ export function importCsv(
 }
 export { parseBrokerStatement, BrokerStatementError } from './broker-statement';
 
-export { ledgerExportFormat, writeLedgerCsv, type LedgerExportRow } from './ledger-export';
+export {
+  ledgerExportFormat,
+  ledgerSelectionFormat,
+  writeLedgerSelection,
+  writeLedgerCsv,
+  type LedgerExportRow,
+} from './ledger-export';
 
 /** Original decoded CSV fields at the physical record starts named by this ledger event. */
 export function readSourceRows(

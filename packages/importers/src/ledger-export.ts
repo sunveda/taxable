@@ -1,5 +1,5 @@
 import { csvCell } from './csv-cell';
-import type { AssetAmount, LedgerEvent, ValueInput } from '@svdt/domain';
+import type { AssetAmount, LedgerEvent, LedgerEventFilters, ValueInput } from '@svdt/domain';
 
 export interface LedgerExportRow {
   id: string;
@@ -11,6 +11,25 @@ export interface LedgerExportRow {
 }
 
 export const ledgerExportFormat = 'svdt-ledger-v1';
+export const ledgerSelectionFormat = 'svdt-transaction-selection-v1';
+export function writeLedgerSelection(
+  events: readonly LedgerExportRow[],
+  filters: LedgerEventFilters,
+): string {
+  return JSON.stringify({
+    format: ledgerSelectionFormat,
+    filters,
+    events: events.map(({ id, accountName, importId, importerId, occurredAt, event }) => ({
+      id,
+      accountName,
+      importId,
+      importerId,
+      occurredAt,
+      event,
+    })),
+  });
+}
+
 const columns = [
   'timestamp',
   'type',

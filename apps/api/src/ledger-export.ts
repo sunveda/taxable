@@ -7,11 +7,18 @@ import {
   withTenant,
   type Database,
 } from '@svdt/db';
-import { ledgerExportFormat, writeLedgerCsv } from '@svdt/importers';
+import type { LedgerEventFilters } from '@svdt/domain';
+import {
+  ledgerExportFormat,
+  ledgerSelectionFormat,
+  writeLedgerSelection,
+  writeLedgerCsv,
+} from '@svdt/importers';
 import {
   decimal,
   instant,
   ErrorSchema,
+  EventsQuery,
   ImportListSchema,
   OverrideActionSchema,
   OverrideSchema,
@@ -106,19 +113,54 @@ export const ledgerExportRoute = createRoute({
   },
 });
 
+const selectionFilters = EventsQuery.pick({ account: true, kind: true });
+export const selectionExportRoute = createRoute({
+  method: 'get',
+  path: '/v1/users/{userId}/ledger-export/selection',
+  security: [{ ApiKey: [] }],
+  description:
+    'Download all matching normalized transactions in ledger order. Supply a source account, a normalized event kind, or both. JSON identifies the selection and includes references to the original imports.',
+  request: {
+    params: UserIdParams,
+    query: selectionFilters
+      .extend({ format: z.enum(['json', 'csv']).default('json') })
+      .refine(({ account, kind }) => !!(account || kind), 'Select an account or event kind.'),
+  },
+  responses: {
+    200: {
+      description: 'Matching transaction attachment',
+      content: {
+        'application/json': {
+          schema: z.object({
+            format: z.literal(ledgerSelectionFormat),
+            filters: selectionFilters,
+            events: LedgerExport.shape.events,
+          }),
+        },
+        'text/csv': { schema: z.string() },
+      },
+    },
+    400: error('Invalid selection'),
+    401: error('Missing or invalid API key'),
+    404: error('No such user'),
+  },
+});
+
 export async function exportLedger(
   database: Database,
   tenantId: string,
   userId: string,
   format: 'json' | 'csv',
+  filters?: LedgerEventFilters,
 ) {
   return withTenant(
     database,
     tenantId,
     async (tx) => {
       if (!(await getUser(tx, tenantId, userId))) return null;
-      const events = await listEvents(tx, tenantId, userId, {});
+      const events = await listEvents(tx, tenantId, userId, filters ?? {});
       if (format === 'csv') return writeLedgerCsv(events);
+      if (filters) return writeLedgerSelection(events, filters);
       const imports = await listImports(tx, tenantId, userId);
       const overrides = await listOverrides(tx, tenantId, userId);
       return JSON.stringify({ format: ledgerExportFormat, events, imports, overrides });

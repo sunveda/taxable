@@ -249,6 +249,49 @@ describe('import → fix queue → override → recalculate', () => {
     expect((await call('GET', path(userId), { key: keyB })).status).toBe(404);
   });
 
+  it('filters before pagination and keeps exact source lookups scoped to the selection', async () => {
+    const user = await newUser();
+    const other = await newUser();
+    for (const [id, account] of [
+      [user, 'first'],
+      [user, 'second'],
+      [other, 'first'],
+    ] as const) {
+      expect((await importCsv(id, CSV, account)).status).toBe(201);
+    }
+    const url = `/v1/users/${user}/events`;
+    const list = async (query: string) => {
+      const res = await call('GET', url + '?' + query);
+      expect(res.status).toBe(200);
+      const page = (await res.json()) as { data: { id: string }[]; nextCursor: string | null };
+      return { ids: page.data.map(({ id }) => id), cursor: page.nextCursor };
+    };
+    expect((await list('kind=external_withdrawal')).ids).toEqual([
+      'canonical:first:t3',
+      'canonical:second:t3',
+    ]);
+    expect((await list('account=second')).ids).toEqual([
+      'canonical:second:t1',
+      'canonical:second:t2',
+      'canonical:second:t3',
+    ]);
+    const filter = 'account=second&kind=trade&limit=1';
+    const page = await list(filter);
+    expect(page.ids).toEqual(['canonical:second:t1']);
+    expect(page.cursor).toEqual(expect.any(String));
+    expect(await list(filter + '&cursor=' + encodeURIComponent(page.cursor!))).toEqual({
+      ids: ['canonical:second:t2'],
+      cursor: null,
+    });
+    expect(await list('account=first&eventId=canonical:second:t2&includeSourceRows=true')).toEqual({
+      ids: [],
+      cursor: null,
+    });
+    expect(await list('account=absent&kind=trade')).toEqual({ ids: [], cursor: null });
+    expect((await call('GET', url + '?kind=typo')).status).toBe(400);
+    expect((await call('GET', url + '?' + filter, { key: keyB })).status).toBe(404);
+  });
+
   it('returns only the selected event’s original cells when explicitly requested', async () => {
     const user = await newUser();
     const other = await newUser();
@@ -1238,6 +1281,54 @@ describe('open ledger export', () => {
         },
       },
     });
+  });
+
+  it('downloads the complete filtered selection without unrelated imports or corrections', async () => {
+    const user = await newUser();
+    const root = `/v1/users/${user}/ledger-export/selection`;
+    const header = 'timestamp,type,received_asset,received_quantity,id';
+    const entries = Array.from(
+      { length: 105 },
+      (_, i) => `2025-01-01T12:00:00Z,deposit,BTC,0.000000000000000001,d${i}`,
+    );
+    expect((await importCsv(user, [header, ...entries].join('\n'), 'selected')).status).toBe(201);
+    expect((await importCsv(user, CSV, 'selected')).status).toBe(201);
+    expect((await importCsv(user, [header, entries[0]].join('\n'), 'other')).status).toBe(201);
+    const query = '?account=selected&kind=external_deposit';
+    const response = await call('GET', root + query);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-disposition')).toContain('transactions-selection.json');
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    const data = (await response.json()) as {
+      format: string;
+      filters: object;
+      events: { id: string; importId: string }[];
+    };
+    expect(Object.keys(data).sort()).toEqual(['events', 'filters', 'format']);
+    expect(data.format).toBe('svdt-transaction-selection-v1');
+    expect(data.filters).toEqual({ account: 'selected', kind: 'external_deposit' });
+    const ids = entries.map((_, i) => `canonical:selected:d${i}`).sort();
+    expect(data.events.map((row) => row.id)).toEqual(ids);
+    expect(data.events.every((row) => !!row.importId)).toBe(true);
+    const csv = await call('GET', root + query + '&format=csv');
+    expect(csv.headers.get('content-disposition')).toContain('transactions-selection.csv');
+    const table = parseCsvRecords(await csv.text());
+    const idColumn = table[0]!.fields.indexOf('id');
+    expect(table.slice(1).map((row) => row.fields[idColumn])).toEqual(ids);
+    for (const [q, count] of [
+      ['?kind=external_deposit', 106],
+      ['?account=selected', 108],
+      ['?account=missing', 0],
+    ] as const) {
+      const body = (await (await call('GET', root + q)).json()) as { events: unknown[] };
+      expect(body.events).toHaveLength(count);
+    }
+    const emptyCsv = await call('GET', root + '?account=missing&format=csv');
+    expect(parseCsvRecords(await emptyCsv.text())).toHaveLength(1);
+    expect((await call('GET', root.replace('/selection', '') + query)).status).toBe(400);
+    for (const q of ['', '?kind=unknown', '?account=', '?format=csv'])
+      expect((await call('GET', root + q)).status).toBe(400);
+    expect((await call('GET', root + query, { key: keyB })).status).toBe(404);
   });
 
   it('exports all pages and years with source links and ordered corrections', async () => {
