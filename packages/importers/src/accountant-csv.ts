@@ -18,6 +18,8 @@ const amounts = new Set([
   'adjustment',
   'yearEndQuantity',
   'yearEndCostBasis',
+  'remainingQuantity',
+  'remainingCostBasis',
   'openingQuantity',
   'openingCost',
   'acquiredQuantity',

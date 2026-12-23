@@ -24,7 +24,7 @@
       "term": "short"
     }
   ],
-  "engineVersion": "0.9.0",
+  "engineVersion": "0.10.0",
   "expenses": [],
   "holdings": [
     {
@@ -93,7 +93,8 @@
       "ruleRefs": ["us.trade_fee"],
       "yearEnd": {
         "costBasis": "502.5",
-        "quantity": "0.01"
+        "quantity": "0.01",
+        "reductions": []
       }
     }
   ],
@@ -158,10 +159,10 @@
       "overrides": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "prices": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "openingPositions": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "settings": "86064445769017eabd45866ec419dc7121920321edf58e05cbd5a04a0a54bd77",
+      "settings": "985b61ab100312a91e46a8fb95f2a6d74cede208a0f70920ec752ccd0fc1f64b",
       "brokerEvidence": "f56b39a67ab2aab44bc59632a7e5831c5d6fec2e4daf17d1b29ffd343a259902"
     },
-    "outputHash": "21afca839fadf43197f237c10dbbceffedfc4c551a72f69298c327a0d25edf4c",
-    "reportId": "63c62810dcefdca85457b7bfc36bc55707fb5425c4676989c39259fd18285ee0"
+    "outputHash": "d75a74629eef79bc878c4f683a117a68ced5b8b34f084fc1fa4261d3a424cd6f",
+    "reportId": "ccbe26cc271bbf3eeccbc40470f435ce879091aaac63de24eb59e8194cb27fab"
   }
 }

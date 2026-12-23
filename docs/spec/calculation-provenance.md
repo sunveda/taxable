@@ -206,7 +206,9 @@ Partners can request the same attachment by adding `&download=1` to the comparis
 
 ### Preview a recalculation before saving
 
-From **Saved reports**, choose **Saved figures and evidence**. In **Lots**, open **Year-end quantity** or **Year-end cost basis** to trace the saved balance to the original acquisition and any transfers. These columns appear only when the archive records open lots. A dash means the lot has no recorded closing balance. The history follows the origin of the lot. It does not enumerate all previous sales.
+From **Saved reports**, choose **Saved figures and evidence**. In **Lots**, open **Year-end quantity** or **Year-end cost basis** to trace the saved balance to the original acquisition and any transfers. These columns appear only when the archive records open lots. A dash means the lot has no recorded closing balance. For reports from engine 0.10.0, **What reduced this lot** shows each partial sale, swap, payment, fee or transfer out of the selected lot, including earlier years. Each row shows the quantity and basis removed and the balance immediately afterward. Open a saved source link to check the recorded import. Matched transfers link to both original rows. The acquisition amount keeps its own original evidence.
+
+For example, buying 4 units for 10.01 USD and selling 1 leaves 3 units with 7.5075 USD of basis. Selling another 0.25 leaves 2.75 units with 6.881875 USD of basis. The accountant package includes `lot-reductions.csv` when at least one open lot has recorded reductions. Match its `lotId` to `lots.csv`. These rows explain remaining balances and can include transfers and prior years. Use `disposals.csv` for the report year's disposals.
 
 For the API, use `/lots/0/yearEnd/quantity` or `/lots/0/yearEnd/costBasis` as the explanation path for the first lot. The original amounts remain at `/lots/0/quantity` and `/lots/0/costBasis`. A missing year-end balance returns 404. Both the web page and the offline evidence check use the archived values.
 

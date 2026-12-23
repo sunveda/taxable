@@ -42,7 +42,7 @@ import type {
 } from './types';
 import { Valuer } from './valuation';
 
-export const ENGINE_VERSION = '0.9.0';
+export const ENGINE_VERSION = '0.10.0';
 
 // Colons delimit opening lot IDs. Escape percent first to keep literal escape sequences distinct.
 const openingIdPart = (value: string) => value.replaceAll('%', '%25').replaceAll(':', '%3A');
@@ -385,7 +385,11 @@ export function calculate(input: CalculationInput): CalculationResult {
       return pool.costBasis().times(moved).dividedBy(pooled);
     }
     const baseId = item.eventId ?? item.id;
-    const { parts, shortfall } = poolFor(eff.fromAccountId, eff.asset).take(eff.quantity);
+    const { parts, shortfall } = poolFor(eff.fromAccountId, eff.asset).take(eff.quantity, {
+      eventId: item.eventId,
+      timestamp: item.timestamp,
+      kind: 'transfer',
+    });
     const dest = poolFor(eff.toAccountId, eff.asset);
     parts.forEach((part, i) => {
       const lot = newLot(
@@ -465,7 +469,11 @@ export function calculate(input: CalculationInput): CalculationResult {
       }
       case 'dispose': {
         const pool = poolFor(eff.accountId, eff.asset);
-        const { parts, shortfall } = pool.take(eff.quantity);
+        const { parts, shortfall } = pool.take(eff.quantity, {
+          eventId: item.eventId,
+          timestamp: item.timestamp,
+          kind: eff.kind,
+        });
         if (scope === 'per_user') {
           // The existing basis warning covers the pool shortfall. Only check the
           // units covered by the pool against the wallet's pre-disposal balance.
@@ -587,7 +595,11 @@ export function calculate(input: CalculationInput): CalculationResult {
           );
         } else {
           // A fee that isn't a disposal: the units are gone.
-          const { parts, shortfall } = poolFor(eff.accountId, eff.asset).take(eff.quantity);
+          const { parts, shortfall } = poolFor(eff.accountId, eff.asset).take(eff.quantity, {
+            eventId: item.eventId,
+            timestamp: item.timestamp,
+            kind: 'fee',
+          });
           adjustPhysical(eff.accountId, eff.asset, eff.quantity.negated());
           removedBasis = parts.reduce((acc, p) => acc.plus(p.costBasis), ZERO);
           if (!shortfall.isZero()) shortfallIssue(item, eff.asset, shortfall, null, 'Sends');

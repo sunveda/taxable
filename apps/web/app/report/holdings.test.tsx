@@ -123,3 +123,44 @@ it('flags ambiguous transfer history and never reconstructs a missing balance on
   delete old.yearEnd;
   expect(renderLots([original, old])).not.toContain('lot-balances');
 });
+
+it('shows the intermediate balances and both sides of a matched transfer only when recorded', () => {
+  const lot: Lot = {
+    ...moved,
+    eventId: 'buy',
+    parentLotId: null,
+    origin: 'purchase',
+    yearEnd: {
+      quantity: '1',
+      costBasis: '10',
+      reductions: [
+        {
+          timestamp: '2024-10-01T00:00:00Z',
+          eventId: 'sale&1',
+          kind: 'sale',
+          quantity: '0.1',
+          costBasis: '1',
+          remainingQuantity: '1.9',
+          remainingCostBasis: '19',
+        },
+        {
+          timestamp: '2025-01-01T12:00:00Z',
+          eventId: 'transfer',
+          kind: 'transfer',
+          quantity: '0.9',
+          costBasis: '9',
+          remainingQuantity: '1',
+          remainingCostBasis: '10',
+        },
+      ],
+    },
+  };
+  const html = renderLots([lot]);
+  expect(html).toContain('What reduced this lot (2)');
+  expect(html).toContain('1.9 BTC · Cost basis 19 USD');
+  expect(html).toContain('eventId=sale%261');
+  expect(html).toContain('eventId=sent');
+  expect(html).toContain('eventId=received');
+  expect(renderLots([lot], 'ja')).toContain('処理後の残高');
+  expect(renderLots([moved])).not.toContain('What reduced this lot');
+});

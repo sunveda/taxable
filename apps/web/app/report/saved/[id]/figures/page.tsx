@@ -9,6 +9,7 @@ import { canonicalJson, correctionSourceRows } from '@svdt/tax-engine/report-pro
 import { sourceEvidenceDocument } from '../source-evidence/document';
 import { getSession } from '../../../../../lib/session';
 import { t } from '../../../../../lib/i18n';
+import { LotReductions } from '../../../lot-reductions';
 import { AverageBasisEvidence } from '../../../average-basis';
 import { Fragment } from 'react';
 import { SourceCorrections } from './source-corrections';
@@ -270,6 +271,9 @@ export default async function SavedFigures({
   const sourceRef = figure.sourceTransactions.find((s) => s.eventId === event);
   const selectedSource = event && sourceRef?.archivedSourceHref ? await archivedRows(event) : null;
   const disposal = figure.disposal;
+  const closingLot = selected.yearEnd ? figure.lotHistory.lots.at(-1) : undefined;
+  const sourceById = new Map(figure.sourceTransactions.map((row) => [row.eventId, row]));
+  const matchById = new Map(figure.transferMatches?.map((m) => [m.transferId, m]));
   const importerArgument =
     selectedSource?.importerId === undefined ? '' : ' ' + shellArgument(selectedSource.importerId);
   const evidenceVersion = '2';
@@ -350,6 +354,32 @@ export default async function SavedFigures({
               </li>
             ))}
           </ol>
+          {closingLot && closingLot.id === figure.row.id && (
+            <LotReductions
+              lot={closingLot}
+              currency={figure.reportingCurrency}
+              lang={lang}
+              expanded
+              source={(eventId) => {
+                const match = matchById.get(eventId);
+                const ids = match ? [match.withdrawalId, match.depositId] : [eventId];
+                return ids.map((id) => (
+                  <div key={id}>
+                    {sourceById.get(id)?.archivedSourceHref ? (
+                      <Link
+                        prefetch={false}
+                        href={{ pathname, query: { path, event: id }, hash: 'original-rows' }}
+                      >
+                        {tr.savedSource} · {id}
+                      </Link>
+                    ) : (
+                      <code>{id}</code>
+                    )}
+                  </div>
+                ));
+              }}
+            />
+          )}
         </section>
       )}
       {figure.sourceTransactions.length > 0 && (

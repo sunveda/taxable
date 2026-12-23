@@ -90,6 +90,17 @@ export type LotOrigin =
   | 'transfer'
   | 'shortfall';
 
+/** An actual partial use of an individual lot, in the order it was applied. */
+export interface LotReduction<T = Decimal> {
+  eventId: EventId | null;
+  timestamp: Timestamp;
+  kind: DisposalKind | 'transfer';
+  quantity: T;
+  costBasis: T;
+  remainingQuantity: T;
+  remainingCostBasis: T;
+}
+
 /** A parcel of units with its own basis. Child lots are created when a transfer moves part of a lot. */
 export interface Lot {
   id: string;
@@ -102,7 +113,7 @@ export interface Lot {
   eventId: EventId | null;
   parentLotId: string | null;
   /** Only open individual lots have a year-end balance. Acquisition amounts stay intact. */
-  yearEnd?: { quantity: Decimal; costBasis: Decimal };
+  yearEnd?: { quantity: Decimal; costBasis: Decimal; reductions: LotReduction[] };
   /** Rules that set this lot's basis (e.g. trade-fee capitalisation, income basis, safe harbor). */
   ruleRefs: RuleId[];
 }

@@ -388,6 +388,57 @@ describe('accountant package', () => {
     expect(files['README.txt']).toContain('yearEndQuantity');
     expect(Object.keys(files)).toHaveLength(14);
   });
+  it('exports partial uses in order across years with exact remaining amounts', async () => {
+    const user = 'partial-use-demo';
+    await demoBackend.importCsv(user, {
+      account: 'local',
+      filename: 'partial.csv',
+      importerId: 'svdt.canonical.v1',
+      content: new TextEncoder().encode(
+        [
+          'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,id',
+          '2024-01-05T12:00:00Z,trade,USD,10.01,TRACE,4,start',
+          '2024-02-05T12:00:00Z,trade,TRACE,1,USD,20,first',
+          '2025-04-05T12:00:00Z,trade,TRACE,0.25,USD,11,second',
+          '2026-06-05T12:00:00Z,trade,TRACE,1,USD,10,later',
+        ].join('\n'),
+      ),
+    });
+    const calc = await demoBackend.calculate(user, {
+      jurisdiction: 'us',
+      taxYear: 2025,
+      methods: { default: 'FIFO' },
+    });
+    const files = await unpack(JSON.stringify(calc));
+    const lotId = calc.lots.find((lot) => lot.asset === 'TRACE')!.id;
+    const uses = rows(files['lot-reductions.csv']!);
+    expect(uses).toHaveLength(
+      calc.lots.reduce((n, lot) => n + (lot.yearEnd?.reductions?.length ?? 0), 0),
+    );
+    expect(uses.filter((use) => use.asset === 'TRACE')).toMatchObject([
+      {
+        lotId,
+        kind: 'sale',
+        eventId: 'canonical:local:first',
+        quantity: '1',
+        costBasis: '2.5025',
+        remainingQuantity: '3',
+        remainingCostBasis: '7.5075',
+      },
+      {
+        lotId,
+        kind: 'sale',
+        eventId: 'canonical:local:second',
+        quantity: '0.25',
+        costBasis: '0.625625',
+        remainingQuantity: '2.75',
+        remainingCostBasis: '6.881875',
+      },
+    ]);
+    expect(files['README.txt']).toContain('lot-reductions.csv');
+    expect(calc.disposals.filter((d) => d.asset === 'TRACE')).toHaveLength(1);
+  });
+
   it('keeps both rounded lot allocations for one sale and their distinct disposal references', async () => {
     const user = 'rounded-ledger-lines-user';
     const csv = [

@@ -109,6 +109,14 @@ export function accountantPackage(
   const ledgerLines = calc.summary.model === 'us_capital_gains' ? calc.summary.form8949 : undefined;
   const worksheetSources = worksheetStatements?.length ? selectedBrokerSources(calc) : undefined;
   const correctionSources = correctionSourceRows(calc);
+  const reductions = calc.lots.flatMap((lot) =>
+    (lot.yearEnd?.reductions ?? []).map((use) => ({
+      lotId: lot.id,
+      accountId: lot.accountId,
+      asset: lot.asset,
+      ...use,
+    })),
+  );
   const readme = [
     'svdt accountant package v1 / 税理士向け資料',
     demo ? 'Demo / サンプルデータ' : 'Account report / アカウントのレポート',
@@ -124,6 +132,13 @@ export function accountantPackage(
       ? [
           'lots.csv records original amounts and the exact yearEndQuantity and yearEndCostBasis for open lots. Follow parentLotId to trace transfers.',
           'lots.csv の年末保有ロットには、当初の数量と取得費に加え、年末数量（yearEndQuantity）と年末取得費（yearEndCostBasis）が記録されます。移動元は parentLotId から確認できます。',
+          '',
+        ]
+      : []),
+    ...(reductions.length
+      ? [
+          'lot-reductions.csv shows each use of an open lot through year end, including earlier years. Match lotId to lots.csv. The remaining amounts follow each use.',
+          'lot-reductions.csv では、年末保有ロットの前年以前を含む減少履歴と各処理後の残高を確認できます。lotId で lots.csv と照合してください。',
           '',
         ]
       : []),
@@ -360,6 +375,22 @@ export function accountantPackage(
       'ruleRefs',
     ]),
     'holdings.csv': table(calc.holdings, ['asset', 'accountId', 'method', 'quantity', 'costBasis']),
+    ...(reductions.length
+      ? {
+          'lot-reductions.csv': table(reductions, [
+            'lotId',
+            'accountId',
+            'asset',
+            'eventId',
+            'timestamp',
+            'kind',
+            'quantity',
+            'costBasis',
+            'remainingQuantity',
+            'remainingCostBasis',
+          ]),
+        }
+      : {}),
     'lots.csv': table(
       calc.lots.map((lot) => ({
         ...lot,

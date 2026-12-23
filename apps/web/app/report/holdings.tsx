@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Fragment } from 'react';
 import { indexLotHistory } from '@svdt/tax-engine';
+import { LotReductions } from './lot-reductions';
 import { SourceLinks } from '../source-links';
 import type { Lot } from '../../lib/api-types';
 import type { Calculation } from '../../lib/api-types';
@@ -153,6 +154,12 @@ function LotBalance({
           )}
         </div>
       ))}
+      <LotReductions
+        lot={lot}
+        lang={lang}
+        currency={cur}
+        source={(id) => <SourceLinks id={id} match={matches.get(id)} />}
+      />
     </li>
   );
 }

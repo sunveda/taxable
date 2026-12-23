@@ -17,7 +17,25 @@ const lot = z.looseObject({
   id: z.string(),
   eventId: z.string().nullable(),
   parentLotId: z.string().nullable(),
-  yearEnd: z.object({ quantity: z.string(), costBasis: z.string() }).optional(),
+  yearEnd: z
+    .object({
+      quantity: z.string(),
+      costBasis: z.string(),
+      reductions: z
+        .array(
+          z.object({
+            eventId: z.string().nullable(),
+            timestamp: z.string(),
+            kind: z.enum(['sale', 'swap', 'spend', 'fee', 'transfer']),
+            quantity: z.string(),
+            costBasis: z.string(),
+            remainingQuantity: z.string(),
+            remainingCostBasis: z.string(),
+          }),
+        )
+        .optional(),
+    })
+    .optional(),
   ruleRefs: z.array(z.string()),
 });
 const match = z.looseObject({
@@ -48,6 +66,11 @@ export function collectSavedSources(
   const referenced = new Set<string>();
   for (const rows of [report.disposals, report.income, report.expenses, report.lots]) {
     for (const row of rows) if (row.eventId !== null) referenced.add(row.eventId);
+  }
+  for (const lot of report.lots) {
+    for (const use of lot.yearEnd?.reductions ?? []) {
+      if (use.eventId !== null) referenced.add(use.eventId);
+    }
   }
   return collectReferencedSources(ledger, referenced, matches);
 }
@@ -173,6 +196,12 @@ export function explainSavedFigure(
   for (const entry of trail) {
     if (entry.eventId !== null) eventIds.add(entry.eventId);
     for (const id of entry.ruleRefs) ruleIds.add(id);
+  }
+  // Uses explain only the selected closing balance. Parent lots can have unrelated later sales.
+  if (target.yearEnd) {
+    for (const use of report.lots[index]!.yearEnd?.reductions ?? []) {
+      if (use.eventId !== null) eventIds.add(use.eventId);
+    }
   }
   const transferMatches = report.transferMatches.filter((m) => eventIds.has(m.transferId));
   for (const m of transferMatches) {

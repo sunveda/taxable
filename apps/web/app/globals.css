@@ -688,12 +688,26 @@ details.lot-balances summary {
   overflow-wrap: anywhere;
 }
 
+.lot-reductions {
+  margin-top: 0.5rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.lot-reductions .num {
+  white-space: normal;
+}
+.lot-reductions summary {
+  margin-bottom: 0.4rem;
+}
+
+.lot-reductions ol,
 .lot-balances ol {
   margin: 0;
   padding-left: 1.5rem;
   overflow-wrap: anywhere;
 }
 
+.lot-reductions li + li,
 .lot-balances li + li {
   margin-top: 0.75rem;
 }

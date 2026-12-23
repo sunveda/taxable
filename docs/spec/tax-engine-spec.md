@@ -78,6 +78,8 @@ Each event gets a **taxable meaning** from a closed set:
 
 Engine 0.9.0 records `yearEnd.quantity` and `yearEnd.costBasis` on each lot still open in a FIFO, LIFO or HIFO pool after the last event through the report year. Both are exact decimal strings in the JSON response. The top-level lot quantities and costs still describe their original acquisition or transfer. A partial transfer can leave balances on both the source and destination lots. Fully consumed lots, lots replaced by opening positions and average-cost pools have no individual year-end fields. Older reports retain their original format.
 
+From engine 0.10.0, `yearEnd.reductions` records the partial uses that reduced each still-open lot. The list follows engine order, including earlier years. Each entry carries the source event, timestamp, kind, units and cost removed and the remaining units and cost immediately after that use. Transfer fees and transfers can share an event ID. Transferred lots start their own list. Reductions in a parent wallet do not change the child lot after the split. An empty list means no reductions, while an absent list means the archive predates this detail. Report identities change with the engine version. Tax rules and year filtering are unchanged.
+
 ## 4. Transfer matching
 
 - Matches `out` on account A with `in` on account B for the same asset within a configurable
