@@ -109,11 +109,45 @@ export function PreviewResult({ result, lang }: { result: CsvPreview; lang: Lang
         <div className="notice warn">
           <strong>{tr.repeatedIds(result.repeats)}</strong>
           <p>{tr.repeatHint}</p>
-          <ul>
-            {result.repeatExamples.map(({ line, firstLine }, index) => (
-              <li key={index}>{tr.repeatPair(line, firstLine)}</li>
-            ))}
-          </ul>
+          {result.conflictFile && (
+            <>
+              <p>
+                <strong>{tr.differingRepeats(result.conflicts)}</strong> {tr.reviewRepeats}
+              </p>
+              <ul>
+                {result.conflictExamples.map(({ line, firstLine }, index) => (
+                  <li key={index}>{tr.repeatPair(line, firstLine)}</li>
+                ))}
+              </ul>
+              <details className="explain import-guide">
+                <summary>{tr.changedFields}</summary>
+                <p className="small">{tr.changedFieldsHint}</p>
+                {result.differences.map(({ field, count, examples }) => (
+                  <div key={field}>
+                    <strong>
+                      {tr.differenceNames[field]} ({count})
+                    </strong>
+                    <ul>
+                      {examples.map(({ line, firstLine }, index) => (
+                        <li key={index}>{tr.repeatPair(line, firstLine)}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </details>
+              <IssueDownload file={result.conflictFile} lang={lang} conflictsOnly />
+            </>
+          )}
+          {result.repeatExamples.length > 0 && (
+            <>
+              <p>{tr.matchingRepeats(result.repeats - result.conflicts)}</p>
+              <ul>
+                {result.repeatExamples.map(({ line, firstLine }, index) => (
+                  <li key={index}>{tr.repeatPair(line, firstLine)}</li>
+                ))}
+              </ul>
+            </>
+          )}
         </div>
       )}
       {result.warnings.length ? (
@@ -138,7 +172,15 @@ export function PreviewResult({ result, lang }: { result: CsvPreview; lang: Lang
   );
 }
 
-function IssueDownload({ file, lang }: { file: Blob; lang: Lang }) {
+function IssueDownload({
+  file,
+  lang,
+  conflictsOnly = false,
+}: {
+  file: Blob;
+  lang: Lang;
+  conflictsOnly?: boolean;
+}) {
   const tr = t(lang).importPage;
   const [failed, setFailed] = useState(false);
   return (
@@ -148,16 +190,19 @@ function IssueDownload({ file, lang }: { file: Blob; lang: Lang }) {
         className="secondary receipt-download"
         onClick={() => {
           try {
-            downloadFile('svdt-csv-issues.csv', file);
+            downloadFile(
+              conflictsOnly ? 'svdt-csv-differing-repeats.csv' : 'svdt-csv-issues.csv',
+              file,
+            );
             setFailed(false);
           } catch {
             setFailed(true);
           }
         }}
       >
-        {tr.downloadIssues}
+        {conflictsOnly ? tr.downloadConflicts : tr.downloadIssues}
       </button>
-      <p className="small muted">{tr.issueContents}</p>
+      {!conflictsOnly && <p className="small muted">{tr.issueContents}</p>}
       {failed && <p className="notice error">{tr.issueDownloadError}</p>}
     </div>
   );

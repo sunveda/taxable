@@ -8,6 +8,7 @@ import {
   type ImportResult,
   type WarningCode,
 } from '@svdt/importers';
+import { canonicalJson } from '@svdt/tax-engine/report-provenance';
 import { importAccount, maxImportBytes } from './upload-limits';
 
 export interface PreviewInput {
@@ -27,6 +28,74 @@ interface RepeatLocation {
   firstLine: number | null;
 }
 
+// Keep this allowlist independent of the parser. Unknown keys must never
+// become text in the preview, including fields added by a future importer.
+const fieldLabels = {
+  timestamp: 'timestamp',
+  kind: 'kind',
+  incomeType: 'incomeType',
+  accountId: 'account',
+  fromAccountId: 'account',
+  toAccountId: 'account',
+  asset: 'asset',
+  quantity: 'quantity',
+  fee: 'fee',
+  costBasis: 'costBasis',
+  acquiredAt: 'acquiredAt',
+} as const;
+type DifferenceField =
+  | (typeof fieldLabels)[keyof typeof fieldLabels]
+  | 'sent'
+  | 'received'
+  | 'sentAsset'
+  | 'sentQuantity'
+  | 'sentValue'
+  | 'receivedAsset'
+  | 'receivedQuantity'
+  | 'receivedValue'
+  | 'other';
+interface DifferenceGroup {
+  field: DifferenceField;
+  count: number;
+  examples: RepeatLocation[];
+}
+
+type Candidate = ImportResult['events'][number];
+
+function differentKeys(left: object, right: object) {
+  const a: Record<string, unknown> = { ...left };
+  const b: Record<string, unknown> = { ...right };
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  return [...keys].filter(
+    (key) => a[key] !== b[key] && canonicalJson(a[key]) !== canonicalJson(b[key]),
+  );
+}
+
+type Comparable = Candidate & { sent?: object; received?: object };
+function changedFields(before: Comparable, after: Comparable) {
+  const fields = new Set<DifferenceField>();
+  for (const key of differentKeys(before, after)) {
+    if (key === 'sourceRef' || key === 'id') continue;
+    if (key === 'sent' || key === 'received') {
+      const a = before[key];
+      const b = after[key];
+      if (!a || !b) fields.add(key);
+      else
+        for (const part of differentKeys(a, b)) {
+          if (part === 'asset') fields.add(`${key}Asset`);
+          else if (part === 'quantity') fields.add(`${key}Quantity`);
+          else if (part === 'value') fields.add(`${key}Value`);
+          else fields.add('other');
+        }
+    } else {
+      fields.add(
+        Object.hasOwn(fieldLabels, key) ? fieldLabels[key as keyof typeof fieldLabels] : 'other',
+      );
+    }
+  }
+  return fields;
+}
+
 // Grouped transactions can span multiple records. Use the first referenced record only.
 function startLine(ref?: string) {
   const match = /^lines? ([1-9]\d*)(?:,|$)/.exec(ref ?? '');
@@ -38,25 +107,48 @@ export function locateImportIssues({
   events,
   warnings,
 }: Pick<ImportResult, 'events' | 'warnings'>) {
-  const first = new Map<string, number | null>();
+  const first = new Map<string, Candidate>();
+  const differences = new Map<DifferenceField, DifferenceGroup>();
+  const conflictExamples: RepeatLocation[] = [];
+  const conflicts: string[] = [];
   const repeatExamples: RepeatLocation[] = [];
   let repeats = 0;
   // Only internal codes and numeric positions leave the worker. Never copy a cell or message.
   const rows = warnings.map(({ code, line }) => `${code},${line ?? ''},`);
   for (const event of events) {
     const line = startLine(event.sourceRef);
-    const firstLine = first.get(event.id);
-    if (firstLine === undefined) {
-      first.set(event.id, line);
+    const original = first.get(event.id);
+    if (!original) {
+      first.set(event.id, event);
       continue;
     }
     repeats++;
-    if (repeatExamples.length < 5) repeatExamples.push({ line, firstLine });
+    // Compare parsed fields before the ledger check. Decimal strings stay intact,
+    // and source positions can differ even when the transaction is identical.
+    const firstLine = startLine(original.sourceRef);
+    const fields = changedFields(original, event);
+    if (fields.size) conflicts.push(`${line ?? ''},${firstLine ?? ''}`);
+    for (const field of fields) {
+      const group: DifferenceGroup = differences.get(field) ?? { field, count: 0, examples: [] };
+      group.count++;
+      if (group.examples.length < 5) group.examples.push({ line, firstLine });
+      differences.set(field, group);
+    }
+    const examples = fields.size ? conflictExamples : repeatExamples;
+    if (examples.length < 5) examples.push({ line, firstLine });
     rows.push(`repeated_id,${line ?? ''},${firstLine ?? ''}`);
   }
   return {
     repeats,
     repeatExamples,
+    conflicts: conflicts.length,
+    differences: [...differences.values()],
+    conflictExamples,
+    conflictFile: conflicts.length
+      ? new Blob(['source_line,first_id_line\r\n', conflicts.join('\r\n'), '\r\n'], {
+          type: 'text/csv;charset=utf-8',
+        })
+      : null,
     issueFile: rows.length
       ? new Blob(['issue,source_line,first_id_line\r\n', rows.join('\r\n'), '\r\n'], {
           type: 'text/csv;charset=utf-8',
@@ -90,6 +182,10 @@ export type CsvPreview =
       events: number;
       repeats: number;
       repeatExamples: RepeatLocation[];
+      conflicts: number;
+      differences: DifferenceGroup[];
+      conflictExamples: RepeatLocation[];
+      conflictFile: Blob | null;
       issueFile: Blob | null;
       warnings: WarningGroup[];
     };
