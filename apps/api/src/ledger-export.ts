@@ -7,7 +7,7 @@ import {
   withTenant,
   type Database,
 } from '@svdt/db';
-import type { LedgerEventFilters } from '@svdt/domain';
+import { validLedgerPeriod, type LedgerEventFilters } from '@svdt/domain';
 import {
   ledgerExportEvents,
   ledgerExportFormat,
@@ -19,7 +19,7 @@ import {
   decimal,
   instant,
   ErrorSchema,
-  EventsQuery,
+  LedgerSelectionFields,
   ImportListSchema,
   OverrideActionSchema,
   OverrideSchema,
@@ -116,20 +116,20 @@ export const ledgerExportRoute = createRoute({
   },
 });
 
-const selectionFilters = EventsQuery.pick({ account: true, wallet: true, asset: true, kind: true });
 export const selectionExportRoute = createRoute({
   method: 'get',
   path: '/v1/users/{userId}/ledger-export/selection',
   security: [{ ApiKey: [] }],
   description:
-    'Download all matching normalized transactions in ledger order. Filter by source account, transaction wallet, asset ID, event kind, or any combination. JSON identifies the selection and includes references to the original imports.',
+    'Download all matching normalized transactions in ledger order. Filter by source account, transaction wallet, asset ID, event kind, reporting year cutoff, or any combination. JSON identifies the selection and includes references to the original imports.',
   request: {
     params: UserIdParams,
-    query: selectionFilters
-      .extend({ format: z.enum(['json', 'csv']).default('json') })
+    query: LedgerSelectionFields.extend({ format: z.enum(['json', 'csv']).default('json') })
+      .refine(validLedgerPeriod, 'Supply a valid throughYear and timeZone together.')
       .refine(
-        ({ account, wallet, asset, kind }) => !!(account || wallet || asset || kind),
-        'Select a source account, wallet, asset ID, or event kind.',
+        ({ account, wallet, asset, kind, throughYear }) =>
+          !!(account || wallet || asset || kind || throughYear),
+        'Select a source account, wallet, asset ID, event kind, or reporting year cutoff.',
       ),
   },
   responses: {
@@ -139,7 +139,7 @@ export const selectionExportRoute = createRoute({
         'application/json': {
           schema: z.object({
             format: z.literal(ledgerSelectionFormat),
-            filters: selectionFilters,
+            filters: LedgerSelectionFields.refine(validLedgerPeriod),
             events: LedgerExport.shape.events,
           }),
         },

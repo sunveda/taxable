@@ -61,3 +61,46 @@ export function formatLocalDate(d: LocalDate): string {
   const pad = (n: number, w: number): string => String(n).padStart(w, '0');
   return `${pad(d.year, 4)}-${pad(d.month, 2)}-${pad(d.day, 2)}`;
 }
+
+/** A year-end selection is meaningful only with the time zone used for the report. */
+export function validLedgerPeriod({
+  throughYear,
+  timeZone,
+}: {
+  throughYear?: string | undefined;
+  timeZone?: string | undefined;
+}): boolean {
+  if (throughYear === undefined && timeZone === undefined) return true;
+  if (
+    !throughYear ||
+    !/^\d{4}$/.test(throughYear) ||
+    +throughYear < 2009 ||
+    +throughYear > 2100 ||
+    !timeZone
+  )
+    return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Exclusive SQL bound using the same local calendar as the tax engine.
+ * Find the first instant in the next year, including zones where midnight skips.
+ */
+export function afterLedgerYear(throughYear: string, timeZone: string | undefined): Date {
+  if (!timeZone || !validLedgerPeriod({ throughYear, timeZone }))
+    throw new Error('Invalid ledger cutoff');
+  const year = Number(throughYear);
+  const jan1 = Date.UTC(year + 1, 0, 1);
+  let low = jan1 - 86_400_000;
+  let high = jan1 + 86_400_000;
+  while (low + 1 < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (localDate(new Date(mid).toISOString(), timeZone).year <= year) low = mid;
+    else high = mid;
+  }
+  return new Date(high);
+}

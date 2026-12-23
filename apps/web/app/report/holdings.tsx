@@ -7,7 +7,7 @@ export function Holdings({
   calc,
   lang,
 }: {
-  calc: Pick<Calculation, 'holdings' | 'reportingCurrency'>;
+  calc: Pick<Calculation, 'holdings' | 'reportingCurrency' | 'taxYear' | 'timeZone'>;
   lang: Lang;
 }) {
   const { report: tr, tx } = t(lang);
@@ -38,7 +38,12 @@ export function Holdings({
                         prefetch={false}
                         href={{
                           pathname: '/transactions',
-                          query: { asset: h.asset, ...(h.accountId && { wallet: h.accountId }) },
+                          query: {
+                            asset: h.asset,
+                            ...(h.accountId && { wallet: h.accountId }),
+                            throughYear: String(calc.taxYear),
+                            timeZone: calc.timeZone,
+                          },
                         }}
                         aria-label={tx.assetHistory(h.asset, h.accountId ?? undefined)}
                       >

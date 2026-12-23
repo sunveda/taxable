@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   addYears,
+  afterLedgerYear,
+  validLedgerPeriod,
   allocateProportionally,
   dec,
   localDate,
@@ -54,5 +56,30 @@ describe('time', () => {
       month: 2,
       day: 28,
     });
+  });
+});
+
+describe('report-year cutoff', () => {
+  it.each([
+    ['Asia/Tokyo', '2025-12-31T15:00:00.000Z'],
+    ['America/Los_Angeles', '2026-01-01T08:00:00.000Z'],
+    ['Pacific/Kiritimati', '2025-12-31T10:00:00.000Z'],
+    ['Asia/Kathmandu', '2025-12-31T18:15:00.000Z'],
+    ['Pacific/Chatham', '2025-12-31T10:15:00.000Z'],
+  ])('locates the first instant after 2025 in %s', (zone, expected) => {
+    const limit = afterLedgerYear('2025', zone);
+    expect(limit.toISOString()).toBe(expected);
+    expect(localDate(new Date(limit.getTime() - 1).toISOString(), zone).year).toBe(2025);
+    expect(localDate(expected, zone).year).toBe(2026);
+  });
+  it('requires both fields or neither and enforces reporting years', () => {
+    expect(validLedgerPeriod({})).toBe(true);
+    for (const throughYear of ['2008', '2101', '2025.0', ' 2025', ''])
+      expect(validLedgerPeriod({ throughYear, timeZone: 'UTC' })).toBe(false);
+    for (const throughYear of ['2009', '2100'])
+      expect(validLedgerPeriod({ throughYear, timeZone: 'UTC' })).toBe(true);
+    expect(validLedgerPeriod({ throughYear: '2025' })).toBe(false);
+    expect(validLedgerPeriod({ timeZone: 'UTC' })).toBe(false);
+    expect(() => afterLedgerYear('2025', undefined)).toThrow('Invalid ledger cutoff');
   });
 });

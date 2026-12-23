@@ -10,6 +10,7 @@ vi.mock('../../lib/session', () => ({
     userId: 'owner',
     lang: 'en',
     jurisdiction: 'us',
+    taxYear: 2025,
     timeZone: 'America/Los_Angeles',
   }),
 }));
@@ -119,5 +120,54 @@ it('offers a return link without downloads when the server ignores asset selecti
   );
   expect(html).toContain('does not yet support filtering by asset');
   expect(html).toContain('href="/transactions"');
+  expect(html).not.toContain('/transactions/export');
+});
+
+it('preserves the linked cutoff and its local display time across workspace changes', async () => {
+  listEvents.mockResolvedValueOnce({
+    data: [
+      {
+        id: 'last',
+        accountName: 'wallet',
+        occurredAt: '2024-12-30T23:30:00Z',
+        event: { kind: 'external_deposit', received: { asset: 'BTC', quantity: '1' } },
+      },
+    ],
+    nextCursor: 'more',
+    total: 3,
+  });
+  const period = { throughYear: '2024', timeZone: 'Asia/Tokyo' };
+  const html = renderToStaticMarkup(
+    await Transactions({ searchParams: Promise.resolve({ asset: 'BTC', ...period }) }),
+  );
+  expect(listEvents).toHaveBeenLastCalledWith(
+    'owner',
+    expect.objectContaining({ ...period, includeTotal: true }),
+  );
+  expect(html).toContain('Through December 31, 2024 (Asia/Tokyo)');
+  expect(html).toContain('Dec 31, 2024');
+  const filter = 'asset=BTC&amp;throughYear=2024&amp;timeZone=Asia%2FTokyo';
+  for (const format of ['csv', 'json'])
+    expect(html).toContain('/transactions/export?format=' + format + '&amp;' + filter);
+  expect(html).toContain('/transactions?' + filter + '&amp;cursor=more');
+  expect(html).toContain('/transactions?' + filter + '&amp;eventId=last');
+  expect(html).toMatch(/href="\/transactions\?asset=BTC"[^>]*>Show all years</);
+  expect(html).toContain('name="throughYear" value="2024"');
+});
+it('offers the current report cutoff without forwarding a previous cursor', async () => {
+  listEvents.mockResolvedValueOnce({ data: [], nextCursor: null });
+  const html = renderToStaticMarkup(
+    await Transactions({ searchParams: Promise.resolve({ asset: 'BTC', cursor: 'old' }) }),
+  );
+  expect(html).toContain(
+    'href="/transactions?asset=BTC&amp;throughYear=2025&amp;timeZone=America%2FLos_Angeles"',
+  );
+});
+it('withholds downloads when the API ignores the reporting period', async () => {
+  listEvents.mockRejectedValueOnce(new ApiError(502, 'unsupported_filter', 'Unsupported'));
+  const html = renderToStaticMarkup(
+    await Transactions({ searchParams: Promise.resolve({ throughYear: '2025', timeZone: 'UTC' }) }),
+  );
+  expect(html).toContain('does not yet support a year-end cutoff');
   expect(html).not.toContain('/transactions/export');
 });

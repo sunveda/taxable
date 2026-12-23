@@ -224,6 +224,9 @@ const ja = {
     sourceAccount: '取込元の口座',
     assetId: '資産ID',
     assetExample: '例：BTC または fiat:JPY',
+    throughYear: (year: string, zone: string) => `${year}年12月31日まで（${zone}）`,
+    showAllYears: '全期間を表示',
+    yearUnavailable: 'このサーバーでは、年末までの絞り込みはまだ利用できません。',
     assetUnavailable: 'このサーバーでは、資産別の絞り込みはまだ利用できません。',
     assetHistory: (id: string, wallet?: string) =>
       wallet ? `「${wallet}」の${id}の取引を確認` : `${id}の取引を確認`,
@@ -489,7 +492,7 @@ const ja = {
     holdings: '年末の保有',
     allWallets: '全ウォレット',
     holdingsHistory:
-      '資産を選ぶと、全期間の取引履歴が開きます。期首残高と修正内容は別途ご確認ください。',
+      '資産を選ぶと、対象年の年末までの取引履歴が開きます。期首残高と修正内容は別途ご確認ください。',
     asset: '資産',
     account: '口座',
     disposedAt: '譲渡日',
@@ -767,6 +770,9 @@ const en: Dict = {
     sourceAccount: 'Import account',
     assetId: 'Asset ID',
     assetExample: 'BTC or fiat:USD',
+    throughYear: (year: string, zone: string) => `Through December 31, ${year} (${zone})`,
+    showAllYears: 'Show all years',
+    yearUnavailable: 'This server does not yet support a year-end cutoff.',
     assetUnavailable: 'This server does not yet support filtering by asset.',
     assetHistory: (id: string, wallet?: string) =>
       wallet ? `Review ${id} transactions in ${wallet}` : `Review ${id} transactions`,
@@ -1032,7 +1038,7 @@ const en: Dict = {
     holdings: 'Holdings at year end',
     allWallets: 'All wallets',
     holdingsHistory:
-      'Select an asset to see transactions across all years. Check opening balances and corrections separately.',
+      'Select an asset to see transactions through the end of this report year. Check opening balances and corrections separately.',
     asset: 'Asset',
     account: 'Account',
     disposedAt: 'Disposed',

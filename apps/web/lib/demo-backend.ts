@@ -1,5 +1,5 @@
 import { isPublicDemo } from './public-demo';
-import { matchesLedgerFilters } from '@svdt/domain';
+import { validLedgerPeriod, matchesLedgerFilters } from '@svdt/domain';
 import { hash, randomUUID } from 'node:crypto';
 import {
   compareWarningLines,
@@ -382,13 +382,18 @@ export const demoBackend: Backend = {
     );
   },
 
-  async listEvents(userId, { limit, cursor, eventId, account, wallet, asset, kind, includeTotal }) {
+  async listEvents(
+    userId,
+    { limit, cursor, eventId, account, wallet, asset, kind, throughYear, timeZone, includeTotal },
+  ) {
+    if (!validLedgerPeriod({ throughYear, timeZone })) throw new Error('Invalid ledger cutoff');
     const s = store(userId);
     const match = eventId ? s.events.get(eventId) : undefined;
     const filters = {
       ...(account && { account }),
       ...(wallet && { wallet }),
       ...(asset && { asset }),
+      ...(throughYear && timeZone && { throughYear, timeZone }),
       ...(kind && { kind }),
     };
     const accepts = (row: EventRow) => matchesLedgerFilters(row, filters);
@@ -414,6 +419,7 @@ export const demoBackend: Backend = {
   },
 
   async exportLedger(userId, format, filters) {
+    if (filters && !validLedgerPeriod(filters)) throw new Error('Invalid ledger cutoff');
     const s = store(userId);
     const events = sortedEvents(s);
     if (filters) {

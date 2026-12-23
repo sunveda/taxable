@@ -234,3 +234,41 @@ it('filters demo history and files by movements, excluding valuation currencies'
     expect(((await selection.json()) as { events: unknown[] }).events).toHaveLength(total);
   }
 });
+
+it('applies the same local year cutoff to demo pages, event details and downloads', async () => {
+  const user = 'year-end-demo';
+  const account = 'year-end-file';
+  const csv = [
+    'timestamp,type,id,received_asset,received_quantity',
+    '2023-01-01T00:00:00Z,income,old,BTC,1',
+    '2025-12-31T15:00:00Z,income,new,BTC,1',
+  ].join('\n');
+  await demoBackend.importCsv(user, {
+    account,
+    filename: 'demo.csv',
+    content: new TextEncoder().encode(csv),
+  });
+  const filters = { account, throughYear: '2025', timeZone: 'Asia/Tokyo' };
+  const page = await demoBackend.listEvents(user, { ...filters, limit: 1, includeTotal: true });
+  expect(page).toMatchObject({
+    total: 1,
+    nextCursor: null,
+    data: [{ id: 'canonical:year-end-file:old' }],
+  });
+  expect(
+    (
+      await demoBackend.listEvents(user, {
+        ...filters,
+        limit: 1,
+        eventId: 'canonical:year-end-file:new',
+      })
+    ).data,
+  ).toEqual([]);
+  const json = await demoBackend.exportLedger(user, 'json', filters);
+  expect(await json.json()).toMatchObject({
+    filters,
+    events: [{ id: 'canonical:year-end-file:old' }],
+  });
+  const csvFile = await demoBackend.exportLedger(user, 'csv', filters);
+  expect((await csvFile.text()).trim().split('\n')).toHaveLength(2);
+});

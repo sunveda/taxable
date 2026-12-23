@@ -1,4 +1,4 @@
-import { ledgerEventKinds } from '@svdt/domain';
+import { validLedgerPeriod, ledgerEventKinds } from '@svdt/domain';
 import { ApiError } from '../../../lib/api-types';
 import { getBackend } from '../../../lib/backend';
 import { getSession } from '../../../lib/session';
@@ -9,15 +9,22 @@ export async function GET(request: Request) {
   const account = params.get('account');
   const wallet = params.get('wallet');
   const asset = params.get('asset')?.trim();
+  const throughYear = params.get('throughYear') ?? undefined;
+  const timeZone = params.get('timeZone') ?? undefined;
   const selectedKind = params.get('kind');
   const kind = ledgerEventKinds.find((value) => value === selectedKind);
   const filters =
-    params.has('kind') || params.has('account') || params.has('wallet') || params.has('asset')
+    params.has('kind') ||
+    params.has('account') ||
+    params.has('wallet') ||
+    params.has('asset') ||
+    params.has('throughYear')
       ? {
           ...(account && { account }),
           ...(wallet && { wallet }),
           ...(asset && { asset }),
           ...(kind && { kind }),
+          ...(throughYear && timeZone && { throughYear, timeZone }),
         }
       : undefined;
   const headers = { 'Cache-Control': 'private, no-store' };
@@ -27,6 +34,9 @@ export async function GET(request: Request) {
     (params.has('account') && !account) ||
     (params.has('wallet') && !wallet) ||
     (params.has('asset') && (!asset || asset.includes('\0'))) ||
+    !validLedgerPeriod({ throughYear, timeZone }) ||
+    params.getAll('throughYear').length > 1 ||
+    params.getAll('timeZone').length > 1 ||
     params.getAll('asset').length > 1 ||
     params.getAll('wallet').length > 1 ||
     params.getAll('kind').length > 1 ||

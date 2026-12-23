@@ -219,6 +219,14 @@ function httpBackend(base: string, key: string): Backend {
         'GET',
         `${u(userId)}/ledger-export${filters ? '/selection' : ''}?${q}`,
       );
+      if (filters?.throughYear && file.headers.get('X-Svdt-Through-Year-Filter') !== 'applied') {
+        void file.body?.cancel().catch(() => {});
+        throw new ApiError(
+          502,
+          'unsupported_filter',
+          'This API cannot export through a reporting year.',
+        );
+      }
       if (filters?.asset && file.headers.get('X-Svdt-Asset-Filter') !== 'applied') {
         void file.body?.cancel().catch(() => {});
         throw new ApiError(502, 'unsupported_filter', 'This API cannot export an asset selection.');
@@ -245,13 +253,15 @@ function httpBackend(base: string, key: string): Backend {
       (await call<{ data: ImportSummary[] }>('GET', `${u(userId)}/imports`)).data,
     listEvents: async (
       userId,
-      { limit, cursor, eventId, account, wallet, asset, kind, includeTotal },
+      { limit, cursor, eventId, account, wallet, asset, kind, throughYear, timeZone, includeTotal },
     ) => {
       const q = new URLSearchParams({ limit: String(limit) });
       if (includeTotal) q.set('includeTotal', 'true');
       if (account) q.set('account', account);
       if (wallet) q.set('wallet', wallet);
       if (asset) q.set('asset', asset);
+      if (throughYear) q.set('throughYear', throughYear);
+      if (timeZone) q.set('timeZone', timeZone);
       if (kind) q.set('kind', kind);
       if (cursor) q.set('cursor', cursor);
       if (eventId) {
@@ -259,6 +269,14 @@ function httpBackend(base: string, key: string): Backend {
         q.set('includeSourceRows', 'true');
       }
       const response = await request('GET', `${u(userId)}/events?${q}`);
+      if (throughYear && response.headers.get('X-Svdt-Through-Year-Filter') !== 'applied') {
+        void response.body?.cancel().catch(() => {});
+        throw new ApiError(
+          502,
+          'unsupported_filter',
+          'This API cannot list through a reporting year.',
+        );
+      }
       if (asset && response.headers.get('X-Svdt-Asset-Filter') !== 'applied') {
         void response.body?.cancel().catch(() => {});
         throw new ApiError(502, 'unsupported_filter', 'This API cannot list an asset selection.');
@@ -267,11 +285,12 @@ function httpBackend(base: string, key: string): Backend {
       if (wallet && response.headers.get('X-Svdt-Wallet-Filter') !== 'applied') delete page.total;
       // Older servers ignore unknown query parameters. Keep their page cursor usable,
       // but never show a different account, kind, or event as a match.
-      if (!eventId && !account && !wallet && !asset && !kind) return page;
+      if (!eventId && !account && !wallet && !asset && !kind && !throughYear) return page;
       const filters = {
         ...(account && { account }),
         ...(wallet && { wallet }),
         ...(asset && { asset }),
+        ...(throughYear && timeZone && { throughYear, timeZone }),
         ...(kind && { kind }),
       };
       return {
