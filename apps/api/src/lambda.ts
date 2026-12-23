@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import { Signer } from '@aws-sdk/rds-signer';
-import { createApiKey, createDatabase, migrate } from '@svdt/db';
+import { createDatabase } from '@svdt/db';
+import { operatorAction, runOperatorAction } from './operator';
 import { handle, type LambdaContext, type LambdaEvent } from 'hono/aws-lambda';
 import { createApp } from './app';
 
@@ -35,29 +36,6 @@ const database = await createDatabase(urlFor(user), {
 });
 
 const http = handle(createApp(database));
-
-/**
- * Operator actions, sent by invoking the function directly (`aws lambda invoke`), which
- * needs IAM permission. Function URL requests always carry `requestContext`, so the public
- * URL can't reach these.
- *   {"svdt": "bootstrap"}  once per new database: creates DB_USER for IAM sign-in
- *   {"svdt": "migrate"}    run by the deploy workflow
- *   {"svdt": "create-key", "name": "web", "tenant": "direct"}  the key is returned once
- */
-type AdminEvent =
-  | { svdt: 'bootstrap' }
-  | { svdt: 'migrate' }
-  | { svdt: 'create-key'; name: string; tenant?: string };
-
-function isAdminEvent(event: unknown): event is AdminEvent {
-  return (
-    typeof event === 'object' &&
-    event !== null &&
-    !('requestContext' in event) &&
-    'svdt' in event &&
-    typeof (event as { svdt: unknown }).svdt === 'string'
-  );
-}
 
 const migrations = new URL('./migrations/', import.meta.url);
 const IDENTIFIER = /^[a-z_][a-z0-9_]{0,62}$/;
@@ -99,17 +77,9 @@ async function bootstrap(): Promise<Record<string, unknown>> {
   return { bootstrapped: user };
 }
 
-async function admin(event: AdminEvent): Promise<Record<string, unknown>> {
-  if (event.svdt === 'bootstrap') return bootstrap();
-  const applied = await migrate(database, migrations);
-  if (event.svdt === 'migrate') return { applied };
-  if (event.svdt === 'create-key') {
-    if (!event.name) throw new Error('create-key needs "name"');
-    const { key } = await createApiKey(database, event.tenant ?? 'direct', event.name);
-    return { applied, key };
-  }
-  throw new Error(`Unknown action ${JSON.stringify((event as { svdt: unknown }).svdt)}`);
-}
-
-export const handler = async (event: unknown, context?: LambdaContext) =>
-  isAdminEvent(event) ? admin(event) : http(event as LambdaEvent, context);
+export const handler = async (event: unknown, context?: LambdaContext) => {
+  const action = operatorAction(event);
+  return action
+    ? runOperatorAction(action, database, migrations, bootstrap)
+    : http(event as LambdaEvent, context);
+};
