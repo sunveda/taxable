@@ -50,6 +50,7 @@ export interface ImportWarning {
   line: number | null;
   code: string;
   message: string;
+  messageJa?: string;
 }
 
 export interface ImportWarningPage {

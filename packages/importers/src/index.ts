@@ -1,5 +1,6 @@
 import { decodeText } from './text';
 import { CsvInputError, findHeaderIndex, parseCsvRecords, tableFromHeader, toTable } from './csv';
+import { bitbankBrokerageCsv, bitbankExecutionCsv } from './formats/bitbank';
 import { canonicalCsv } from './formats/canonical';
 import { coinbaseCsv } from './formats/coinbase';
 import { cryptoComCsv } from './formats/cryptocom';
@@ -43,6 +44,8 @@ export const csvImporters: readonly CsvImporter[] = [
   jpIndustryStandardCsv,
   bitflyerCsv,
   gmoCoinCsv,
+  bitbankBrokerageCsv,
+  bitbankExecutionCsv,
 ];
 
 export class UnknownFormatError extends Error {

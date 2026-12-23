@@ -82,6 +82,7 @@ const WarningSchema = z.object({
   line: z.number().int().nullable(),
   code: z.string(),
   message: z.string(),
+  messageJa: z.string().optional(),
 });
 
 export const ImportIdParams = UserIdParams.extend({

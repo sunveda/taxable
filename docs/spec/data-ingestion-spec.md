@@ -146,7 +146,9 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 | Crypto.com App Token Wallet | US | CSV | 🟡 implemented, unverified |
 | Gemini, Robinhood Crypto, Binance.US | US | CSV, then API | ⏳ |
 | GMO Coin 明細 CSV | JP | JPY spot exchange and dealer trades | 🟡 implemented, unverified |
-| bitbank, SBI VC Trade, bitTrade | JP | CSV (several may offer 業界標準フォーマット) | ⏳ |
+| bitbank brokerage (販売所 売買履歴) | JP | CSV | 🟡 implemented, unverified |
+| bitbank exchange (取引所 約定履歴) | JP | 14-column CSV, JPY spot executions | 🟡 implemented, unverified |
+| SBI VC Trade, bitTrade | JP | CSV (several may offer 業界標準フォーマット) | ⏳ |
 | Exchange API sync (Coinbase, Kraken, bitFlyer) | US/JP | Read-only API keys (ADR-0014) | ⏳ |
 | BTC, EVM (Ethereum, Base, Arbitrum, Optimism, Polygon), Solana | all | Address import via indexer | ⏳ |
 
@@ -173,6 +175,12 @@ The currency columns identify the units. A text currency code inside a quantity 
 
 For an intact Token Wallet export, the importer groups dust entries by UTC timestamp. One CRO credit and up to five distinct asset debits become one swap per debit. For several debits, the importer splits the received CRO and its stated value in proportion to the debits’ reported USD amounts, falling back to a shared native currency. The credit line carries an allocation warning and each swap links all contributing lines. Ambiguous or unallocatable groups return a warning for each row. Use complete exports for each selected date range. If someone removes a debit from a multi-asset conversion, the remaining rows can look like a valid smaller conversion because the credit carries no constituent count. A single debit needs no estimated allocation and can retain exact quantities even when the statement rounds its fiat value to zero. [Crypto.com dust conversions](https://help.crypto.com/en/articles/3701820-how-to-convert-crypto-dust-into-cro)
 
+### bitbank brokerage CSV
+
+In bitbank’s データ screen, download 販売所 → 売買履歴 → 売買. Each order records a buy or sale for yen. The importer reads the order time in Japan time and uses the account and order ID to recognize overlapping downloads. The spread is included in the price. Each imported row carries a warning because the file omits the settled yen amount. Taxable multiplies the displayed quantity by the unit price, which can differ from the account statement when the displayed quantity was rounded. [Download instructions](https://support.bitbank.cc/hc/ja/articles/360038712134) · [bitbank's column definitions](https://github.com/bitbankinc/bitbank-lab-cli/blob/288c6bcfa46a6bb1fb737cecfb5d2e2903ae0ac5/cli/tax/import-csv/brokerage-columns.ts)
+
+An identical repeated order in one file counts once. If rows disagree for the same order ID, each conflicting line receives a warning and the order is withheld from that import. Recurring purchases (定期購入) and exchange executions (取引所 約定履歴) use separate formats. Verification against a customer export is pending.
+
 ## 8. Japan-specific handling
 - **Encoding:** files may be Shift_JIS. `decodeText` tries strict UTF-8 first, then Shift_JIS. Hermes lacks Shift_JIS, so mobile uploads are decoded server-side.
 - **Missing currencies:** A nonzero quantity or fee needs its currency. If an industry-standard or bitFlyer row omits it, the importer identifies the line and column and omits the whole row. On bitFlyer, a charged fee needs 通貨1 even when the file supplies its yen value. A standalone 手数料(JPY) amount is denominated in yen.
@@ -184,3 +192,9 @@ For an intact Token Wallet export, the importer groups dust entries by UTC times
 - **GMO Coin:** Extract the statement CSV from the downloaded ZIP and select the account it belongs to. The importer checks each spot purchase or sale against the signed yen settlement. A charged order fee is recorded separately. A maker rebate reduces the yen paid on a buy or increases the yen received on a sale. Within a statement, repeated numeric execution IDs are compared separately for the exchange and dealer. Equivalent fills count once. Conflicting or malformed fills with the same ID are withheld together, and the receipt identifies the source lines. When a withheld numeric execution already has a trade in this account and venue, the upload and saved warning link to that earlier trade even if the statement or line number changed. A later replacement removes the link from the old warning. Spot rows with a separate deposit, withdrawal or transfer field are held for review. Blank and explicitly zero movement amounts are accepted. JPY deposits and withdrawals are skipped unless the row also records a crypto transfer field. Other settlement categories and inconsistent rows produce line-specific warnings. This format has been tested with synthetic statements and a published worked example. [GMO Coin export instructions](https://support.coin.z.com/hc/ja/articles/115007387148) · [Worked statement](https://cryptolinc.com/blog/gmo-coin-pl-calculation)
 - **Coincheck receipts:** For Coincheck trading accounts, the standard CSV can identify staking rewards and airdrops in 備考. The importer uses exact reward markers on positive crypto receipts from the named issuer. Lending-account staking rewards have a separate CSV. [Staking history](https://faq.coincheck.com/answer/6875ea449cb3d9ba8e3572c6/) · [Airdrop history](https://faq.coincheck.com/answer/6880b55cf8887fd2d09b45a7/)
 - **Industry standard format:** Coincheck's 業界標準フォーマット follows the JCBA reference format (2021). Other Japanese exchanges adopting it should be covered by the same importer once verified.
+
+### bitbank exchange execution CSV
+
+Choose **取引所 → 約定履歴** on bitbank’s data page. Extract the 14-column CSV from the ZIP and import it under the same Taxable account each time. The statement can mix spot fills and margin activity. Taxable imports the rows marked 現物 for yen-quoted pairs and reports the source line for unsupported rows. Individual fills on the same order retain their own execution IDs and Japan timestamps.
+
+For a spot fill, the incurred and realized fee columns describe the same yen amount. Taxable checks that they agree and records a positive fee once. A negative fee reduces the yen paid on a buy or increases the yen received on a sale. Gross consideration comes from executed quantity multiplied by execution price. The format remains unverified pending an anonymized customer export. [bitbank export instructions](https://support.bitbank.cc/hc/ja/articles/360038712134) · [Worked execution statement](https://cryptolinc.com/blog/bitbank-pl-calculation)
