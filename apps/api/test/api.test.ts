@@ -1,11 +1,12 @@
 import { z } from '@hono/zod-openapi';
 import * as db from '@svdt/db';
-import { compareUploadSummaries } from '../src/upload-comparison';
+import { compareArchiveSummaries, compareUploadSummaries } from '../src/verification-comparison';
 import { compareLedgerExports } from '../src/ledger-comparison';
 import { LedgerExport } from '../src/ledger-export';
 import { parseCsvRecords } from '@svdt/importers';
 import {
   CalculationSchema,
+  ArchiveVerification,
   UploadVerification,
   EventPageSchema,
   OverrideSchema,
@@ -1698,6 +1699,137 @@ describe('opening balance declarations', () => {
       verifyReport(old, '823625f52aacb2a81a44700ed61c93367cb58df9e779d4f961572e196508335a').payload
         .engineVersion,
     ).toBe('0.4.0');
+  });
+});
+
+describe('saved archive verification', () => {
+  const path = (user: string) => '/v1/users/' + user + '/archive-verification';
+  async function read(user: string) {
+    const res = await call('GET', path(user));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toContain('no-store');
+    expect(res.headers.get('content-disposition')).toContain('svdt-archives.json');
+    return ArchiveVerification.parse(await res.json());
+  }
+  async function seed(user: string) {
+    const root = '/v1/users/' + user;
+    const { importId } = ImportSchema.parse(await (await importCsv(user)).json());
+    const price = {
+      asset: 'ETH',
+      currency: 'USD',
+      timestamp: '2025-04-01T10:00:00Z',
+      source: 'demo',
+      unitPrice: '112.45',
+    };
+    const lot = { acquiredAt: '2023-03-01T12:00:00Z', quantity: '0.002', costBasis: '150' };
+    const opening = {
+      accountId: 'coinbase',
+      asset: 'ETH',
+      asOf: '2025-01-01T00:00:00Z',
+      lots: [lot],
+    };
+    expect(
+      (await call('POST', root + '/price-snapshots', { json: { quotes: [price] } })).status,
+    ).toBe(201);
+    expect(
+      (
+        await call('POST', root + '/opening-balances', {
+          json: { currency: 'USD', positions: [opening] },
+        })
+      ).status,
+    ).toBe(201);
+    const json = { jurisdiction: 'us', taxYear: 2025 };
+    const { provenance } = verifyReport(
+      await (await call('POST', root + '/calculations', { json })).json(),
+    );
+    expect(
+      (
+        await call('POST', root + '/calculations', {
+          json: { ...json, archiveReportId: provenance.reportId },
+        })
+      ).status,
+    ).toBe(200);
+    return { importId, price, reportId: provenance.reportId };
+  }
+  it('covers all pages, original report bytes, legacy links and user isolation', async () => {
+    const user = await newUser();
+    const empty = await read(user);
+    expect(() => compareArchiveSummaries(empty, empty)).toThrow(/at least one saved/);
+    const { price, reportId, importId } = await seed(user);
+    const original = await read(user);
+    expect(original).toMatchObject({
+      priceSnapshots: { count: 1 },
+      openingBalances: { count: 1 },
+      calculations: { count: 1 },
+    });
+    for (const value of [reportId, importId, user, 'coinbase', '112.45', 'ETH'])
+      expect(JSON.stringify(original)).not.toContain(value);
+    const other = await newUser();
+    await seed(other);
+    expect(compareArchiveSummaries(original, await read(user.toUpperCase())).match).toBe(true);
+    expect(compareArchiveSummaries(original, await read(other)).match).toBe(false);
+    for (let n = 0; n < 17; n++) {
+      expect(
+        (
+          await call('POST', '/v1/users/' + user + '/price-snapshots', {
+            json: { quotes: [{ ...price, unitPrice: String(100 + n) }] },
+          })
+        ).status,
+      ).toBe(201);
+    }
+    const expanded = await read(user);
+    expect(compareArchiveSummaries(original, expanded)).toMatchObject({
+      match: false,
+      priceSnapshots: { before: 1, after: 18, match: false },
+      openingBalances: { match: true },
+      calculations: { match: true },
+    });
+    await database.exec(
+      `UPDATE svdt.saved_calculations SET report_json=report_json||' ' WHERE user_id='${user}'`,
+    );
+    const reserialized = await read(user);
+    expect(compareArchiveSummaries(expanded, reserialized).calculations.match).toBe(false);
+    await database.exec(
+      `UPDATE svdt.saved_calculations SET source_refs=NULL WHERE user_id='${user}'`,
+    );
+    expect(compareArchiveSummaries(reserialized, await read(user)).calculations.match).toBe(false);
+    expect((await call('GET', path(user), { key: null })).status).toBe(401);
+    expect((await call('GET', path(user), { key: keyB })).status).toBe(404);
+    expect((await call('GET', path('bad'))).status).toBe(400);
+    await call('DELETE', '/v1/users/' + user);
+    expect((await call('GET', path(user))).status).toBe(404);
+  });
+  it.each([
+    ['prices', "price_snapshots SET quotes=replace(quotes::text,'112.45','112.46')::jsonb"],
+    ['opening currency', "opening_balances SET currency='JPY'"],
+    ['invalid JSON', "saved_calculations SET report_json='sensitive fixture'"],
+    [
+      'changed output',
+      "saved_calculations SET report_json=replace(report_json, 'coinbase', 'changed')",
+    ],
+    ['year', 'saved_calculations SET tax_year=2024'],
+    ['jurisdiction', "saved_calculations SET jurisdiction='jp'"],
+  ])('withholds partial results for corrupt %s', async (_, change) => {
+    const user = await newUser();
+    await seed(user);
+    await database.exec(`UPDATE svdt.${change} WHERE user_id='${user}'`);
+    const response = await call('GET', path(user));
+    expect(response.status).toBe(409);
+    expect(response.headers.get('content-disposition')).toBeNull();
+    expect(await response.json()).toEqual({
+      error: { code: 'archive_integrity', message: 'Saved archive failed verification.' },
+    });
+  });
+  it('does not accept another user’s import as a saved source reference', async () => {
+    const user = await newUser();
+    const here = await seed(user);
+    const other = await newUser();
+    const there = await seed(other);
+    await database.exec(
+      `UPDATE svdt.saved_calculations SET source_refs=replace(source_refs::text,'${here.importId}','${there.importId}')::jsonb WHERE user_id='${user}'`,
+    );
+    expect((await call('GET', path(user))).status).toBe(409);
+    expect((await read(other)).calculations.count).toBe(1);
   });
 });
 

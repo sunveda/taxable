@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
-import { compareUploadSummaries } from '../src/upload-comparison';
+import { compareUploadSummaries } from '../src/verification-comparison';
 
 const sample = {
   format: 'svdt-uploads-v1',
@@ -37,13 +37,11 @@ it('compares distinct files without printing checksums and detects same-count di
     const first = join(dir, 'first.json');
     const second = join(dir, 'second.json');
     const cli = fileURLToPath(new URL('../src/report-cli.ts', import.meta.url));
-    const run = (value: unknown) => {
+    const run = (value: unknown, command = 'compare-uploads') => {
       writeFileSync(second, JSON.stringify(value));
-      return spawnSync(
-        process.execPath,
-        ['--import', 'tsx', cli, 'compare-uploads', first, second],
-        { encoding: 'utf8' },
-      );
+      return spawnSync(process.execPath, ['--import', 'tsx', cli, command, first, second], {
+        encoding: 'utf8',
+      });
     };
     writeFileSync(first, JSON.stringify(sample));
     const identical = run(sample);
@@ -60,6 +58,33 @@ it('compares distinct files without printing checksums and detects same-count di
       status: 1,
       stdout: '',
       stderr: expect.stringMatching(/^After must be a complete svdt-uploads-v1 summary\.\s*$/),
+    });
+
+    const archive = {
+      format: 'svdt-archives-v1',
+      calculations: { count: 1, sha256: '3'.repeat(64) },
+      openingBalances: { count: 1, sha256: '4'.repeat(64) },
+      priceSnapshots: { count: 0, sha256: '5'.repeat(64) },
+    };
+    writeFileSync(first, JSON.stringify(archive));
+    const matched = run(archive, 'compare-archives');
+    expect(matched.status, matched.stderr).toBe(0);
+    expect(JSON.parse(matched.stdout).match).toBe(true);
+    const missing = run(
+      { ...archive, openingBalances: { count: 0, sha256: '6'.repeat(64) } },
+      'compare-archives',
+    );
+    expect(missing.status).toBe(2);
+    expect(JSON.parse(missing.stdout)).toEqual({
+      match: false,
+      calculations: { before: 1, after: 1, match: true },
+      priceSnapshots: { before: 0, after: 0, match: true },
+      openingBalances: { before: 1, after: 0, match: false },
+    });
+    expect(run(sample, 'compare-archives')).toMatchObject({
+      status: 1,
+      stdout: '',
+      stderr: expect.stringMatching(/^After must be a complete svdt-archives-v1 summary\.\s*$/),
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });

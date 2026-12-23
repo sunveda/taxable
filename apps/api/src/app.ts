@@ -1,3 +1,4 @@
+import { verifyArchives } from './archive-verification';
 import { hash } from 'node:crypto';
 import { ledgerExportRoute, selectionExportRoute, exportLedger } from './ledger-export';
 import { normalizeOpeningBalances } from './opening-balances';
@@ -129,6 +130,7 @@ import {
   OverrideListSchema,
   OverrideSchema,
   UploadVerification,
+  ArchiveVerification,
   UserIdParams,
   UserSchema,
 } from './schemas';
@@ -799,6 +801,34 @@ export function createApp(database: Database) {
         );
       c.header('Content-Disposition', 'attachment; filename="svdt-uploads.json"');
       return c.json(summary, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/v1/users/{userId}/archive-verification',
+      security,
+      description:
+        'Verify saved calculations, price snapshots and opening balances in one read-only snapshot. Return aggregate counts and checksums.',
+      request: { params: UserIdParams },
+      responses: {
+        200: ok(ArchiveVerification, 'Verified archive summary'),
+        400: err('Invalid user ID'),
+        401: err('Missing or invalid API key'),
+        404: err('No such user'),
+        409: err('Saved archive failed verification'),
+      },
+    }),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      const { userId } = c.req.valid('param');
+      const result = await verifyArchives(database, c.var.caller.tenantId, userId);
+      if (result === null) return c.json(noUser, 404);
+      if (result === 'invalid')
+        return c.json(errorBody('archive_integrity', 'Saved archive failed verification.'), 409);
+      c.header('Content-Disposition', 'attachment; filename="svdt-archives.json"');
+      return c.json(result, 200);
     },
   );
 
