@@ -157,6 +157,10 @@ const sampleStatement: Statement = { ...sampleMeta, lines: parseBrokerStatement(
 
 export const demoBackend: Backend = {
   mode: 'demo',
+  // Lambda can reuse the same in-memory demo ledger for unrelated visitors.
+  get readOnly() {
+    return Boolean(process.env['AWS_LAMBDA_FUNCTION_NAME']);
+  },
   async listSavedCalculations() {
     return { data: [], nextCursor: null };
   },
@@ -218,6 +222,8 @@ export const demoBackend: Backend = {
   },
 
   async importCsv(userId, { account, filename, importerId, content }) {
+    if (demoBackend.readOnly)
+      throw new ApiError(403, 'read_only_demo', 'Shared demo is read-only.');
     const s = store(userId);
     const { text, encoding } = decodeText(content);
     let parsed;
@@ -433,6 +439,8 @@ export const demoBackend: Backend = {
   },
 
   async addOverride(userId, { eventId, action, note }) {
+    if (demoBackend.readOnly)
+      throw new ApiError(403, 'read_only_demo', 'Shared demo is read-only.');
     const s = store(userId);
     const exists =
       action.type !== 'revoke' && eventId.startsWith('transfer:')

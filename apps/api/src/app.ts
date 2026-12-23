@@ -133,8 +133,8 @@ import {
 
 type Env = { Variables: { caller: Caller } };
 
-// Below what the hosting platforms accept in one request (Vercel Functions ~4.5 MB, Lambda
-// Function URLs 6 MB). Larger files need presigned uploads to S3 (sunveda/iac, taxable/).
+// Leave room for request overhead on Lambda Function URLs.
+// Larger files need presigned uploads to S3 (sunveda/iac, taxable/).
 const MAX_IMPORT_BYTES = 4 * 1024 * 1024;
 
 const errorBody = (code: string, message: string) => ({ error: { code, message } });

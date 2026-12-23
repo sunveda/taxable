@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 
 /**
- * `DATABASE_URL`, else `POSTGRES_URL` (set by the Supabase integration on Vercel).
+ * `DATABASE_URL`, else `POSTGRES_URL`.
  * Otherwise a local PGlite database under `apps/api/.data/`, created on first use.
  */
 export function databaseUrl(): { url: string; local: boolean; caCert?: string } {
