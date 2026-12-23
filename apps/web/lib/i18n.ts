@@ -222,6 +222,11 @@ const ja = {
   },
   tx: {
     sourceAccount: '取込元の口座',
+    assetId: '資産ID',
+    assetExample: '例：BTC または fiat:JPY',
+    assetUnavailable: 'このサーバーでは、資産別の絞り込みはまだ利用できません。',
+    assetHistory: (id: string, wallet?: string) =>
+      wallet ? `「${wallet}」の${id}の取引を確認` : `${id}の取引を確認`,
     wallet: '取引ウォレット',
     walletHistory: (wallet: string) => `「${wallet}」の取引を確認`,
     schema: 'JSONスキーマ',
@@ -482,6 +487,9 @@ const ja = {
     disposals: '譲渡（売却・交換・手数料支払い）',
     income: '受取（ステーキング・エアドロップ等）',
     holdings: '年末の保有',
+    allWallets: '全ウォレット',
+    holdingsHistory:
+      '資産を選ぶと、全期間の取引履歴が開きます。期首残高と修正内容は別途ご確認ください。',
     asset: '資産',
     account: '口座',
     disposedAt: '譲渡日',
@@ -757,6 +765,11 @@ const en: Dict = {
   },
   tx: {
     sourceAccount: 'Import account',
+    assetId: 'Asset ID',
+    assetExample: 'BTC or fiat:USD',
+    assetUnavailable: 'This server does not yet support filtering by asset.',
+    assetHistory: (id: string, wallet?: string) =>
+      wallet ? `Review ${id} transactions in ${wallet}` : `Review ${id} transactions`,
     wallet: 'Transaction wallet',
     walletHistory: (wallet: string) => `Review transactions for ${wallet}`,
     schema: 'JSON schema',
@@ -1017,6 +1030,9 @@ const en: Dict = {
     disposals: 'Disposals (sales, swaps, fees paid in crypto)',
     income: 'Crypto received (staking, airdrops, …)',
     holdings: 'Holdings at year end',
+    allWallets: 'All wallets',
+    holdingsHistory:
+      'Select an asset to see transactions across all years. Check opening balances and corrections separately.',
     asset: 'Asset',
     account: 'Account',
     disposedAt: 'Disposed',

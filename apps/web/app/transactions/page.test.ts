@@ -89,3 +89,35 @@ it('returns from an event to the selected transaction wallet', async () => {
     /href="\/transactions\?wallet=A\+%26\+B"[^>]*>Back to filtered transactions</,
   );
 });
+
+it('keeps a qualified asset ID across listing, full selection downloads and pagination', async () => {
+  listEvents.mockResolvedValueOnce({ data: [], nextCursor: 'later', total: 4 });
+  const html = renderToStaticMarkup(
+    await Transactions({
+      searchParams: Promise.resolve({
+        asset: ' eip155:1/erc20:0xAbC ',
+        wallet: 'hot',
+        cursor: 'earlier',
+      }),
+    }),
+  );
+  expect(listEvents).toHaveBeenLastCalledWith(
+    'owner',
+    expect.objectContaining({ asset: 'eip155:1/erc20:0xAbC', wallet: 'hot', includeTotal: true }),
+  );
+  const filter = 'wallet=hot&amp;asset=eip155%3A1%2Ferc20%3A0xAbC';
+  for (const format of ['json', 'csv'])
+    expect(html).toContain('/transactions/export?format=' + format + '&amp;' + filter + '"');
+  expect(html).toContain('/transactions?' + filter + '&amp;cursor=later');
+  expect(html).not.toContain('ledger-export-v1.schema.json');
+});
+
+it('offers a return link without downloads when the server ignores asset selection', async () => {
+  listEvents.mockRejectedValueOnce(new ApiError(502, 'unsupported_filter', 'Unsupported'));
+  const html = renderToStaticMarkup(
+    await Transactions({ searchParams: Promise.resolve({ asset: 'BTC' }) }),
+  );
+  expect(html).toContain('does not yet support filtering by asset');
+  expect(html).toContain('href="/transactions"');
+  expect(html).not.toContain('/transactions/export');
+});

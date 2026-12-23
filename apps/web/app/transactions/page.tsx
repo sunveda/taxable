@@ -27,11 +27,19 @@ export default async function Transactions({
   const cursor = first(params.cursor);
   const account = first(params.account);
   const wallet = first(params.wallet);
+  if (Array.isArray(params.asset)) notFound();
+  const assetId = params.asset?.trim();
+  if (params.asset && (!assetId || assetId.includes('\0'))) notFound();
   const selectedKind = first(params.kind);
   const kind = ledgerEventKinds.find((value) => value === selectedKind);
   if (selectedKind && !kind) notFound();
-  const filters = { ...(account && { account }), ...(wallet && { wallet }), ...(kind && { kind }) };
-  const filtered = !!(account || wallet || kind);
+  const filters = {
+    ...(account && { account }),
+    ...(wallet && { wallet }),
+    ...(assetId && { asset: assetId }),
+    ...(kind && { kind }),
+  };
+  const filtered = !!(account || wallet || assetId || kind);
   const downloadUrl = (format: 'json' | 'csv') =>
     '/transactions/export?' + new URLSearchParams({ format, ...filters });
   const listQuery = { ...filters, ...(cursor && { cursor }) };
@@ -43,6 +51,8 @@ export default async function Transactions({
       ...(eventId ? { eventId } : cursor ? { cursor } : {}),
     })
     .catch((error: unknown) => {
+      if (assetId && error instanceof ApiError && error.code === 'unsupported_filter')
+        return 'unsupported' as const;
       // The events API also uses invalid_request for unrelated validation errors.
       if (
         cursor &&
@@ -55,6 +65,14 @@ export default async function Transactions({
         return null;
       throw error;
     });
+  if (page === 'unsupported')
+    return (
+      <>
+        <h1>{tr.title}</h1>
+        <p className="notice warn">{tr.assetUnavailable}</p>
+        <Link href="/transactions">{tr.clearFilters}</Link>
+      </>
+    );
   const tz = resolveTimeZone(getRulePack(session.jurisdiction), session.timeZone);
 
   return (
@@ -94,6 +112,16 @@ export default async function Transactions({
           <label>
             {tr.wallet}
             <input name="wallet" defaultValue={wallet} />
+          </label>
+          <label>
+            {tr.assetId}
+            <input
+              name="asset"
+              defaultValue={assetId}
+              placeholder={tr.assetExample}
+              autoCapitalize="off"
+              spellCheck={false}
+            />
           </label>
           <label>
             {tr.type}

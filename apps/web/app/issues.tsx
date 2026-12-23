@@ -161,7 +161,33 @@ function IssueItem({
           </CorrectionForm>
         ) : null}
 
-        {!readOnly && eventId ? (
+        {issue.kind === 'negative_balance' ? (
+          <p className="row small" style={{ marginTop: 8 }}>
+            {issue.asset && (
+              <Link
+                prefetch={false}
+                href={{
+                  pathname: '/transactions',
+                  query: {
+                    asset: issue.asset,
+                    ...(issue.params['accountId'] && { wallet: issue.params['accountId'] }),
+                  },
+                }}
+              >
+                {tr.tx.assetHistory(issue.asset, issue.params['accountId'])}
+              </Link>
+            )}
+            {issue.params['accountId'] && (
+              <Link
+                prefetch={false}
+                href={{ pathname: '/transactions', query: { wallet: issue.params['accountId'] } }}
+              >
+                {tr.tx.walletHistory(issue.params['accountId'])}
+              </Link>
+            )}
+            {!readOnly && <Link href="/import">{tr.fixes.importHistory} →</Link>}
+          </p>
+        ) : !readOnly && eventId ? (
           <ManualFix issue={issue} eventId={eventId} lang={lang} currency={currency} />
         ) : null}
       </div>
@@ -249,23 +275,6 @@ function ManualFix({
             </label>
           </CorrectionForm>
         </details>
-      );
-    case 'negative_balance':
-      return (
-        <p className="small" style={{ marginTop: 8 }}>
-          {issue.params['accountId'] && (
-            <>
-              <Link
-                prefetch={false}
-                href={{ pathname: '/transactions', query: { wallet: issue.params['accountId'] } }}
-              >
-                {tr.tx.walletHistory(issue.params['accountId'])}
-              </Link>
-              {' · '}
-            </>
-          )}
-          <Link href="/import">{tr.fixes.importHistory} →</Link>
-        </p>
       );
     default:
       return null;

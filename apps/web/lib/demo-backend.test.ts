@@ -202,3 +202,35 @@ it('links a rejected GMO execution to the older demo trade until it is replaced'
   await upload(fill);
   expect((await read()).data[0]).not.toHaveProperty('previousEventIds');
 });
+
+it('filters demo history and files by movements, excluding valuation currencies', async () => {
+  const user = 'demo-asset-filter';
+  const account = 'asset-file';
+  const csv = [
+    'timestamp,type,id,sent_asset,sent_quantity,received_asset,received_quantity,fee_asset,fee_quantity,value,value_currency',
+    '2025-01-01T00:00:00Z,trade,a,ETH,1,BTC,1,SOL,0.01,80,USD',
+    '2025-01-02T00:00:00Z,income,b,,,SOL,1,,,50,USD',
+    '2025-01-03T00:00:00Z,fee,c,,,,,SOL,1,,',
+  ].join('\n');
+  await demoBackend.importCsv(user, {
+    account,
+    filename: 'demo.csv',
+    content: new TextEncoder().encode(csv),
+  });
+  for (const [asset, total] of [
+    ['fiat:USD', 0],
+    ['SOL', 3],
+    ['BTC', 1],
+    ['ETH', 1],
+  ] as const) {
+    const page = await demoBackend.listEvents(user, {
+      account,
+      asset,
+      limit: 1,
+      includeTotal: true,
+    });
+    expect(page.total).toBe(total);
+    const selection = await demoBackend.exportLedger(user, 'json', { account, asset });
+    expect(((await selection.json()) as { events: unknown[] }).events).toHaveLength(total);
+  }
+});

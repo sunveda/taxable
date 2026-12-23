@@ -355,6 +355,14 @@ function activeEventScope(tenantId: string, userId: string, filters: EventFilter
     filters.wallet === undefined
       ? undefined
       : sql`case when ${events.kind} = 'transfer' then ${filters.wallet} in (${events.payload}->>'fromAccountId', ${events.payload}->>'toAccountId') else ${events.payload}->>'accountId' = ${filters.wallet} end`,
+    filters.asset === undefined
+      ? undefined
+      : sql`${filters.asset} in (
+          ${events.payload}->>'asset',
+          ${events.payload}->'sent'->>'asset',
+          ${events.payload}->'received'->>'asset',
+          ${events.payload}->'fee'->>'asset'
+        )`,
     filters.kind === undefined ? undefined : eq(events.kind, filters.kind),
     filters.eventId === undefined ? undefined : eq(events.id, filters.eventId),
   );

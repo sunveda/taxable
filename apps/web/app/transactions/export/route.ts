@@ -8,11 +8,17 @@ export async function GET(request: Request) {
   const format = params.get('format') ?? 'json';
   const account = params.get('account');
   const wallet = params.get('wallet');
+  const asset = params.get('asset')?.trim();
   const selectedKind = params.get('kind');
   const kind = ledgerEventKinds.find((value) => value === selectedKind);
   const filters =
-    params.has('kind') || params.has('account') || params.has('wallet')
-      ? { ...(account && { account }), ...(wallet && { wallet }), ...(kind && { kind }) }
+    params.has('kind') || params.has('account') || params.has('wallet') || params.has('asset')
+      ? {
+          ...(account && { account }),
+          ...(wallet && { wallet }),
+          ...(asset && { asset }),
+          ...(kind && { kind }),
+        }
       : undefined;
   const headers = { 'Cache-Control': 'private, no-store' };
   if (format !== 'json' && format !== 'csv') return new Response(null, { status: 400, headers });
@@ -20,6 +26,8 @@ export async function GET(request: Request) {
     (params.has('kind') && !kind) ||
     (params.has('account') && !account) ||
     (params.has('wallet') && !wallet) ||
+    (params.has('asset') && (!asset || asset.includes('\0'))) ||
+    params.getAll('asset').length > 1 ||
     params.getAll('wallet').length > 1 ||
     params.getAll('kind').length > 1 ||
     params.getAll('account').length > 1

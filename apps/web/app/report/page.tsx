@@ -1,3 +1,4 @@
+import { Holdings } from './holdings';
 import { AverageBasisEvidence } from './average-basis';
 import { CalculationInputLinks } from '../calculation-input-links';
 import { brokerCopy } from '../broker-statements/copy';
@@ -467,42 +468,6 @@ function Income({ calc, lang }: { calc: Calculation; lang: Lang }) {
                   <td>
                     <SourceLinks id={i.eventId} />
                   </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
-  );
-}
-
-function Holdings({ calc, lang }: { calc: Calculation; lang: Lang }) {
-  const tr = t(lang).report;
-  const cur = calc.reportingCurrency;
-  return (
-    <section className="card">
-      <h2>{tr.holdings}</h2>
-      {calc.holdings.length === 0 ? (
-        <p className="empty">{tr.none}</p>
-      ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{tr.asset}</th>
-                <th>{tr.account}</th>
-                <th className="num">{tr.quantity}</th>
-                <th className="num">{tr.costBasis}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {calc.holdings.map((h) => (
-                <tr key={`${h.asset}:${h.accountId ?? '*'}`}>
-                  <td>{asset(h.asset)}</td>
-                  <td>{h.accountId ?? '—'}</td>
-                  <td className="num">{qty(h.quantity)}</td>
-                  <td className="num">{money(h.costBasis, cur)}</td>
                 </tr>
               ))}
             </tbody>

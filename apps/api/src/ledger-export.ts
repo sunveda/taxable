@@ -116,20 +116,20 @@ export const ledgerExportRoute = createRoute({
   },
 });
 
-const selectionFilters = EventsQuery.pick({ account: true, wallet: true, kind: true });
+const selectionFilters = EventsQuery.pick({ account: true, wallet: true, asset: true, kind: true });
 export const selectionExportRoute = createRoute({
   method: 'get',
   path: '/v1/users/{userId}/ledger-export/selection',
   security: [{ ApiKey: [] }],
   description:
-    'Download all matching normalized transactions in ledger order. Filter by source account, transaction wallet, event kind, or any combination. JSON identifies the selection and includes references to the original imports.',
+    'Download all matching normalized transactions in ledger order. Filter by source account, transaction wallet, asset ID, event kind, or any combination. JSON identifies the selection and includes references to the original imports.',
   request: {
     params: UserIdParams,
     query: selectionFilters
       .extend({ format: z.enum(['json', 'csv']).default('json') })
       .refine(
-        ({ account, wallet, kind }) => !!(account || wallet || kind),
-        'Select a source account, wallet, or event kind.',
+        ({ account, wallet, asset, kind }) => !!(account || wallet || asset || kind),
+        'Select a source account, wallet, asset ID, or event kind.',
       ),
   },
   responses: {
