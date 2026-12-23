@@ -1,3 +1,8 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { digest } from '../src/report-provenance';
 import { hash } from 'node:crypto';
 import { correctionSchedule } from '@svdt/importers/accountant-csv';
@@ -5,7 +10,7 @@ import { fingerprintReport } from '@svdt/tax-engine/report-provenance';
 import { describe, expect, it } from 'vitest';
 import { checkCorrectionSource, checkReportCorrections } from '../src/report-corrections';
 
-function verify(payload: Parameters<typeof correctionSchedule>[0]) {
+function verify<T extends Parameters<typeof correctionSchedule>[0]>(payload: T) {
   const inputs = {
     ledger: [],
     overrides: [],
@@ -18,8 +23,14 @@ function verify(payload: Parameters<typeof correctionSchedule>[0]) {
   const csv = correctionSchedule(payload);
   return {
     csv,
-    check: (text = csv, id = provenance.reportId) =>
-      checkReportCorrections({ ...payload, provenance }, Buffer.from(text), id),
+    report: { ...payload, provenance },
+    check: (text = csv, id = provenance.reportId, sourceIndex?: string | null) =>
+      checkReportCorrections(
+        { ...payload, provenance },
+        Buffer.from(text),
+        id,
+        sourceIndex == null ? sourceIndex : Buffer.from(sourceIndex),
+      ),
   };
 }
 const outcome = { overrideId: 'ov-1', eventId: 'trade', status: 'revoked' };
@@ -110,10 +121,17 @@ it('verifies the selected correction, archived source and physical CSV rows toge
   expect(check('direct')).toMatchObject({
     eventId: 'receive',
     correctionId: 'direct',
+    correctionEventId: 'receive',
+    sourceRole: 'direct',
     recordStartLines: [2],
     importerId: evidence.importerId,
   });
-  expect(check('pair-fix')).toMatchObject({ correctionId: 'pair-fix' });
+  expect(check('pair-fix')).toMatchObject({
+    correctionId: 'pair-fix',
+    eventId: 'receive',
+    correctionEventId: 'pair',
+    sourceRole: 'deposit',
+  });
   const sentRow = '2025-02-01T10:00:00Z,withdrawal,USD,50,,,tx';
   const sentCsv = Buffer.from(header + '\n' + sentRow);
   const withdrawal = {
@@ -125,6 +143,8 @@ it('verifies the selected correction, archived source and physical CSV rows toge
   };
   expect(check('pair-fix', withdrawal, digest(withdrawal), sentCsv)).toMatchObject({
     eventId: 'send',
+    correctionEventId: 'pair',
+    sourceRole: 'withdrawal',
   });
   expect(() => check('direct', withdrawal)).toThrow('does not link');
   for (const correction of ['', 'outside-year', 'unknown'])
@@ -148,3 +168,77 @@ it('verifies the selected correction, archived source and physical CSV rows toge
     ),
   ).toThrow('output hash');
 });
+
+it('checks correction-source CSV bytes against links in the verified calculation', () => {
+  const archive = {
+    overrides: [outcome],
+    correctionHistory: [{ ...entry, eventId: 'trade' }],
+    transferMatches: [{ transferId: 'trade', depositId: 'receive', withdrawalId: 'send' }],
+    correctionSourceEventIds: ['send', 'receive'],
+  };
+  const { check } = verify(archive);
+  const header = '\uFEFFoverrideId,eventId,sourceEventId,sourceRole\r\n';
+  const send = 'ov-1,trade,send,withdrawal\r\n',
+    receive = 'ov-1,trade,receive,deposit\r\n';
+  const csv = header + send + receive;
+  expect(check(undefined, undefined, csv)).toMatchObject({
+    outcomesCompared: 1,
+    sourceLinksCompared: 2,
+  });
+  expect(check()).not.toHaveProperty('sourceLinksCompared');
+  expect(() => check(undefined, undefined, null)).toThrow('missing correction-sources.csv');
+  expect(verify({ overrides: [] }).check(undefined, undefined, null)).toMatchObject({
+    outcomesCompared: 0,
+    sourceLinksCompared: 0,
+  });
+  for (const changed of [
+    header + send,
+    header + receive + send,
+    csv + send,
+    csv.replace('withdrawal', 'direct'),
+  ])
+    expect(() => check(undefined, undefined, changed)).toThrow('correction source CSV differs');
+  expect(() => check(undefined, 'another report', csv)).toThrow('expected ID');
+  expect(() => verify({ overrides: [] }).check(undefined, undefined, header)).toThrow(
+    'lacks archived',
+  );
+});
+
+it('requires the source index for package checks while still accepting the legacy schedule command', () => {
+  const { report, csv } = verify({
+    overrides: [outcome],
+    correctionHistory: [{ ...entry, eventId: 'trade' }],
+    correctionSourceEventIds: ['trade'],
+    transferMatches: [],
+  });
+  const dir = mkdtempSync(join(tmpdir(), 'correction package '));
+  const cli = fileURLToPath(new URL('../src/report-cli.ts', import.meta.url));
+  const run = (...args: string[]) =>
+    spawnSync(process.execPath, ['--import', 'tsx', cli, 'check-report-corrections', ...args], {
+      encoding: 'utf8',
+      env: { ...process.env, INIT_CWD: dir },
+    });
+  try {
+    const id = report.provenance.reportId;
+    writeFileSync(join(dir, 'calculation.json'), JSON.stringify(report));
+    writeFileSync(join(dir, 'overrides.csv'), csv);
+    const missing = run('.', id);
+    expect(missing.status).toBe(1);
+    expect(missing.stderr).toContain('missing correction-sources.csv');
+    writeFileSync(
+      join(dir, 'correction-sources.csv'),
+      '\uFEFFoverrideId,eventId,sourceEventId,sourceRole\r\nov-1,trade,trade,direct\r\n',
+    );
+    const checked = run('.', id);
+    expect(checked.status, checked.stderr).toBe(0);
+    expect(JSON.parse(checked.stdout)).toMatchObject({
+      sourceLinksCompared: 1,
+      outcomesCompared: 1,
+    });
+    const legacy = run('calculation.json', 'overrides.csv', id);
+    expect(legacy.status, legacy.stderr).toBe(0);
+    expect(JSON.parse(legacy.stdout)).not.toHaveProperty('sourceLinksCompared');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 30000);

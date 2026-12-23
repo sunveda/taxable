@@ -57,6 +57,17 @@ export function accountantTable<T>(rows: readonly T[], columns: readonly (keyof 
   return '\uFEFF' + lines.join('\r\n') + '\r\n';
 }
 
+export function correctionSourceSchedule(
+  rows: readonly {
+    overrideId: string;
+    eventId: string;
+    sourceEventId: string;
+    sourceRole: string;
+  }[],
+) {
+  return accountantTable(rows, ['overrideId', 'eventId', 'sourceEventId', 'sourceRole']);
+}
+
 type CorrectionReport = {
   overrides: readonly {
     overrideId: string;
