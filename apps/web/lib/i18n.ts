@@ -222,6 +222,11 @@ const ja = {
   },
   tx: {
     sourceAccount: '取込元の口座',
+    assetId: '資産ID',
+    assetExample: '例：BTC または fiat:JPY',
+    assetUnavailable: 'このサーバーでは、資産別の絞り込みはまだ利用できません。',
+    assetHistory: (id: string, wallet?: string) =>
+      wallet ? `「${wallet}」の${id}の取引を確認` : `${id}の取引を確認`,
     wallet: '取引ウォレット',
     walletHistory: (wallet: string) => `「${wallet}」の取引を確認`,
     schema: 'JSONスキーマ',
@@ -757,6 +762,11 @@ const en: Dict = {
   },
   tx: {
     sourceAccount: 'Import account',
+    assetId: 'Asset ID',
+    assetExample: 'BTC or fiat:USD',
+    assetUnavailable: 'This server does not yet support filtering by asset.',
+    assetHistory: (id: string, wallet?: string) =>
+      wallet ? `Review ${id} transactions in ${wallet}` : `Review ${id} transactions`,
     wallet: 'Transaction wallet',
     walletHistory: (wallet: string) => `Review transactions for ${wallet}`,
     schema: 'JSON schema',

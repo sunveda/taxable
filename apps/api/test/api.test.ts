@@ -3114,6 +3114,63 @@ describe('saved calculation history', () => {
     expect(await ids()).toContain(feeId);
   });
 
+  it('matches an exact asset across legs and fees once, before pagination and export', async () => {
+    const owner = await newUser();
+    const base = '/v1/users/' + owner;
+    const header =
+      'timestamp,type,id,account,to_account,sent_asset,sent_quantity,received_asset,received_quantity,fee_asset,fee_quantity';
+    const rows = [
+      'trade,a,desk,,USD,12,BTC,1,BTC,0.01',
+      'trade,b,desk,,BTC,1,ETH,2,,',
+      'transfer,c,other,desk,BTC,1,,,,',
+      'transfer,d,desk,other,ETH,2,,,BTC,0.02',
+      'fee,e,other,,,,,,BTC,0.03',
+      'income,f,desk,,,,WBTC,2,,',
+      'deposit,g,desk,,,,BTC,2,,',
+      'withdrawal,h,desk,,BTC,1,,,,',
+      'trade,i,desk,,ETH,1,USD,12,BTC,0.01',
+    ];
+    const csv = [header, ...rows.map((row) => '2025-01-02T00:00:00Z,' + row)].join('\n');
+    await importCsv(owner, csv, 'combined');
+    await importCsv(await newUser(), csv, 'combined');
+    const page = async (query: string) => {
+      const res = await call('GET', base + '/events?includeTotal=true&asset=' + query);
+      expect(res.headers.get('X-Svdt-Asset-Filter')).toBe('applied');
+      return EventPageSchema.parse(await res.json());
+    };
+    const first = await page('BTC&limit=3');
+    expect(first.total).toBe(8);
+    const second = await page('BTC&cursor=' + encodeURIComponent(first.nextCursor!));
+    expect(second.total).toBe(8);
+    expect(second.nextCursor).toBeNull();
+    const ids = [...first.data, ...second.data].map((row) => row.id);
+    expect(ids).toEqual([...'abcdeghi'].map((id) => 'canonical:combined:' + id));
+    expect((await page('btc')).total).toBe(0);
+    expect((await page('fiat%3AUSD')).total).toBe(2);
+    expect((await page('BTC&eventId=canonical:combined:f&includeSourceRows=true')).data).toEqual(
+      [],
+    );
+    expect((await page('BTC&account=combined&wallet=desk&kind=transfer')).total).toBe(2);
+    const url = base + '/ledger-export/selection?asset=BTC';
+    const json = await call('GET', url);
+    expect(json.headers.get('X-Svdt-Asset-Filter')).toBe('applied');
+    const selection = z
+      .object({ filters: z.object({ asset: z.string() }), events: LedgerExport.shape.events })
+      .parse(await json.json());
+    expect(selection.filters).toEqual({ asset: 'BTC' });
+    expect(selection.events.map((e) => e.id)).toEqual(ids);
+    const download = await call('GET', url + '&format=csv&kind=transfer&wallet=desk');
+    expect(download.headers.get('X-Svdt-Asset-Filter')).toBe('applied');
+    expect(parseCsvRecords(await download.text())).toHaveLength(3);
+    expect((await call('GET', base + '/ledger-export?asset=BTC')).status).toBe(400);
+    expect((await call('GET', url, { key: keyB })).status).toBe(404);
+    for (const path of ['/ledger-export/selection', '/events']) {
+      for (const invalid of ['%20', '%00', 'BTC&asset=ETH']) {
+        expect((await call('GET', base + path + '?asset=' + invalid)).status).toBe(400);
+      }
+    }
+  });
+
   it('filters normalized wallet history across import sources and both ends of a transfer', async () => {
     const owner = await newUser();
     const prefix = '/v1/users/' + owner;

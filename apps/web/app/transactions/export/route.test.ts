@@ -47,3 +47,38 @@ it('keeps an older API from exposing unrelated rows or totals for a wallet selec
   expect(file.headers.has('Content-Disposition')).toBe(false);
   expect(await file.text()).not.toContain('unrelated entries');
 });
+
+it('rejects ambiguous asset requests before contacting the API', async () => {
+  const request = vi.fn();
+  vi.stubGlobal('fetch', request);
+  for (const asset of ['', '%20', '%00', 'BTC&asset=ETH']) {
+    const file = await GET(new Request('http://web.test/transactions/export?asset=' + asset));
+    expect(file.status).toBe(400);
+  }
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('requires the API to acknowledge the asset for both pages and files', async () => {
+  vi.stubEnv('SVDT_API_URL', 'http://ledger-api.test');
+  vi.stubEnv('SVDT_API_KEY', 'test');
+  const request = vi.fn<typeof fetch>();
+  vi.stubGlobal('fetch', request);
+  const list = () => getBackend().listEvents('owner', { limit: 1, asset: 'fiat:USD' });
+  request.mockResolvedValueOnce(Response.json({ data: [], total: 9, nextCursor: null }));
+  await expect(list()).rejects.toMatchObject({ code: 'unsupported_filter' });
+  const url = 'http://web.test/transactions/export?format=csv&asset=fiat%3AUSD';
+  request.mockResolvedValueOnce(new Response('all rows'));
+  expect((await GET(new Request(url))).status).toBe(502);
+  const headers = { 'X-Svdt-Asset-Filter': 'applied' };
+  request.mockResolvedValueOnce(new Response('filtered rows', { headers }));
+  const file = await GET(new Request(url));
+  expect(String(request.mock.calls.at(-1)?.[0])).toContain(
+    '/ledger-export/selection?format=csv&asset=fiat%3AUSD',
+  );
+  expect(await file.text()).toBe('filtered rows');
+  expect(file.headers.get('Content-Disposition')).toContain('transactions-selection.csv');
+  request.mockResolvedValueOnce(
+    Response.json({ data: [], total: 0, nextCursor: null }, { headers }),
+  );
+  expect((await list()).total).toBe(0);
+});

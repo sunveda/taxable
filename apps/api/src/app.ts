@@ -709,8 +709,17 @@ export function createApp(database: Database) {
     }),
     async (c) => {
       const { userId } = c.req.valid('param');
-      const { limit, cursor, eventId, includeSourceRows, includeTotal, account, wallet, kind } =
-        c.req.valid('query');
+      const {
+        limit,
+        cursor,
+        eventId,
+        includeSourceRows,
+        includeTotal,
+        account,
+        wallet,
+        asset,
+        kind,
+      } = c.req.valid('query');
       const withSource = includeSourceRows === 'true';
       if (withSource && (!eventId || cursor))
         return c.json(
@@ -723,6 +732,7 @@ export function createApp(database: Database) {
       const filters = {
         ...(account && { account }),
         ...(wallet && { wallet }),
+        ...(asset && { asset }),
         ...(kind && { kind }),
         ...(eventId && { eventId }),
       };
@@ -751,6 +761,7 @@ export function createApp(database: Database) {
       );
       if (!result) return c.json(noUser, 404);
       if (wallet) c.header('X-Svdt-Wallet-Filter', 'applied');
+      if (asset) c.header('X-Svdt-Asset-Filter', 'applied');
       const { rows, source } = result;
       const last = rows.length > limit ? rows[limit - 1] : undefined;
       if (withSource) c.header('Cache-Control', 'private, no-store');
@@ -837,7 +848,8 @@ export function createApp(database: Database) {
     if (
       c.req.query('account') !== undefined ||
       c.req.query('kind') !== undefined ||
-      c.req.query('wallet') !== undefined
+      c.req.query('wallet') !== undefined ||
+      c.req.query('asset') !== undefined
     )
       return c.json(
         errorBody('invalid_request', 'Use /ledger-export/selection for filtered downloads.'),
@@ -855,15 +867,17 @@ export function createApp(database: Database) {
 
   app.openapi(selectionExportRoute, async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    const { format, account, wallet, kind } = c.req.valid('query');
+    const { format, account, wallet, asset, kind } = c.req.valid('query');
     const { userId } = c.req.valid('param');
     const body = await exportLedger(database, c.var.caller.tenantId, userId, format, {
       ...(account && { account }),
       ...(wallet && { wallet }),
+      ...(asset && { asset }),
       ...(kind && { kind }),
     });
     if (body === null) return c.json(noUser, 404);
     if (wallet) c.header('X-Svdt-Wallet-Filter', 'applied');
+    if (asset) c.header('X-Svdt-Asset-Filter', 'applied');
     return c.body(body, 200, {
       'Content-Disposition': `attachment; filename="svdt-transactions-selection.${format}"`,
       'Content-Type': format === 'json' ? 'application/json' : 'text/csv; charset=utf-8',

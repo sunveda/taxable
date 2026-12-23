@@ -382,12 +382,13 @@ export const demoBackend: Backend = {
     );
   },
 
-  async listEvents(userId, { limit, cursor, eventId, account, wallet, kind, includeTotal }) {
+  async listEvents(userId, { limit, cursor, eventId, account, wallet, asset, kind, includeTotal }) {
     const s = store(userId);
     const match = eventId ? s.events.get(eventId) : undefined;
     const filters = {
       ...(account && { account }),
       ...(wallet && { wallet }),
+      ...(asset && { asset }),
       ...(kind && { kind }),
     };
     const accepts = (row: EventRow) => matchesLedgerFilters(row, filters);

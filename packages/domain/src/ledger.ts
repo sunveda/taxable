@@ -124,6 +124,7 @@ export const ledgerEventKinds = [
 ] as const satisfies readonly LedgerEvent['kind'][];
 
 export interface LedgerEventFilters {
+  asset?: AssetId;
   wallet?: string;
   account?: string;
   kind?: LedgerEvent['kind'];
@@ -132,12 +133,7 @@ export interface LedgerEventFilters {
 export function matchesLedgerFilters(
   row: {
     accountName: string;
-    event: {
-      kind: LedgerEvent['kind'];
-      accountId?: string;
-      fromAccountId?: string;
-      toAccountId?: string;
-    };
+    event: LedgerEvent;
   },
   filters: LedgerEventFilters,
 ): boolean {
@@ -147,7 +143,12 @@ export function matchesLedgerFilters(
       (row.event.kind === 'transfer'
         ? row.event.fromAccountId === filters.wallet || row.event.toAccountId === filters.wallet
         : row.event.accountId === filters.wallet)) &&
-    (!filters.kind || row.event.kind === filters.kind)
+    (!filters.kind || row.event.kind === filters.kind) &&
+    (filters.asset === undefined ||
+      ('asset' in row.event && row.event.asset === filters.asset) ||
+      ('sent' in row.event && row.event.sent.asset === filters.asset) ||
+      ('received' in row.event && row.event.received.asset === filters.asset) ||
+      ('fee' in row.event && row.event.fee?.asset === filters.asset))
   );
 }
 

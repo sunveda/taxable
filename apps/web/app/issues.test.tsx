@@ -154,3 +154,30 @@ it.each(['en', 'ja'] as const)(
     expect(render(lang, 'UTC', instant, quote)).toContain('name="eventId"');
   },
 );
+
+it('opens the affected asset and wallet even when fixes are read-only', () => {
+  const issue: Issue = {
+    id: 'balance',
+    kind: 'negative_balance',
+    asset: 'BTC',
+    eventIds: ['sale'],
+    taxYear: 2025,
+    message: 'Balance below zero',
+    params: { accountId: 'A & B', shortfall: '1' },
+    impact: { min: '0', max: '0' },
+    impactKnown: false,
+  };
+  const html = renderToStaticMarkup(
+    <IssueList
+      readOnly
+      issues={[issue]}
+      transferMatches={[]}
+      currency="USD"
+      timeZone="UTC"
+      lang="en"
+    />,
+  );
+  expect(html).toContain('href="/transactions?asset=BTC&amp;wallet=A+%26+B"');
+  expect(html).toContain('Review BTC transactions in A &amp; B');
+  expect(html).not.toContain('href="/import"');
+});

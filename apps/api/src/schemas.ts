@@ -153,6 +153,16 @@ export const LedgerSummarySchema = z
   .openapi('LedgerSummary');
 
 export const EventsQuery = z.object({
+  asset: z
+    .string()
+    .trim()
+    .min(1)
+    .refine((value) => !value.includes('\0'))
+    .optional()
+    .openapi({
+      description:
+        'Exact asset ID sent, received, transferred, or paid as a fee. Examples include BTC and fiat:USD.',
+    }),
   wallet: z
     .string()
     .min(1)
