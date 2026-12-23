@@ -20,6 +20,31 @@ export const inventoryTables = [
 ] as const satisfies readonly (keyof typeof schema)[];
 type Group = { count: number; sha256: string };
 type Table = (typeof inventoryTables)[number];
+type Tables = Record<Table, Group>;
+export const maxInventoryDetails = 1000;
+
+/** Use the same v1 digest framing during capture and offline verification.
+ * Callers supply normalized IDs in ascending order. No row data is needed.
+ */
+export function inventoryRollup() {
+  const groups = inventoryTables.map((name) => ({ name, count: 0, hash: createHash('sha256') }));
+  return {
+    add(id: string, tables: Tables) {
+      for (const group of groups) {
+        const row = tables[group.name];
+        group.count += row.count;
+        group.hash.update(JSON.stringify([id, row.count, row.sha256]));
+      }
+    },
+    finish() {
+      const tables = {} as Tables;
+      for (const { name, count, hash } of groups) {
+        tables[name] = { count, sha256: hash.digest('hex') };
+      }
+      return tables;
+    },
+  };
+}
 
 /** One snapshot, one tenant. Only the aggregate per table leaves PostgreSQL. */
 export async function tenantInventory(database: Database, tenantId: string) {
@@ -67,11 +92,16 @@ async function readTenantTables(tx: Tx, tenantId: string) {
 /** Verify the entire roster in one snapshot, including tenants without users.
  * The owner only counts rows. Compute all content digests as the restricted app role.
  */
-export async function databaseInventory(database: Database, expectedIds: readonly string[]) {
+export async function databaseInventory(
+  database: Database,
+  expectedIds: readonly string[],
+  detail = false,
+) {
   try {
     const ids = expectedIds.map((id) => id.toLowerCase()).sort();
     if (
       !ids.length ||
+      (detail && ids.length > maxInventoryDetails) ||
       new Set(ids).size !== ids.length ||
       ids.some((id) => !/^([0-9a-f]{8})-([0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id))
     )
@@ -95,25 +125,18 @@ export async function databaseInventory(database: Database, expectedIds: readonl
 
         await tx.execute(sql`set local role svdt_app`);
         await tx.execute(sql`set local search_path to svdt`);
-        const groups = inventoryTables.map((name) => ({
-          name,
-          count: 0,
-          hash: createHash('sha256'),
-        }));
+        const totals = inventoryRollup();
+        const byTenant: Tables[] = [];
         for (const id of ids) {
           await tx.execute(sql`select set_config('svdt.tenant_id', ${id}, true)`);
           const { tables } = await readTenantTables(tx, id);
-          for (const group of groups) {
-            const row = tables[group.name];
-            group.count += row.count;
-            group.hash.update(JSON.stringify([id, row.count, row.sha256]));
-          }
+          totals.add(id, tables);
+          if (detail) byTenant.push(tables);
         }
-        const tables = {} as Record<Table, Group>;
-        for (const { name, count, hash } of groups) {
-          if (count !== counts.get(name)) throw new Error();
-          tables[name] = { count, sha256: hash.digest('hex') };
-        }
+        const tables = totals.finish();
+        if (inventoryTables.some((name) => tables[name].count !== counts.get(name)))
+          throw new Error();
+        if (detail) return { format: 'svdt-database-detail-v1' as const, tables, byTenant };
         return { format: 'svdt-database-v1' as const, tables };
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },

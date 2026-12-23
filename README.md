@@ -162,6 +162,30 @@ Allow for a full table count plus a scan of each tenant's data. A timeout leaves
 incomplete. These checks exclude API keys, database roles, sequences, migration history and
 external storage. Verify those separately before retiring the original service.
 
+#### Locate differences without repeating the copy
+
+To see which tenants differ in those same snapshots, add `"detail": true` beside `"svdt"` in the
+private roster **before** capturing either side. Use a release that supports detailed inventories
+on both sides. Follow the database capture steps above with that file, replacing the final
+`compare-databases` command with the following command after both captures succeed.
+
+```sh
+pnpm --filter @svdt/api --silent report compare-database-details /private/roster.json /private/source.json /private/restored.json
+```
+
+The detailed format includes per-tenant counts and digests for all 12 tables, including empty
+tenants. Keep the captures private. Detailed mode supports up to 1,000 tenants to bound the
+response size. For larger rosters use the aggregate comparison and check tenants separately.
+Keep the full roster intact in either mode.
+
+The offline comparison recomputes each database total from the private roster and the saved
+details before comparing the snapshots. It accepts reordered IDs and uses the order in the
+roster supplied at comparison time. Each entry in `differences` reports a **one-based**
+`rosterPosition`, table and before/after row counts. Equal counts on a listed table mean its
+contents changed. The output omits IDs, records and digests. Exit codes are the same as for
+`compare-databases`. A missing tenant, inconsistent details or a mismatched roster makes the
+check invalid. These consistency checks cannot prove the origin of either capture.
+
 #### Check a tenant after a database copy
 
 Use the same code version on both sides. Pause writes and independently confirm the expected

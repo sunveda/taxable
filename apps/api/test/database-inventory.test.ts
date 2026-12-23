@@ -15,6 +15,7 @@ import {
 import { expect, it, vi } from 'vitest';
 import { operatorAction, runOperatorAction } from '../src/operator';
 import {
+  compareDatabaseDetails,
   compareDatabaseInventories,
   compareTenantInventories,
 } from '../src/verification-comparison';
@@ -31,11 +32,115 @@ it('requires a private operator request with an explicit, unique roster', () => 
     command([]),
     command([missing, 'bad']),
     command([missing, missing.toUpperCase()]),
+    { ...valid, detail: 'true' },
+    {
+      ...valid,
+      detail: true,
+      tenantIds: Array.from(
+        { length: 1001 },
+        (_, i) => missing.slice(0, -4) + String(i).padStart(4, '0'),
+      ),
+    },
     { ...valid, tenantId: missing },
   ]) {
     expect(() => operatorAction(invalid)).toThrow('Invalid operator action');
   }
 });
+
+it('locates differences by private roster position in the same snapshot without disclosing ids', async () => {
+  const db = await createDatabase();
+  try {
+    await migrate(db);
+    const [empty] = await db.db.select({ id: schema.tenants.id }).from(schema.tenants);
+    const a = await createTenant(db, 'a', 'private first');
+    const b = await createTenant(db, 'b', 'private second');
+    await withTenant(db, a, (tx) => createUser(tx, a, 'private-user'));
+    const ids = [b, empty!.id, a];
+    const roster = { ...command(ids), detail: true };
+    const capture = (tenantIds: string[]) =>
+      runOperatorAction(
+        operatorAction({ ...roster, tenantIds })!,
+        db,
+        new URL('../../../packages/db/migrations/', import.meta.url),
+        vi.fn(),
+      );
+    expect(operatorAction({ ...roster, requestContext: {} })).toBeNull();
+    const before = await databaseInventory(db, ids, true);
+    if (before.format !== 'svdt-database-detail-v1') throw new Error('Expected details');
+    const plain = await databaseInventory(db, ids);
+    expect(before.tables).toEqual(plain.tables);
+    expect(before.byTenant).toHaveLength(3);
+    const again = await capture(ids.map((id) => id.toUpperCase()).reverse());
+    expect(again).toEqual(before);
+    expect(compareDatabaseDetails(roster, before, again)).toMatchObject({
+      match: true,
+      differences: [],
+    });
+    await db.exec("UPDATE svdt.users SET external_ref='private-edited'");
+    await withTenant(db, b, (tx) => createUser(tx, b, 'private-new'));
+    const after = await capture(ids);
+    const result = compareDatabaseDetails(roster, before, after);
+    expect(result.match).toBe(false);
+    expect(result.differences).toEqual([
+      { rosterPosition: 1, table: 'users', before: 0, after: 1 },
+      { rosterPosition: 3, table: 'users', before: 1, after: 1 },
+    ]);
+    expect(JSON.stringify(result)).not.toMatch(/sha256|[a-f0-9]{64}/);
+    const output = JSON.stringify([before, after, result]);
+    for (const id of [...ids, 'private']) expect(output).not.toContain(id);
+    expect(() =>
+      compareDatabaseDetails({ ...roster, tenantIds: [b, missing, a] }, before, after),
+    ).toThrow(/roster/i);
+    expect(() => compareDatabaseDetails(roster, plain, after)).toThrow(/complete/);
+    expect(() =>
+      compareDatabaseDetails(roster, before, { ...before, byTenant: before.byTenant.slice(1) }),
+    ).toThrow();
+    const modified = structuredClone(before);
+    modified.byTenant[0]!.users.sha256 = '1'.repeat(64);
+    expect(() => compareDatabaseDetails(roster, modified, after)).toThrow(/Before/);
+    expect(() => compareDatabaseDetails(roster, before, modified)).toThrow(/After/);
+    expect(() => compareDatabaseInventories(before, before)).toThrow();
+    const dir = mkdtempSync(join(tmpdir(), 'svdt-private-details-'));
+    try {
+      const cli = fileURLToPath(new URL('../src/report-cli.ts', import.meta.url));
+      writeFileSync(join(dir, 'before.json'), JSON.stringify(before));
+      writeFileSync(join(dir, 'after.json'), JSON.stringify(after));
+      writeFileSync(join(dir, 'private.json'), JSON.stringify(roster));
+      const run = (file: string) =>
+        spawnSync(
+          process.execPath,
+          ['--import', 'tsx', cli, 'compare-database-details', 'private.json', 'before.json', file],
+          { encoding: 'utf8', env: { ...process.env, INIT_CWD: dir } },
+        );
+      const diff = run('after.json');
+      expect(diff.status).toBe(2);
+      expect(JSON.parse(diff.stdout)).toEqual(result);
+      expect(diff.stderr).toBe('');
+      expect(run('before.json')).toMatchObject({
+        status: 1,
+        stdout: '',
+        stderr: expect.stringMatching(/distinct/),
+      });
+      writeFileSync(
+        join(dir, 'private.json'),
+        JSON.stringify({ ...roster, tenantIds: [a, b, missing] }),
+      );
+      const wrong = run('after.json');
+      expect(wrong).toMatchObject({
+        status: 1,
+        stdout: '',
+        stderr: expect.stringMatching(/roster/),
+      });
+      for (const value of [...ids, missing, dir]) expect(wrong.stderr).not.toContain(value);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    await db.exec('ALTER TABLE svdt.users DISABLE ROW LEVEL SECURITY');
+    await expect(capture(ids)).rejects.toThrow('Database inventory unavailable');
+  } finally {
+    await db.close();
+  }
+}, 30000);
 
 it('reconciles the whole database with every tenant and fails on hidden rows', async () => {
   const db = await createDatabase();
