@@ -309,6 +309,35 @@ it('matches the deployment migration bundle exactly without applying or exposing
   }
 }, 30000);
 
+it('rejects a readable restore with missing or excessive application grants', async () => {
+  const db = await createDatabase();
+  try {
+    await migrate(db);
+    const [tenant] = await db.db.select({ id: schema.tenants.id }).from(schema.tenants);
+    const ids = [tenant!.id];
+    const original = await databaseInventory(db, ids);
+    for (const [change, repair] of [
+      ['REVOKE INSERT ON svdt.imports FROM svdt_app', 'GRANT INSERT ON svdt.imports TO svdt_app'],
+      [
+        'GRANT UPDATE (content) ON svdt.raw_blobs TO PUBLIC',
+        'REVOKE UPDATE (content) ON svdt.raw_blobs FROM PUBLIC',
+      ],
+      ['GRANT SELECT ON svdt.api_keys TO svdt_app', 'REVOKE SELECT ON svdt.api_keys FROM svdt_app'],
+    ] as const) {
+      await db.exec(change);
+      for (const detail of [false, true]) {
+        await expect(databaseInventory(db, ids, detail)).rejects.toThrow(
+          /^Database inventory unavailable$/,
+        );
+      }
+      await db.exec(repair);
+      expect(await databaseInventory(db, ids)).toEqual(original);
+    }
+  } finally {
+    await db.close();
+  }
+}, 30000);
+
 it('checks restored primary, unique and foreign keys even on empty tables', async () => {
   const db = await createDatabase();
   try {

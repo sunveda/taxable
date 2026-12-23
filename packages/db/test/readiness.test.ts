@@ -63,6 +63,36 @@ it.each([
     'revoke select on svdt.import_write_counts from svdt_app',
     'grant select on svdt.import_write_counts to svdt_app',
   ],
+  [
+    'revoke insert on svdt.import_write_counts from svdt_app',
+    'grant insert on svdt.import_write_counts to svdt_app',
+  ],
+  ['revoke update on svdt.events from svdt_app', 'grant update on svdt.events to svdt_app'],
+  [
+    'grant update (content) on svdt.raw_blobs to svdt_app',
+    'revoke update (content) on svdt.raw_blobs from svdt_app',
+  ],
+  ['grant insert on svdt.tenants to svdt_app', 'revoke insert on svdt.tenants from svdt_app'],
+  ['grant delete on svdt.users to public', 'revoke delete on svdt.users from public'],
+  ['grant truncate on svdt.accounts to svdt_app', 'revoke truncate on svdt.accounts from svdt_app'],
+  [
+    'grant select (id) on svdt.api_keys to svdt_app',
+    'revoke select (id) on svdt.api_keys from svdt_app',
+  ],
+  [
+    'grant insert on svdt.schema_migrations to svdt_app',
+    'revoke insert on svdt.schema_migrations from svdt_app',
+  ],
+  ['grant create on schema svdt to svdt_app', 'revoke create on schema svdt from svdt_app'],
+  [
+    'grant select on svdt.events to svdt_app with grant option',
+    'revoke grant option for select on svdt.events from svdt_app',
+  ],
+  [
+    'grant references (id) on svdt.users to svdt_app',
+    'revoke references (id) on svdt.users from svdt_app',
+  ],
+  ['grant trigger on svdt.imports to svdt_app', 'revoke trigger on svdt.imports from svdt_app'],
 ])('refuses broken tenant access after %s', async (change, restore) => {
   await db.exec(change);
   try {

@@ -209,6 +209,16 @@ check that the restore finished creating and validating its keys and re-enabled 
 Do this before accepting writes. These checks do not compare ordinary indexes, check constraints,
 defaults, collations, operator classes or policy definitions.
 
+Full database capture and deployment readiness check effective permissions as `svdt_app`.
+The role must be able to read all 12 mapped tables and insert into all except `tenants`.
+Only `users`, `accounts` and `events` allow updates. Neither the API key table nor the
+migration ledger allows direct reads or writes. The checks reject schema creation, direct
+deletion, truncation, triggers, references and delegation of the checked table or column
+permissions. Even a single forbidden column grant through `PUBLIC` stops verification.
+Compare the effective grants against the reviewed migrations before retrying. These are
+read-only permission checks. They do not exercise writes, check function bodies or certify
+other roles. The single-tenant digest remains a content check.
+
 Corrections replay in insertion order. A copied database can contain matching rows and still
 reuse a position on the next edit. Capture checks for duplicate positions and verifies that the
 expected identity sequence can issue a higher position without advancing it. Gaps are allowed.
@@ -322,7 +332,7 @@ and temporary files on exit.
   Use `readiness` only on a function version that includes this action. Earlier handlers can
   run migrations for unknown actions. The new probe uses a read-only transaction and returns
   `{"ready":true}` when all bundled migrations are recorded and the application role has schema
-  access, SELECT grants and active row-level security on the mapped tables. Failure categories
+  access, the expected table permissions and active row-level security on the mapped tables. Failure categories
   are `migration_bundle`, `database`, `pending_migrations` and `tenant_access`. Check both the
   Lambda invocation status and the JSON result. This probe neither reads ledger rows nor
   establishes that historical data was copied or a complete signed-in upload works.

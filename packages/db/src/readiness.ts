@@ -1,7 +1,7 @@
 import { readdir } from 'node:fs/promises';
-import { getTableName, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import type { Database } from './client';
-import * as schema from './schema';
+import { checkAppAccess } from './app-access';
 
 export type DatabaseReadiness =
   | { ready: true }
@@ -43,19 +43,8 @@ export async function databaseReadiness(
       }
       checkingRole = true;
       await tx.execute(sql`set local role svdt_app`);
-      const checks = Object.values(schema).map((table) => {
-        const name = 'svdt.' + getTableName(table);
-        return sql`(pg_catalog.row_security_active(${name}::regclass)
-          and pg_catalog.has_table_privilege(${name}::regclass, 'SELECT'))`;
-      });
-      const result = (await tx.execute(sql`
-        select current_user = 'svdt_app'
-          and pg_catalog.has_schema_privilege('svdt', 'USAGE')
-          and ${sql.join(checks, sql` and `)} as ready
-      `)) as unknown as { rows: { ready: boolean }[] };
-      return result.rows[0]?.ready === true
-        ? { ready: true }
-        : { ready: false, reason: 'tenant_access' };
+      await checkAppAccess(tx);
+      return { ready: true };
     });
   } catch {
     return { ready: false, reason: checkingRole ? 'tenant_access' : 'database' };

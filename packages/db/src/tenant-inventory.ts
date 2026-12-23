@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
 import { getTableColumns, getTableName, sql } from 'drizzle-orm';
+import { checkAppAccess } from './app-access';
 import { withTenant, type Database, type Tx } from './client';
 import * as schema from './schema';
 
@@ -332,6 +333,7 @@ export async function databaseInventory(
         await checkCorrectionOrder(tx);
 
         await tx.execute(sql`set local role svdt_app`);
+        await checkAppAccess(tx);
         await tx.execute(sql`set local search_path to svdt`);
         const totals = inventoryRollup();
         const byTenant: Tables[] = [];
