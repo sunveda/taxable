@@ -135,7 +135,8 @@ const industryRequiredColumns = [
   '減少通貨名',
   '減少数量',
 ];
-const industryColumns = new Set([...industryRequiredColumns, '手数料通貨', '手数料数量', '社名', '備考']);
+const industryColumns = new Set([...industryRequiredColumns, '手数料通貨', '手数料数量']);
+const rewardColumns = new Set([...industryColumns, '社名', '備考']);
 
 function industryReceiptIncome(
   cells: Record<string, string>,
@@ -175,7 +176,13 @@ export const jpIndustryStandardCsv: CsvImporter = {
   },
   requiredColumns: industryRequiredColumns,
   parse(table: CsvTable, ctx: ImportContext): ImportResult {
-    assertUniqueColumns(table, industryColumns, 'Japanese industry standard');
+    // Remarks are only interpreted when the report also identifies its issuer.
+    const readsRemarks = table.header.includes('社名') && table.header.includes('備考');
+    assertUniqueColumns(
+      table,
+      readsRemarks ? rewardColumns : industryColumns,
+      'Japanese industry standard',
+    );
     const events: LedgerEvent[] = [];
     const warnings: ImportWarning[] = [];
     const ids = new RowIds(`jpstd:${ctx.accountId}`);

@@ -1486,3 +1486,11 @@ describe('Japan: bitFlyer', () => {
     expect(r.warnings).toEqual([]);
   });
 });
+
+it.each(['社名', '備考'])(
+  'rejects a repeated Coincheck reward heading %s before interpreting a receipt',
+  (column) => {
+    const header = '取引日時,取引種別,増加通貨名,増加数量,減少通貨名,減少数量,社名,備考';
+    expect(() => importCsv(header + ', ' + column + ' ', { accountId: 'wallet' })).toThrow(column);
+  },
+);

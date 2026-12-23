@@ -1,6 +1,6 @@
 import { dec, fiatAsset, isFiat, type LedgerEvent } from '@svdt/domain';
 import { normalizeTicker } from '../assets';
-import type { CsvRow } from '../csv';
+import { assertUniqueColumns, extraValuesWarning, type CsvRow, type CsvTable } from '../csv';
 import type { CsvImporter, ImportWarning } from '../types';
 import { parseTimestamp } from '../values';
 
@@ -18,6 +18,84 @@ const aliases = new Map([
   ['MATIC', 'POL'],
   ['RNDR', 'RENDER'],
 ]);
+
+// The same account can have both an order and a fill with the same number.
+// Validate the whole group before accepting a copy, regardless of row order.
+function reviewRows(table: CsvTable, accountId: string, kind: 'brokerage' | 'execution') {
+  const brokerage = kind === 'brokerage';
+  const required = brokerage ? columns : executionColumns;
+  assertUniqueColumns(table, new Set<string>(required), 'bitbank');
+  const groups = new Map<string, CsvRow[]>();
+  const warnings: ImportWarning[] = [];
+  const priorEventIdsByLine = new Map<number, readonly string[]>();
+  const candidates: { eventId: string; row: CsvRow }[] = [];
+  let skipped = 0;
+  for (const row of table.rows) {
+    const id = row.cells[brokerage ? '注文ID' : '取引id'];
+    if (!id || (!brokerage && !/^\d+$/.test(id))) {
+      warnings.push({
+        line: row.line,
+        code: 'unrecognized_row',
+        message: brokerage
+          ? 'Missing bitbank order ID (注文ID).'
+          : 'Missing or invalid bitbank execution ID.',
+        messageJa: brokerage ? '注文IDが空欄です。' : '取引idには約定ごとの番号が必要です。',
+      });
+      continue;
+    }
+    const group = groups.get(id);
+    if (group) group.push(row);
+    else groups.set(id, [row]);
+  }
+  for (const [id, rows] of groups) {
+    const first = rows[0]!;
+    const eventId = `bitbank:${kind}:${encodeURIComponent(accountId)}:${encodeURIComponent(id)}`;
+    if (
+      rows.some(
+        (row) => row.hasExtraValues || required.some((col) => row.cells[col] !== first.cells[col]),
+      )
+    ) {
+      for (const { line, hasExtraValues } of rows) {
+        priorEventIdsByLine.set(line, [eventId]);
+        warnings.push(
+          hasExtraValues
+            ? {
+                ...extraValuesWarning(line),
+                messageJa: extraValuesWarning(line, 'ja').message,
+              }
+            : {
+                line,
+                code: 'unrecognized_row',
+                message: brokerage
+                  ? `Conflicting rows share bitbank order ID ${id}. Review this order on your statement.`
+                  : `Conflicting rows share bitbank execution ID ${id}.`,
+                messageJa: brokerage
+                  ? `注文ID「${id}」の行で内容が異なります。bitbankの注文履歴を確認してください。`
+                  : `取引id「${id}」が同じ行で約定内容が一致しません。`,
+              },
+        );
+      }
+      continue;
+    }
+    for (const duplicate of rows.slice(1)) {
+      warnings.push({
+        line: duplicate.line,
+        code: 'assumption',
+        message: brokerage
+          ? `Repeated bitbank order. See line ${first.line}.`
+          : `Duplicate of the execution on line ${first.line}.`,
+        messageJa: brokerage
+          ? `同じ注文が重複しています。${first.line}行目を確認してください。`
+          : `${first.line}行目と同じ約定が重複しています。`,
+      });
+      skipped++;
+    }
+    // Only unresolved rows retain a pointer to their earlier import.
+    priorEventIdsByLine.set(first.line, [eventId]);
+    candidates.push({ eventId, row: first });
+  }
+  return { warnings, priorEventIdsByLine, candidates, skipped };
+}
 
 export const bitbankBrokerageCsv: CsvImporter = {
   id: 'bitbank.brokerage.csv.v1',
@@ -37,46 +115,15 @@ export const bitbankBrokerageCsv: CsvImporter = {
   },
   parse(table, { accountId }) {
     const events: LedgerEvent[] = [];
-    const warnings: ImportWarning[] = [];
-    const orders = new Map<string, CsvRow[]>();
-    let skipped = 0;
-    for (const row of table.rows) {
-      const id = row.cells['注文ID'];
-      if (!id) {
-        warnings.push({
-          line: row.line,
-          code: 'unrecognized_row',
-          message: 'Missing bitbank order ID (注文ID).',
-          messageJa: '注文IDが空欄です。',
-        });
-        continue;
-      }
-      const group = orders.get(id);
-      if (group) group.push(row);
-      else orders.set(id, [row]);
-    }
-
-    for (const [id, rows] of orders) {
-      const { line, cells } = rows[0]!;
-      if (rows.some((row) => columns.some((column) => row.cells[column] !== cells[column]))) {
-        for (const row of rows)
-          warnings.push({
-            line: row.line,
-            code: 'unrecognized_row',
-            message: `Conflicting rows share bitbank order ID ${id}. Review this order on your statement.`,
-            messageJa: `注文ID「${id}」の行で内容が異なります。bitbankの注文履歴を確認してください。`,
-          });
-        continue;
-      }
-      for (const duplicate of rows.slice(1)) {
-        warnings.push({
-          line: duplicate.line,
-          code: 'assumption',
-          message: 'Repeated bitbank order. See line ' + line + '.',
-          messageJa: `同じ注文が重複しています。${line}行目を確認してください。`,
-        });
-        skipped++;
-      }
+    const { warnings, priorEventIdsByLine, candidates, skipped } = reviewRows(
+      table,
+      accountId,
+      'brokerage',
+    );
+    for (const {
+      eventId,
+      row: { line, cells },
+    } of candidates) {
       const side = cells['売/買'];
       if (side !== '買' && side !== '売') {
         warnings.push({
@@ -124,9 +171,10 @@ export const bitbankBrokerageCsv: CsvImporter = {
       }
       const coin = { asset, quantity: qty.toFixed() };
       const yen = { asset: fiatAsset('JPY'), quantity: qty.times(price).toFixed() };
+      priorEventIdsByLine.delete(line);
       events.push({
         kind: 'trade',
-        id: `bitbank:brokerage:${encodeURIComponent(accountId)}:${encodeURIComponent(id)}`,
+        id: eventId,
         accountId,
         timestamp,
         sourceRef: `line ${line}`,
@@ -145,6 +193,7 @@ export const bitbankBrokerageCsv: CsvImporter = {
     warnings.sort((a, b) => a.line! - b.line!);
     return {
       events,
+      priorEventIdsByLine,
       warnings,
       stats: { rows: table.rows.length, imported: events.length, skipped },
     };
@@ -190,45 +239,15 @@ export const bitbankExecutionCsv: CsvImporter = {
   },
   parse(table, { accountId }) {
     const events: LedgerEvent[] = [];
-    const warnings: ImportWarning[] = [];
-    const fills = new Map<string, CsvRow[]>();
-    let skipped = 0;
-    for (const row of table.rows) {
-      const id = row.cells['取引id'] ?? '';
-      if (!/^\d+$/.test(id)) {
-        warnings.push({
-          line: row.line,
-          code: 'unrecognized_row',
-          message: 'Missing or invalid bitbank execution ID.',
-          messageJa: '取引idには約定ごとの番号が必要です。',
-        });
-        continue;
-      }
-      const group = fills.get(id);
-      if (group) group.push(row);
-      else fills.set(id, [row]);
-    }
-    for (const [id, rows] of fills) {
-      const { cells, line } = rows[0]!;
-      if (rows.some((row) => executionColumns.some((col) => row.cells[col] !== cells[col]))) {
-        for (const row of rows)
-          warnings.push({
-            line: row.line,
-            code: 'unrecognized_row',
-            message: `Conflicting rows share bitbank execution ID ${id}.`,
-            messageJa: `取引id「${id}」が同じ行で約定内容が一致しません。`,
-          });
-        continue;
-      }
-      for (const duplicate of rows.slice(1)) {
-        warnings.push({
-          line: duplicate.line,
-          code: 'assumption',
-          message: `Duplicate of the execution on line ${line}.`,
-          messageJa: `${line}行目と同じ約定が重複しています。`,
-        });
-        skipped++;
-      }
+    const { warnings, priorEventIdsByLine, candidates, skipped } = reviewRows(
+      table,
+      accountId,
+      'execution',
+    );
+    for (const {
+      eventId,
+      row: { line, cells },
+    } of candidates) {
       const warn = (code: ImportWarning['code'], message: string, messageJa: string) =>
         warnings.push({ line, code, message, messageJa });
       if (cells['現物/信用'] !== '現物') {
@@ -310,9 +329,10 @@ export const bitbankExecutionCsv: CsvImporter = {
         asset: fiatAsset('JPY'),
         quantity: (fee.lt(0) ? settlement : gross).toFixed(),
       };
+      priorEventIdsByLine.delete(line);
       events.push({
         kind: 'trade',
-        id: `bitbank:execution:${encodeURIComponent(accountId)}:${id}`,
+        id: eventId,
         accountId,
         timestamp,
         sent: buy ? yen : coin,
@@ -324,6 +344,7 @@ export const bitbankExecutionCsv: CsvImporter = {
     warnings.sort((a, b) => a.line! - b.line!);
     return {
       events,
+      priorEventIdsByLine,
       warnings,
       stats: { rows: table.rows.length, imported: events.length, skipped },
     };

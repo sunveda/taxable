@@ -95,3 +95,21 @@ describe('bitbank 販売所 売買履歴 (synthetic examples)', () => {
     expect(() => importCsv(other, { accountId: 'bitbank' })).toThrow(UnknownFormatError);
   });
 });
+
+it('rejects ambiguous bitbank order columns even when duplicate headings have spaces', () => {
+  expect(() => importCsv(header + ', 数量 ', { accountId: 'wallet' })).toThrow(/数量/);
+});
+
+it('withholds every copy of an order with an extra populated cell and keeps the next valid order', () => {
+  const row = `100,btc,買,1,2,${date}`;
+  const result = read([row, row + ',unexpected', row.replace('100', '101') + ','], 'venue');
+  expect(result.events.map((event) => event.id)).toEqual(['bitbank:brokerage:venue:101']);
+  expect(result.stats).toEqual({ rows: 3, imported: 1, skipped: 0 });
+  expect(result.warnings.map((w) => [w.line, w.code])).toEqual([
+    [2, 'unrecognized_row'],
+    [3, 'unrecognized_row'],
+    [4, 'assumption'],
+  ]);
+  expect(result.priorEventIdsByLine?.get(2)).toEqual(['bitbank:brokerage:venue:100']);
+  expect(result.priorEventIdsByLine?.get(3)).toEqual(['bitbank:brokerage:venue:100']);
+});

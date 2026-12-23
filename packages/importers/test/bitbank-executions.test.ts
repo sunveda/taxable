@@ -101,3 +101,17 @@ describe('bitbank exchange execution statement', () => {
     );
   });
 });
+
+it('rejects repeated execution headings and withholds overflowing fills including clean copies', () => {
+  expect(() => importCsv('report\n' + header + ', 実現手数料 ', { accountId: 'venue' })).toThrow(
+    /実現手数料/,
+  );
+  const result = read([fill + ',note', fill, fill.replace(',700,', ',701,') + ','], 'venue');
+  expect(result.events.map((event) => event.id)).toEqual(['bitbank:execution:venue:701']);
+  expect(result.warnings).toMatchObject([
+    { line: 2, code: 'unrecognized_row' },
+    { line: 3, code: 'unrecognized_row' },
+  ]);
+  expect(result.priorEventIdsByLine?.get(2)).toEqual(['bitbank:execution:venue:700']);
+  expect(result.priorEventIdsByLine?.get(3)).toEqual(['bitbank:execution:venue:700']);
+});

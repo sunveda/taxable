@@ -2935,6 +2935,33 @@ describe('saved calculation history', () => {
     ]);
   });
 
+  it('keeps bitbank warning links scoped to an earlier exchange fill across changed files', async () => {
+    const user = await newUser();
+    const header =
+      '注文id,取引id,通貨ペア,現物/信用,タイプ,売/買,数量,価格,実現損益,発生手数料,実現手数料,実現利息,m/t,取引日時';
+    const fill = '101,700,sol_jpy,現物,limit,buy,1,15000,,10,10,,taker,2025-01-01 09:00:00';
+    const send = async (account: string, ...rows: string[]) => {
+      const response = await importCsv(user, [header, ...rows].join('\n'), account);
+      expect(response.status).toBe(201);
+      return ImportSchema.parse(await response.json());
+    };
+    expect((await send('venue', fill)).upserted).toBe(1);
+    const wrong = fill + ',extra';
+    expect((await send('other', wrong)).warnings[0]).not.toHaveProperty('previousEventIds');
+    const receipt = await send('venue', fill.replace(',700,', ',701,'), fill, wrong);
+    const id = 'bitbank:execution:venue:700';
+    expect(receipt.upserted).toBe(1);
+    expect(receipt.warnings).toMatchObject([
+      { line: 3, previousEventIds: [id], messageJa: expect.any(String) },
+      { line: 4, previousEventIds: [id], messageJa: expect.any(String) },
+    ]);
+    const path = `/v1/users/${user}/imports/${receipt.importId}/warnings?limit=1&offset=1`;
+    const read = async () => WarningPageSchema.parse(await (await call('GET', path)).json());
+    expect(await read()).toMatchObject({ total: 2, data: [receipt.warnings[1]] });
+    await send('venue', fill);
+    expect((await read()).data[0]).not.toHaveProperty('previousEventIds');
+  });
+
   it('links rejected GMO executions across statements only while the earlier fill survives', async () => {
     const owner = await newUser();
     const header =
