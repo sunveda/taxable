@@ -27,12 +27,19 @@ api() { pnpm --filter @svdt/api --silent "$@"; }
 unset DATABASE_CA_CERT POSTGRES_URL DATABASE_URL
 DATABASE_URL="$base/original" api migrate
 pg psql -X -1 -v ON_ERROR_STOP=1 -U postgres original < apps/api/scripts/inventory-fixture.sql
+# A newly migrated database also has an empty consumer tenant. Freeze the
+# source roster once, never derive the expected list from the restored database.
+pg psql -XAt -v ON_ERROR_STOP=1 -U postgres original -c \
+  "SELECT json_build_object('svdt', 'database-inventory', 'tenantIds', json_agg(id)) FROM svdt.tenants" > "$work/roster.json"
+DATABASE_URL="$base/original" api tenant-inventory --database "$work/roster.json" > "$work/before-all.json"
 DATABASE_URL="$base/original" api tenant-inventory "$tenant" > "$work/original.json"
 pg createdb -U postgres restored
 pg pg_dump -U postgres -Fc original | pg pg_restore -U postgres --exit-on-error -d restored
 pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c "ALTER DATABASE restored SET timezone TO 'Asia/Tokyo'"
 DATABASE_URL="$base/restored" api tenant-inventory "$tenant" > "$work/restored.json"
 api report compare-tenants "$work/original.json" "$work/restored.json" > "$work/matched.json"
+DATABASE_URL="$base/restored" api tenant-inventory --database "$work/roster.json" > "$work/after-all.json"
+api report compare-databases "$work/before-all.json" "$work/after-all.json" > "$work/all.json"
 
 # Change only the parsed broker line. Both original byte strings and all counts still match.
 pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c "UPDATE svdt.broker_statements SET lines = '[{}]'"
@@ -40,6 +47,18 @@ DATABASE_URL="$base/restored" api tenant-inventory "$tenant" > "$work/changed.js
 rc=0
 api report compare-tenants "$work/original.json" "$work/changed.json" > "$work/different.json" || rc=$?
 [[ "$rc" == 2 ]]
+DATABASE_URL="$base/restored" api tenant-inventory --database "$work/roster.json" > "$work/changed-all.json"
+rc=0
+api report compare-databases "$work/before-all.json" "$work/changed-all.json" > "$work/all-different.json" || rc=$?
+[[ "$rc" == 2 ]]
+
+# An unexpected tenant must invalidate the capture even when it has no users.
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c "INSERT INTO svdt.tenants(slug,name) VALUES ('extra','Extra')"
+rc=0
+DATABASE_URL="$base/restored" api tenant-inventory --database "$work/roster.json" > "$work/unexpected.json" 2> "$work/error" || rc=$?
+[[ "$rc" == 1 && ! -s "$work/unexpected.json" ]]
+grep -q 'Tenant inventory unavailable' "$work/error"
+
 node - "$work" <<'JS'
 const assert = require('node:assert/strict');
 const {tables,match} = require(process.argv[2] + '/matched.json');
@@ -53,5 +72,10 @@ const changed = require(process.argv[2] + '/different.json');
 assert.deepEqual(changed, { match: false, tables: {
   ...tables, brokerStatements: { before: 1, after: 1, match: false },
 }});
-console.log('PostgreSQL restore matched all 12 tables and detected a changed broker line.');
+const all = require(process.argv[2] + '/all.json');
+const different = require(process.argv[2] + '/all-different.json');
+const tenants = { before: 2, after: 2, match: true };
+assert.deepEqual(all, { match: true, tables: { ...tables, tenants } });
+assert.deepEqual(different, { match: false, tables: { ...changed.tables, tenants } });
+console.log('Restore verified across both tenants. Detected a changed broker line and rejected an unexpected empty tenant.');
 JS
