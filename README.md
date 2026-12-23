@@ -115,6 +115,20 @@ ARN after checking the account, region, function, exact version, package checksu
 runtime, handler and architecture. It rejects aliases and `$LATEST`. Confirm the release uses the
 intended database separately. The check does not validate database settings or credentials.
 
+The `aws-inventory` command below repeats the release check before invoking Lambda with the
+AWS CLI. Use SunVeda credentials and a private local directory that supports hard links.
+It accepts only a strict database or single-tenant inventory request. It sends a validated copy,
+so changing the original request during the release check cannot change the operator action.
+Keep the request, working directory and credentials private. Avoid invoking the operator directly
+with an unchecked file because the handler also accepts commands that change the database.
+
+The command checks the [invocation result](https://docs.aws.amazon.com/cli/latest/reference/lambda/invoke.html)
+for synchronous success, the executed version and absence of a function error. It validates the
+returned format and roster size for database captures. For detailed results it also verifies
+the totals against the sorted IDs. Only then does it create a new owner-only output file.
+An existing file is never replaced. An interrupted run can leave a private `.inventory-` directory.
+A successful capture still needs comparison against an independent source.
+
 #### Check every tenant after a database copy
 
 Use the same code version on both sides and stop writes during the copy. Independently verify
@@ -142,11 +156,8 @@ database, use the [verified AWS target](#verify-the-aws-inventory-target) for a 
 `database-inventory`. The following command only compares after the verified invocation succeeds.
 
 ```sh
-target="$(node apps/api/scripts/verify-inventory-version.mjs "$VERSION" "$EXPECTED_ZIP_SHA256")" &&
-  failure="$(aws lambda invoke --region ap-southeast-2 --function-name "$target" \
-    --payload fileb:///private/roster.json --cli-read-timeout 90 \
-    --query FunctionError --output text /private/restored.json)" &&
-  test "$failure" = None &&
+AWS_PROFILE=sunveda pnpm --filter @svdt/api --silent aws-inventory "$VERSION" "$EXPECTED_ZIP_SHA256" \
+  /private/roster.json /private/restored.json &&
   pnpm --filter @svdt/api --silent report compare-databases /private/source.json /private/restored.json
 ```
 
@@ -220,14 +231,16 @@ pnpm --filter @svdt/api --silent tenant-inventory "$TENANT_ID" > /private/before
 
 For an isolated AWS database, use the [verified AWS target](#verify-the-aws-inventory-target)
 for a release supporting `tenant-inventory`. The public URL cannot run operator actions.
+Save the following as `/private/tenant.json`, replacing the example with the same tenant UUID
+used for the source capture.
+
+```json
+{ "svdt": "tenant-inventory", "tenantId": "00000000-0000-4000-8000-000000000001" }
+```
 
 ```sh
-target="$(node apps/api/scripts/verify-inventory-version.mjs "$VERSION" "$EXPECTED_ZIP_SHA256")" &&
-  failure="$(aws lambda invoke --region ap-southeast-2 --function-name "$target" \
-    --cli-binary-format raw-in-base64-out --cli-read-timeout 90 \
-    --payload "{\"svdt\":\"tenant-inventory\",\"tenantId\":\"$TENANT_ID\"}" \
-    --query FunctionError --output text /private/after.json)" &&
-  test "$failure" = None &&
+AWS_PROFILE=sunveda pnpm --filter @svdt/api --silent aws-inventory "$VERSION" "$EXPECTED_ZIP_SHA256" \
+  /private/tenant.json /private/after.json &&
   pnpm --filter @svdt/api --silent report compare-tenants /private/before.json /private/after.json
 ```
 

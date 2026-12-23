@@ -20,12 +20,21 @@ export const databaseInventoryAction = z
   })
   .refine(({ detail, tenantIds }) => !detail || tenantIds.length <= maxInventoryDetails);
 
+const tenantInventoryAction = z.strictObject({
+  svdt: z.literal('tenant-inventory'),
+  tenantId: z.uuid(),
+});
+export const inventoryAction = z.discriminatedUnion('svdt', [
+  databaseInventoryAction,
+  tenantInventoryAction,
+]);
+
 const actionSchema = z.discriminatedUnion('svdt', [
   z.object({ svdt: z.literal('bootstrap') }),
   z.object({ svdt: z.literal('migrate') }),
   z.object({ svdt: z.literal('readiness') }),
   databaseInventoryAction,
-  z.strictObject({ svdt: z.literal('tenant-inventory'), tenantId: z.uuid() }),
+  tenantInventoryAction,
   z.object({
     svdt: z.literal('create-key'),
     name: z.string().trim().min(1),

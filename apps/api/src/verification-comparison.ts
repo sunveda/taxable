@@ -1,6 +1,6 @@
 import { inventoryRollup, inventoryTables, maxInventoryDetails } from '@svdt/db';
 import { z } from '@hono/zod-openapi';
-import { databaseInventoryAction } from './operator';
+import { databaseInventoryAction, type inventoryAction } from './operator';
 import { ArchiveVerification, UploadVerification, VerificationGroup } from './schemas';
 
 function parse<T extends z.ZodType>(
@@ -92,6 +92,27 @@ const detailedDatabase = z.strictObject({
   byTenant: z.array(inventory.shape.tables).min(1).max(maxInventoryDetails),
 });
 
+function verifiedDetails(input: unknown, sorted: string[], side: 'Before' | 'After') {
+  const result = parse(detailedDatabase, input, side, detailedDatabase.shape.format.value);
+  const error = new Error(`${side} details do not match the private roster and database totals.`);
+  if (result.byTenant.length !== sorted.length) throw error;
+  const totals = inventoryRollup();
+  sorted.forEach((id, i) => totals.add(id, result.byTenant[i]!));
+  const tables = totals.finish();
+  if (inventoryTables.some((name) => !compare(tables[name], result.tables[name]).match))
+    throw error;
+  return result;
+}
+
+// Capture can include an empty restored database. Only comparison requires a nonempty baseline.
+export function inventoryResponse(action: z.infer<typeof inventoryAction>, input: unknown) {
+  if (action.svdt === 'tenant-inventory') return inventory.parse(input);
+  if (action.detail) return verifiedDetails(input, [...action.tenantIds].sort(), 'After');
+  const result = database.parse(input);
+  if (result.tables.tenants.count !== action.tenantIds.length) throw new Error('Wrong roster size');
+  return result;
+}
+
 export function compareDatabaseDetails(
   rosterInput: unknown,
   beforeInput: unknown,
@@ -103,19 +124,8 @@ export function compareDatabaseDetails(
   const { tenantIds } = roster.data;
   const sorted = [...tenantIds].sort();
   const index = new Map(sorted.map((id, i) => [id, i]));
-  function verified(input: unknown, side: 'Before' | 'After') {
-    const result = parse(detailedDatabase, input, side, detailedDatabase.shape.format.value);
-    const error = new Error(`${side} details do not match the private roster and database totals.`);
-    if (result.byTenant.length !== sorted.length) throw error;
-    const totals = inventoryRollup();
-    sorted.forEach((id, i) => totals.add(id, result.byTenant[i]!));
-    const tables = totals.finish();
-    if (inventoryTables.some((name) => !compare(tables[name], result.tables[name]).match))
-      throw error;
-    return result;
-  }
-  const before = verified(beforeInput, 'Before');
-  const after = verified(afterInput, 'After');
+  const before = verifiedDetails(beforeInput, sorted, 'Before');
+  const after = verifiedDetails(afterInput, sorted, 'After');
   const overall = compareTables(before, after);
   // Keep the operator's input order, even when the captures used different roster orders.
   const differences = tenantIds.flatMap((id, position) => {
