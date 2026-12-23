@@ -1,5 +1,5 @@
 // Bundles the API into one AWS Lambda function (handler `index.handler`, Node 22, arm64).
-// Same esbuild settings as build-vercel.mjs: workspace packages ship TypeScript source, so
+// Workspace packages ship TypeScript source, so
 // bundling is what makes them runnable; PGlite (local/test only) stays out.
 // Next to the bundle: the SQL migrations (run by `{"svdt": "migrate"}`) and the Amazon RDS
 // CA for the database's region. CI zips .lambda/ and uploads it with

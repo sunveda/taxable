@@ -7,7 +7,7 @@
     ".": "./src/app.ts"
   },
   "scripts": {
-    "build": "node scripts/build-vercel.mjs",
+    "build": "node scripts/build-lambda.mjs",
     "build:lambda": "node scripts/build-lambda.mjs",
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
