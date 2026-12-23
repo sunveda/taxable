@@ -101,6 +101,8 @@ export interface Lot {
   origin: LotOrigin;
   eventId: EventId | null;
   parentLotId: string | null;
+  /** Only open individual lots have a year-end balance. Acquisition amounts stay intact. */
+  yearEnd?: { quantity: Decimal; costBasis: Decimal };
   /** Rules that set this lot's basis (e.g. trade-fee capitalisation, income basis, safe harbor). */
   ruleRefs: RuleId[];
 }

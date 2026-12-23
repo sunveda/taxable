@@ -152,6 +152,8 @@ export interface Lot {
   origin: string;
   eventId: string | null;
   parentLotId: string | null;
+  /** Only open individual lots have a year-end balance. Acquisition amounts stay intact. */
+  yearEnd?: { quantity: string; costBasis: string };
   ruleRefs: string[];
 }
 

@@ -490,6 +490,8 @@ const ja = {
     disposals: '譲渡（売却・交換・手数料支払い）',
     income: '受取（ステーキング・エアドロップ等）',
     holdings: '年末の保有',
+    openLots: (asset: string, wallet: string, count: number) =>
+      `${wallet} の ${asset} の年末残高（${count}ロット）`,
     allWallets: '全ウォレット',
     holdingsHistory:
       '資産を選ぶと、対象年の年末までの取引履歴が開きます。期首残高と修正内容は別途ご確認ください。',
@@ -1036,6 +1038,8 @@ const en: Dict = {
     disposals: 'Disposals (sales, swaps, fees paid in crypto)',
     income: 'Crypto received (staking, airdrops, …)',
     holdings: 'Holdings at year end',
+    openLots: (asset: string, wallet: string, count: number) =>
+      `${asset} in ${wallet} · ${count} open ${count === 1 ? 'lot' : 'lots'}`,
     allWallets: 'All wallets',
     holdingsHistory:
       'Select an asset to see transactions through the end of this report year. Check opening balances and corrections separately.',

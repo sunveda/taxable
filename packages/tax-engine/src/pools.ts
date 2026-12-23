@@ -102,6 +102,13 @@ export class LotPool implements Pool {
     return { parts, shortfall: needed };
   }
 
+  /** Called once, after the final event. Keep the exact remainder after partial uses and transfers. */
+  recordYearEndBalances(): void {
+    for (const { lot, remaining, remainingBasis } of this.lots) {
+      lot.yearEnd = { quantity: remaining, costBasis: remainingBasis };
+    }
+  }
+
   reset(): void {
     this.lots = [];
   }

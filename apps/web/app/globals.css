@@ -682,3 +682,18 @@ code {
   gap: 6px;
   align-self: center;
 }
+
+details.lot-balances summary {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.lot-balances ol {
+  margin: 0;
+  padding-left: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.lot-balances li + li {
+  margin-top: 0.75rem;
+}

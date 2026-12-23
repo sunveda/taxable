@@ -375,6 +375,17 @@ describe('accountant package', () => {
     if (calc.summary.model !== 'us_capital_gains') throw new Error('Wrong fixture');
     expect(rows(files['form-8949-ledger-lines.csv']!)).toEqual(calc.summary.form8949);
     expect(rows(files['price-suggestions.csv']!)).toEqual([]);
+    expect(rows(files['lots.csv']!)).toMatchObject([
+      { quantity: '0.02', costBasis: '1005', yearEndQuantity: '', yearEndCostBasis: '' },
+      {
+        quantity: '0.01',
+        costBasis: '502.5',
+        yearEndQuantity: '0.01',
+        yearEndCostBasis: '502.5',
+        parentLotId: calc.lots[0]!.id,
+      },
+    ]);
+    expect(files['README.txt']).toContain('yearEndQuantity');
     expect(Object.keys(files)).toHaveLength(14);
   });
   it('keeps both rounded lot allocations for one sale and their distinct disposal references', async () => {

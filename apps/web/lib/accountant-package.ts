@@ -120,6 +120,13 @@ export function accountantPackage(
     `Report ID: ${calc.provenance?.reportId ?? 'unavailable / 旧形式'}`,
     `Open issues / 要確認事項: ${calc.issues.length}`,
     '',
+    ...(calc.lots.some((lot) => lot.yearEnd)
+      ? [
+          'lots.csv records original amounts and the exact yearEndQuantity and yearEndCostBasis for open lots. Follow parentLotId to trace transfers.',
+          'lots.csv の年末保有ロットには、当初の数量と取得費に加え、年末数量（yearEndQuantity）と年末取得費（yearEndCostBasis）が記録されます。移動元は parentLotId から確認できます。',
+          '',
+        ]
+      : []),
     ...(verifiedOriginals
       ? [
           'originals/ contains the selected broker uploads as received. Match each broker-statement-<ID>.csv to its statement ID.',
@@ -353,18 +360,27 @@ export function accountantPackage(
       'ruleRefs',
     ]),
     'holdings.csv': table(calc.holdings, ['asset', 'accountId', 'method', 'quantity', 'costBasis']),
-    'lots.csv': table(calc.lots, [
-      'id',
-      'eventId',
-      'parentLotId',
-      'accountId',
-      'asset',
-      'acquiredAt',
-      'origin',
-      'quantity',
-      'costBasis',
-      'ruleRefs',
-    ]),
+    'lots.csv': table(
+      calc.lots.map((lot) => ({
+        ...lot,
+        yearEndQuantity: lot.yearEnd?.quantity,
+        yearEndCostBasis: lot.yearEnd?.costBasis,
+      })),
+      [
+        'id',
+        'eventId',
+        'parentLotId',
+        'accountId',
+        'asset',
+        'acquiredAt',
+        'origin',
+        'quantity',
+        'costBasis',
+        'ruleRefs',
+        'yearEndQuantity',
+        'yearEndCostBasis',
+      ],
+    ),
     'price-suggestions.csv': table(
       calc.issues.flatMap(({ id, suggestedResolution }) => {
         if (suggestedResolution?.override.action.type !== 'set_unit_price') return [];

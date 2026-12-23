@@ -74,6 +74,10 @@ Each event gets a **taxable meaning** from a closed set:
   rule pack decides *what it means for tax*.
 - **Unknowns are never silently dropped.** They become fix-queue issues.
 
+### Year-end balances by lot
+
+Engine 0.9.0 records `yearEnd.quantity` and `yearEnd.costBasis` on each lot still open in a FIFO, LIFO or HIFO pool after the last event through the report year. Both are exact decimal strings in the JSON response. The top-level lot quantities and costs still describe their original acquisition or transfer. A partial transfer can leave balances on both the source and destination lots. Fully consumed lots, lots replaced by opening positions and average-cost pools have no individual year-end fields. Older reports retain their original format.
+
 ## 4. Transfer matching
 
 - Matches `out` on account A with `in` on account B for the same asset within a configurable

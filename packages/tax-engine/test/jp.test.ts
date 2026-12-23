@@ -341,3 +341,21 @@ describe('JP: tax year and supported years', () => {
     );
   });
 });
+
+it.each(['TOTAL_AVERAGE', 'MOVING_AVERAGE'] as const)(
+  'does not assign a pooled %s balance to individual purchases',
+  (method) => {
+    const r = calculate({
+      rulePack: jp,
+      taxYear: 2025,
+      methods: { default: method },
+      events: [
+        buy('2025-04-01T15:00:00Z', 'a', amt('2', 'ETH'), jpy('40000')),
+        sell('2025-05-01T15:00:00Z', 'a', amt('1', 'ETH'), jpy('30000')),
+      ],
+    });
+    expect(r.holdings).toHaveLength(1);
+    expect(r.lots.length).toBeGreaterThan(0);
+    expect(r.lots.every((l) => l.yearEnd === undefined)).toBe(true);
+  },
+);

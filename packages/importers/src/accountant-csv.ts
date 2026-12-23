@@ -16,6 +16,8 @@ const amounts = new Set([
   'proceedsDifference',
   'basisDifference',
   'adjustment',
+  'yearEndQuantity',
+  'yearEndCostBasis',
   'openingQuantity',
   'openingCost',
   'acquiredQuantity',

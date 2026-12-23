@@ -24,7 +24,7 @@
       "term": "short"
     }
   ],
-  "engineVersion": "0.8.3",
+  "engineVersion": "0.9.0",
   "expenses": [],
   "holdings": [
     {
@@ -90,7 +90,11 @@
       "origin": "transfer",
       "parentLotId": "canonical:coinbase:t1#0",
       "quantity": "0.01",
-      "ruleRefs": ["us.trade_fee"]
+      "ruleRefs": ["us.trade_fee"],
+      "yearEnd": {
+        "costBasis": "502.5",
+        "quantity": "0.01"
+      }
     }
   ],
   "methods": {
@@ -154,10 +158,10 @@
       "overrides": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "prices": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "openingPositions": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-      "settings": "4e0925745f7233dd2e58b93650144714d717eb3afc319479a7d7dd411bc1fd09",
+      "settings": "86064445769017eabd45866ec419dc7121920321edf58e05cbd5a04a0a54bd77",
       "brokerEvidence": "f56b39a67ab2aab44bc59632a7e5831c5d6fec2e4daf17d1b29ffd343a259902"
     },
-    "outputHash": "01d8b543e4b9a5569b310a376fa7f4c065387ac8ea430b8cd2799244878c5b60",
-    "reportId": "c5e76f78804cf5bf639942b5375c5d3948801f5598374b00d74ca1b5d8edbb2d"
+    "outputHash": "21afca839fadf43197f237c10dbbceffedfc4c551a72f69298c327a0d25edf4c",
+    "reportId": "63c62810dcefdca85457b7bfc36bc55707fb5425c4676989c39259fd18285ee0"
   }
 }

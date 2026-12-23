@@ -27,7 +27,7 @@ import {
 } from './effects';
 import { sortIssues } from './issues';
 import { resolveOverrides } from './overrides';
-import { createPool, TotalAveragePool, type Pool } from './pools';
+import { createPool, LotPool, TotalAveragePool, type Pool } from './pools';
 import { summarize } from './summary';
 import type {
   CalculationInput,
@@ -42,7 +42,7 @@ import type {
 } from './types';
 import { Valuer } from './valuation';
 
-export const ENGINE_VERSION = '0.8.3';
+export const ENGINE_VERSION = '0.9.0';
 
 // Colons delimit opening lot IDs. Escape percent first to keep literal escape sequences distinct.
 const openingIdPart = (value: string) => value.replaceAll('%', '%25').replaceAll(':', '%3A');
@@ -744,6 +744,7 @@ export function calculate(input: CalculationInput): CalculationResult {
     const costBasis = pool.costBasis();
     if (quantity.isZero() && costBasis.isZero()) continue;
     const accountId = scope === 'per_account' ? (key.split('\u0000')[0] ?? null) : null;
+    if (pool instanceof LotPool) pool.recordYearEndBalances();
     holdings.push({ accountId, asset: pool.asset, method: pool.method, quantity, costBasis });
   }
   holdings.sort((a, b) => cmp(a.asset, b.asset) || cmp(a.accountId ?? '', b.accountId ?? ''));
