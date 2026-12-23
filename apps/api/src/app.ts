@@ -37,6 +37,7 @@ import {
   listBrokerStatements,
   saveBrokerStatement,
   getImportSource,
+  verifyUploads,
   getUser,
   getLedgerSummary,
   countLedgerEvents,
@@ -127,6 +128,7 @@ import {
   OkSchema,
   OverrideListSchema,
   OverrideSchema,
+  UploadVerification,
   UserIdParams,
   UserSchema,
 } from './schemas';
@@ -766,6 +768,37 @@ export function createApp(database: Database) {
         },
         200,
       );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/v1/users/{userId}/upload-verification',
+      security,
+      description:
+        'Recheck stored bytes for all imports and broker statement versions. Download aggregate checksums without original files or individual receipt details.',
+      request: { params: UserIdParams },
+      responses: {
+        200: ok(UploadVerification, 'Verified upload summary'),
+        400: err('Invalid user ID'),
+        401: err('Missing or invalid API key'),
+        404: err('No such user'),
+        409: err('An original upload is missing or inconsistent'),
+      },
+    }),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      const { userId } = c.req.valid('param');
+      const summary = await verifyUploads(database, c.var.caller.tenantId, userId);
+      if (!summary) return c.json(noUser, 404);
+      if (summary === 'invalid')
+        return c.json(
+          errorBody('upload_integrity', 'An original upload is missing or inconsistent.'),
+          409,
+        );
+      c.header('Content-Disposition', 'attachment; filename="svdt-uploads.json"');
+      return c.json(summary, 200);
     },
   );
 

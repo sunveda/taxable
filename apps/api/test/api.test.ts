@@ -1,10 +1,12 @@
 import { z } from '@hono/zod-openapi';
 import * as db from '@svdt/db';
+import { compareUploadSummaries } from '../src/upload-comparison';
 import { compareLedgerExports } from '../src/ledger-comparison';
 import { LedgerExport } from '../src/ledger-export';
 import { parseCsvRecords } from '@svdt/importers';
 import {
   CalculationSchema,
+  UploadVerification,
   EventPageSchema,
   OverrideSchema,
   ImportSchema,
@@ -1697,6 +1699,130 @@ describe('opening balance declarations', () => {
         .engineVersion,
     ).toBe('0.4.0');
   });
+});
+
+describe('original upload verification', () => {
+  const path = (user: string) => '/v1/users/' + user + '/upload-verification';
+  const statement =
+    'kind,asset,quantity,date_sold,proceeds_usd,basis_usd,coverage\r\nsale,BTC,0.125,2025-02-02,125.10,,noncovered';
+  const upload = (user: string, body = statement) =>
+    call('POST', '/v1/users/' + user + '/broker-statements?account=private&taxYear=2025', { body });
+  async function read(user: string) {
+    const response = await call('GET', path(user));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('content-disposition')).toContain('svdt-uploads.json');
+    return UploadVerification.parse(await response.json());
+  }
+
+  it('verifies shared exchange files and all broker versions independently without disclosing metadata', async () => {
+    const user = await newUser();
+    const other = await newUser();
+    const empty = await read(user);
+    expect(empty).toMatchObject({ imports: { count: 0 }, brokerStatements: { count: 0 } });
+    expect(await read(other)).not.toEqual(empty);
+    const receipt = ImportSchema.parse(await (await importCsv(user)).json());
+    const one = await read(user);
+    expect(one.imports.count).toBe(1);
+    expect(one.brokerStatements).toEqual(empty.brokerStatements);
+    await importCsv(other);
+    expect(await read(user)).toEqual(one);
+    await importCsv(user);
+    const twice = await read(user);
+    expect(twice.imports.count).toBe(2);
+    expect(twice.imports.sha256).not.toBe(one.imports.sha256);
+    expect((await upload(user)).status).toBe(201);
+    const initial = await read(user);
+    expect((await upload(user)).status).toBe(200);
+    expect(await read(user)).toEqual(initial);
+    expect((await upload(user, statement.replace('125.10', '125.12'))).status).toBe(201);
+    const current = await read(user);
+    expect(current.imports).toEqual(twice.imports);
+    expect(current.brokerStatements.count).toBe(2);
+    expect(current.brokerStatements.sha256).not.toBe(initial.brokerStatements.sha256);
+    expect(compareUploadSummaries(current, await read(user.toUpperCase()))).toEqual({
+      match: true,
+      imports: { before: 2, after: 2, match: true },
+      brokerStatements: { before: 2, after: 2, match: true },
+    });
+    expect(compareUploadSummaries(initial, current)).toEqual({
+      match: false,
+      imports: { before: 2, after: 2, match: true },
+      brokerStatements: { before: 1, after: 2, match: false },
+    });
+    for (const value of [
+      user,
+      receipt.sha256,
+      receipt.importId,
+      'coinbase',
+      'history.csv',
+      'private',
+      'BTC',
+    ])
+      expect(JSON.stringify(current)).not.toContain(value);
+    expect((await call('GET', path(user), { key: null })).status).toBe(401);
+    expect((await call('GET', path(user), { key: keyB })).status).toBe(404);
+    expect((await call('GET', path('bad'))).status).toBe(400);
+    await call('DELETE', '/v1/users/' + user);
+    expect((await call('GET', path(user))).status).toBe(404);
+    expect((await read(other)).imports.count).toBe(1);
+  });
+
+  it('detects reassigned source metadata even when upload counts and original bytes stay constant', async () => {
+    const user = await newUser();
+    expect((await importCsv(user)).status).toBe(201);
+    expect((await upload(user)).status).toBe(201);
+    const before = await read(user);
+    await database.exec(`UPDATE svdt.imports SET filename='renamed.csv' WHERE user_id='${user}'`);
+    const renamed = await read(user);
+    expect(compareUploadSummaries(before, renamed)).toMatchObject({
+      match: false,
+      imports: { before: 1, after: 1, match: false },
+      brokerStatements: { match: true },
+    });
+    await database.exec(`UPDATE svdt.broker_statements SET tax_year=2024 WHERE user_id='${user}'`);
+    expect(compareUploadSummaries(renamed, await read(user))).toMatchObject({
+      match: false,
+      imports: { match: true },
+      brokerStatements: { before: 1, after: 1, match: false },
+    });
+  });
+
+  it.each(['bytes', 'size', 'statement'])(
+    'rejects corrupted %s without returning a partial summary',
+    async (kind) => {
+      const user = await newUser();
+      const other = await newUser();
+      const source = CSV.replace('t1', 'private-' + kind);
+      const receipt = ImportSchema.parse(await (await importCsv(user, source)).json());
+      expect((await upload(user)).status).toBe(201);
+      expect((await upload(other)).status).toBe(201);
+      const unaffected = await read(other);
+      const original = await read(user);
+      expect(original.imports.count).toBe(1);
+      // Tamper only with in-memory fixture bytes, leaving the recorded digest unchanged.
+      if (kind === 'statement') {
+        await database.exec(
+          `UPDATE svdt.broker_statements SET content = set_byte(content,0,0) WHERE user_id='${user}'`,
+        );
+      } else {
+        const change =
+          kind === 'bytes' ? 'content = set_byte(content,0,0)' : 'size_bytes = size_bytes + 1';
+        await database.exec(`UPDATE svdt.raw_blobs SET ${change} WHERE sha256='${receipt.sha256}'`);
+      }
+      const response = await call('GET', path(user));
+      expect(response.status).toBe(409);
+      expect(response.headers.get('cache-control')).toContain('no-store');
+      expect(response.headers.get('content-disposition')).toBeNull();
+      expect(await response.json()).toEqual({
+        error: {
+          code: 'upload_integrity',
+          message: 'An original upload is missing or inconsistent.',
+        },
+      });
+      expect(await read(other)).toEqual(unaffected);
+    },
+  );
 });
 
 describe('open ledger export', () => {
