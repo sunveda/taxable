@@ -1,6 +1,8 @@
 import { Decimal, ZERO, parseInstant, type AssetId } from '@svdt/domain';
 import type { CostBasisMethod } from '@svdt/rule-packs';
-import type { AverageBasis, ConsumedPart, Lot } from './types';
+import type { AverageBasis, ConsumedPart, Lot, LotReduction } from './types';
+
+type LotUse = Pick<LotReduction, 'kind' | 'timestamp' | 'eventId'>;
 
 /**
  * Basis state for one pool: a single asset, either in one account (`per_account` scope)
@@ -16,7 +18,7 @@ export interface Pool {
    * Removes `quantity` units. Any units the pool can't cover come back as `shortfall`
    * and the caller decides how to treat them (negative balance).
    */
-  take(quantity: Decimal): { parts: ConsumedPart[]; shortfall: Decimal };
+  take(quantity: Decimal, use: LotUse): { parts: ConsumedPart[]; shortfall: Decimal };
   /** Discards all state (used when an opening position replaces it). */
   reset(): void;
 }
@@ -25,6 +27,7 @@ interface OpenLot {
   lot: Lot;
   remaining: Decimal;
   remainingBasis: Decimal;
+  reductions: LotReduction[];
   /** Cost per unit, fixed at acquisition: partial consumption keeps the ratio. */
   unitCost: Decimal;
   acquiredMs: number;
@@ -60,6 +63,7 @@ export class LotPool implements Pool {
       lot,
       remaining: lot.quantity,
       remainingBasis: lot.costBasis,
+      reductions: [],
       unitCost: lot.costBasis.dividedBy(lot.quantity),
       acquiredMs: parseInstant(lot.acquiredAt),
       seq: this.seq++,
@@ -75,7 +79,7 @@ export class LotPool implements Pool {
     this.lots.splice(lo, 0, open);
   }
 
-  take(quantity: Decimal): { parts: ConsumedPart[]; shortfall: Decimal } {
+  take(quantity: Decimal, use: LotUse): { parts: ConsumedPart[]; shortfall: Decimal } {
     const parts: ConsumedPart[] = [];
     let needed = quantity;
     let consumed = 0;
@@ -90,6 +94,16 @@ export class LotPool implements Pool {
       open.remainingBasis = open.remainingBasis.minus(basis);
       needed = needed.minus(used);
       if (open.remaining.isZero()) consumed++;
+      else {
+        // Fully consumed lots leave the pool. The retained journal only describes open lots.
+        open.reductions.push({
+          ...use,
+          quantity: used,
+          costBasis: basis,
+          remainingQuantity: open.remaining,
+          remainingCostBasis: open.remainingBasis,
+        });
+      }
       parts.push({
         lotId: open.lot.id,
         quantity: used,
@@ -100,6 +114,13 @@ export class LotPool implements Pool {
     // Only a prefix can be fully consumed, because lots are taken in order.
     if (consumed > 0) this.lots.splice(0, consumed);
     return { parts, shortfall: needed };
+  }
+
+  /** Called once, after the final event. Keep the exact remainder after partial uses and transfers. */
+  recordYearEndBalances(): void {
+    for (const { lot, remaining, remainingBasis, reductions } of this.lots) {
+      lot.yearEnd = { quantity: remaining, costBasis: remainingBasis, reductions };
+    }
   }
 
   reset(): void {

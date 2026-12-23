@@ -256,3 +256,34 @@ it('follows effective withdrawals in both directions on the same archived transf
     expect(html).not.toContain(href('transfer-fix'));
   }
 });
+
+it('keeps absolute lot indices and only links recorded closing amounts, including zero', async () => {
+  const lot = {
+    asset: 'BTC',
+    accountId: 'vault',
+    quantity: '1',
+    costBasis: '10',
+    acquiredAt: '2025-01-05T10:00:00Z',
+  };
+  const lots = [
+    ...Array(26).fill(lot),
+    { ...lot, yearEnd: { quantity: '0.00000000001', costBasis: '0' } },
+  ];
+  downloadSavedCalculation.mockResolvedValueOnce(
+    Response.json({ ...report, reportingCurrency: 'USD', lots }),
+  );
+  const html = await page();
+  expect(html).toContain('Year-end cost basis');
+  expect(html).toContain('Year-end quantity');
+  expect(html).toContain('path=%2Flots%2F26%2FyearEnd%2Fquantity');
+  expect(html).toContain('path=%2Flots%2F26%2FyearEnd%2FcostBasis');
+  expect(html).toContain('0.00000000001 BTC');
+  expect(html).toContain('>0 USD</a>');
+  expect(html).toContain('path=%2Flots%2F25%2Fquantity');
+  expect(html).not.toContain('path=%2Flots%2F25%2FyearEnd');
+  expect(savedSource).not.toHaveBeenCalled();
+  downloadSavedCalculation.mockResolvedValueOnce(
+    Response.json({ ...report, reportingCurrency: 'USD', lots: lots.slice(0, 26) }),
+  );
+  expect(await page()).not.toContain('Year-end quantity');
+});

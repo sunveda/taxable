@@ -21,6 +21,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { digest, verifyReport } from '../src/report-provenance';
 import { compareReports } from '../src/report-comparison';
+import { checkFigureEvidence } from '../src/report-figure-evidence';
 import { FigureExplanation } from '../src/report-explanation';
 import {
   createApiKey,
@@ -1278,12 +1279,12 @@ describe('2025 digital asset sales absent from all broker forms', () => {
   });
 });
 
-describe('calculation provenance', () => {
-  const requestReport = (user: string, features: Record<string, unknown> = {}) =>
-    call('POST', '/v1/users/' + user + '/calculations', {
-      json: { jurisdiction: 'us', taxYear: 2025, ...features },
-    });
+const requestReport = (user: string, features: Record<string, unknown> = {}) =>
+  call('POST', '/v1/users/' + user + '/calculations', {
+    json: { jurisdiction: 'us', taxYear: 2025, ...features },
+  });
 
+describe('calculation provenance', () => {
   it('reproduces the golden bytes and tracks source-line changes after a reordered import', async () => {
     const golden = JSON.parse(
       await readFile(new URL('./fixtures/us-2025-calculation.json', import.meta.url), 'utf8'),
@@ -3506,10 +3507,35 @@ describe('saved calculation history', () => {
     for (const [figure, value, unit] of [
       ['/disposals/0/proceeds', '45.123456789012345678', 'USD'],
       ['/lots/0/quantity', '1', 'BTC'],
+      ['/lots/1/yearEnd/quantity', '0.75', 'BTC'],
+      ['/lots/1/yearEnd/costBasis', '75', 'USD'],
     ]) {
       const r = await call('GET', at(figure!));
       expect(r.status).toBe(200);
       expect(await r.json()).toMatchObject({ path: figure, value, unit });
+    }
+    const balance = at('/lots/1/yearEnd/quantity');
+    const closing = FigureExplanation.parse(await (await call('GET', balance)).json());
+    expect(closing.row).toMatchObject({
+      quantity: '1',
+      yearEnd: { quantity: '0.75', costBasis: '75' },
+    });
+    expect(closing.sourceTransactions.map((row) => row.eventId).sort()).toEqual([
+      'canonical:first:buy',
+      'canonical:first:send',
+      'canonical:second:receive',
+      'canonical:second:sale',
+    ]);
+    expect(closing.sourceTransactions.every((row) => row.archivedSourceHref)).toBe(true);
+    expect((await call('GET', balance, { key: keyB })).status).toBe(404);
+    expect((await call('GET', at('/lots/0/yearEnd/quantity'))).status).toBe(404);
+    for (const invalid of [
+      '/income/0/yearEnd/quantity',
+      '/lots/1/yearEnd/gain',
+      '/lots/01/yearEnd/costBasis',
+      '/lots/1/yearEnd/yearEnd/quantity',
+    ]) {
+      expect((await call('GET', at(invalid))).status).toBe(400);
     }
     expect((await call('GET', at('/disposals/500/gain'))).status).toBe(404);
     expect((await call('GET', at('/summary/form8949/0/sellingCosts'))).status).toBe(400);
@@ -3519,6 +3545,92 @@ describe('saved calculation history', () => {
     expect((await call('GET', at(pointer).replace(owner, await newUser()))).status).toBe(404);
     await importCsv(owner, CSV, 'later');
     expect(await (await call('GET', at(pointer))).json()).toEqual(evidence);
+    expect(await (await call('GET', balance)).json()).toEqual(closing);
+  });
+
+  it('traces partial uses across years without mixing the two sides of a split lot', async () => {
+    const owner = await newUser();
+    const header = 'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,id';
+    await importCsv(
+      owner,
+      [
+        header,
+        '2024-01-02T10:00:00Z,trade,USD,10.01,BTC,4,buy',
+        '2024-02-02T10:00:00Z,trade,BTC,1,USD,12,prior',
+        '2024-03-02T10:00:00Z,withdrawal,BTC,2,,,move',
+        '2025-04-02T10:00:00Z,trade,BTC,0.5,USD,10,local',
+        '2026-05-02T10:00:00Z,trade,BTC,0.25,USD,9,future',
+      ].join('\n'),
+      'a',
+    );
+    await importCsv(
+      owner,
+      [
+        header,
+        '2024-03-02T11:00:00Z,deposit,,,BTC,2,arrive',
+        '2025-01-02T10:00:00Z,trade,BTC,0.25,USD,10,remote',
+      ].join('\n'),
+      'b',
+    );
+    const result = await (await requestReport(owner)).json();
+    const reportId = verifyReport(result).provenance.reportId;
+    expect((await requestReport(owner, { archiveReportId: reportId })).status).toBe(200);
+    const explain = async (path: string) =>
+      FigureExplanation.parse(
+        await (
+          await call(
+            'GET',
+            '/v1/users/' +
+              owner +
+              '/calculations/' +
+              reportId +
+              '/explain?' +
+              new URLSearchParams({ path }),
+          )
+        ).json(),
+      );
+    const original = await explain('/lots/0/quantity');
+    expect(original.sourceTransactions.map((r) => r.eventId)).toEqual(['canonical:a:buy']);
+    const source = await explain('/lots/0/yearEnd/costBasis');
+    expect(source.value).toBe('1.25125');
+    expect(source.sourceTransactions.map((r) => r.eventId).sort()).toEqual([
+      'canonical:a:buy',
+      'canonical:a:local',
+      'canonical:a:move',
+      'canonical:a:prior',
+      'canonical:b:arrive',
+    ]);
+    const prior = source.sourceTransactions.find((r) => r.eventId === 'canonical:a:prior')!;
+    const evidence = { reportId, eventId: prior.eventId, figure: source };
+    expect(checkFigureEvidence(evidence, result)).toMatchObject({ value: '1.25125', unit: 'USD' });
+    expect(() =>
+      checkFigureEvidence({ ...evidence, eventId: 'canonical:b:remote' }, result),
+    ).toThrow(/support/);
+    expect((await call('GET', prior.archivedSourceHref!, { key: keyB })).status).toBe(404);
+    expect(await (await call('GET', prior.archivedSourceHref!)).json()).toMatchObject({
+      eventId: prior.eventId,
+      sourceRows: { rows: [{ line: 3 }] },
+    });
+    const child = await explain('/lots/1/yearEnd/quantity');
+    expect(child.value).toBe('1.75');
+    expect(child.sourceTransactions.map((r) => r.eventId).sort()).toEqual([
+      'canonical:a:buy',
+      'canonical:a:move',
+      'canonical:b:arrive',
+      'canonical:b:remote',
+    ]);
+    expect(child.row).toMatchObject({
+      yearEnd: {
+        reductions: [
+          {
+            eventId: 'canonical:b:remote',
+            kind: 'sale',
+            remainingQuantity: '1.75',
+            remainingCostBasis: '4.379375',
+          },
+        ],
+      },
+    });
   });
 
   it('keeps the first archived import after a correction, retry and user purge', async () => {

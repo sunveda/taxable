@@ -1,5 +1,5 @@
 import type { Reconciliation, UnreportedRequest, UnreportedWorksheet } from './broker-statements';
-import type { AverageBasis, Override, ValuationSource } from '@svdt/tax-engine';
+import type { AverageBasis, LotReduction, Override, ValuationSource } from '@svdt/tax-engine';
 import type { LedgerEvent, PriceQuote } from '@svdt/domain';
 import type { TransferMatch } from '@svdt/importers';
 import type { CalculationProvenance } from '@svdt/tax-engine/report-provenance';
@@ -152,6 +152,12 @@ export interface Lot {
   origin: string;
   eventId: string | null;
   parentLotId: string | null;
+  /** Only open individual lots have a year-end balance. Acquisition amounts stay intact. */
+  yearEnd?: {
+    quantity: string;
+    costBasis: string;
+    reductions?: LotReduction<string>[];
+  };
   ruleRefs: string[];
 }
 
@@ -252,6 +258,7 @@ export interface SavedFigure {
   reportingCurrency: string;
   row: Record<string, unknown>;
   disposal: Disposal | null;
+  transferMatches?: Calculation['transferMatches'];
   lotHistory: { status: 'recorded' | 'incomplete' | 'not_applicable'; lots: Lot[] };
   sourceTransactions: { eventId: string; archivedSourceHref: string | null }[];
   rulePack: Calculation['rulePack'];

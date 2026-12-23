@@ -137,6 +137,24 @@ describe('US: per-wallet basis (Treas. Reg. §1.1012-1(j))', () => {
     const moved = r.lots.find((l) => l.origin === 'transfer')!;
     expect(moved.parentLotId).not.toBeNull();
     expect(sale.lotId).toBe(moved.id);
+    expect(moved.yearEnd).toBeUndefined();
+    const original = r.lots.find((l) => l.id === moved.parentLotId)!;
+    expect(s(original.yearEnd!.quantity)).toBe('0.99');
+    expect(s(original.yearEnd!.costBasis)).toBe('1980');
+    const reductions = original.yearEnd!.reductions;
+    expect(
+      reductions.map((part) => [
+        part.kind,
+        s(part.quantity),
+        s(part.costBasis),
+        s(part.remainingQuantity),
+        s(part.remainingCostBasis),
+      ]),
+    ).toEqual([
+      ['fee', '0.01', '20', '1.99', '3980'],
+      ['transfer', '1', '2000', '0.99', '1980'],
+    ]);
+    expect(reductions.every((part) => part.eventId === moved.eventId)).toBe(true);
     // The 2024 fee disposal belongs to 2024 and is not reported in 2025.
     expect(r.disposals.filter((d) => d.kind === 'fee')).toEqual([]);
     expect(r.holdings.map((h) => [h.accountId, s(h.quantity), s(h.costBasis)])).toEqual([
@@ -353,6 +371,9 @@ describe('US: Rev. Proc. 2024-28 safe-harbor allocation', () => {
     expect(s(r.disposals[0]!.costBasis)).toBe('30000');
     expect(r.disposals[0]!.ruleRefs).toContain('us.basis.per_wallet');
     expect(r.lots.find((l) => l.id === r.disposals[0]!.lotId)?.origin).toBe('opening_position');
+    expect(
+      r.lots.filter((l) => l.yearEnd).map((l) => [l.origin, l.accountId, s(l.yearEnd!.costBasis)]),
+    ).toEqual([['opening_position', 'b', '20000']]);
     expect(r.issues).toEqual([]);
   });
 
@@ -410,5 +431,85 @@ describe('opening position inventory and lot references', () => {
       ],
     });
     expect(new Set(r.lots.map((l) => l.id)).size).toBe(2);
+  });
+});
+
+describe('balances on individual lots at year end', () => {
+  it.each([
+    ['FIFO', '0.5', '5', '2', '50'],
+    ['LIFO', '2', '20', '0.5', '12.5'],
+    ['HIFO', '2', '20', '0.5', '12.5'],
+  ] as const)(
+    'preserves original amounts and exact remaining amounts for %s',
+    (method, q1, c1, q2, c2) => {
+      const r = calculate({
+        rulePack: us,
+        taxYear: 2025,
+        methods: { default: method },
+        events: [
+          buy('2024-01-05T15:00:00Z', 'a', amt('2', 'ETH'), usd('20')),
+          buy('2025-02-01T15:00:00Z', 'a', amt('2', 'ETH'), usd('50')),
+          sell('2025-12-31T15:00:00Z', 'a', amt('1.5', 'ETH'), usd('60')),
+          sell('2026-01-02T15:00:00Z', 'a', amt('1', 'ETH'), usd('30')),
+        ],
+      });
+      expect(
+        r.lots.map((l) => [
+          s(l.quantity),
+          s(l.costBasis),
+          s(l.yearEnd!.quantity),
+          s(l.yearEnd!.costBasis),
+        ]),
+      ).toEqual([
+        ['2', '20', q1, c1],
+        ['2', '50', q2, c2],
+      ]);
+      for (const lot of r.lots) {
+        const balance = lot.yearEnd!;
+        const last = balance.reductions.at(-1);
+        expect(s(last?.remainingQuantity ?? lot.quantity)).toBe(s(balance.quantity));
+        expect(s(last?.remainingCostBasis ?? lot.costBasis)).toBe(s(balance.costBasis));
+      }
+      const [a, b] = r.lots.map((l) => l.yearEnd!);
+      expect(a!.quantity.plus(b!.quantity).equals(r.holdings[0]!.quantity)).toBe(true);
+      expect(a!.costBasis.plus(b!.costBasis).equals(r.holdings[0]!.costBasis)).toBe(true);
+    },
+  );
+  it('keeps a partial transfer in both wallets after a prior-year sale and a later partial sale', () => {
+    const r = calculate({
+      rulePack: us,
+      taxYear: 2025,
+      events: [
+        buy('2024-01-05T15:00:00Z', 'a', amt('4', 'ETH'), usd('10.01')),
+        sell('2024-02-01T15:00:00Z', 'a', amt('1', 'ETH'), usd('10')),
+        transfer('2024-03-01T15:00:00Z', 'a', 'b', 'ETH', '2'),
+        sell('2025-03-01T15:00:00Z', 'b', amt('0.25', 'ETH'), usd('10')),
+      ],
+    });
+    expect(
+      r.lots.map((l) => [l.accountId, s(l.yearEnd!.quantity), s(l.yearEnd!.costBasis)]),
+    ).toEqual([
+      ['a', '1', '2.5025'],
+      ['b', '1.75', '4.379375'],
+    ]);
+    expect(
+      r.lots.map((lot) =>
+        lot.yearEnd!.reductions.map((p) => [
+          p.timestamp,
+          p.kind,
+          s(p.quantity),
+          s(p.costBasis),
+          s(p.remainingQuantity),
+          s(p.remainingCostBasis),
+        ]),
+      ),
+    ).toEqual([
+      [
+        ['2024-02-01T15:00:00Z', 'sale', '1', '2.5025', '3', '7.5075'],
+        ['2024-03-01T15:00:00Z', 'transfer', '2', '5.005', '1', '2.5025'],
+      ],
+      [['2025-03-01T15:00:00Z', 'sale', '0.25', '0.625625', '1.75', '4.379375']],
+    ]);
+    expect(r.lots[1]!.parentLotId).toBe(r.lots[0]!.id);
   });
 });

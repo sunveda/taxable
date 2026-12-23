@@ -71,7 +71,7 @@ describe('saved source evidence download', () => {
     });
   });
 
-  it('indexes linked events when exporting a disposal’s quantity or proceeds', async () => {
+  it('indexes linked events for disposal amounts and year-end lot balances', async () => {
     savedSource.mockResolvedValue(source);
     const rulePack = { id: 'us', version: 'archived-version', status: 'draft' };
     const rules = [
@@ -82,10 +82,13 @@ describe('saved source evidence download', () => {
       { id: 'historical-only', citation: null },
     ];
     const names = new Set<string | null>();
-    for (const [path, value, unit] of [
+    const cases = [
       ['/disposals/0/quantity', '0.100000000000000001', 'ETH'],
       ['/disposals/0/proceeds', '254.91', 'USD'],
-    ] as const) {
+      ['/lots/27/yearEnd/quantity', '0.000000041', 'BTC'],
+      ['/lots/27/yearEnd/costBasis', '0', 'USD'],
+    ] as const;
+    for (const [path, value, unit] of cases) {
       explainFigure.mockResolvedValueOnce({
         reportId,
         path,
@@ -119,10 +122,8 @@ describe('saved source evidence download', () => {
       expect(explainFigure).toHaveBeenCalledWith('owner', reportId, path);
       names.add(response.headers.get('content-disposition'));
     }
-    expect(savedSource).toHaveBeenCalledTimes(2);
-    expect(savedSource).toHaveBeenNthCalledWith(1, 'owner', reportId, source.eventId);
-    expect(savedSource).toHaveBeenNthCalledWith(2, 'owner', reportId, source.eventId);
-    expect(names.size).toBe(2);
+    expect(savedSource.mock.calls).toEqual(cases.map(() => ['owner', reportId, source.eventId]));
+    expect(names.size).toBe(cases.length);
   });
 
   it('requires the archived event to belong to the selected figure', async () => {
