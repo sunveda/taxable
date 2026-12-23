@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { publicRevision } from './check-public-revision.mjs';
 import { checkDeployment } from './check-deployment.mjs';
 
 const url = 'http://localhost:3000';
@@ -65,4 +66,43 @@ test('public checks require a read-only demo on every page', async () => {
       /\/import .*?(read-only|expected demo)/,
     );
   }
+});
+
+test('returns only the inspected revision for a public function', () => {
+  for (const names of [[], ['PORT', 'SVDT_PUBLIC_DEMO']]) {
+    assert.equal(
+      publicRevision(JSON.stringify({ readable: true, names, revision: 'a-b-c' })),
+      'a-b-c',
+    );
+  }
+});
+
+test('any private setting blocks the upload without printing configuration', () => {
+  for (const name of ['SVDT_API_URL', 'SVDT_API_KEY', 'SVDT_USER_ID']) {
+    const input = JSON.stringify({
+      readable: true,
+      names: ['SENSITIVE_SAMPLE', name],
+      revision: 'a-b-c',
+    });
+    assert.throws(() => publicRevision(input), {
+      message: 'Remove private API settings from the public web function before deployment.',
+    });
+  }
+});
+
+test('missing, unreadable and malformed configuration cannot authorize an upload', () => {
+  const config = { readable: true, names: [], revision: 'a-b-c' };
+  for (const change of [
+    { readable: false },
+    { readable: undefined },
+    { names: null },
+    { names: [42] },
+    { revision: undefined },
+    { revision: 'a b' },
+    { revision: '' },
+  ])
+    assert.throws(() => publicRevision(JSON.stringify({ ...config, ...change })), /Cannot verify/);
+  assert.throws(() => publicRevision('SENSITIVE_SAMPLE'), {
+    message: 'Invalid Lambda configuration response.',
+  });
 });

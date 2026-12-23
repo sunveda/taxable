@@ -85,8 +85,10 @@ settings above limited to private testing. Enabling API mode requires separate a
 Run `node apps/web/scripts/check-deployment.mjs http://localhost:3000 demo` against a running
 web server. The workflow tests the packaged server in demo mode before upload and then checks
 the deployed site in `public-demo` mode. This requires the demo backend and a read-only marker on each page. Each check requires HTTP 200, a rendered heading
-and a successful calculation on the overview, import and report pages. A failed post-deployment
-check does not roll the function back. Upload and persistence require separate tests.
+and a successful calculation on the overview, import and report pages. Before uploading, the workflow checks the web function’s environment variable names. It stops
+if any private API setting is present, even when empty, or if it cannot verify the configuration.
+The upload requires that same Lambda revision. If it changed, review the current settings before
+rerunning the workflow. A failed post-deployment check does not roll the function back. Upload and persistence require separate tests.
 
 Leave the GitHub environment variable `SVDT_EXPECTED_BACKEND` unset or set it to `demo`.
 The public deployment workflow rejects any other value before upload. The standalone checker

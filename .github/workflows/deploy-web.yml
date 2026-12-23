@@ -69,7 +69,12 @@ jobs:
 
       - name: Deploy
         run: |
+          set -euo pipefail
+          revision=$(aws lambda get-function-configuration --function-name "$FUNCTION_NAME" \
+            --query '{revision:RevisionId,readable:Environment.Error == `null`,names:keys(Environment.Variables || `{}`)}' \
+            --output json | node apps/web/scripts/check-public-revision.mjs)
           aws lambda update-function-code \
+            --revision-id "$revision" \
             --function-name "$FUNCTION_NAME" \
             --zip-file fileb://apps/web/lambda.zip \
             --query '{version: Version, sha256: CodeSha256}' --output table
