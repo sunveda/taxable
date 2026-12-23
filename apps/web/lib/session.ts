@@ -1,4 +1,5 @@
 import 'server-only';
+import { checkDemoSettings } from './public-demo';
 import { localDate } from '@svdt/domain';
 import { resolveTimeZone, rulePacks } from '@svdt/rule-packs';
 import { cookies } from 'next/headers';
@@ -42,6 +43,7 @@ export function isTimeZone(tz: string): boolean {
  * isn't a UUID, so every API call would fail with a 400.
  */
 function configuredUserId(): string {
+  checkDemoSettings();
   const id = process.env['SVDT_USER_ID'];
   if (id) return id;
   if (process.env['SVDT_API_URL'] && process.env['SVDT_API_KEY']) {

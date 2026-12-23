@@ -1,3 +1,4 @@
+import { isPublicDemo } from './public-demo';
 import { matchesLedgerFilters } from '@svdt/domain';
 import { hash, randomUUID } from 'node:crypto';
 import {
@@ -159,7 +160,7 @@ export const demoBackend: Backend = {
   mode: 'demo',
   // Lambda can reuse the same in-memory demo ledger for unrelated visitors.
   get readOnly() {
-    return Boolean(process.env['AWS_LAMBDA_FUNCTION_NAME']);
+    return isPublicDemo();
   },
   async listSavedCalculations() {
     return { data: [], nextCursor: null };

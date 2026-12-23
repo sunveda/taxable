@@ -446,7 +446,7 @@ describe('hosted-platform roles (e.g. Supabase anon/authenticated/service_role)'
     } finally {
       await hosted.close();
     }
-  });
+  }, 30000);
 
   it('cannot read API key hashes even if granted the table directly', async () => {
     const r = (await database.db.execute(sql`

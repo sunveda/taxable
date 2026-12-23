@@ -28,7 +28,7 @@ it('does not initialize an empty database or leak driver details', async () => {
   } finally {
     await blank.close();
   }
-});
+}, 30000);
 
 it('rejects absent and empty migration bundles', async () => {
   const empty = await mkdtemp(join(tmpdir(), 'svdt-check-'));

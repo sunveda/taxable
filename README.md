@@ -74,20 +74,25 @@ Compare independently downloaded full ledger exports [before and after a data mo
 `pnpm --filter @svdt/web build:lambda` packages the standalone Next.js server for
 `svdt-taxable-web`. The [web deployment workflow](.github/workflows/deploy-web.yml) uploads the
 bundle and smoke tests the site. The public web deployment uses demo data while login is pending.
-When Lambda supplies `AWS_LAMBDA_FUNCTION_NAME`, the shared demo ledger is read-only.
+The standalone startup script sets `SVDT_PUBLIC_DEMO=1`. Either this setting or Lambda’s
+`AWS_LAMBDA_FUNCTION_NAME` makes the shared ledger read-only. Public requests fail closed
+if any of `SVDT_API_URL`, `SVDT_API_KEY` or `SVDT_USER_ID` is configured. Keep those private
+settings out of the public web function until it supports authenticated sessions.
 Visitors can inspect sample transactions, review issues and switch display preferences. Run the
 app locally to try file imports and corrections with synthetic examples. Keep the single-user API
 settings above limited to private testing. Enabling API mode requires separate access controls.
 
 Run `node apps/web/scripts/check-deployment.mjs http://localhost:3000 demo` against a running
 web server. The workflow tests the packaged server in demo mode before upload and then checks
-the deployed site against the expected backend. Each check requires HTTP 200, a rendered heading
-and a successful calculation on the overview, import and report pages. A failed post-deployment
-check does not roll the function back. Upload and persistence require separate tests.
+the deployed site in `public-demo` mode. This requires the demo backend and a read-only marker on each page. Each check requires HTTP 200, a rendered heading
+and a successful calculation on the overview, import and report pages. Before uploading, the workflow checks the web function’s environment variable names. It stops
+if any private API setting is present, even when empty, or if it cannot verify the configuration.
+The upload requires that same Lambda revision. If it changed, review the current settings before
+rerunning the workflow. A failed post-deployment check does not roll the function back. Upload and persistence require separate tests.
 
-The GitHub production environment variable `SVDT_EXPECTED_BACKEND` defaults to `demo`. Change
-it to `api` only after user authentication and API configuration are ready. This setting checks
-the deployed mode and never supplies credentials or switches the app to a different backend.
+Leave the GitHub environment variable `SVDT_EXPECTED_BACKEND` unset or set it to `demo`.
+The public deployment workflow rejects any other value before upload. The standalone checker
+still accepts `api` for a private development server and `demo` for writable local samples.
 
 #### Check a tenant after a database copy
 
