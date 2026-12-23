@@ -24,7 +24,8 @@ export function WarningRows({
           id={offset === undefined ? undefined : `warning-${offset + i + 1}`}
           tabIndex={offset === undefined ? undefined : -1}
         >
-          <strong>{tr.line(warning.line)}</strong> · <code>{warning.code}</code> · {lang === 'ja' ? (warning.messageJa ?? warning.message) : warning.message}
+          <strong>{tr.line(warning.line)}</strong> · <code>{warning.code}</code> ·{' '}
+          {lang === 'ja' ? (warning.messageJa ?? warning.message) : warning.message}
           {warning.previousEventIds?.map((eventId) => (
             <div key={eventId}>
               <Link
