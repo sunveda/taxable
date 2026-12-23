@@ -5,6 +5,18 @@ export const copy = (lang: Lang) =>
     ? {
         title: '売却・交換ロットの個別指定',
         back: 'レポートに戻る',
+        reuse: '以前のロット指定を引き継ぐ',
+        carry: 'このロット指定を引き継ぐ',
+        how: '設定で米国と対象年を選び、同じタイムゾーンの前年以前の保存済みレポートから「保存した数値と根拠」を開いてください。',
+        history: '保存済みレポートを選ぶ',
+        prior: '引き継ぐロット指定',
+        carryHint:
+          '保存した指定をすべて現在の取引履歴に適用します。当年の指定は任意です。以前の計算結果や残高はコピーされません。',
+        without: '引き継がずにやり直す',
+        source:
+          '以前のロット指定を確認できませんでした。同じタイムゾーンの前年以前の米国レポートを選び、取引日を確認してください。',
+        holdings: '年末の取得費の変化（通常 → 指定後）',
+        same: '年末の取得費に変化はありません。',
         intro:
           '当年の取引を選び、記録に基づいてロットと数量を入力してください。手数料は除きます。指定は今回の計算だけに適用され、通常のレポートは変わりません。',
         caution:
@@ -41,6 +53,18 @@ export const copy = (lang: Lang) =>
     : {
         title: 'Identify lots for sales and swaps',
         back: 'Back to report',
+        reuse: 'Reuse earlier lot selections',
+        carry: 'Carry these lot selections forward',
+        how: 'Choose US and the target year in Settings. In Saved reports, open Saved figures and evidence for an earlier US report with the same time zone.',
+        history: 'Choose a saved report',
+        prior: 'Earlier lot selections',
+        carryHint:
+          'All saved selections will be checked against the current ledger. You can add current-year trades or preview these selections alone. Earlier totals and balances are recalculated.',
+        without: 'Start over without earlier selections',
+        source:
+          'Could not verify the earlier lot selections. Choose an earlier US report in the same time zone and check that the trade dates still belong to earlier years.',
+        holdings: 'Year-end cost basis changes (standard → selected)',
+        same: 'Year-end cost basis is unchanged.',
         intro:
           'Choose a trade from this year and enter the lots and quantities in your records. Exclude fees. Your choices apply to this calculation only. The standard report stays unchanged.',
         caution:

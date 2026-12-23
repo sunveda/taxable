@@ -1,6 +1,25 @@
 import { Decimal } from '@svdt/domain';
 import type { Calculation } from '../../../lib/api-types';
 
+export function basisChanges(before: Calculation['holdings'], after: Calculation['holdings']) {
+  const byWallet = new Map<
+    string,
+    { accountId: string | null; asset: string; before: string; after: string }
+  >();
+  for (const [side, rows] of [
+    ['before', before],
+    ['after', after],
+  ] as const) {
+    for (const { accountId, asset, costBasis } of rows) {
+      const key = JSON.stringify([accountId, asset]);
+      const row = byWallet.get(key) ?? { accountId, asset, before: '0', after: '0' };
+      row[side] = costBasis;
+      byWallet.set(key, row);
+    }
+  }
+  return [...byWallet.values()].filter((row) => !new Decimal(row.before).eq(row.after));
+}
+
 // Match the engine's identification check across 10,000 inputs of up to 128 characters.
 const ExactSum = Decimal.clone({ precision: 270 });
 

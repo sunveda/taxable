@@ -247,7 +247,13 @@ For the partner API, send `specificIdentifications` with the calculation, previe
 }
 ```
 
-For later years, include earlier identifications through the report year in the API request to reproduce the same remaining inventory. The web form offers current-year sales and swaps. An invalid request shape returns HTTP 400. An inapplicable selection returns HTTP 422 with `invalid_lot_identification`. When saving, include `archiveReportId` alongside the same inputs. A changed calculation returns HTTP 409. Clients must verify that the response contains their selections before relying on it because older servers may ignore unknown fields.
+### Carry selections into a later year
+
+In **Settings**, select US and the later tax year. In **Saved reports**, open **Saved figures and evidence** for an earlier US report with the same time zone. Choose **Carry these lot selections forward**. Expand each trade to check the recorded reference, lot IDs and quantities. Preview this schedule by itself, including in a year with no sales, or add current-year sales and swaps. Compare the year-end cost basis for each changed wallet and asset before saving.
+
+Only explicit lot selections from that one report carry forward. The current ledger, method, prices and opening inputs still apply. Check intervening trades and corrections separately. The web app checks the signed-in user's source archive on entry, preview and save. It stops when the archive cannot be verified, a selected sale has moved into the target year, or the engine cannot replay the schedule. Start over without earlier selections to discard the entire schedule. The saved result includes the combined selections, so it can serve as the source for the following year. A regular calculation still uses the standard method.
+
+For later years in the API, include earlier identifications through the report year in the request to reproduce the same remaining inventory. An invalid request shape returns HTTP 400. An inapplicable selection returns HTTP 422 with `invalid_lot_identification`. When saving, include `archiveReportId` alongside the same inputs. A changed calculation returns HTTP 409. Clients must verify that the response contains their selections before relying on it because older servers may ignore unknown fields.
 
 The report records the selected rows and their order in both the settings fingerprint and the calculation output. The accountant ZIP includes `lot-identifications.csv` when selections were supplied. Match current-year rows to disposals using event ID and lot ID. Earlier selections can affect the current report without corresponding current-year disposal rows. The software does not verify the reference with a broker or establish the adequacy or timing of an identification.
 

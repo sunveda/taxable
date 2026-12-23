@@ -10,7 +10,7 @@ vi.mock('../../../../../lib/backend', () => ({
   getBackend: () => ({ mode: 'api', downloadSavedCalculation, savedSource }),
 }));
 vi.mock('../../../../../lib/session', () => ({
-  getSession: async () => ({ userId: 'owner', lang: 'en' }),
+  getSession: async () => ({ userId: 'owner', lang: 'en', jurisdiction: 'us', taxYear: 2026 }),
 }));
 
 const id = 'a'.repeat(64);
@@ -42,6 +42,28 @@ const page = async (selection?: string) =>
 beforeEach(() => {
   downloadSavedCalculation.mockReset().mockResolvedValue(Response.json(report));
   savedSource.mockReset().mockResolvedValue(source);
+});
+
+it('links only earlier US reports with choices, without embedding their references', async () => {
+  const identified = {
+    ...report,
+    taxYear: 2025,
+    rulePack: { id: 'us' },
+    specificIdentifications: [{ reference: 'internal-ref' }],
+  };
+  for (const variant of [
+    report,
+    { ...identified, taxYear: 2026 },
+    { ...identified, rulePack: { id: 'jp' } },
+    { ...identified, specificIdentifications: [] },
+  ]) {
+    downloadSavedCalculation.mockResolvedValueOnce(Response.json(variant));
+    expect(await page()).not.toContain('/report/identify?from=');
+  }
+  downloadSavedCalculation.mockResolvedValueOnce(Response.json(identified));
+  const html = await page();
+  expect(html).toContain('/report/identify?from=' + id);
+  expect(html).not.toContain('internal-ref');
 });
 
 it('lists preview and download links without reading source files', async () => {
