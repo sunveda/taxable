@@ -61,24 +61,33 @@ backend (in-memory, seeded with Japanese sample data) so every screen works. To 
 set `SVDT_API_URL`, `SVDT_API_KEY` and `SVDT_USER_ID` (the app acts as that one user until session
 login exists).
 
-### Deployment (Vercel, Tokyo)
+### AWS deployment
 
-| Project            | Root       | Serves                                                                                            |
-| ------------------ | ---------- | ------------------------------------------------------------------------------------------------- |
-| `svdt-taxable`     | `apps/web` | the web app, functions in `hnd1` (`apps/web/vercel.json`)                                         |
-| `svdt-taxable-api` | `apps/api` | https://svdt-taxable-api.vercel.app, one function in `hnd1` (`apps/api/scripts/build-vercel.mjs`) |
+The web app and API run as separate Lambda functions in Sydney (`ap-southeast-2`).
+[SunVeda infrastructure](https://github.com/sunveda/iac/tree/main/taxable) manages both Function URLs,
+the upload bucket and the private RDS for PostgreSQL instance.
 
-The database is Supabase in Tokyo (Vercel Marketplace), connected to `svdt-taxable-api`, which gets
-`POSTGRES_URL` from the integration and `DATABASE_CA_CERT` (Supabase Root 2021 CA). Migrations are an
-operator step, run against `POSTGRES_URL_NON_POOLING`. The web project has `SVDT_API_URL`,
-`SVDT_API_KEY` (sensitive) and `SVDT_USER_ID`.
+#### Web
 
-### Deployment (AWS Lambda + RDS for PostgreSQL, API; migration in progress)
+`pnpm --filter @svdt/web build:lambda` packages the standalone Next.js server for
+`svdt-taxable-web`. The [web deployment workflow](.github/workflows/deploy-web.yml) uploads the
+bundle and smoke tests the site. The public web deployment uses demo data while login is pending.
+When Lambda supplies `AWS_LAMBDA_FUNCTION_NAME`, the shared demo ledger is read-only.
+Visitors can inspect sample transactions, review issues and switch display preferences. Run the
+app locally to try file imports and corrections with synthetic examples. Keep the single-user API
+settings above limited to private testing. Enabling API mode requires separate access controls.
 
-The API is moving to the Lambda function `svdt-taxable-api`, behind a Function URL, with RDS for
-PostgreSQL as its database. The infrastructure is Terraform in
-[`sunveda/iac`](https://github.com/sunveda/iac) (`taxable/`). Both run in Sydney (`ap-southeast-2`)
-for now, because the AWS account's free plan only allows its home Region.
+Run `node apps/web/scripts/check-deployment.mjs http://localhost:3000 demo` against a running
+web server. The workflow tests the packaged server in demo mode before upload and then checks
+the deployed site against the expected backend. Each check requires HTTP 200, a rendered heading
+and a successful calculation on the overview, import and report pages. A failed post-deployment
+check does not roll the function back. Upload and persistence require separate tests.
+
+The GitHub production environment variable `SVDT_EXPECTED_BACKEND` defaults to `demo`. Change
+it to `api` only after user authentication and API configuration are ready. This setting checks
+the deployed mode and never supplies credentials or switches the app to a different backend.
+
+#### API
 
 - **Build:** `pnpm --filter @svdt/api build:lambda` bundles `src/lambda.ts` into `apps/api/.lambda/`,
   with the SQL migrations and the Amazon RDS CA (`apps/api/certs/`).

@@ -13,6 +13,7 @@ export function IssueList({
   timeZone,
   lang,
   limit,
+  readOnly = false,
 }: {
   issues: Issue[];
   transferMatches: Calculation['transferMatches'];
@@ -20,6 +21,7 @@ export function IssueList({
   timeZone: string;
   lang: Lang;
   limit?: number;
+  readOnly?: boolean;
 }) {
   const tr = t(lang);
   const shown = limit ? issues.slice(0, limit) : issues;
@@ -31,6 +33,7 @@ export function IssueList({
         <IssueItem
           key={i.id}
           issue={i}
+          readOnly={readOnly}
           matches={matches}
           currency={currency}
           timeZone={timeZone}
@@ -42,12 +45,14 @@ export function IssueList({
 }
 
 function IssueItem({
+  readOnly,
   issue,
   matches,
   currency,
   timeZone,
   lang,
 }: {
+  readOnly: boolean;
   issue: Issue;
   matches: ReturnType<typeof indexTransferMatches>;
   currency: string;
@@ -70,6 +75,36 @@ function IssueItem({
       ? stamp
       : undefined;
   const suggestion = tr.suggestion(issue, currency, !!quoteTime);
+  const suggestionDetails =
+    issue.suggestedResolution && suggestion ? (
+      <>
+        {' '}
+        <div className="suggestion-text">
+          <strong>{tr.fixes.suggested}:</strong> {suggestion}{' '}
+          <span className="badge">{tr.fixes.confidence(issue.suggestedResolution.confidence)}</span>
+        </div>
+        {quote && priceAction && (
+          <div className="small muted">
+            {quote.asset === priceAction.asset ? tr.fixes.quoteSource : tr.fixes.fxQuoteSource}
+            {' · '}
+            {quote.source}
+            {' · '}1 {asset(quote.asset)} = {quote.unitPrice} {quote.currency}
+          </div>
+        )}
+        {quoteTime && (
+          <div className="small muted">
+            {tr.fixes.quotedAt}{' '}
+            <time dateTime={quoteTime} title={quoteTime}>
+              {new Intl.DateTimeFormat(lang, {
+                dateStyle: 'medium',
+                timeStyle: 'long',
+                timeZone,
+              }).format(new Date(quoteTime))}
+            </time>
+          </div>
+        )}
+      </>
+    ) : null;
   return (
     <li className="issue">
       <div className="issue-impact">
@@ -110,34 +145,11 @@ function IssueItem({
           </div>
         ) : null}
 
-        {issue.suggestedResolution && suggestion ? (
+        {readOnly ? (
+          suggestionDetails
+        ) : issue.suggestedResolution && suggestion ? (
           <CorrectionForm lang={lang} submitLabel={tr.fixes.apply} className="suggestion">
-            <div className="suggestion-text">
-              <strong>{tr.fixes.suggested}:</strong> {suggestion}{' '}
-              <span className="badge">
-                {tr.fixes.confidence(issue.suggestedResolution.confidence)}
-              </span>
-            </div>
-            {quote && priceAction && (
-              <div className="small muted">
-                {quote.asset === priceAction.asset ? tr.fixes.quoteSource : tr.fixes.fxQuoteSource}
-                {' · '}
-                {quote.source}
-                {' · '}1 {asset(quote.asset)} = {quote.unitPrice} {quote.currency}
-              </div>
-            )}
-            {quoteTime && (
-              <div className="small muted">
-                {tr.fixes.quotedAt}{' '}
-                <time dateTime={quoteTime} title={quoteTime}>
-                  {new Intl.DateTimeFormat(lang, {
-                    dateStyle: 'medium',
-                    timeStyle: 'long',
-                    timeZone,
-                  }).format(new Date(quoteTime))}
-                </time>
-              </div>
-            )}
+            {suggestionDetails}
             <input
               type="hidden"
               name="eventId"
@@ -149,7 +161,7 @@ function IssueItem({
           </CorrectionForm>
         ) : null}
 
-        {eventId ? (
+        {!readOnly && eventId ? (
           <ManualFix issue={issue} eventId={eventId} lang={lang} currency={currency} />
         ) : null}
       </div>

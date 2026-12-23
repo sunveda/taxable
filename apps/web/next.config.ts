@@ -2,7 +2,7 @@ import type { NextConfig } from 'next';
 import { fileURLToPath } from 'node:url';
 
 // `pnpm build:lambda` sets this to build a self-contained server for AWS Lambda
-// (scripts/package-lambda.mjs). Plain `next build` (Vercel) is unchanged.
+// (scripts/package-lambda.mjs). Plain `next build` uses the standard Next.js server.
 const forLambda = process.env['SVDT_BUILD_TARGET'] === 'lambda';
 
 const nextConfig: NextConfig = {

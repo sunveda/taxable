@@ -10,9 +10,8 @@ import { YearSwitcher } from './year-switcher';
 export default async function Overview() {
   const { session, calc, error } = await getCalculation();
   const tr = t(session.lang);
-  const ledger = await getBackend()
-    .getLedgerSummary(session.userId)
-    .catch(() => null);
+  const backend = getBackend();
+  const ledger = await backend.getLedgerSummary(session.userId).catch(() => null);
 
   return (
     <>
@@ -46,7 +45,7 @@ export default async function Overview() {
                 </>
               )}
               <Link href="/import" className="button secondary">
-                {tr.overview.importMore}
+                {backend.readOnly ? tr.importPage.history : tr.overview.importMore}
               </Link>
             </div>
           </div>
@@ -56,6 +55,7 @@ export default async function Overview() {
               {calc.issues.length > 3 ? <Link href="/fixes">{tr.overview.seeAll} →</Link> : null}
             </div>
             <IssueList
+              readOnly={backend.readOnly}
               issues={calc.issues}
               transferMatches={calc.transferMatches}
               timeZone={calc.timeZone}

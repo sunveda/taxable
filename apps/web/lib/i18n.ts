@@ -84,6 +84,8 @@ const ja = {
     report: 'レポート',
     settings: '設定',
   },
+  sharedDemoBanner:
+    '公開デモではサンプルデータのみ閲覧できます。ファイルの取り込みや取引の修正はできません。',
   demoBanner:
     'デモモード：サンプルデータで動作しています。取り込んだデータはサーバー再起動で消えます。',
   disclaimer:
@@ -205,6 +207,7 @@ const ja = {
     unverifiedNote:
       'この形式は実際のエクスポートでの検証前です。結果を取引所の記録と照らし合わせてください。',
     errors: {
+      readOnly: '公開デモではファイルを取り込めません。',
       noFile: 'ファイルを選んでください。',
       badAccount: '口座名は英数字・ドット・ハイフン・下線（64文字以内）で入力してください。',
       tooLarge: 'ファイルが大きすぎます（4MBまで）。',
@@ -321,6 +324,7 @@ const ja = {
     invalidNote: 'メモは2,000文字以内のテキストで入力してください。',
     invalidAmount:
       '金額は 1234.56 のように入力してください。整数部は 1,234.56 のように3桁ごとに区切れます。',
+    readOnly: '公開デモでは取引を修正できません。',
     invalidCorrection: '修正内容を確認して、もう一度送信してください。',
     targetUnavailable:
       '台帳が更新され、対象の取引または振替の組み合わせが見つかりません。修正は保存されていません。',
@@ -593,6 +597,8 @@ const en: Dict = {
     report: 'Report',
     settings: 'Settings',
   },
+  sharedDemoBanner:
+    'Read-only demo. Explore the sample data here. File uploads and transaction edits are disabled.',
   demoBanner:
     'Demo mode: running on sample data. Anything you import is lost when the server restarts.',
   disclaimer: 'Tax rules are drafts pending professional review. Results are not tax advice.',
@@ -717,6 +723,7 @@ const en: Dict = {
     unverifiedNote:
       "This format hasn't been checked against real exports yet. Compare the result with your exchange's records.",
     errors: {
+      readOnly: 'File uploads are disabled in this demo.',
       noFile: 'Choose a file.',
       badAccount: 'Use letters, digits, dots, hyphens or underscores (up to 64).',
       tooLarge: 'The file is too large (4 MB maximum).',
@@ -834,6 +841,7 @@ const en: Dict = {
     },
     invalidNote: 'Enter a text note of 2,000 characters or fewer.',
     invalidAmount: 'Enter an amount such as 1234.56. Group thousands in threes, as in 1,234.56.',
+    readOnly: 'Transaction edits are disabled in this demo.',
     invalidCorrection: 'Check the correction details and submit again.',
     targetUnavailable:
       'The transaction or transfer match is no longer available. Your correction was not saved.',

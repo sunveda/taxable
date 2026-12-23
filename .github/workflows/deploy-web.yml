@@ -34,6 +34,7 @@ jobs:
     env:
       AWS_REGION: ap-southeast-2
       FUNCTION_NAME: svdt-taxable-web
+      EXPECTED_BACKEND: ${{ vars.SVDT_EXPECTED_BACKEND || 'demo' }}
       DEPLOY_ROLE: arn:aws:iam::831738147814:role/github-sunveda-taxable-deploy
     steps:
       - uses: actions/checkout@v4
@@ -44,6 +45,18 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @svdt/web build:lambda
+      - name: Check the packaged server before upload
+        working-directory: apps/web/.lambda
+        run: |
+          case "$EXPECTED_BACKEND" in
+            demo|api) ;;
+            *) echo "SVDT_EXPECTED_BACKEND must be demo or api" >&2; exit 1 ;;
+          esac
+          AWS_LAMBDA_FUNCTION_NAME="$FUNCTION_NAME" PORT=4106 ./run.sh &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --retry 5 --retry-connrefused --max-time 10 -o /dev/null http://127.0.0.1:4106/
+          node ../scripts/check-deployment.mjs http://127.0.0.1:4106 demo
       # -y keeps pnpm's relative symlinks as links; Lambda restores them.
       - name: Package
         working-directory: apps/web/.lambda
@@ -62,10 +75,8 @@ jobs:
             --query '{version: Version, sha256: CodeSha256}' --output table
           aws lambda wait function-updated-v2 --function-name "$FUNCTION_NAME"
 
-      - name: Smoke test
+      - name: Verify rendered pages and backend mode
         run: |
           url=$(aws lambda get-function-url-config --function-name "$FUNCTION_NAME" --query FunctionUrl --output text)
-          for path in "" import report; do
-            curl --fail --silent --show-error --max-time 30 -o /dev/null -w "%{http_code} /$path\n" "${url}${path}"
-          done
-          echo "### Deployed \`$FUNCTION_NAME\`: ${url}" >> "$GITHUB_STEP_SUMMARY"
+          node apps/web/scripts/check-deployment.mjs "$url" "$EXPECTED_BACKEND"
+          echo "### Verified \`$FUNCTION_NAME\` ($EXPECTED_BACKEND): ${url}" >> "$GITHUB_STEP_SUMMARY"

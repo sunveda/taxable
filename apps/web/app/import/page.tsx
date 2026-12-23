@@ -16,9 +16,8 @@ export const metadata: Metadata = { title: 'Import' };
 export default async function ImportPage() {
   const session = await getSession();
   const tr = t(session.lang).importPage;
-  const imports = await getBackend()
-    .listImports(session.userId)
-    .catch(() => null);
+  const backend = getBackend();
+  const imports = await backend.listImports(session.userId).catch(() => null);
   // Formats for this country's users first.
   const formats = [...csvImporters]
     .sort(
@@ -40,13 +39,15 @@ export default async function ImportPage() {
       <div className="page-head">
         <div>
           <h1>{tr.title}</h1>
-          <p className="muted">{tr.intro}</p>
+          {!backend.readOnly && <p className="muted">{tr.intro}</p>}
           <Link href="/broker-statements">{brokerCopy(session.lang).title}</Link>
         </div>
       </div>
-      <section className="card">
-        <ImportForm lang={session.lang} formats={formats} accounts={accounts} />
-      </section>
+      {!backend.readOnly && (
+        <section className="card">
+          <ImportForm lang={session.lang} formats={formats} accounts={accounts} />
+        </section>
+      )}
       <section className="card">
         <h2 id="history">{tr.history}</h2>
         {imports === null ? (

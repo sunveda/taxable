@@ -7,7 +7,13 @@ import { IssueList } from './issues';
 vi.mock('./actions', () => ({ addOverride: vi.fn() }));
 
 const instant = '2026-01-01T07:30:45.123Z';
-function render(lang: 'en' | 'ja', zone: string, quotedAt?: string, referenceQuote?: PriceQuote) {
+function render(
+  lang: 'en' | 'ja',
+  zone: string,
+  quotedAt?: string,
+  referenceQuote?: PriceQuote,
+  readOnly = false,
+) {
   const issue: Issue = {
     id: 'missing-price',
     kind: 'missing_price',
@@ -30,7 +36,14 @@ function render(lang: 'en' | 'ja', zone: string, quotedAt?: string, referenceQuo
     },
   };
   return renderToStaticMarkup(
-    <IssueList issues={[issue]} transferMatches={[]} currency="USD" lang={lang} timeZone={zone} />,
+    <IssueList
+      readOnly={readOnly}
+      issues={[issue]}
+      transferMatches={[]}
+      currency="USD"
+      lang={lang}
+      timeZone={zone}
+    />,
   );
 }
 
@@ -122,3 +135,22 @@ it('links a matched withdrawal to its sources and keeps an absent correction tar
   expect(html).toContain('<code>missing</code>');
   expect(html).not.toContain('href="/transactions?eventId=missing"');
 });
+
+it.each(['en', 'ja'] as const)(
+  'retains quote evidence without correction controls in the hosted %s demo',
+  (lang) => {
+    const quote = {
+      source: 'Synthetic desk',
+      timestamp: instant,
+      currency: 'USD',
+      asset: 'BTC',
+      unitPrice: '50.000',
+    };
+    const html = render(lang, 'UTC', instant, quote, true);
+    expect(html).toContain('Synthetic desk');
+    expect(html).toContain('dateTime="' + instant + '"');
+    expect(html).not.toContain('<form');
+    expect(html).not.toContain('name="eventId"');
+    expect(render(lang, 'UTC', instant, quote)).toContain('name="eventId"');
+  },
+);

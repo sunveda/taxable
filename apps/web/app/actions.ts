@@ -65,6 +65,7 @@ export type ImportState =
   | {
       status: 'error';
       error:
+        | 'readOnly'
         | 'noFile'
         | 'badAccount'
         | 'tooLarge'
@@ -82,6 +83,8 @@ export type ImportState =
 
 export async function importFile(_prev: ImportState, form: FormData): Promise<ImportState> {
   const session = await getSession();
+  const backend = getBackend();
+  if (backend.readOnly) return { status: 'error', error: 'readOnly', account: '', importerId: '' };
   const file = form.get('file');
   const account = String(form.get('account') ?? '').trim();
   const importerId = String(form.get('importerId') ?? '');
@@ -94,7 +97,7 @@ export async function importFile(_prev: ImportState, form: FormData): Promise<Im
   if (!retry.account) return { ...retry, error: 'badAccount' };
   if (file.size > maxImportBytes) return { ...retry, error: 'tooLarge' };
   try {
-    const result = await getBackend().importCsv(session.userId, {
+    const result = await backend.importCsv(session.userId, {
       account,
       filename: file.name || null,
       ...(importerId ? { importerId } : {}),
@@ -129,13 +132,16 @@ export async function importFile(_prev: ImportState, form: FormData): Promise<Im
 }
 
 /** Applies a suggested resolution or a correction typed in the fix queue. */
-type CorrectionError = 'invalidCorrection' | 'invalidAmount' | 'invalidNote' | 'targetUnavailable';
+type CorrectionError =
+  'readOnly' | 'invalidCorrection' | 'invalidAmount' | 'invalidNote' | 'targetUnavailable';
 
 export async function addOverride(
   _previous: CorrectionError | null,
   form: FormData,
 ): Promise<CorrectionError | null> {
   const session = await getSession();
+  const backend = getBackend();
+  if (backend.readOnly) return 'readOnly';
   const eventId = String(form.get('eventId') ?? '');
   // The zone calendar dates are read in: the rule pack's (Japan) or the user's (US).
   const zone = resolveTimeZone(getRulePack(session.jurisdiction), session.timeZone);
@@ -147,7 +153,7 @@ export async function addOverride(
   const note = rawNote?.replace(/\r\n?/g, '\n').trim();
   if (note && note.length > overrideNoteMaxLength) return 'invalidNote';
   try {
-    await getBackend().addOverride(session.userId, { eventId, action, ...(note && { note }) });
+    await backend.addOverride(session.userId, { eventId, action, ...(note && { note }) });
   } catch (error) {
     if (error instanceof ApiError && error.status === 422 && error.code === 'unknown_event')
       return 'targetUnavailable';

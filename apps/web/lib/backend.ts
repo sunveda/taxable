@@ -33,6 +33,7 @@ import { demoBackend } from './demo-backend';
  */
 export interface Backend {
   readonly mode: 'api' | 'demo';
+  readonly readOnly: boolean;
   savePrices(userId: string, content: Uint8Array): Promise<PriceMeta>;
   listPrices(
     userId: string,
@@ -179,6 +180,7 @@ function httpBackend(base: string, key: string): Backend {
   const u = (userId: string) => `/v1/users/${encodeURIComponent(userId)}`;
   return {
     mode: 'api',
+    readOnly: false,
     savePrices: (userId, content) =>
       call('POST', u(userId) + '/price-snapshots', { bytes: content, type: 'application/json' }),
     listPrices: (userId, cursor) =>
