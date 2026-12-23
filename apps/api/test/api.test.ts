@@ -3114,6 +3114,63 @@ describe('saved calculation history', () => {
     expect(await ids()).toContain(feeId);
   });
 
+  it('includes previous years and ends at the next local midnight on all ledger paths', async () => {
+    const owner = await newUser();
+    const base = '/v1/users/' + owner;
+    const csv = [
+      'timestamp,type,id,received_asset,received_quantity',
+      '2019-03-01T00:00:00Z,income,prior,BTC,1',
+      '2025-12-31T14:59:59.999Z,income,last,BTC,1',
+      '2025-12-31T15:00:00Z,income,midnight,BTC,1',
+      '2026-01-01T07:59:59.999Z,income,west,BTC,1',
+      '2026-01-01T08:00:00Z,income,late,BTC,1',
+      '2025-12-31T14:30:00Z,income,other,ETH,1',
+    ].join('\n');
+    await importCsv(owner, csv, 'desk');
+    const period = 'throughYear=2025&timeZone=Asia%2FTokyo';
+    const events = async (query: string) => {
+      const res = await call('GET', base + '/events?includeTotal=true&asset=BTC&' + query);
+      expect(res.headers.get('X-Svdt-Through-Year-Filter')).toBe('applied');
+      return EventPageSchema.parse(await res.json());
+    };
+    const first = await events(period + '&limit=1');
+    expect(first).toMatchObject({ total: 2, data: [{ id: 'canonical:desk:prior' }] });
+    const next = await events(period + '&limit=1&cursor=' + encodeURIComponent(first.nextCursor!));
+    expect(next).toMatchObject({
+      total: 2,
+      data: [{ id: 'canonical:desk:last' }],
+      nextCursor: null,
+    });
+    expect((await events('throughYear=2025&timeZone=America%2FLos_Angeles')).total).toBe(4);
+    expect(
+      (await events(period + '&eventId=canonical:desk:midnight&includeSourceRows=true')).data,
+    ).toEqual([]);
+    const selection = base + '/ledger-export/selection?';
+    const json = await call('GET', selection + period + '&asset=BTC');
+    expect(json.headers.get('X-Svdt-Through-Year-Filter')).toBe('applied');
+    expect(await json.json()).toMatchObject({
+      filters: { throughYear: '2025', timeZone: 'Asia/Tokyo', asset: 'BTC' },
+      events: [{ id: 'canonical:desk:prior' }, { id: 'canonical:desk:last' }],
+    });
+    const download = await call('GET', selection + period + '&format=csv');
+    expect(download.headers.get('X-Svdt-Through-Year-Filter')).toBe('applied');
+    expect(parseCsvRecords(await download.text())).toHaveLength(4);
+    expect((await call('GET', base + '/ledger-export?' + period)).status).toBe(400);
+    expect((await call('GET', selection + period, { key: keyB })).status).toBe(404);
+    for (const path of [base + '/events?', selection]) {
+      for (const invalid of [
+        'throughYear=2025',
+        'timeZone=UTC',
+        'throughYear=2025&timeZone=Invalid/Zone',
+        'throughYear=2e3&timeZone=UTC',
+        period + '&throughYear=2024',
+        period + '&timeZone=UTC',
+      ]) {
+        expect((await call('GET', path + 'asset=BTC&' + invalid)).status).toBe(400);
+      }
+    }
+  });
+
   it('matches an exact asset across legs and fees once, before pagination and export', async () => {
     const owner = await newUser();
     const base = '/v1/users/' + owner;

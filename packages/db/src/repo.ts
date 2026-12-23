@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import type { LedgerEvent, LedgerEventFilters } from '@svdt/domain';
+import { afterLedgerYear, type LedgerEvent, type LedgerEventFilters } from '@svdt/domain';
 import {
   and,
   asc,
@@ -10,6 +10,7 @@ import {
   gt,
   inArray,
   isNull,
+  lt,
   or,
   sql,
 } from 'drizzle-orm';
@@ -351,6 +352,9 @@ function activeEventScope(tenantId: string, userId: string, filters: EventFilter
     eq(events.tenantId, tenantId),
     eq(events.userId, userId),
     isNull(events.supersededByImportId),
+    filters.throughYear === undefined
+      ? undefined
+      : lt(events.occurredAt, afterLedgerYear(filters.throughYear, filters.timeZone)),
     filters.account === undefined ? undefined : eq(events.accountName, filters.account),
     filters.wallet === undefined
       ? undefined

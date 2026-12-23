@@ -82,3 +82,47 @@ it('requires the API to acknowledge the asset for both pages and files', async (
   );
   expect((await list()).total).toBe(0);
 });
+
+it('never broadens an incomplete or ignored cutoff to an all-years export', async () => {
+  vi.stubEnv('SVDT_API_URL', 'http://ledger-api.test');
+  vi.stubEnv('SVDT_API_KEY', 'test');
+  const request = vi.fn<typeof fetch>();
+  vi.stubGlobal('fetch', request);
+  const path = 'http://web.test/transactions/export?format=json&asset=BTC&';
+  const period = 'throughYear=2025&timeZone=UTC';
+  for (const q of [
+    'throughYear=2025',
+    'timeZone=UTC',
+    period + '&throughYear=2024',
+    period + '&timeZone=UTC',
+    'throughYear=2025&timeZone=Unknown',
+  ]) {
+    expect((await GET(new Request(path + q))).status).toBe(400);
+  }
+  expect(request).not.toHaveBeenCalled();
+  const headers = { 'X-Svdt-Asset-Filter': 'applied' };
+  request.mockResolvedValueOnce(new Response('all years', { headers }));
+  expect((await GET(new Request(path + period))).status).toBe(502);
+  request.mockResolvedValueOnce(
+    Response.json({ data: [], total: 6, nextCursor: null }, { headers }),
+  );
+  await expect(
+    getBackend().listEvents('owner', {
+      asset: 'BTC',
+      throughYear: '2025',
+      timeZone: 'UTC',
+      limit: 1,
+    }),
+  ).rejects.toMatchObject({ code: 'unsupported_filter' });
+  request.mockResolvedValueOnce(
+    Response.json(
+      { events: [] },
+      { headers: { ...headers, 'X-Svdt-Through-Year-Filter': 'applied' } },
+    ),
+  );
+  const file = await GET(new Request(path + period));
+  expect(file.status).toBe(200);
+  expect(String(request.mock.calls.at(-1)?.[0])).toContain(
+    'ledger-export/selection?format=json&asset=BTC&' + period,
+  );
+});

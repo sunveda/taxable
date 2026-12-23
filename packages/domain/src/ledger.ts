@@ -6,6 +6,8 @@
  * (ADR-0008), so events are plain JSON and can cross API and storage boundaries as-is.
  */
 
+import { localDate } from './time';
+
 export type EventId = string;
 export type AccountId = string;
 
@@ -124,6 +126,8 @@ export const ledgerEventKinds = [
 ] as const satisfies readonly LedgerEvent['kind'][];
 
 export interface LedgerEventFilters {
+  throughYear?: string;
+  timeZone?: string;
   asset?: AssetId;
   wallet?: string;
   account?: string;
@@ -138,6 +142,9 @@ export function matchesLedgerFilters(
   filters: LedgerEventFilters,
 ): boolean {
   return (
+    (filters.throughYear === undefined ||
+      (!!filters.timeZone &&
+        localDate(row.event.timestamp, filters.timeZone).year <= Number(filters.throughYear))) &&
     (!filters.account || row.accountName === filters.account) &&
     (!filters.wallet ||
       (row.event.kind === 'transfer'

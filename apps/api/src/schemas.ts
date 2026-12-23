@@ -1,4 +1,4 @@
-import { ledgerEventKinds, overrideNoteMaxLength } from '@svdt/domain';
+import { validLedgerPeriod, ledgerEventKinds, overrideNoteMaxLength } from '@svdt/domain';
 import { warningCodes } from '@svdt/importers';
 import { z } from '@hono/zod-openapi';
 
@@ -152,7 +152,16 @@ export const LedgerSummarySchema = z
   })
   .openapi('LedgerSummary');
 
-export const EventsQuery = z.object({
+const eventFields = z.object({
+  throughYear: z.string().optional().openapi({
+    description:
+      'Include this reporting year and all earlier years (2009 to 2100). Requires timeZone.',
+    example: '2025',
+  }),
+  timeZone: z.string().optional().openapi({
+    description: 'Report time zone for throughYear. Supply both together.',
+    example: 'Asia/Tokyo',
+  }),
   asset: z
     .string()
     .trim()
@@ -192,6 +201,19 @@ export const EventsQuery = z.object({
     .string()
     .optional()
     .openapi({ param: { name: 'cursor', in: 'query' } }),
+});
+
+export const EventsQuery = eventFields.refine(
+  validLedgerPeriod,
+  'Supply a valid throughYear and timeZone together.',
+);
+export const LedgerSelectionFields = eventFields.pick({
+  account: true,
+  wallet: true,
+  asset: true,
+  kind: true,
+  throughYear: true,
+  timeZone: true,
 });
 
 export const SourceRows = z.object({

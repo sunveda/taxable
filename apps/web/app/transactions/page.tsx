@@ -3,7 +3,7 @@ import { OriginalRows } from '../original-rows';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ledgerEventKinds } from '@svdt/domain';
+import { validLedgerPeriod, ledgerEventKinds } from '@svdt/domain';
 import { ApiError, type AssetAmount, type EventRow } from '../../lib/api-types';
 import { getBackend } from '../../lib/backend';
 import { asset, dateTime, qty } from '../../lib/format';
@@ -33,13 +33,21 @@ export default async function Transactions({
   const selectedKind = first(params.kind);
   const kind = ledgerEventKinds.find((value) => value === selectedKind);
   if (selectedKind && !kind) notFound();
-  const filters = {
+  const { throughYear, timeZone } = params;
+  if (
+    Array.isArray(throughYear) ||
+    Array.isArray(timeZone) ||
+    !validLedgerPeriod({ throughYear, timeZone })
+  )
+    notFound();
+  const baseFilters = {
     ...(account && { account }),
     ...(wallet && { wallet }),
     ...(assetId && { asset: assetId }),
     ...(kind && { kind }),
   };
-  const filtered = !!(account || wallet || assetId || kind);
+  const filters = { ...baseFilters, ...(throughYear && timeZone && { throughYear, timeZone }) };
+  const filtered = !!(account || wallet || assetId || kind || throughYear);
   const downloadUrl = (format: 'json' | 'csv') =>
     '/transactions/export?' + new URLSearchParams({ format, ...filters });
   const listQuery = { ...filters, ...(cursor && { cursor }) };
@@ -51,7 +59,11 @@ export default async function Transactions({
       ...(eventId ? { eventId } : cursor ? { cursor } : {}),
     })
     .catch((error: unknown) => {
-      if (assetId && error instanceof ApiError && error.code === 'unsupported_filter')
+      if (
+        (assetId || throughYear) &&
+        error instanceof ApiError &&
+        error.code === 'unsupported_filter'
+      )
         return 'unsupported' as const;
       // The events API also uses invalid_request for unrelated validation errors.
       if (
@@ -69,11 +81,11 @@ export default async function Transactions({
     return (
       <>
         <h1>{tr.title}</h1>
-        <p className="notice warn">{tr.assetUnavailable}</p>
+        <p className="notice warn">{throughYear ? tr.yearUnavailable : tr.assetUnavailable}</p>
         <Link href="/transactions">{tr.clearFilters}</Link>
       </>
     );
-  const tz = resolveTimeZone(getRulePack(session.jurisdiction), session.timeZone);
+  const tz = timeZone ?? resolveTimeZone(getRulePack(session.jurisdiction), session.timeZone);
 
   return (
     <>
@@ -105,6 +117,12 @@ export default async function Transactions({
           method="get"
           className="card row"
         >
+          {throughYear && (
+            <>
+              <input type="hidden" name="throughYear" value={throughYear} />
+              <input type="hidden" name="timeZone" value={timeZone} />
+            </>
+          )}
           <label>
             {tr.sourceAccount}
             <input name="account" defaultValue={account} />
@@ -140,6 +158,25 @@ export default async function Transactions({
           {filtered && <Link href="/transactions">{tr.clearFilters}</Link>}
         </form>
       )}
+      <div className="row small">
+        {throughYear && <span>{tr.throughYear(throughYear, tz)}</span>}
+        {!eventId &&
+          (throughYear ? (
+            <Link prefetch={false} href={{ pathname: '/transactions', query: baseFilters }}>
+              {tr.showAllYears}
+            </Link>
+          ) : (
+            <Link
+              prefetch={false}
+              href={{
+                pathname: '/transactions',
+                query: { ...baseFilters, throughYear: String(session.taxYear), timeZone: tz },
+              }}
+            >
+              {tr.throughYear(String(session.taxYear), tz)}
+            </Link>
+          ))}
+      </div>
       <section className="card">
         {!eventId && filtered && page?.total !== undefined && page.total > 0 && (
           <p className="muted small">{tr.matchCount(page.data.length, page.total)}</p>
