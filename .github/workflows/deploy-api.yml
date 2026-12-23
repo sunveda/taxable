@@ -44,6 +44,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @svdt/api build:lambda
+      - name: Verify packaged migrations
+        run: diff -r packages/db/migrations apps/api/.lambda/migrations
       - name: Package
         working-directory: apps/api/.lambda
         run: zip -qr ../lambda.zip .
@@ -68,13 +70,23 @@ jobs:
           aws lambda invoke --function-name "$FUNCTION_NAME" \
             --cli-binary-format raw-in-base64-out --payload '{"svdt":"migrate"}' \
             --cli-read-timeout 90 --query FunctionError --output text migrate.json > error.txt
-          cat migrate.json
-          echo
-          if [ "$(cat error.txt)" != "None" ]; then exit 1; fi
+          test "$(cat error.txt)" = "None"
+          jq -e '.applied | type == "array"' migrate.json > /dev/null
+
+      - name: Verify database readiness through an IAM invocation
+        run: |
+          aws lambda invoke --function-name "$FUNCTION_NAME" \
+            --cli-binary-format raw-in-base64-out --payload '{"svdt":"readiness"}' \
+            --cli-read-timeout 90 --query FunctionError --output text readiness.json > error.txt
+          test "$(cat error.txt)" = "None"
+          if ! jq -e '.ready == true' readiness.json > /dev/null; then
+            echo "Database readiness failed. Check connectivity, migration history and tenant permissions." >&2
+            exit 1
+          fi
 
       - name: Smoke test
         run: |
           url=$(aws lambda get-function-url-config --function-name "$FUNCTION_NAME" --query FunctionUrl --output text)
-          curl --fail --silent --show-error --max-time 30 "${url}v1/health"
-          echo
-          echo "### Deployed \`$FUNCTION_NAME\`: ${url}" >> "$GITHUB_STEP_SUMMARY"
+          curl --fail --silent --show-error --max-time 30 "${url}v1/health" -o health.json
+          jq -e '.ok == true' health.json > /dev/null
+          echo "### Verified database readiness and HTTP health for \`$FUNCTION_NAME\`: ${url}" >> "$GITHUB_STEP_SUMMARY"

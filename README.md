@@ -93,7 +93,8 @@ the deployed mode and never supplies credentials or switches the app to a differ
   with the SQL migrations and the Amazon RDS CA (`apps/api/certs/`).
 - **Deploy:** `.github/workflows/deploy-api.yml` runs on pushes to `main` that touch the API, or by
   hand. It runs in the GitHub `production` environment, uploads the bundle, runs migrations, then
-  checks `/v1/health`.
+  checks the database through an IAM invocation before verifying the JSON response from
+  `/v1/health`. The HTTP endpoint alone only checks that the API process can respond.
 - **Database access:** the database has no public endpoint; only the Lambda (in the same VPC) can
   reach it. The API signs in as `svdt_api` with IAM database authentication, so there is no
   database password to store. TLS is verified against the bundled RDS CA.
@@ -105,8 +106,18 @@ the deployed mode and never supplies credentials or switches the app to a differ
   aws lambda invoke --function-name svdt-taxable-api --cli-binary-format raw-in-base64-out \
     --payload '{"svdt":"migrate"}' out.json
   aws lambda invoke --function-name svdt-taxable-api --cli-binary-format raw-in-base64-out \
+    --payload '{"svdt":"readiness"}' readiness.json
+  aws lambda invoke --function-name svdt-taxable-api --cli-binary-format raw-in-base64-out \
     --payload '{"svdt":"create-key","name":"web"}' out.json   # API key, shown once
   ```
+
+  Use `readiness` only on a function version that includes this action. Earlier handlers can
+  run migrations for unknown actions. The new probe uses a read-only transaction and returns
+  `{"ready":true}` when all bundled migrations are recorded and the application role has schema
+  access, SELECT grants and active row-level security on the mapped tables. Failure categories
+  are `migration_bundle`, `database`, `pending_migrations` and `tenant_access`. Check both the
+  Lambda invocation status and the JSON result. This probe neither reads ledger rows nor
+  establishes that historical data was copied or a complete signed-in upload works.
 
 ### API
 
