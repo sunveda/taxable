@@ -13,6 +13,7 @@
     "start": "tsx src/server.ts",
     "report": "tsx src/report-cli.ts",
     "tenant-inventory": "tsx src/tenant-inventory-cli.ts",
+    "aws-inventory": "tsx src/aws-inventory.ts",
     "migrate": "tsx src/cli.ts migrate",
     "create-key": "tsx src/cli.ts create-key",
     "typecheck": "tsc -p tsconfig.json",
