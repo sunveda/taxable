@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useActionState, useMemo, useState } from 'react';
+import { useActionState, useMemo, useRef, useState } from 'react';
 import type { ImportWarning } from '../../lib/api-types';
 import { importFile, type ImportState } from '../actions';
 import { t, type Lang } from '../../lib/i18n';
@@ -9,6 +9,17 @@ import { WarningRows, WARNINGS_PER_PAGE } from './warning-rows';
 import { UploadFileInput } from '../upload-file-input';
 import { SubmitButton } from '../submit-button';
 import { PreviewCheck } from './preview-check';
+
+const tradeExample = {
+  timestamp: '2025-01-02T10:00:00Z',
+  type: 'trade',
+  sent_asset: 'USD',
+  sent_quantity: '1000',
+  received_asset: 'BTC',
+  received_quantity: '0.01',
+  fee_asset: 'USD',
+  fee_quantity: '5',
+};
 
 export function ImportForm({
   lang,
@@ -21,6 +32,7 @@ export function ImportForm({
 }) {
   const tr = t(lang).importPage;
   const [revision, setRevision] = useState(0);
+  const guide = useRef<HTMLDetailsElement>(null);
   const clearPreview = () => setRevision((n) => n + 1);
   const [state, action] = useActionState<ImportState, FormData>(importFile, { status: 'idle' });
   const retry = state.status === 'error' ? state : undefined;
@@ -71,7 +83,13 @@ export function ImportForm({
             ))}
           </select>
         </label>
-        <PreviewCheck key={revision} lang={lang} />
+        <PreviewCheck
+          key={revision}
+          lang={lang}
+          onUnrecognized={() => {
+            if (guide.current) guide.current.open = true;
+          }}
+        />
         <div>
           <SubmitButton pendingLabel={tr.submitting}>{tr.submit}</SubmitButton>
         </div>
@@ -86,6 +104,48 @@ export function ImportForm({
           {state.detail ? <span className="small"> ({state.detail})</span> : null}
         </p>
       ) : null}
+
+      <details
+        ref={guide}
+        className="explain import-guide"
+        key={state.status === 'error' ? state.error : 'guide'}
+        open={state.status === 'error' && state.error === 'unknownFormat' && !selectedFormat}
+      >
+        <summary>{tr.templateGuide}</summary>
+        <p>
+          <a href="/templates/svdt-canonical-v1.csv" download>
+            {tr.downloadTemplate}
+          </a>
+        </p>
+        <p>{tr.templateInstructions}</p>
+        <p>{tr.templateId}</p>
+        <dl>
+          {Object.entries(tr.templateTypes).map(([type, description]) => (
+            <div key={type}>
+              <dt>
+                <code>{type}</code>
+              </dt>
+              <dd>{description}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="table-wrap">
+          <table>
+            <caption>{tr.tradeExample}</caption>
+            <tbody>
+              {Object.entries(tradeExample).map(([column, value]) => (
+                <tr key={column}>
+                  <th scope="row">
+                    <code>{column}</code>
+                  </th>
+                  <td>{value}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p>{tr.exampleAccount}</p>
+      </details>
 
       {state.status === 'done' ? (
         <div style={{ marginTop: 20 }} role="status">

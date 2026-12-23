@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { importCsv } from '@svdt/importers';
 import { createElement } from 'react';
 import type * as ReactModule from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -53,6 +55,7 @@ it.each(['en', 'ja'] as const)(
       importerId: 'sample',
     });
     const selected = render();
+    expect(selected).not.toMatch(/<details[^>]*open/);
     expect(selected).toMatch(/<option[^>]*value="sample"[^>]*selected/);
     expect(selected).toContain(lang === 'en' ? 'asset, amount' : 'asset、amount');
     expect(selected).toContain(lang === 'en' ? 'Sample CSV requires' : 'Sample CSV の見出し行');
@@ -62,9 +65,47 @@ it.each(['en', 'ja'] as const)(
       account: 'wallet',
       importerId: '',
     });
-    expect(render()).toContain(lang === 'en' ? 'Unrecognized format' : '対応していない形式');
+    const unknown = render();
+    expect(unknown).toContain(lang === 'en' ? 'Unrecognized format' : '対応していない形式');
+    expect(unknown).toMatch(/<details[^>]*open/);
+    expect(unknown).toContain('href="/templates/svdt-canonical-v1.csv" download');
+    for (const kind of ['trade', 'transfer', 'deposit', 'withdrawal', 'fee', 'income', 'ignore'])
+      expect(unknown).toContain('<code>' + kind + '</code>');
   },
 );
+
+it('imports the worked trade with the real blank template and optional fee valuation', () => {
+  const header = readFileSync(
+    new URL('../../public/templates/svdt-canonical-v1.csv', import.meta.url),
+    'utf8',
+  ).trimEnd();
+  expect(header).not.toMatch(/[\r\n]/);
+  const columns = header.split(',');
+  expect(new Set(columns).size).toBe(19);
+  const html = renderReceipt([], []);
+  const example = Object.fromEntries(
+    Array.from(
+      html.matchAll(/<th scope="row"><code>(\w+)<\/code><\/th><td>([^<]+)<\/td>/g),
+      ([, key, value]) => [key, value],
+    ),
+  );
+  expect(Object.keys(example)).toHaveLength(8);
+  for (const key of Object.keys(example)) expect(columns).toContain(key);
+  const values: Record<string, string | undefined> = {
+    ...example,
+    fee_value: '5',
+    fee_value_currency: 'USD',
+    id: 'example',
+  };
+  const parsed = importCsv(header + '\n' + columns.map((key) => values[key] ?? '').join(','), {
+    accountId: 'wallet',
+  });
+  expect(parsed.importer.id).toBe('svdt.canonical.v1');
+  expect(parsed.warnings).toEqual([]);
+  expect(parsed.events).toMatchObject([
+    { kind: 'trade', accountId: 'wallet', fee: { value: { currency: 'USD' } } },
+  ]);
+});
 
 it('keeps the submitted account and format after an invalid CSV, without changing the error', () => {
   receipt.mockReturnValue({
