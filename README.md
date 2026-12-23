@@ -190,8 +190,16 @@ had no users. Check individual tenants below to locate a difference.
 
 Both aggregate and detailed database captures reject unrecognized storage tables in `svdt`,
 including materialized views and foreign or partitioned tables. They check mapped column names,
-types, nullability and identity settings. The checks exclude the administrative tables
-`api_keys` and `schema_migrations`.
+types, nullability and identity settings. Neither `api_keys` nor `schema_migrations` contributes
+to tenant digests.
+
+For a full database capture, each SQL migration shipped with the reviewed release must have
+exactly one entry in `svdt.schema_migrations`. A missing, repeated or unexpected version stops
+capture. The local command checks the repository migration directory. The AWS operator uses
+the files packaged with its Lambda version. Both check version names in the same read-only
+snapshot as the tenant data. Neither runs migrations or returns version names. If a check
+fails, reconcile the release and restore history before retrying. A matching list cannot
+prove which SQL actually ran or when it ran.
 
 Matching rows can hide an incomplete restore. Database capture checks the mapped primary,
 unique and foreign keys against the migrations, including ordered columns, referenced tables,
@@ -210,7 +218,7 @@ Use fresh captures from the same reviewed release on both sides. The offline com
 establish which checks ran when older files were created.
 
 Allow for table counts, the correction order check and a scan of each tenant's data. A timeout
-leaves verification incomplete. Verify database roles, API keys, migration history, other
+leaves verification incomplete. Verify database roles, API keys, migration contents, other
 sequences and external storage separately before retiring the original service.
 
 #### Locate differences without repeating the copy

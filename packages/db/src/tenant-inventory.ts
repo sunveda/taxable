@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { readdir } from 'node:fs/promises';
 import { getTableColumns, getTableName, sql } from 'drizzle-orm';
 import { withTenant, type Database, type Tx } from './client';
 import * as schema from './schema';
@@ -273,6 +274,19 @@ async function checkCorrectionOrder(tx: Tx) {
   if (result.rows[0]?.ready !== true) throw new Error();
 }
 
+// Inventory is stricter than readiness. A newer, unknown version on either
+// side could change writes even when all mapped rows and keys still agree.
+async function checkMigrationHistory(tx: Tx, versions: string[]) {
+  const expected = new Set(versions);
+  const result = (await tx.execute(sql`
+    select version from svdt.schema_migrations
+  `)) as unknown as { rows: { version: string }[] };
+  for (const { version } of result.rows) {
+    if (!expected.delete(version)) throw new Error();
+  }
+  if (expected.size) throw new Error();
+}
+
 /** Verify the entire roster in one snapshot, including tenants without users.
  * The owner checks layout, order and counts. Compute content digests as the restricted app role.
  */
@@ -280,6 +294,7 @@ export async function databaseInventory(
   database: Database,
   expectedIds: readonly string[],
   detail = false,
+  migrations: URL = new URL('../migrations/', import.meta.url),
 ) {
   try {
     const ids = expectedIds.map((id) => id.toLowerCase()).sort();
@@ -290,9 +305,15 @@ export async function databaseInventory(
       ids.some((id) => !/^([0-9a-f]{8})-([0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id))
     )
       throw new Error();
+    const scripts = (await readdir(migrations, { withFileTypes: true })).filter((file) =>
+      file.name.endsWith('.sql'),
+    );
+    if (!scripts.length || scripts.some((file) => !file.isFile())) throw new Error();
+    const versions = scripts.map((file) => file.name.slice(0, -4));
     return await database.db.transaction(
       async (tx) => {
         await checkInventoryLayout(tx);
+        await checkMigrationHistory(tx, versions);
         await checkInventoryKeys(tx);
         // Never certify a partial roster or a table hidden by restrictive policies.
         const counts = new Map<Table, number>();

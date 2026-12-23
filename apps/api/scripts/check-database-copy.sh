@@ -88,6 +88,19 @@ capture_details restored repaired-keys
 compare_details repaired-keys > "$work/repaired-keys-match.json"
 echo 'Rejected a missing uniqueness constraint and disabled foreign key checks. Verified the repaired copy.'
 
+# The ledger must reflect the exact release, even with every application row intact.
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  "DELETE FROM svdt.schema_migrations WHERE version = '0003_broker_statements'"
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  "INSERT INTO svdt.schema_migrations(version) VALUES ('0003_broker_statements'), ('unexpected_release')"
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  "DELETE FROM svdt.schema_migrations WHERE version = 'unexpected_release'"
+capture_details restored repaired-history
+compare_details repaired-history > "$work/repaired-history-match.json"
+echo 'Rejected missing and unexpected migration versions. Verified the repaired history.'
+
 # Change only the parsed broker line. Both original byte strings and all counts still match.
 pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c "UPDATE svdt.broker_statements SET lines = '[{}]'"
 DATABASE_URL="$base/restored" api tenant-inventory "$tenant" > "$work/changed.json"

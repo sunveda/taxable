@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   createDatabase,
   createTenant,
@@ -264,6 +264,48 @@ it('refuses to certify unrepresented tables, columns and empty-table schema drif
     await invalid();
   } finally {
     await db.close();
+  }
+}, 30000);
+
+it('matches the deployment migration bundle exactly without applying or exposing versions', async () => {
+  const db = await createDatabase();
+  const dir = mkdtempSync(join(tmpdir(), 'svdt-inventory-bundle-'));
+  const source = new URL('../../../packages/db/migrations/', import.meta.url);
+  const bootstrap = vi.fn();
+  try {
+    await migrate(db);
+    const [tenant] = await db.db.select({ id: schema.tenants.id }).from(schema.tenants);
+    const ids = [tenant!.id];
+    await withTenant(db, ids[0]!, (tx) => createUser(tx, ids[0]!, 'synthetic'));
+    const original = await databaseInventory(db, ids);
+    const reject = async (bundle = source) => {
+      for (const detail of [false, true]) {
+        const action = operatorAction(detail ? { ...command(ids), detail } : command(ids))!;
+        await expect(runOperatorAction(action, db, bundle, bootstrap)).rejects.toThrow(
+          /^Database inventory unavailable$/,
+        );
+      }
+    };
+    const empty = pathToFileURL(dir + '/');
+    await reject(empty);
+    writeFileSync(join(dir, '0001_init.sql'), 'select 1;');
+    await reject(empty);
+    await db.exec("DELETE FROM svdt.schema_migrations WHERE version = '0003_broker_statements'");
+    await reject();
+    await db.exec(
+      "INSERT INTO svdt.schema_migrations(version) VALUES ('0003_broker_statements'), ('private-extra-version')",
+    );
+    await reject();
+    await db.exec("DELETE FROM svdt.schema_migrations WHERE version = 'private-extra-version'");
+    expect(await databaseInventory(db, ids)).toEqual(original);
+    await db.exec(
+      "ALTER TABLE svdt.schema_migrations DROP CONSTRAINT schema_migrations_pkey; INSERT INTO svdt.schema_migrations(version) VALUES ('0001_init')",
+    );
+    await reject();
+    expect(bootstrap).not.toHaveBeenCalled();
+  } finally {
+    await db.close();
+    rmSync(dir, { recursive: true, force: true });
   }
 }, 30000);
 
