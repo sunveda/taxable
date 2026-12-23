@@ -25,6 +25,32 @@ function rows(csv: string) {
   );
 }
 describe('accountant package', () => {
+  it('includes identified lots and spreadsheet-safe record references only for reports that contain them', async () => {
+    const calc: Calculation = JSON.parse(fixture);
+    expect((await unpack(fixture))['lot-identifications.csv']).toBeUndefined();
+    const trade = calc.disposals[0]!;
+    calc.specificIdentifications = [
+      {
+        accountId: trade.accountId,
+        asset: trade.asset,
+        eventId: trade.eventId,
+        reference: '=order,7',
+        lots: [{ lotId: trade.lotId!, quantity: trade.quantity }],
+      },
+    ];
+    const files = await unpack(JSON.stringify(calc));
+    expect(rows(files['lot-identifications.csv']!)).toEqual([
+      {
+        accountId: 'coinbase',
+        asset: 'BTC',
+        eventId: trade.eventId,
+        lotId: trade.lotId,
+        quantity: '0.01',
+        reference: "'=order,7",
+      },
+    ]);
+    expect(files['README.txt']).toContain('lot-identifications.csv');
+  });
   it('exports the recorded matched transfer ID and leaves historical orphan issues unlinked', async () => {
     const calc: Calculation = JSON.parse(fixture);
     const transferId = 'transfer:withdrawal>deposit,1';

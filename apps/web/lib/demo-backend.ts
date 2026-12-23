@@ -26,7 +26,12 @@ import {
   reportCorrectionHistory,
   reportMatchedSourceCorrections,
 } from '@svdt/tax-engine/report-provenance';
-import { calculate, reconcileBrokerStatement, type Override } from '@svdt/tax-engine';
+import {
+  calculate,
+  IdentificationError,
+  reconcileBrokerStatement,
+  type Override,
+} from '@svdt/tax-engine';
 import {
   ApiError,
   type Calculation,
@@ -492,6 +497,9 @@ export const demoBackend: Backend = {
         taxYear: req.taxYear,
         events: matched.events,
         overrides,
+        ...(req.specificIdentifications
+          ? { specificIdentifications: req.specificIdentifications }
+          : {}),
         ...(req.methods?.default ? { methods: { default: req.methods.default } } : {}),
         ...(req.timeZone ? { timeZone: req.timeZone } : {}),
       });
@@ -524,6 +532,9 @@ export const demoBackend: Backend = {
             taxYear: result.taxYear,
             timeZone: result.timeZone,
             methods: req.methods ?? {},
+            ...(result.specificIdentifications
+              ? { specificIdentifications: result.specificIdentifications }
+              : {}),
             reportingCurrency: result.reportingCurrency,
           },
           brokerEvidence: {
@@ -536,6 +547,8 @@ export const demoBackend: Backend = {
       );
       return { ...(JSON.parse(serialized) as Calculation), provenance };
     } catch (e) {
+      if (e instanceof IdentificationError)
+        throw new ApiError(422, 'invalid_lot_identification', e.message);
       if (e instanceof Error && e.name === 'UnsupportedTaxYearError') {
         throw new ApiError(422, 'unsupported_tax_year', e.message);
       }

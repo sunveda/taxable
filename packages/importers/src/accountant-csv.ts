@@ -63,6 +63,15 @@ export function accountantTable<T>(rows: readonly T[], columns: readonly (keyof 
 
 type LotAmounts = { quantity: string; costBasis: string };
 type LotReport = {
+  specificIdentifications?:
+    | readonly {
+        eventId: string;
+        accountId: string;
+        asset: string;
+        reference: string;
+        lots: readonly { lotId: string; quantity: string }[];
+      }[]
+    | undefined;
   holdings: readonly (LotAmounts & { accountId: string | null; asset: string; method: string })[];
   lots: readonly (LotAmounts & {
     id: string;
@@ -102,7 +111,10 @@ const originalLotColumns = [
 ] as const;
 
 /** Byte-for-byte schedule format shared by the ZIP writer and offline review. */
-export function lotSchedules({ holdings, lots }: LotReport) {
+export function lotSchedules({ holdings, lots, specificIdentifications }: LotReport) {
+  const identified = specificIdentifications?.flatMap(({ lots, ...trade }) =>
+    lots.map((lot) => ({ ...trade, ...lot })),
+  );
   const uses = lots.flatMap((lot) =>
     (lot.yearEnd?.reductions ?? []).map((use) => ({
       ...use,
@@ -136,6 +148,17 @@ export function lotSchedules({ holdings, lots }: LotReport) {
         ])
       : null,
     reductionsCount: uses.length,
+    identifications: identified?.length
+      ? accountantTable(identified, [
+          'eventId',
+          'accountId',
+          'asset',
+          'lotId',
+          'quantity',
+          'reference',
+        ])
+      : null,
+    identificationsCount: identified?.length ?? 0,
   };
 }
 

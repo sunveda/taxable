@@ -1,6 +1,7 @@
 import { dec } from '@svdt/domain';
 import { lotSchedules, originalLotSchedule } from '@svdt/importers/accountant-csv';
 import { z } from 'zod';
+import { specificIdentifications } from './schemas';
 import { verifyReport } from './report-provenance';
 
 export const savedLotBalance = z
@@ -29,6 +30,7 @@ const amounts = {
 };
 const schedules = z.object({
   engineVersion: z.string(),
+  specificIdentifications: specificIdentifications.optional(),
   holdings: z.array(
     z.object({
       ...amounts,
@@ -96,7 +98,12 @@ function checkReductions({ lots, engineVersion }: z.infer<typeof schedules>) {
 export function checkReportLots(
   report: unknown,
   expectedId: string,
-  files: { holdings: Uint8Array; lots: Uint8Array; reductions: Uint8Array | null },
+  files: {
+    holdings: Uint8Array;
+    lots: Uint8Array;
+    reductions: Uint8Array | null;
+    identifications?: Uint8Array | null;
+  },
 ) {
   const { payload, provenance } = verifyReport(report, expectedId);
   const parsed = schedules.safeParse(payload);
@@ -113,6 +120,13 @@ export function checkReportLots(
       !Buffer.from(originalLotSchedule(lots)).equals(files.lots))
   )
     throw new Error('lots.csv differs from the saved calculation.');
+  if (expected.identifications === null) {
+    if (files.identifications != null) throw new Error('Unexpected lot-identifications.csv.');
+  } else {
+    if (!files.identifications) throw new Error('The package is missing lot-identifications.csv.');
+    if (!Buffer.from(expected.identifications).equals(files.identifications))
+      throw new Error('lot-identifications.csv differs from the saved calculation.');
+  }
   if (expected.reductions === null) {
     if (files.reductions !== null) throw new Error('Unexpected lot-reductions.csv.');
   } else {
@@ -123,6 +137,9 @@ export function checkReportLots(
   return {
     reportId: provenance.reportId,
     holdingsCompared: holdings.length,
+    ...(expected.identifications
+      ? { identifiedLotRowsCompared: expected.identificationsCount }
+      : {}),
     lotsCompared: lots.length,
     reductionsCompared: expected.reductionsCount,
     balancesReconciled: checkReductions(parsed.data),

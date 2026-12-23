@@ -48,9 +48,10 @@ const holding = {
 type Payload = Parameters<typeof lotSchedules>[0] & { engineVersion: string };
 
 function files(payload: Payload) {
-  const { holdings, lots, reductions } = lotSchedules(payload);
+  const { holdings, lots, reductions, identifications } = lotSchedules(payload);
   return {
     holdings: Buffer.from(holdings),
+    identifications: identifications ? Buffer.from(identifications) : null,
     lots: Buffer.from(lots),
     reductions: reductions === null ? null : Buffer.from(reductions),
   };
@@ -112,6 +113,34 @@ it('checks the exact columns, spreadsheet escaping and running balances across t
       /lot-reductions.csv/,
     );
   }
+});
+
+it('checks the identification schedule, including every reference, only when supplied', () => {
+  const specificIdentifications = [
+    {
+      eventId: first.eventId,
+      asset: lot.asset,
+      accountId: lot.accountId,
+      reference: '=order',
+      lots: [{ lotId: lot.id, quantity: '1' }],
+    },
+  ];
+  const { check, schedules } = sample({
+    engineVersion: '0.11.0',
+    holdings: [holding],
+    lots: [lot],
+    specificIdentifications,
+  });
+  expect(check().identifiedLotRowsCompared).toBe(1);
+  expect(() => check({ identifications: null })).toThrow(/missing lot-identifications/);
+  expect(() =>
+    check({
+      identifications: Buffer.from(schedules.identifications!.toString().replace('order', 'other')),
+    }),
+  ).toThrow(/lot-identifications/);
+  expect(() => sample().check({ identifications: schedules.identifications })).toThrow(
+    /Unexpected lot-identifications/,
+  );
 });
 
 it('checks the underlying arithmetic even when all exported CSV bytes match the report', () => {
