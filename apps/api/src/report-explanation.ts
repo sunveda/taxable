@@ -5,6 +5,7 @@ import type { TransferMatch } from '@svdt/importers';
 import type { CalculationResult } from '@svdt/tax-engine';
 import { traceLotHistory } from '@svdt/tax-engine';
 import { selectFigure } from '@svdt/tax-engine/figure-path';
+import { savedLotBalance } from './report-lots';
 import { verifyReport } from './report-provenance';
 
 const row = z.record(z.string(), z.unknown());
@@ -17,25 +18,7 @@ const lot = z.looseObject({
   id: z.string(),
   eventId: z.string().nullable(),
   parentLotId: z.string().nullable(),
-  yearEnd: z
-    .object({
-      quantity: z.string(),
-      costBasis: z.string(),
-      reductions: z
-        .array(
-          z.object({
-            eventId: z.string().nullable(),
-            timestamp: z.string(),
-            kind: z.enum(['sale', 'swap', 'spend', 'fee', 'transfer']),
-            quantity: z.string(),
-            costBasis: z.string(),
-            remainingQuantity: z.string(),
-            remainingCostBasis: z.string(),
-          }),
-        )
-        .optional(),
-    })
-    .optional(),
+  yearEnd: savedLotBalance,
   ruleRefs: z.array(z.string()),
 });
 const match = z.looseObject({

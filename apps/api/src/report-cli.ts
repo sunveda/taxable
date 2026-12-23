@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises';
+import { lstat, readFile, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import {
   checkBrokerStatement,
@@ -15,6 +15,7 @@ import {
 } from './verification-comparison';
 import { compareLedgerExports } from './ledger-comparison';
 import { compareReports } from './report-comparison';
+import { checkReportLots } from './report-lots';
 import { checkFigureEvidence } from './report-figure-evidence';
 import { digest, verifyReport } from './report-provenance';
 import { checkSourceCsv } from './report-source-csv';
@@ -26,6 +27,35 @@ function localFile(path: string) {
 async function read(path: string): Promise<unknown> {
   return JSON.parse((await localFile(path)).toString('utf8'));
 }
+async function checkLotPackage(directory: string, expectedId: string) {
+  const root = resolve(process.env.INIT_CWD ?? process.cwd(), directory);
+  async function file(name: string) {
+    const path = join(root, name);
+    try {
+      if (!(await lstat(path)).isFile()) throw new Error();
+      return await readFile(path);
+    } catch (cause) {
+      if (name === 'lot-reductions.csv' && (cause as NodeJS.ErrnoException).code === 'ENOENT')
+        return null;
+      throw new Error('Expected a readable regular file for ' + name + '.', { cause });
+    }
+  }
+  const [json, holdings, lots, reductions] = await Promise.all([
+    file('calculation.json'),
+    file('holdings.csv'),
+    file('lots.csv'),
+    file('lot-reductions.csv'),
+  ]);
+  if (!json || !holdings || !lots) throw new Error('Incomplete lot package.');
+  let report: unknown;
+  try {
+    report = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(json));
+  } catch {
+    throw new Error('Expected valid UTF-8 JSON in calculation.json.');
+  }
+  return checkReportLots(report, expectedId, { holdings, lots, reductions });
+}
+
 async function comparisonFile(path: string, side: 'Before' | 'After') {
   try {
     const file = resolve(process.env.INIT_CWD ?? process.cwd(), path);
@@ -101,6 +131,8 @@ try {
     console.log(
       JSON.stringify(checkCorrectionSource(evidence, report, csv, args[3]!, args[4]!, args[5]!)),
     );
+  } else if (command === 'check-report-lots' && args.length === 2) {
+    console.log(JSON.stringify(await checkLotPackage(args[0]!, args[1]!)));
   } else if (command === 'check-report-corrections' && args.length === 2) {
     const [directory, expectedId] = args as [string, string];
     const [report, csv, sources] = await Promise.all([
@@ -141,7 +173,7 @@ try {
     console.log(JSON.stringify(checkSourceCsv(evidence, csv, args[2])));
   } else {
     throw new Error(
-      'Usage: report verify FILE [EXPECTED_REPORT_ID] | report compare BEFORE AFTER | report compare-ledgers BEFORE.json AFTER.json | report compare-uploads BEFORE.json AFTER.json | report compare-archives BEFORE.json AFTER.json | report compare-tenants BEFORE.json AFTER.json | report compare-databases BEFORE.json AFTER.json | report check-broker-statement SNAPSHOTS.json ORIGINAL.csv EXPECTED_STATEMENT_ID EXPECTED_CSV_SHA256 | report check-report-broker-statement REPORT.json SNAPSHOTS.json ORIGINAL.csv EXPECTED_REPORT_ID STATEMENT_ID [SOURCE_LINES.csv] | report check-correction-source EVIDENCE.json REPORT.json ORIGINAL.csv EXPECTED_REPORT_ID CORRECTION_ID EXPECTED_EVIDENCE_SHA256 | report check-report-corrections PACKAGE_DIR EXPECTED_REPORT_ID | report check-report-corrections REPORT.json OVERRIDES.csv EXPECTED_REPORT_ID [CORRECTION_SOURCES.csv] | report check-report-broker-history REPORT.json HISTORY.csv EXPECTED_REPORT_ID | report check-report-broker-worksheet PACKAGE_DIR ORIGINALS_DIR EXPECTED_REPORT_ID | report check-source-csv EVIDENCE.json ORIGINAL.csv [EXPECTED_IMPORTER_ID] | report check-figure EVIDENCE.json REPORT.json | report check-evidence EVIDENCE.json REPORT.json ORIGINAL.csv EXPECTED_REPORT_ID [EXPECTED_CSV_SHA256 [EXPECTED_EVIDENCE_SHA256 [EXPECTED_IMPORTER_ID]]]',
+      'Usage: report verify FILE [EXPECTED_REPORT_ID] | report compare BEFORE AFTER | report compare-ledgers BEFORE.json AFTER.json | report compare-uploads BEFORE.json AFTER.json | report compare-archives BEFORE.json AFTER.json | report compare-tenants BEFORE.json AFTER.json | report compare-databases BEFORE.json AFTER.json | report check-broker-statement SNAPSHOTS.json ORIGINAL.csv EXPECTED_STATEMENT_ID EXPECTED_CSV_SHA256 | report check-report-broker-statement REPORT.json SNAPSHOTS.json ORIGINAL.csv EXPECTED_REPORT_ID STATEMENT_ID [SOURCE_LINES.csv] | report check-correction-source EVIDENCE.json REPORT.json ORIGINAL.csv EXPECTED_REPORT_ID CORRECTION_ID EXPECTED_EVIDENCE_SHA256 | report check-report-lots PACKAGE_DIR EXPECTED_REPORT_ID | report check-report-corrections PACKAGE_DIR EXPECTED_REPORT_ID | report check-report-corrections REPORT.json OVERRIDES.csv EXPECTED_REPORT_ID [CORRECTION_SOURCES.csv] | report check-report-broker-history REPORT.json HISTORY.csv EXPECTED_REPORT_ID | report check-report-broker-worksheet PACKAGE_DIR ORIGINALS_DIR EXPECTED_REPORT_ID | report check-source-csv EVIDENCE.json ORIGINAL.csv [EXPECTED_IMPORTER_ID] | report check-figure EVIDENCE.json REPORT.json | report check-evidence EVIDENCE.json REPORT.json ORIGINAL.csv EXPECTED_REPORT_ID [EXPECTED_CSV_SHA256 [EXPECTED_EVIDENCE_SHA256 [EXPECTED_IMPORTER_ID]]]',
     );
   }
 } catch (error) {
