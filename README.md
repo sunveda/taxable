@@ -129,6 +129,13 @@ interpreting a mismatch. A match cannot detect corruption already present on bot
 [verify individual saved reports and originals](docs/spec/calculation-provenance.md#compare-saved-archives-across-deployments)
 and exercise the signed-in workflow before switching traffic.
 
+To rehearse the comparison on synthetic data, run `bash apps/api/scripts/check-database-copy.sh`
+from the repository root with local Docker available. CI runs the same rehearsal. It starts a
+disposable PostgreSQL 18 container on loopback, restores a dump to another database and checks
+all 12 table groups. It then changes one parsed broker line and requires the comparison to flag
+only that table. The rehearsal supplies its own connection settings and removes the container
+and temporary files on exit.
+
 #### API
 
 - **Build:** `pnpm --filter @svdt/api build:lambda` bundles `src/lambda.ts` into `apps/api/.lambda/`,
