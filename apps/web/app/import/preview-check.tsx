@@ -119,6 +119,22 @@ export function PreviewResult({ result, lang }: { result: CsvPreview; lang: Lang
                   <li key={index}>{tr.repeatPair(line, firstLine)}</li>
                 ))}
               </ul>
+              <details className="explain import-guide">
+                <summary>{tr.changedFields}</summary>
+                <p className="small">{tr.changedFieldsHint}</p>
+                {result.differences.map(({ field, count, examples }) => (
+                  <div key={field}>
+                    <strong>
+                      {tr.differenceNames[field]} ({count})
+                    </strong>
+                    <ul>
+                      {examples.map(({ line, firstLine }, index) => (
+                        <li key={index}>{tr.repeatPair(line, firstLine)}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </details>
               <IssueDownload file={result.conflictFile} lang={lang} conflictsOnly />
             </>
           )}

@@ -29,6 +29,7 @@ it('counts source rows separately from generated fees and repeated event IDs', a
     repeats: 1,
     repeatExamples: [],
     conflicts: 1,
+    differences: expect.any(Array),
     conflictExamples: [{ line: 3, firstLine: 2 }],
     conflictFile: expect.any(Blob),
     issueFile: expect.any(Blob),
@@ -235,4 +236,63 @@ it('compares parsed fields without source references, key order or private value
   expect(result.conflicts).toBe(2);
   expect(await result.conflictFile?.text()).toBe('source_line,first_id_line\r\n7,2\r\n,2\r\n');
   expect(JSON.stringify(result)).not.toContain('private-');
+});
+
+it('locates a late fee change even after five quantity changes fill the examples', async () => {
+  const [header, first] = csv.split('\n');
+  const result = await check(
+    [
+      header,
+      first,
+      ...Array(6).fill(first!.replace('0.01', '0.010000000000000001')),
+      first!.replace('USD,5', 'USD,77').replace('0.01', '0.02'),
+    ].join('\n'),
+  );
+  if (!result.ok) throw Error('expected preview');
+  expect(result.conflicts).toBe(7);
+  expect(result.differences).toEqual([
+    {
+      field: 'receivedQuantity',
+      count: 7,
+      examples: [3, 4, 5, 6, 7].map((line) => ({ line, firstLine: 2 })),
+    },
+    { field: 'fee', count: 1, examples: [{ line: 9, firstLine: 2 }] },
+  ]);
+  for (const lang of ['en', 'ja'] as const) {
+    const html = render(result, lang);
+    expect(html).toContain(lang === 'en' ? 'Quantity received' : '受取数量');
+    expect(html).toContain(lang === 'en' ? 'Fee' : '手数料');
+    expect(html).toContain(lang === 'en' ? 'Repeat on line 9' : '重複行 9');
+    expect(html).not.toMatch(/private-|0\.010000000000000001|USD|77/);
+  }
+});
+
+it('only emits approved field labels once per repeat, including for unexpected parsed fields', () => {
+  const trade = importCsv(csv, { accountId: 'private-account' }).events[0]!;
+  if (trade.kind !== 'trade') throw Error('expected trade');
+  const other = {
+    ...trade,
+    sourceRef: 'private-source',
+    accountId: 'private-account-2',
+    'private-field': 'private-value',
+    'another-secret': 'abc',
+    received: {
+      ...trade.received,
+      asset: 'private-asset',
+      value: { currency: 'private-currency', amount: '123' },
+    },
+    sent: { ...trade.sent, quantity: '123' },
+    fee: { asset: 'private-fee', quantity: '74' },
+  };
+  const result = locateImportIssues({ events: [trade, other], warnings: [] });
+  expect(result.differences.map((d) => d.field).sort()).toEqual([
+    'account',
+    'fee',
+    'other',
+    'receivedAsset',
+    'receivedValue',
+    'sentQuantity',
+  ]);
+  expect(result.differences.every((d) => d.count === 1 && d.examples[0]?.line === null)).toBe(true);
+  expect(JSON.stringify(result)).not.toMatch(/private-|secret|123/);
 });
