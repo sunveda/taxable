@@ -1,4 +1,5 @@
 import 'server-only';
+import { checkDemoSettings } from './public-demo';
 import { matchesLedgerFilters, type LedgerEventFilters } from '@svdt/domain';
 import type { WarningCode } from '@svdt/importers';
 import {
@@ -120,6 +121,7 @@ export interface Backend {
 }
 
 export function getBackend(): Backend {
+  checkDemoSettings();
   const url = process.env['SVDT_API_URL'];
   const key = process.env['SVDT_API_KEY'];
   if (url && key) return httpBackend(url.replace(/\/$/, ''), key);

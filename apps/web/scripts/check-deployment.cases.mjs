@@ -49,3 +49,20 @@ test('an API deployment cannot silently fall back to sample data', async () => {
     /expected api/,
   );
 });
+
+test('public checks require a read-only demo on every page', async () => {
+  const marked = page().replace('<body ', '<body data-svdt-access="read-only" ');
+  await checkDeployment(url, 'public-demo', async () => html(marked));
+  for (const invalid of [
+    page(),
+    marked.replace('read-only', 'writable'),
+    marked.replace('backend="demo"', 'backend="api"'),
+  ]) {
+    await assert.rejects(
+      checkDeployment(url, 'public-demo', async ({ pathname }) =>
+        html(pathname === '/import' ? invalid : marked),
+      ),
+      /\/import .*?(read-only|expected demo)/,
+    );
+  }
+});

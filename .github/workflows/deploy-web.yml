@@ -49,14 +49,14 @@ jobs:
         working-directory: apps/web/.lambda
         run: |
           case "$EXPECTED_BACKEND" in
-            demo|api) ;;
-            *) echo "SVDT_EXPECTED_BACKEND must be demo or api" >&2; exit 1 ;;
+            demo) ;;
+            *) echo "The public web function only supports the read-only demo" >&2; exit 1 ;;
           esac
           AWS_LAMBDA_FUNCTION_NAME="$FUNCTION_NAME" PORT=4106 ./run.sh &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           curl --fail --silent --retry 5 --retry-connrefused --max-time 10 -o /dev/null http://127.0.0.1:4106/
-          node ../scripts/check-deployment.mjs http://127.0.0.1:4106 demo
+          node ../scripts/check-deployment.mjs http://127.0.0.1:4106 public-demo
       # -y keeps pnpm's relative symlinks as links; Lambda restores them.
       - name: Package
         working-directory: apps/web/.lambda
@@ -78,5 +78,5 @@ jobs:
       - name: Verify rendered pages and backend mode
         run: |
           url=$(aws lambda get-function-url-config --function-name "$FUNCTION_NAME" --query FunctionUrl --output text)
-          node apps/web/scripts/check-deployment.mjs "$url" "$EXPECTED_BACKEND"
+          node apps/web/scripts/check-deployment.mjs "$url" public-demo
           echo "### Verified \`$FUNCTION_NAME\` ($EXPECTED_BACKEND): ${url}" >> "$GITHUB_STEP_SUMMARY"

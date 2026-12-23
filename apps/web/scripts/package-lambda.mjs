@@ -54,6 +54,7 @@ await writeFile(
     '#!/bin/sh',
     '# Started by the Lambda Web Adapter (AWS_LAMBDA_EXEC_WRAPPER=/opt/bootstrap).',
     "# 8080 is the adapter's default port; Next's own default is 3000.",
+    'export SVDT_PUBLIC_DEMO=1',
     'export HOSTNAME=127.0.0.1',
     'export PORT="${PORT:-8080}"',
     'exec node apps/web/server.js',

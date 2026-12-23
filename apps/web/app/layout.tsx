@@ -20,7 +20,11 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const open = calc?.issues.length ?? 0;
   return (
     <html lang={session.lang}>
-      <body data-svdt-backend={mode} data-svdt-calculation={calc ? 'ready' : 'failed'}>
+      <body
+        data-svdt-backend={mode}
+        data-svdt-access={readOnly ? 'read-only' : 'writable'}
+        data-svdt-calculation={calc ? 'ready' : 'failed'}
+      >
         {mode === 'demo' ? (
           <div className="banner">{readOnly ? tr.sharedDemoBanner : tr.demoBanner}</div>
         ) : null}

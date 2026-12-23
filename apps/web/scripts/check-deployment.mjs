@@ -2,8 +2,9 @@ import { pathToFileURL } from 'node:url';
 
 // Only report bounded status information. Page bodies can contain financial data.
 export async function checkDeployment(base, expected, request = globalThis.fetch) {
-  if (expected !== 'api' && expected !== 'demo')
-    throw new Error('Expected backend must be demo or api.');
+  const backend = expected === 'public-demo' ? 'demo' : expected;
+  if (backend !== 'api' && backend !== 'demo')
+    throw new Error('Expected backend must be demo or api, or public-demo for read-only hosting.');
   for (const path of ['/', '/import', '/report']) {
     const response = await request(new URL(path, base), {
       redirect: 'manual',
@@ -14,8 +15,10 @@ export async function checkDeployment(base, expected, request = globalThis.fetch
       throw new Error(`${path} did not return HTML`);
     const html = await response.text();
     const body = html.match(/<body\b[^>]*>/)?.[0] ?? '';
-    if (!body.includes(` data-svdt-backend="${expected}"`))
-      throw new Error(`${path} did not confirm the expected ${expected} backend`);
+    if (!body.includes(` data-svdt-backend="${backend}"`))
+      throw new Error(`${path} did not confirm the expected ${backend} backend`);
+    if (expected === 'public-demo' && !body.includes(' data-svdt-access="read-only"'))
+      throw new Error(`${path} did not confirm read-only access`);
     if (!body.includes(' data-svdt-calculation="ready"'))
       throw new Error(`${path} did not complete a calculation`);
     if (!/<h1\b[^>]*>[^]*?<\/h1>/.test(html) || !html.includes('</html>'))
