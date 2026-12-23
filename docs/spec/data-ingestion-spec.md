@@ -28,6 +28,10 @@ On the writable import page, choose a file and account, then select **Check CSV 
 
 The summary shows the format, encoding, source row counts, candidate transactions and repeated transaction IDs within the file. It groups warnings by type and shows up to five distinct source lines per group. Raw cells and parser messages stay out of the summary. Editing an input, resetting or submitting clears the result and cancels an active check.
 
+For each repeated ID, only the first transaction candidate can be saved. Compare up to five repeats with the original lines in the preview. Separate fee events count as candidates. A repeat is a reason to inspect the source before importing, even if the parser produced no warnings.
+
+**Download all warnings and repeats (CSV)** saves `svdt-csv-issues.csv` locally. The file lists every parser warning in parser order, followed by every repeated candidate in processing order. The `issue` column holds the warning code or `repeated_id`. The `source_line` column identifies the physical record start, and `first_id_line` points to the first occurrence for a repeated ID. A grouped candidate uses its first referenced line. File-level warnings and unavailable positions leave the line blank. Multiple issues can share a line. No account names, transaction IDs, raw cells or warning messages are exported.
+
 **Import** sends the file and parses it again. Only that step checks existing ledger entries and determines how many transactions are saved.
 
 ### Downloading import history
