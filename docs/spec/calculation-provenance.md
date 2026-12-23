@@ -247,7 +247,21 @@ For the partner API, send `specificIdentifications` with the calculation, previe
 }
 ```
 
-For later years, include earlier identifications through the report year in the API request to reproduce the same remaining inventory. The web form offers current-year sales and swaps. An invalid request shape returns HTTP 400. An inapplicable selection returns HTTP 422 with `invalid_lot_identification`. When saving, include `archiveReportId` alongside the same inputs. A changed calculation returns HTTP 409. Clients must verify that the response contains their selections before relying on it because older servers may ignore unknown fields.
+### Recalculate a saved selection in the same year
+
+For a saved US calculation with explicit selections, **Compare with current calculation** shows what the standard workspace calculation would produce without those selections. To isolate the effect of other changes, choose **Recalculate with saved lot selections** from the comparison or **Saved figures and evidence**. Select the same US year and time zone first. The app verifies the original archive and applies the entire schedule, including any earlier selections, to the current ledger. Current prices, opening balances and methods still apply. Broker worksheet inputs are not copied.
+
+The comparison shows the number of trades with selected lots on each side. The API and offline comparison include `lotSelections` whenever either side has selections. Its `unchanged` field compares the complete ordered schedule including quantities and references, even if the changed rows are on a different page. A reference-only change can leave the amounts unchanged.
+
+Paging and restarting a replay keep the selected comparison mode. An unconfirmed schedule or a changed candidate cannot be saved from that view. If the recalculation produces the same report ID, no new save is offered. Otherwise, saving reads the original schedule again and requires the reviewed result ID. The original stays intact.
+
+### Carry selections into a later year
+
+In **Settings**, select US and the later tax year. In **Saved reports**, open **Saved figures and evidence** for an earlier US report with the same time zone. Choose **Carry these lot selections forward**. Expand each trade to check the recorded reference, lot IDs and quantities. Preview this schedule by itself, including in a year with no sales, or add current-year sales and swaps. Compare the year-end cost basis for each changed wallet and asset before saving.
+
+Only explicit lot selections from that one report carry forward. The current ledger, method, prices and opening inputs still apply. Check intervening trades and corrections separately. The web app checks the signed-in user's source archive on entry, preview and save. It stops when the archive cannot be verified, a selected sale has moved into the target year, or the engine cannot replay the schedule. Start over without earlier selections to discard the entire schedule. The saved result includes the combined selections, so it can serve as the source for the following year. A regular calculation still uses the standard method.
+
+For later years in the API, include earlier identifications through the report year in the request to reproduce the same remaining inventory. An invalid request shape returns HTTP 400. An inapplicable selection returns HTTP 422 with `invalid_lot_identification`. When saving, include `archiveReportId` alongside the same inputs. A changed calculation returns HTTP 409. Clients must verify that the response contains their selections before relying on it because older servers may ignore unknown fields.
 
 The report records the selected rows and their order in both the settings fingerprint and the calculation output. The accountant ZIP includes `lot-identifications.csv` when selections were supplied. Match current-year rows to disposals using event ID and lot ID. Earlier selections can affect the current report without corresponding current-year disposal rows. The software does not verify the reference with a broker or establish the adequacy or timing of an identification.
 

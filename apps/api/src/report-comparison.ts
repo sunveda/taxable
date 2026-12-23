@@ -49,11 +49,27 @@ function compare(
   const keys = Object.keys(
     previous.provenance.inputs,
   ) as (keyof typeof previous.provenance.inputs)[];
+  const oldLots = previous.payload['specificIdentifications'];
+  const newLots = current.payload['specificIdentifications'];
+  const oldCount = Array.isArray(oldLots) ? oldLots.length : 0;
+  const newCount = Array.isArray(newLots) ? newLots.length : 0;
+  let unchanged = true;
+  // Check the full comparison before pagination, including changes to record references.
   if (previous.provenance.outputHash !== current.provenance.outputHash)
-    compareValues(previous.payload, current.payload, '', emit);
+    compareValues(previous.payload, current.payload, '', (change) => {
+      if (
+        change.path === '/specificIdentifications' ||
+        change.path.startsWith('/specificIdentifications/')
+      )
+        unchanged = false;
+      emit(change);
+    });
   return {
     before: previous.provenance.reportId,
     after: current.provenance.reportId,
+    ...(oldCount || newCount
+      ? { lotSelections: { before: oldCount, after: newCount, unchanged } }
+      : {}),
     changedInputs: keys.filter(
       (key) => previous.provenance.inputs[key] !== current.provenance.inputs[key],
     ),

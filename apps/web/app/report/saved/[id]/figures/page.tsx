@@ -15,6 +15,7 @@ import { Fragment } from 'react';
 import { SourceCorrections } from './source-corrections';
 import { BrokerSources } from './broker-sources';
 import { FigureList, figurePageSize } from './figure-list';
+import { copy as identificationCopy } from '../../../identify/copy';
 
 // Render imported IDs as literal arguments in the copyable shell commands.
 function shellArgument(value: string) {
@@ -36,7 +37,7 @@ export default async function SavedFigures({
 }) {
   const { id } = await params;
   const { path, section, offset = '0', event, correction } = await searchParams;
-  const { userId, lang } = await getSession();
+  const { userId, lang, jurisdiction, taxYear } = await getSession();
   const backend = getBackend();
   const labels = t(lang);
   const tr = labels.report;
@@ -111,6 +112,24 @@ export default async function SavedFigures({
         <p>
           {tr.reportId} <code className="figure-id">{id}</code>
         </p>
+        {!backend.readOnly &&
+          report.rulePack?.id === 'us' &&
+          !!report.specificIdentifications?.length && (
+            <section className="card">
+              <h2>{identificationCopy(lang).reuse}</h2>
+              {jurisdiction === 'us' && taxYear === report.taxYear ? (
+                <Link prefetch={false} href={'/report/saved/' + id + '/preview?lots=saved'}>
+                  {identificationCopy(lang).replay}
+                </Link>
+              ) : jurisdiction === 'us' && taxYear > report.taxYear ? (
+                <Link prefetch={false} href={{ pathname: '/report/identify', query: { from: id } }}>
+                  {identificationCopy(lang).carry} · {report.taxYear} → {taxYear}
+                </Link>
+              ) : (
+                <p>{identificationCopy(lang).how}</p>
+              )}
+            </section>
+          )}
         {(!!report.correctionSourceEventIds?.length || !!correctionId) && (
           <details
             id="correction-sources"

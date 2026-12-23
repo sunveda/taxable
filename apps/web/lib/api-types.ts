@@ -291,6 +291,7 @@ export interface ArchivedSourceRows {
 export interface SavedReportComparison {
   before: string;
   after: string;
+  lotSelections?: { before: number; after: number; unchanged: boolean };
   changedInputs: (
     'ledger' | 'overrides' | 'prices' | 'openingPositions' | 'settings' | 'brokerEvidence'
   )[];

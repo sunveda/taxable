@@ -278,7 +278,7 @@ interface. See [ADR-0003](../adr/0003-typescript-across-the-stack.md).
 | CSV importers: canonical, Coinbase, Kraken, Coincheck (業界標準), bitFlyer | ✅ `packages/importers` (all but canonical `unverified`) |
 | Classifier and protocol registry (on-chain) | ⏳ |
 | 1099-DA reconciliation | [Normalized statement CSV import and snapshot retrieval](./broker-statement-csv.md) implemented in the API. US calculations can compare a selected snapshot with ledger sales and lots. For 2025 the worksheet identifies G/H/J/K and previews basis corrections. Confirmed disposals absent from all received forms have a separate I/L worksheet. Other adjustment codes still require review. |
-| Specific identification (user-chosen lots) | US sale and swap selections in the API and connected web report. Prior years can be supplied through the API. Broker verification remains external. |
+| Specific identification (user-chosen lots) | US sale and swap selections in the API and connected web report. Verified schedules can be replayed for the same year or carried into later reports. Broker verification remains external. |
 | Japan separate taxation (2028+) | ⏳ (pack refuses those years) |
 | Recompute caching, report hashing | Immutable user-scoped price snapshots, API report fingerprints, offline verification and saved-report comparison implemented. Server-side caching and historical engine execution remain open. |
 

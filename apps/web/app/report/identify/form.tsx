@@ -7,7 +7,10 @@ import { t, type Lang } from '../../../lib/i18n';
 import { DownloadReport } from '../download-report';
 import { reviewLots } from './actions';
 import { copy } from './copy';
-import { splitBalance, type lotOptions } from './options';
+import { basisChanges, splitBalance, type lotOptions } from './options';
+import Link from 'next/link';
+import type { Calculation } from '../../../lib/api-types';
+import type { Prior } from './prior';
 
 type Props = ReturnType<typeof lotOptions> & {
   lang: Lang;
@@ -15,11 +18,23 @@ type Props = ReturnType<typeof lotOptions> & {
   timeZone: string;
   year: number;
   original: [string, string];
+  prior: Prior | null;
+  holdings: Calculation['holdings'];
 };
 type Row = { lotId: string; quantity: string };
 type Selection = { eventId: string; reference: string; lots: Row[] };
 
-export function LotForm({ lang, baseline, timeZone, year, original, trades, lots }: Props) {
+export function LotForm({
+  lang,
+  baseline,
+  timeZone,
+  year,
+  original,
+  trades,
+  lots,
+  prior,
+  holdings,
+}: Props) {
   const tr = copy(lang);
   const common = t(lang).report;
   const router = useRouter();
@@ -27,6 +42,7 @@ export function LotForm({ lang, baseline, timeZone, year, original, trades, lots
   const [result, setResult] = useState<Awaited<ReturnType<typeof reviewLots>> | null>(null);
   const [pending, setPending] = useState(false);
   const report = result && 'report' in result ? result.report : null;
+  const changes = report ? basisChanges(holdings, report.holdings) : [];
   const remaining = trades.filter(
     (trade) => !selected.some((row) => row.eventId === trade.eventId),
   );
@@ -49,7 +65,7 @@ export function LotForm({ lang, baseline, timeZone, year, original, trades, lots
         const { accountId, asset } = trades.find((row) => row.eventId === eventId)!;
         return { eventId, accountId, asset, reference: reference.trim(), lots };
       });
-      const response = await reviewLots(baseline, choices, archiveReportId);
+      const response = await reviewLots(baseline, choices, archiveReportId, prior?.id);
       setResult(response);
       if (archiveReportId && 'report' in response)
         router.push('/report/saved?saved=' + archiveReportId);
@@ -59,10 +75,43 @@ export function LotForm({ lang, baseline, timeZone, year, original, trades, lots
       setPending(false);
     }
   }
-  if (!trades.length) return <p>{tr.empty}</p>;
+  if (!trades.length && !prior) return <p>{tr.empty}</p>;
   return (
     <div className="identify-lots">
-      <p>{tr.intro}</p>
+      {prior && (
+        <section className="card">
+          <h2>
+            {tr.prior} · {prior.year} → {year}
+          </h2>
+          <p>{tr.carryHint}</p>
+          <p>
+            <Link prefetch={false} href={'/report/saved/' + prior.id + '/figures'}>
+              <code>{prior.id}</code>
+            </Link>
+          </p>
+          {prior.choices.map((choice) => (
+            <details key={choice.eventId}>
+              <summary>
+                {choice.accountId} · {choice.asset} · {choice.eventId}
+              </summary>
+              <p>
+                {tr.reference} · {choice.reference}
+              </p>
+              <ul>
+                {choice.lots.map((lot) => (
+                  <li key={lot.lotId}>
+                    {qty(lot.quantity)} {choice.asset} · {lot.lotId}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ))}
+          <p>
+            <Link href="/report/identify">{tr.without}</Link>
+          </p>
+        </section>
+      )}
+      <p>{trades.length ? tr.intro : tr.empty}</p>
       <p className="muted small">{tr.caution}</p>
       <form
         onSubmit={(event) => {
@@ -204,7 +253,7 @@ export function LotForm({ lang, baseline, timeZone, year, original, trades, lots
               </select>
             </label>
           )}
-          {selected.length > 0 && <button type="submit">{tr.preview}</button>}
+          {(prior || selected.length > 0) && <button type="submit">{tr.preview}</button>}
         </fieldset>
       </form>
       <div role="status">{pending ? tr.working : null}</div>
@@ -227,6 +276,18 @@ export function LotForm({ lang, baseline, timeZone, year, original, trades, lots
           <p>
             {tr.issues} · {report.issues.length}
           </p>
+          <h3>{tr.holdings}</h3>
+          {changes.length ? (
+            <ul>
+              {changes.map((row) => (
+                <li key={JSON.stringify([row.accountId, row.asset])}>
+                  {row.accountId} · {row.asset} · {qty(row.before)} → {qty(row.after)} USD
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>{tr.same}</p>
+          )}
           <ul>
             {report.disposals
               .filter(

@@ -1300,7 +1300,7 @@ describe('specific lot identification', () => {
       lots: [{ lotId: 'canonical:coinbase:later#0', quantity: '0.01' }],
     };
     const settings = { specificIdentifications: [choice] };
-    const before = await (await requestReport(user)).json();
+    const before = CalculationSchema.parse(await (await requestReport(user)).json());
     const selected = await requestReport(user, settings);
     expect(selected.status).toBe(200);
     const report = CalculationSchema.parse(await selected.json());
@@ -1318,15 +1318,41 @@ describe('specific lot identification', () => {
     const preview = await call('POST', path + '/preview', {
       json: { jurisdiction: 'us', taxYear: 2025, ...settings },
     });
-    expect(await preview.json()).toMatchObject({
+    expect(ReportComparison.parse(await preview.json())).toMatchObject({
       after: archiveReportId,
       changedInputs: [],
+      changes: [],
+      lotSelections: { before: 1, after: 1, unchanged: true },
+    });
+    const standard = await call('POST', path + '/preview', {
+      json: { jurisdiction: 'us', taxYear: 2025 },
+    });
+    expect(ReportComparison.parse(await standard.json())).toMatchObject({
+      lotSelections: { before: 1, after: 0, unchanged: false },
+      after: before.provenance.reportId,
+    });
+    const laterPage = await call(
+      'POST',
+      path + '/preview?after=' + before.provenance.reportId + '&offset=500',
+      {
+        json: { jurisdiction: 'us', taxYear: 2025 },
+      },
+    );
+    expect(ReportComparison.parse(await laterPage.json())).toMatchObject({
+      lotSelections: { before: 1, after: 0, unchanged: false },
       changes: [],
     });
     const edited = await requestReport(user, {
       specificIdentifications: [{ ...choice, reference: 'other' }],
     });
-    expect(compareReports(report, await edited.json()).changedInputs).toEqual(['settings']);
+    expect(compareReports(report, await edited.json())).toMatchObject({
+      changedInputs: ['settings'],
+      lotSelections: { before: 1, after: 1, unchanged: false },
+    });
+    expect(compareReports(before, report)).toMatchObject({
+      lotSelections: { before: 0, after: 1, unchanged: false },
+    });
+    expect(compareReports(before, before)).not.toHaveProperty('lotSelections');
     expect(await (await requestReport(user)).json()).toEqual(before);
   });
   it('refuses invalid identification requests before saving any report', async () => {
