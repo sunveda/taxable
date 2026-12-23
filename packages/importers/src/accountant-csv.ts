@@ -61,6 +61,89 @@ export function accountantTable<T>(rows: readonly T[], columns: readonly (keyof 
   return '\uFEFF' + lines.join('\r\n') + '\r\n';
 }
 
+type LotAmounts = { quantity: string; costBasis: string };
+type LotReport = {
+  holdings: readonly (LotAmounts & { accountId: string | null; asset: string; method: string })[];
+  lots: readonly (LotAmounts & {
+    id: string;
+    eventId: string | null;
+    parentLotId: string | null;
+    accountId: string;
+    asset: string;
+    acquiredAt: string;
+    origin: string;
+    ruleRefs: readonly string[];
+    yearEnd?:
+      | (LotAmounts & {
+          reductions?:
+            | readonly (LotAmounts & {
+                eventId: string | null;
+                timestamp: string;
+                kind: string;
+                remainingQuantity: string;
+                remainingCostBasis: string;
+              })[]
+            | undefined;
+        })
+      | undefined;
+  })[];
+};
+const originalLotColumns = [
+  'id',
+  'eventId',
+  'parentLotId',
+  'accountId',
+  'asset',
+  'acquiredAt',
+  'origin',
+  'quantity',
+  'costBasis',
+  'ruleRefs',
+] as const;
+
+/** Byte-for-byte schedule format shared by the ZIP writer and offline review. */
+export function lotSchedules({ holdings, lots }: LotReport) {
+  const uses = lots.flatMap((lot) =>
+    (lot.yearEnd?.reductions ?? []).map((use) => ({
+      ...use,
+      lotId: lot.id,
+      accountId: lot.accountId,
+      asset: lot.asset,
+    })),
+  );
+  return {
+    holdings: accountantTable(holdings, ['asset', 'accountId', 'method', 'quantity', 'costBasis']),
+    lots: accountantTable(
+      lots.map((lot) => ({
+        ...lot,
+        yearEndQuantity: lot.yearEnd?.quantity,
+        yearEndCostBasis: lot.yearEnd?.costBasis,
+      })),
+      [...originalLotColumns, 'yearEndQuantity', 'yearEndCostBasis'],
+    ),
+    reductions: uses.length
+      ? accountantTable(uses, [
+          'lotId',
+          'accountId',
+          'asset',
+          'eventId',
+          'timestamp',
+          'kind',
+          'quantity',
+          'costBasis',
+          'remainingQuantity',
+          'remainingCostBasis',
+        ])
+      : null,
+    reductionsCount: uses.length,
+  };
+}
+
+/** Packages generated before year-end balances were recorded used ten columns. */
+export function originalLotSchedule(lots: LotReport['lots']) {
+  return accountantTable(lots, originalLotColumns);
+}
+
 export function correctionSourceSchedule(
   rows: readonly {
     overrideId: string;

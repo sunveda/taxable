@@ -3,6 +3,7 @@ import { correctionSourceRows } from '@svdt/tax-engine/report-provenance';
 import type { ValuationSource } from '@svdt/tax-engine';
 import {
   accountantTable,
+  lotSchedules,
   brokerSourceSchedule,
   brokerStatementHistory,
   correctionSchedule,
@@ -109,14 +110,7 @@ export function accountantPackage(
   const ledgerLines = calc.summary.model === 'us_capital_gains' ? calc.summary.form8949 : undefined;
   const worksheetSources = worksheetStatements?.length ? selectedBrokerSources(calc) : undefined;
   const correctionSources = correctionSourceRows(calc);
-  const reductions = calc.lots.flatMap((lot) =>
-    (lot.yearEnd?.reductions ?? []).map((use) => ({
-      lotId: lot.id,
-      accountId: lot.accountId,
-      asset: lot.asset,
-      ...use,
-    })),
-  );
+  const schedules = lotSchedules(calc);
   const readme = [
     'svdt accountant package v1 / 税理士向け資料',
     demo ? 'Demo / サンプルデータ' : 'Account report / アカウントのレポート',
@@ -135,7 +129,7 @@ export function accountantPackage(
           '',
         ]
       : []),
-    ...(reductions.length
+    ...(schedules.reductions
       ? [
           'lot-reductions.csv shows each use of an open lot through year end, including earlier years. Match lotId to lots.csv. The remaining amounts follow each use.',
           'lot-reductions.csv では、年末保有ロットの前年以前を含む減少履歴と各処理後の残高を確認できます。lotId で lots.csv と照合してください。',
@@ -228,6 +222,9 @@ export function accountantPackage(
           'calculation.json を検証するには ZIP を展開します。プロジェクトのルートで package_dir に展開先、expected_report_id に別途控えたレポート ID を設定し、次のコマンドを実行してください。',
           'pnpm --filter @svdt/api --silent report verify "$package_dir/calculation.json" "$expected_report_id"',
           'On success the command prints the report ID. / 検証に成功するとレポート ID が表示されます。',
+          'Check the holdings, lots and recorded reductions against the saved calculation.',
+          '保有残高、ロット、記録された減少履歴を保存済みの計算結果と照合します。',
+          'pnpm --filter @svdt/api --silent report check-report-lots "$package_dir" "$expected_report_id"',
           'To verify the correction schedules, run this command on the extracted ZIP folder.',
           '修正内容と根拠の一覧を照合するには、ZIP の展開先を指定して次のコマンドを実行してください。',
           'pnpm --filter @svdt/api --silent report check-report-corrections "$package_dir" "$expected_report_id"',
@@ -374,44 +371,9 @@ export function accountantPackage(
       'value',
       'ruleRefs',
     ]),
-    'holdings.csv': table(calc.holdings, ['asset', 'accountId', 'method', 'quantity', 'costBasis']),
-    ...(reductions.length
-      ? {
-          'lot-reductions.csv': table(reductions, [
-            'lotId',
-            'accountId',
-            'asset',
-            'eventId',
-            'timestamp',
-            'kind',
-            'quantity',
-            'costBasis',
-            'remainingQuantity',
-            'remainingCostBasis',
-          ]),
-        }
-      : {}),
-    'lots.csv': table(
-      calc.lots.map((lot) => ({
-        ...lot,
-        yearEndQuantity: lot.yearEnd?.quantity,
-        yearEndCostBasis: lot.yearEnd?.costBasis,
-      })),
-      [
-        'id',
-        'eventId',
-        'parentLotId',
-        'accountId',
-        'asset',
-        'acquiredAt',
-        'origin',
-        'quantity',
-        'costBasis',
-        'ruleRefs',
-        'yearEndQuantity',
-        'yearEndCostBasis',
-      ],
-    ),
+    'holdings.csv': strToU8(schedules.holdings),
+    'lots.csv': strToU8(schedules.lots),
+    ...(schedules.reductions ? { 'lot-reductions.csv': strToU8(schedules.reductions) } : {}),
     'price-suggestions.csv': table(
       calc.issues.flatMap(({ id, suggestedResolution }) => {
         if (suggestedResolution?.override.action.type !== 'set_unit_price') return [];

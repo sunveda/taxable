@@ -218,6 +218,18 @@ From **Saved reports**, choose **Compare with current calculation**. Select the 
 
 Partners can call `POST /v1/users/{userId}/calculations/{beforeId}/preview` with the usual calculation inputs, including broker worksheet selections where applicable. The preview returns the same comparison fields as the saved-report comparison. For each additional page, pass `?after={afterId}&offset={nextOffset}` with the same request body. HTTP 409 means the candidate changed or the saved report failed verification. The `report_changed` error allows the client to start a fresh preview. To accept the result, use the separate calculation save request with `archiveReportId` set to the reviewed `after` ID.
 
+### Verify the lot schedules offline
+
+Extract the original accountant ZIP into its own folder. Use the report ID retained separately when the calculation was saved. Run this from the repository root.
+
+```sh
+pnpm --filter @svdt/api --silent report check-report-lots "$package_dir" "$expected_report_id"
+```
+
+The command checks the saved calculation and its report ID, then compares `holdings.csv`, `lots.csv` and any required `lot-reductions.csv` byte for byte with the recorded amounts and references. It checks the original row order, CSV quoting and line endings. Keep a separate working copy for spreadsheets. Missing files, extra reduction files, changed figures and mismatched IDs fail the check.
+
+The single JSON result reports the number of holdings, lots and reductions compared and the number of open balances reconciled. Open lots from 0.10.0 onward require a reduction list. For each entry, the check verifies the proportional cost allocation, subtracts quantity and cost in sequence and compares the intermediate and closing amounts at engine precision. An empty list must leave the original amounts intact. Older reports without reduction lists and pooled holdings contribute no reconciled balances. A ten-column `lots.csv` is accepted only for pre-0.9 reports without closing amounts. The check covers the recorded schedules. It cannot establish whether every transaction was imported or the rules were appropriate.
+
 ### Download a transaction’s archived CSV rows
 
 In **Saved figures and evidence**, open **CSV rows at time of save** for a supporting transaction. **Download archived CSV rows (JSON)** saves the selected figure’s path, exact value and unit alongside the report ID, event ID, import ID, source filename and SHA-256, original headers, and recorded rows with their physical line numbers. The figure also includes the saved rule-pack version and status, rule IDs and any matching citations. A historical rule without a matching citation retains its ID and a null citation. The figure lists each linked source event ID and whether the saved explanation has an archive reference for it. The file contains the CSV cells for the selected event. The transaction ID above the CSV rows links back to its entry in the source list. From there, open another transaction to inspect or download its cells. A transaction supporting several figures can be downloaded separately for each figure. The SHA-256 identifies the original source file.

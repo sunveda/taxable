@@ -436,6 +436,9 @@ describe('accountant package', () => {
       },
     ]);
     expect(files['README.txt']).toContain('lot-reductions.csv');
+    expect(files['README.txt']).toContain(
+      'report check-report-lots "$package_dir" "$expected_report_id"',
+    );
     expect(calc.disposals.filter((d) => d.asset === 'TRACE')).toHaveLength(1);
   });
 
