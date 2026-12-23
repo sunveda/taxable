@@ -1,5 +1,6 @@
-import { inventoryTables } from '@svdt/db';
+import { inventoryRollup, inventoryTables, maxInventoryDetails } from '@svdt/db';
 import { z } from '@hono/zod-openapi';
+import { databaseInventoryAction } from './operator';
 import { ArchiveVerification, UploadVerification, VerificationGroup } from './schemas';
 
 function parse<T extends z.ZodType>(
@@ -85,6 +86,50 @@ export function compareDatabaseInventories(beforeInput: unknown, afterInput: unk
     parse(database, afterInput, 'After', database.shape.format.value),
   );
 }
+const detailedDatabase = z.strictObject({
+  format: z.literal('svdt-database-detail-v1'),
+  tables: database.shape.tables,
+  byTenant: z.array(inventory.shape.tables).min(1).max(maxInventoryDetails),
+});
+
+export function compareDatabaseDetails(
+  rosterInput: unknown,
+  beforeInput: unknown,
+  afterInput: unknown,
+) {
+  const roster = databaseInventoryAction.safeParse(rosterInput);
+  if (!roster.success || !roster.data.detail)
+    throw new Error('Expected a complete detailed database roster.');
+  const { tenantIds } = roster.data;
+  const sorted = [...tenantIds].sort();
+  const index = new Map(sorted.map((id, i) => [id, i]));
+  function verified(input: unknown, side: 'Before' | 'After') {
+    const result = parse(detailedDatabase, input, side, detailedDatabase.shape.format.value);
+    const error = new Error(`${side} details do not match the private roster and database totals.`);
+    if (result.byTenant.length !== sorted.length) throw error;
+    const totals = inventoryRollup();
+    sorted.forEach((id, i) => totals.add(id, result.byTenant[i]!));
+    const tables = totals.finish();
+    if (inventoryTables.some((name) => !compare(tables[name], result.tables[name]).match))
+      throw error;
+    return result;
+  }
+  const before = verified(beforeInput, 'Before');
+  const after = verified(afterInput, 'After');
+  const overall = compareTables(before, after);
+  // Keep the operator's input order, even when the captures used different roster orders.
+  const differences = tenantIds.flatMap((id, position) => {
+    const i = index.get(id)!;
+    return inventoryTables.flatMap((table) => {
+      const group = compare(before.byTenant[i]![table], after.byTenant[i]![table]);
+      return group.match
+        ? []
+        : [{ rosterPosition: position + 1, table, before: group.before, after: group.after }];
+    });
+  });
+  return { ...overall, differences };
+}
+
 function compareTables(
   before: { tables: z.infer<typeof groups> },
   after: { tables: z.infer<typeof groups> },

@@ -150,17 +150,55 @@ target="$(node apps/api/scripts/verify-inventory-version.mjs "$VERSION" "$EXPECT
   pnpm --filter @svdt/api --silent report compare-databases /private/source.json /private/restored.json
 ```
 
-Each capture uses one read-only, repeatable-read snapshot. The owner counts rows in the 12 mapped
-tables. The application role then reads each listed tenant under row-level security. Capture fails
+Each database capture uses a read-only, repeatable-read transaction. The owner checks the layout
+and counts rows in the 12 mapped tables. The application role then reads each listed tenant under
+row-level security. Capture fails
 if a tenant is missing, duplicated or unexpected, if a table lacks active isolation, or if the
 counts disagree. Each table digest combines the ordered tenant IDs, counts and content digests.
 Only counts and digests leave the process. The comparison prints counts and match flags. Exit 0
 means the mapped data matched, 2 means it differed, and 1 means the check failed or the source
 had no users. Check individual tenants below to locate a difference.
 
-Allow for a full table count plus a scan of each tenant's data. A timeout leaves verification
-incomplete. These checks exclude API keys, database roles, sequences, migration history and
-external storage. Verify those separately before retiring the original service.
+Both aggregate and detailed database captures reject unrecognized storage tables in `svdt`,
+including materialized views and foreign or partitioned tables. They check mapped column names,
+types, nullability and identity settings. The checks exclude the administrative tables
+`api_keys` and `schema_migrations`. They do not compare indexes, constraints, defaults or policies.
+
+Corrections replay in insertion order. A copied database can contain matching rows and still
+reuse a position on the next edit. Capture checks for duplicate positions and verifies that the
+expected identity sequence can issue a higher position without advancing it. Gaps are allowed.
+Keep writes and sequence changes paused for both captures because sequence state can change
+outside a transaction snapshot. An invalid layout or counter stops capture with no inventory.
+Use fresh captures from the same reviewed release on both sides. The offline comparison cannot
+establish which checks ran when older files were created.
+
+Allow for table counts, the correction order check and a scan of each tenant's data. A timeout
+leaves verification incomplete. Verify database roles, API keys, migration history, other
+sequences and external storage separately before retiring the original service.
+
+#### Locate differences without repeating the copy
+
+To see which tenants differ in those same snapshots, add `"detail": true` beside `"svdt"` in the
+private roster **before** capturing either side. Use a release that supports detailed inventories
+on both sides. Follow the database capture steps above with that file, replacing the final
+`compare-databases` command with the following command after both captures succeed.
+
+```sh
+pnpm --filter @svdt/api --silent report compare-database-details /private/roster.json /private/source.json /private/restored.json
+```
+
+The detailed format includes per-tenant counts and digests for all 12 tables, including empty
+tenants. Keep the captures private. Detailed mode supports up to 1,000 tenants to bound the
+response size. For larger rosters use the aggregate comparison and check tenants separately.
+Keep the full roster intact in either mode.
+
+The offline comparison recomputes each database total from the private roster and the saved
+details before comparing the snapshots. It accepts reordered IDs and uses the order in the
+roster supplied at comparison time. Each entry in `differences` reports a **one-based**
+`rosterPosition`, table and before/after row counts. Equal counts on a listed table mean its
+contents changed. The output omits IDs, records and digests. Exit codes are the same as for
+`compare-databases`. A missing tenant, inconsistent details or a mismatched roster makes the
+check invalid. These consistency checks cannot prove the origin of either capture.
 
 #### Check a tenant after a database copy
 

@@ -24,7 +24,7 @@ async function capture() {
   try {
     return typeof selection === 'string'
       ? await tenantInventory(db, selection)
-      : await databaseInventory(db, selection.tenantIds);
+      : await databaseInventory(db, selection.tenantIds, selection.detail);
   } finally {
     await db.close();
   }

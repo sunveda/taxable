@@ -2,19 +2,23 @@ import {
   createApiKey,
   databaseInventory,
   databaseReadiness,
+  maxInventoryDetails,
   migrate,
   tenantInventory,
   type Database,
 } from '@svdt/db';
 import { z } from 'zod';
 
-export const databaseInventoryAction = z.strictObject({
-  svdt: z.literal('database-inventory'),
-  tenantIds: z
-    .array(z.uuid().toLowerCase())
-    .nonempty()
-    .refine((ids) => new Set(ids).size === ids.length),
-});
+export const databaseInventoryAction = z
+  .strictObject({
+    svdt: z.literal('database-inventory'),
+    detail: z.literal(true).optional(),
+    tenantIds: z
+      .array(z.uuid().toLowerCase())
+      .nonempty()
+      .refine((ids) => new Set(ids).size === ids.length),
+  })
+  .refine(({ detail, tenantIds }) => !detail || tenantIds.length <= maxInventoryDetails);
 
 const actionSchema = z.discriminatedUnion('svdt', [
   z.object({ svdt: z.literal('bootstrap') }),
@@ -53,7 +57,7 @@ export async function runOperatorAction(
 ) {
   switch (action.svdt) {
     case 'database-inventory':
-      return databaseInventory(database, action.tenantIds);
+      return databaseInventory(database, action.tenantIds, action.detail);
     case 'tenant-inventory':
       return tenantInventory(database, action.tenantId);
     case 'readiness':

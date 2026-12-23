@@ -32,6 +32,15 @@ pg psql -X -1 -v ON_ERROR_STOP=1 -U postgres original < apps/api/scripts/invento
 pg psql -XAt -v ON_ERROR_STOP=1 -U postgres original -c \
   "SELECT json_build_object('svdt', 'database-inventory', 'tenantIds', json_agg(id)) FROM svdt.tenants" > "$work/roster.json"
 DATABASE_URL="$base/original" api tenant-inventory --database "$work/roster.json" > "$work/before-all.json"
+node -e 'console.log(JSON.stringify({...require(process.argv[1]), detail:true}))' \
+  "$work/roster.json" > "$work/detailed-roster.json"
+capture_details() {
+  DATABASE_URL="$base/$1" api tenant-inventory --database "$work/detailed-roster.json" > "$work/$2.json"
+}
+compare_details() {
+  api report compare-database-details "$work/detailed-roster.json" "$work/source-details.json" "$work/$1.json"
+}
+capture_details original source-details
 DATABASE_URL="$base/original" api tenant-inventory "$tenant" > "$work/original.json"
 pg createdb -U postgres restored
 pg pg_dump -U postgres -Fc original | pg pg_restore -U postgres --exit-on-error -d restored
@@ -40,6 +49,30 @@ DATABASE_URL="$base/restored" api tenant-inventory "$tenant" > "$work/restored.j
 api report compare-tenants "$work/original.json" "$work/restored.json" > "$work/matched.json"
 DATABASE_URL="$base/restored" api tenant-inventory --database "$work/roster.json" > "$work/after-all.json"
 api report compare-databases "$work/before-all.json" "$work/after-all.json" > "$work/all.json"
+capture_details restored restored-details
+compare_details restored-details > "$work/matching-details.json"
+
+# The restored rows can remain identical while the next edit would reuse seq=1.
+expect_invalid_restore() {
+  local rc=0
+  DATABASE_URL="$base/restored" api tenant-inventory --database "$work/detailed-roster.json" \
+    > "$work/invalid.json" 2> "$work/invalid.log" || rc=$?
+  [[ "$rc" == 1 && ! -s "$work/invalid.json" ]]
+  grep -q 'Tenant inventory unavailable' "$work/invalid.log"
+}
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.overrides ALTER COLUMN seq RESTART WITH 1'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.overrides ALTER COLUMN seq RESTART WITH 2'
+capture_details restored safe-gap
+compare_details safe-gap > "$work/verified-gap.json"
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.users ADD COLUMN untracked_field text'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.users DROP COLUMN untracked_field'
+echo 'Rejected a reset correction counter and an untracked column in the restored database.'
 
 # Change only the parsed broker line. Both original byte strings and all counts still match.
 pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c "UPDATE svdt.broker_statements SET lines = '[{}]'"
@@ -50,6 +83,10 @@ api report compare-tenants "$work/original.json" "$work/changed.json" > "$work/d
 DATABASE_URL="$base/restored" api tenant-inventory --database "$work/roster.json" > "$work/changed-all.json"
 rc=0
 api report compare-databases "$work/before-all.json" "$work/changed-all.json" > "$work/all-different.json" || rc=$?
+[[ "$rc" == 2 ]]
+capture_details restored changed-details
+rc=0
+compare_details changed-details > "$work/detail-differences.json" || rc=$?
 [[ "$rc" == 2 ]]
 
 # An unexpected tenant must invalidate the capture even when it has no users.
@@ -77,5 +114,13 @@ const different = require(process.argv[2] + '/all-different.json');
 const tenants = { before: 2, after: 2, match: true };
 assert.deepEqual(all, { match: true, tables: { ...tables, tenants } });
 assert.deepEqual(different, { match: false, tables: { ...changed.tables, tenants } });
+const roster = require(process.argv[2] + '/detailed-roster.json');
+const position = roster.tenantIds.indexOf('00000000-0000-4000-8000-000000000001') + 1;
+assert.ok(position > 0);
+assert.deepEqual(require(process.argv[2] + '/matching-details.json'), { ...all, differences: [] });
+assert.deepEqual(require(process.argv[2] + '/detail-differences.json'), {
+  ...different, differences: [{ rosterPosition: position, table: 'brokerStatements', before: 1, after: 1 }],
+});
+console.log('Detailed comparison located the edited broker line by private roster position.');
 console.log('Restore verified across both tenants. Detected a changed broker line and rejected an unexpected empty tenant.');
 JS
