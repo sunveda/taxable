@@ -8,6 +8,7 @@ import {
   type ImportResult,
   type WarningCode,
 } from '@svdt/importers';
+import { canonicalJson } from '@svdt/tax-engine/report-provenance';
 import { importAccount, maxImportBytes } from './upload-limits';
 
 export interface PreviewInput {
@@ -38,25 +39,42 @@ export function locateImportIssues({
   events,
   warnings,
 }: Pick<ImportResult, 'events' | 'warnings'>) {
-  const first = new Map<string, number | null>();
+  const first = new Map<string, ImportResult['events'][number]>();
+  const conflictExamples: RepeatLocation[] = [];
+  const conflicts: string[] = [];
   const repeatExamples: RepeatLocation[] = [];
   let repeats = 0;
   // Only internal codes and numeric positions leave the worker. Never copy a cell or message.
   const rows = warnings.map(({ code, line }) => `${code},${line ?? ''},`);
   for (const event of events) {
     const line = startLine(event.sourceRef);
-    const firstLine = first.get(event.id);
-    if (firstLine === undefined) {
-      first.set(event.id, line);
+    const original = first.get(event.id);
+    if (!original) {
+      first.set(event.id, event);
       continue;
     }
     repeats++;
-    if (repeatExamples.length < 5) repeatExamples.push({ line, firstLine });
+    // Compare parsed fields before the ledger check. Decimal strings stay intact,
+    // and source positions can differ even when the transaction is identical.
+    const firstLine = startLine(original.sourceRef);
+    const changed =
+      canonicalJson({ ...original, sourceRef: undefined }) !==
+      canonicalJson({ ...event, sourceRef: undefined });
+    if (changed) conflicts.push(`${line ?? ''},${firstLine ?? ''}`);
+    const examples = changed ? conflictExamples : repeatExamples;
+    if (examples.length < 5) examples.push({ line, firstLine });
     rows.push(`repeated_id,${line ?? ''},${firstLine ?? ''}`);
   }
   return {
     repeats,
     repeatExamples,
+    conflicts: conflicts.length,
+    conflictExamples,
+    conflictFile: conflicts.length
+      ? new Blob(['source_line,first_id_line\r\n', conflicts.join('\r\n'), '\r\n'], {
+          type: 'text/csv;charset=utf-8',
+        })
+      : null,
     issueFile: rows.length
       ? new Blob(['issue,source_line,first_id_line\r\n', rows.join('\r\n'), '\r\n'], {
           type: 'text/csv;charset=utf-8',
@@ -90,6 +108,9 @@ export type CsvPreview =
       events: number;
       repeats: number;
       repeatExamples: RepeatLocation[];
+      conflicts: number;
+      conflictExamples: RepeatLocation[];
+      conflictFile: Blob | null;
       issueFile: Blob | null;
       warnings: WarningGroup[];
     };

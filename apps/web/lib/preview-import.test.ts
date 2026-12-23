@@ -27,7 +27,10 @@ it('counts source rows separately from generated fees and repeated event IDs', a
     stats: { rows: 4, imported: 3, skipped: 0 },
     events: 4,
     repeats: 1,
-    repeatExamples: [{ line: 3, firstLine: 2 }],
+    repeatExamples: [],
+    conflicts: 1,
+    conflictExamples: [{ line: 3, firstLine: 2 }],
+    conflictFile: expect.any(Blob),
     issueFile: expect.any(Blob),
     warnings: [{ code: 'unknown_type', count: 1, examples: [5] }],
   });
@@ -64,6 +67,8 @@ it('points every repeat back to the original candidate across a multiline CSV re
   const result = await check([header, ...Array(8).fill(row)].join('\r\n'));
   if (!result.ok) throw Error('expected preview');
   expect(result.repeats).toBe(7);
+  expect(result.conflictFile).toBeNull();
+  expect(render(result, 'en')).not.toContain('Download differing repeats');
   expect(result.repeatExamples).toHaveLength(5);
   expect(result.repeatExamples.at(-1)).toEqual({ line: 12, firstLine: 2 });
   expect((await result.issueFile?.text())?.trimEnd().split('\r\n')).toEqual([
@@ -80,6 +85,8 @@ it('distinguishes a generated withdrawal fee ID from the parent withdrawal ID', 
   );
   if (!result.ok) throw Error('expected preview');
   expect(result.events).toBe(5);
+  expect(result.conflicts).toBe(1);
+  expect(await result.conflictFile?.text()).toBe('source_line,first_id_line\r\n3,2\r\n');
   expect(await result.issueFile?.text()).toBe(
     'issue,source_line,first_id_line\r\nrepeated_id,3,2\r\nrepeated_id,4,2\r\nrepeated_id,4,2\r\n',
   );
@@ -173,5 +180,59 @@ it('decodes Shift_JIS without echoing the source ID', async () => {
   expect(result).toMatchObject({ ok: true, events: 1, warnings: [] });
   expect(render(result, 'en')).toContain('Shift_JIS');
   expect(render(result, 'en')).toContain('>1 row<');
+  expect(JSON.stringify(result)).not.toContain('private-');
+});
+
+it('compares every repeated candidate to the first and locates differences beyond five matching rows', async () => {
+  const [header, first] = csv.split('\n');
+  const changed = first!.replace('0.01', '0.010000000000000001');
+  const result = await check(
+    [header, ...Array(7).fill(first), ...Array(6).fill(changed), first].join('\n'),
+  );
+  if (!result.ok) throw Error('expected preview');
+  expect(result.repeats).toBe(13);
+  expect(result.conflicts).toBe(6);
+  expect(result.conflictExamples).toEqual(
+    [9, 10, 11, 12, 13].map((line) => ({ line, firstLine: 2 })),
+  );
+  expect(result.repeatExamples).toHaveLength(5);
+  expect(await result.conflictFile?.text()).toBe(
+    'source_line,first_id_line\r\n' +
+      [9, 10, 11, 12, 13, 14].map((line) => line + ',2\r\n').join(''),
+  );
+  expect((await result.issueFile?.text())?.trimEnd().split('\r\n')).toHaveLength(14);
+  expect(render(result, 'en')).toContain('6 repeats have different transaction details');
+  expect(render(result, 'ja')).toContain('取引内容が異なる重複候補が6件');
+  expect(render(result, 'en')).not.toContain('private-');
+  expect(render(result, 'en')).not.toContain('0.010000000000000001');
+});
+
+it('compares parsed fields without source references, key order or private values', async () => {
+  const first = importCsv(csv, { accountId: 'private-account' }).events[0]!;
+  if (first.kind !== 'trade') throw Error('expected trade');
+  const reordered = {
+    ...first,
+    sent: { quantity: first.sent.quantity, asset: first.sent.asset },
+    sourceRef: 'lines 5,6',
+  };
+  const same = locateImportIssues({ events: [first, reordered], warnings: [] });
+  expect(same).toMatchObject({
+    repeats: 1,
+    conflicts: 0,
+    conflictExamples: [],
+    conflictFile: null,
+  });
+  const withoutFee = { ...first, sourceRef: 'lines 7,8' };
+  delete withoutFee.fee;
+  const result = locateImportIssues({
+    events: [
+      first,
+      withoutFee,
+      { ...first, timestamp: '2026-01-01T00:00:00Z', sourceRef: 'private-source' },
+    ],
+    warnings: [],
+  });
+  expect(result.conflicts).toBe(2);
+  expect(await result.conflictFile?.text()).toBe('source_line,first_id_line\r\n7,2\r\n,2\r\n');
   expect(JSON.stringify(result)).not.toContain('private-');
 });

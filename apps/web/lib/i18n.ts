@@ -168,9 +168,13 @@ const ja = {
     repeatedIds: (n: number) => `同じファイル内で取引IDが重複している候補が${n}件あります。`,
     checkedClean: '読み取り時の警告はありません。',
     repeatHint:
-      '同じIDでは最初の取引候補だけが取り込み対象です。先頭の5件まで表示します。複数行の取引は最初の参照行を示します。',
+      '同じIDでは最初の取引候補だけが取り込み対象です。各グループの先頭5件まで表示します。複数行の取引は最初の参照行を示します。',
     repeatPair: (line: number | null, first: number | null) =>
       `重複行 ${line ?? '不明'} ・ 最初の行 ${first ?? '不明'}`,
+    differingRepeats: (n: number) => `最初の候補と取引内容が異なる重複候補が${n}件あります。`,
+    matchingRepeats: (n: number) => `最初の候補と取引内容が一致する重複候補は${n}件です。`,
+    reviewRepeats: '取り込む前に元のCSVで両方の行を確認してください。',
+    downloadConflicts: '内容が異なる行の番号を保存（CSV）',
     downloadIssues: '警告と重複の全件をダウンロード（CSV）',
     issueContents: '種類と行番号だけを保存します。口座名、取引ID、元の値は含まれません。',
     issueDownloadError: 'ダウンロードを開始できませんでした。もう一度お試しください。',
@@ -764,9 +768,15 @@ const en: Dict = {
       `${n} candidate transaction${n === 1 ? ' repeats' : 's repeat'} an earlier ID in this file.`,
     checkedClean: 'The parser reported no warnings.',
     repeatHint:
-      'Only the first candidate for each ID can be saved. Up to five repeats are shown. Grouped transactions use the first referenced line.',
+      'Only the first candidate for each ID can be saved. Up to five examples are shown per group. Grouped transactions use the first referenced line.',
     repeatPair: (line: number | null, first: number | null) =>
       `Repeat on line ${line ?? 'unknown'} · First on line ${first ?? 'unknown'}`,
+    differingRepeats: (n: number) =>
+      `${n} ${n === 1 ? 'repeat has' : 'repeats have'} different transaction details from the first candidate.`,
+    matchingRepeats: (n: number) =>
+      `${n} ${n === 1 ? 'repeat matches' : 'repeats match'} the parsed details of the first candidate.`,
+    reviewRepeats: 'Check both lines in the original CSV before importing.',
+    downloadConflicts: 'Download differing repeats (line numbers only, CSV)',
     downloadIssues: 'Download all warnings and repeats (CSV)',
     issueContents:
       'Only issue codes and line numbers are included. Account names, transaction IDs and source values stay out of the file.',
