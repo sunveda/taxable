@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { inventoryVersion } from './verify-inventory-version.mjs';
+import { publishInventoryVersion } from './publish-inventory-version.mjs';
 
 const api = 'arn:aws:lambda:ap-southeast-2:831738147814:function:svdt-taxable-api';
 const digest = createHash('sha256').update('reviewed fixture').digest('base64');
@@ -85,6 +86,83 @@ test('rejects substituted or incomplete configuration even when the digest match
     assert.throws(() =>
       inventoryVersion('42', digest, () => JSON.stringify({ ...valid, ...change })),
     );
+});
+
+test('manual publication pins the package and configuration then verifies the numbered version', () => {
+  const commands = [];
+  const run = (bin, args, opts) => {
+    commands.push(args[1]);
+    assert.equal(bin, 'aws');
+    assert.equal(args[args.indexOf('--function-name') + 1], api);
+    assert.equal(args[args.indexOf('--region') + 1], 'ap-southeast-2');
+    assert.deepEqual(opts.stdio, ['ignore', 'pipe', 'pipe']);
+    if (args[1] === 'publish-version') {
+      assert.equal(args[args.indexOf('--code-sha256') + 1], digest);
+      assert.equal(args[args.indexOf('--revision-id') + 1], 'release-37');
+      return JSON.stringify({ arn: valid.arn, version: '42', sha256: digest });
+    }
+    assert.equal(args[args.indexOf('--qualifier') + 1], '42');
+    if (args[1] === 'wait') {
+      assert.equal(args[2], 'published-version-active');
+      return '';
+    }
+    return JSON.stringify(valid);
+  };
+  assert.equal(publishInventoryVersion(['--publish', digest, 'release-37'], run), valid.arn);
+  assert.deepEqual(commands, ['publish-version', 'wait', 'get-function-configuration']);
+});
+
+test('never publishes on missing opt-in, invalid revision or incomplete trusted inputs', () => {
+  let calls = 0;
+  for (const input of [
+    [],
+    [digest, 'release'],
+    ['--publish', digest],
+    ['--publish', 'invalid', 'release'],
+    ['--publish', digest, 'a\nb'],
+    ['--publish', digest, '--flag'],
+    ['--publish', digest, 'rev', 'other'],
+  ]) {
+    assert.throws(() =>
+      publishInventoryVersion(input, () => {
+        calls++;
+      }),
+    );
+  }
+  assert.equal(calls, 0);
+});
+
+test('failed publication, wrong response, wait failure and changed configuration never return a target', () => {
+  const input = ['--publish', digest, 'release-37'];
+  for (const variant of ['conflict', 'alias', 'arn', 'checksum', 'wait', 'runtime']) {
+    const commands = [];
+    assert.throws(() =>
+      publishInventoryVersion(input, (_bin, args) => {
+        commands.push(args[1]);
+        if (args[1] === 'publish-version') {
+          if (variant === 'conflict') throw Error('changed revision');
+          return JSON.stringify({
+            version: variant === 'alias' ? '$LATEST' : '42',
+            arn: variant === 'arn' ? api : valid.arn,
+            sha256: variant === 'checksum' ? 'other' : digest,
+          });
+        }
+        if (args[1] === 'wait') {
+          if (variant === 'wait') throw Error('timeout');
+          return '';
+        }
+        return JSON.stringify({ ...valid, runtime: 'different' });
+      }),
+    );
+    assert.deepEqual(
+      commands,
+      variant === 'runtime'
+        ? ['publish-version', 'wait', 'get-function-configuration']
+        : variant === 'wait'
+          ? ['publish-version', 'wait']
+          : ['publish-version'],
+    );
+  }
 });
 
 test('the CLI prints only a verified ARN and suppresses private diagnostics', () => {

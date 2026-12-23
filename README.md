@@ -103,8 +103,8 @@ implements the required command. Copy its **API ZIP SHA-256 (Base64)** summary v
 the candidate cannot establish which release you intended to run.
 
 Set `VERSION` to a numbered release of that package in Sydney. The deploy workflow updates
-the current code without publishing a numbered version. If no such release exists or the
-trusted summary is unavailable, stop. Do not test an unknown handler by invoking it.
+the current code without publishing a numbered version. If the trusted summary is unavailable,
+stop. Do not test an unknown handler by invoking it.
 
 ```sh
 node apps/api/scripts/verify-inventory-version.mjs "$VERSION" "$EXPECTED_ZIP_SHA256"
@@ -114,6 +114,24 @@ This command only reads Lambda configuration. It prints the fully qualified SunV
 ARN after checking the account, region, function, exact version, package checksum, active state,
 runtime, handler and architecture. It rejects aliases and `$LATEST`. Confirm the release uses the
 intended database separately. The check does not validate database settings or credentials.
+
+**If no numbered release exists**, an authorized SunVeda operator can publish one after a
+successful deployment of the reviewed handler. Confirm the intended database and configuration
+first. Copy **API revision** into `EXPECTED_REVISION` from the same successful deploy summary as
+the package checksum. Never use values read from the candidate in place of that summary.
+This separate command creates a version and snapshots its configuration. The GitHub deployment
+role has no publishing permission and neither CI nor the capture command runs this step.
+
+```sh
+AWS_PROFILE=sunveda node apps/api/scripts/publish-inventory-version.mjs --publish "$EXPECTED_ZIP_SHA256" "$EXPECTED_REVISION"
+```
+
+The [publication request](https://docs.aws.amazon.com/cli/latest/reference/lambda/publish-version.html)
+requires both the reviewed code checksum and configuration revision. It does not invoke the
+function or move an alias. After activation the script verifies the numbered version and
+prints its ARN. Set `VERSION` to the number at the end of that ARN. After a failure or timeout,
+check for an existing version before retrying. Use the read-only check above on any candidate.
+If code or configuration changed, obtain a new reviewed deployment and its summary.
 
 The `aws-inventory` command below repeats the release check before invoking Lambda with the
 AWS CLI. Use SunVeda credentials and a private local directory that supports hard links.
