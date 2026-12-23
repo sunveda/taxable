@@ -1284,6 +1284,90 @@ const requestReport = (user: string, features: Record<string, unknown> = {}) =>
     json: { jurisdiction: 'us', taxYear: 2025, ...features },
   });
 
+describe('specific lot identification', () => {
+  it('keeps the choice in the preview, saved report and settings hash without changing the ledger', async () => {
+    const user = await newUser();
+    const csv = CSV.replace(
+      '2025-06-01',
+      '2025-05-01T10:00:00Z,trade,USD,600,BTC,0.01,,,later\n2025-06-01',
+    );
+    expect((await importCsv(user, csv)).status).toBe(201);
+    const choice = {
+      eventId: 'canonical:coinbase:t2',
+      accountId: 'coinbase',
+      asset: 'BTC',
+      reference: 'order-77',
+      lots: [{ lotId: 'canonical:coinbase:later#0', quantity: '0.01' }],
+    };
+    const settings = { specificIdentifications: [choice] };
+    const before = await (await requestReport(user)).json();
+    const selected = await requestReport(user, settings);
+    expect(selected.status).toBe(200);
+    const report = CalculationSchema.parse(await selected.json());
+    expect(report.specificIdentifications).toEqual([choice]);
+    expect(report.disposals).toMatchObject([
+      { lotId: choice.lots[0]!.lotId, costBasis: '600', gain: '300' },
+    ]);
+    expect(compareReports(before, report).changedInputs).toEqual(['settings']);
+    const archiveReportId = report.provenance.reportId;
+    const path = '/v1/users/' + user + '/calculations/' + archiveReportId;
+    expect((await requestReport(user, { archiveReportId })).status).toBe(409);
+    expect((await requestReport(user, { ...settings, archiveReportId })).status).toBe(200);
+    expect(await (await call('GET', path)).json()).toEqual(report);
+    expect((await call('GET', path, { key: keyB })).status).toBe(404);
+    const preview = await call('POST', path + '/preview', {
+      json: { jurisdiction: 'us', taxYear: 2025, ...settings },
+    });
+    expect(await preview.json()).toMatchObject({
+      after: archiveReportId,
+      changedInputs: [],
+      changes: [],
+    });
+    const edited = await requestReport(user, {
+      specificIdentifications: [{ ...choice, reference: 'other' }],
+    });
+    expect(compareReports(report, await edited.json()).changedInputs).toEqual(['settings']);
+    expect(await (await requestReport(user)).json()).toEqual(before);
+  });
+  it('refuses invalid identification requests before saving any report', async () => {
+    const user = await newUser();
+    await importCsv(user);
+    const choice = {
+      eventId: 'canonical:coinbase:t2',
+      accountId: 'coinbase',
+      asset: 'BTC',
+      reference: 'order-1',
+      lots: [{ lotId: 'canonical:coinbase:t1#0', quantity: '0.01' }],
+    };
+    for (const invalid of [
+      [],
+      [{ ...choice, reference: '  ' }],
+      [{ ...choice, extra: 1 }],
+      [{ ...choice, lots: [] }],
+      [{ ...choice, lots: [{ lotId: 'x', quantity: 0.01 }] }],
+    ]) {
+      expect((await requestReport(user, { specificIdentifications: invalid })).status).toBe(400);
+    }
+    for (const changes of [
+      { jurisdiction: 'jp' },
+      { specificIdentifications: [choice, choice] },
+      { specificIdentifications: [{ ...choice, accountId: 'other' }] },
+      { specificIdentifications: [{ ...choice, lots: [{ lotId: 'missing', quantity: '0.01' }] }] },
+    ]) {
+      const res = await requestReport(user, {
+        specificIdentifications: [choice],
+        archiveReportId: '0'.repeat(64),
+        ...changes,
+      });
+      expect(res.status).toBe(422);
+      expect(await res.json()).toMatchObject({ error: { code: 'invalid_lot_identification' } });
+    }
+    expect(await (await call('GET', '/v1/users/' + user + '/calculations')).json()).toMatchObject({
+      data: [],
+    });
+  });
+});
+
 describe('calculation provenance', () => {
   it('reproduces the golden bytes and tracks source-line changes after a reordered import', async () => {
     const golden = JSON.parse(

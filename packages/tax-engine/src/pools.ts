@@ -1,6 +1,13 @@
-import { Decimal, ZERO, parseInstant, type AssetId } from '@svdt/domain';
+import { Decimal, dec, ZERO, parseInstant, type AssetId } from '@svdt/domain';
 import type { CostBasisMethod } from '@svdt/rule-packs';
-import type { AverageBasis, ConsumedPart, Lot, LotReduction } from './types';
+import { IdentificationError } from './identification';
+import type {
+  SpecificIdentification,
+  AverageBasis,
+  ConsumedPart,
+  Lot,
+  LotReduction,
+} from './types';
 
 type LotUse = Pick<LotReduction, 'kind' | 'timestamp' | 'eventId'>;
 
@@ -86,34 +93,61 @@ export class LotPool implements Pool {
     for (const open of this.lots) {
       if (needed.isZero()) break;
       const used = Decimal.min(needed, open.remaining);
-      // Use the exact remaining basis on full consumption so no dust is left behind.
-      const basis = used.equals(open.remaining)
-        ? open.remainingBasis
-        : open.remainingBasis.times(used).dividedBy(open.remaining);
-      open.remaining = open.remaining.minus(used);
-      open.remainingBasis = open.remainingBasis.minus(basis);
+      parts.push(this.consume(open, used, use));
       needed = needed.minus(used);
       if (open.remaining.isZero()) consumed++;
-      else {
-        // Fully consumed lots leave the pool. The retained journal only describes open lots.
-        open.reductions.push({
-          ...use,
-          quantity: used,
-          costBasis: basis,
-          remainingQuantity: open.remaining,
-          remainingCostBasis: open.remainingBasis,
-        });
-      }
-      parts.push({
-        lotId: open.lot.id,
-        quantity: used,
-        costBasis: basis,
-        acquiredAt: open.lot.acquiredAt,
-      });
     }
     // Only a prefix can be fully consumed, because lots are taken in order.
     if (consumed > 0) this.lots.splice(0, consumed);
     return { parts, shortfall: needed };
+  }
+
+  private consume(open: OpenLot, used: Decimal, use: LotUse): ConsumedPart {
+    // Use the exact remaining basis on full consumption so no dust is left behind.
+    const basis = used.equals(open.remaining)
+      ? open.remainingBasis
+      : open.remainingBasis.times(used).dividedBy(open.remaining);
+    open.remaining = open.remaining.minus(used);
+    open.remainingBasis = open.remainingBasis.minus(basis);
+    if (!open.remaining.isZero()) {
+      // Fully consumed lots leave the pool. The retained journal only describes open lots.
+      open.reductions.push({
+        ...use,
+        quantity: used,
+        costBasis: basis,
+        remainingQuantity: open.remaining,
+        remainingCostBasis: open.remainingBasis,
+      });
+    }
+    return {
+      lotId: open.lot.id,
+      quantity: used,
+      costBasis: basis,
+      acquiredAt: open.lot.acquiredAt,
+    };
+  }
+
+  /** Validate every request against this wallet before changing any balance. */
+  takeIdentified(choice: SpecificIdentification, use: LotUse) {
+    const byId = new Map(this.lots.map((open) => [open.lot.id, open]));
+    const selected = choice.lots.map(({ lotId, quantity }) => {
+      const open = byId.get(lotId);
+      const used = dec(quantity);
+      if (!open || open.remaining.lt(used))
+        throw new IdentificationError(
+          'A selected lot is unavailable or has insufficient units in this wallet at the trade time.',
+        );
+      const left = open.remaining.minus(used);
+      if (!left.plus(used).eq(open.remaining) || !open.remaining.minus(left).eq(used))
+        throw new IdentificationError(
+          'The selected quantity exceeds the supported calculation precision.',
+        );
+      return { open, used };
+    });
+    const parts = selected.map(({ open, used }) => this.consume(open, used, use));
+    // Selected lots can be anywhere in the queue. Preserve the original order of survivors.
+    this.lots = this.lots.filter((open) => !open.remaining.isZero());
+    return { parts, shortfall: ZERO };
   }
 
   /** Called once, after the final event. Keep the exact remainder after partial uses and transfers. */

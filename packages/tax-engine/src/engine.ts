@@ -25,6 +25,7 @@ import {
   type Effect,
   type EffectContext,
 } from './effects';
+import { IdentificationError, indexIdentifications } from './identification';
 import { sortIssues } from './issues';
 import { resolveOverrides } from './overrides';
 import { createPool, LotPool, TotalAveragePool, type Pool } from './pools';
@@ -42,7 +43,7 @@ import type {
 } from './types';
 import { Valuer } from './valuation';
 
-export const ENGINE_VERSION = '0.10.0';
+export const ENGINE_VERSION = '0.11.0';
 
 // Colons delimit opening lot IDs. Escape percent first to keep literal escape sequences distinct.
 const openingIdPart = (value: string) => value.replaceAll('%', '%25').replaceAll(':', '%3A');
@@ -85,6 +86,12 @@ export function calculate(input: CalculationInput): CalculationResult {
 
   // --- Override layer (ADR-0009) ----------------------------------------------------------
   const resolved = resolveOverrides(input.events, input.overrides ?? [], pack.reportingCurrency);
+  const choices = input.specificIdentifications ?? [];
+  const pending = indexIdentifications(
+    choices,
+    resolved.events,
+    targetRules.costBasis.specificIdentification === true && scope === 'per_account',
+  );
   const valuer = new Valuer(pack.reportingCurrency, input.prices ?? [], resolved.priceOverrides);
   const eventsById = new Map(resolved.events.map((e) => [e.id, e]));
   for (const o of resolved.outcomes) {
@@ -331,9 +338,17 @@ export function calculate(input: CalculationInput): CalculationResult {
   };
 
   const lotsById = new Map<string, Lot>();
+  // A transfer must not turn a synthetic shortfall into identifiable inventory.
+  const unidentifiable = new Set<string>();
   const newLot = (fields: Omit<Lot, 'id'>, id: string): Lot => {
     const lot: Lot = { id, ...fields };
     if (lot.quantity.isZero()) return lot;
+    if (choices.length) {
+      if (lotsById.has(id))
+        throw new IdentificationError('Ambiguous lot IDs in the calculation history.');
+      if (lot.origin === 'shortfall' || (lot.parentLotId && unidentifiable.has(lot.parentLotId)))
+        unidentifiable.add(id);
+    }
     lots.push(lot);
     lotsById.set(id, lot);
     return lot;
@@ -469,11 +484,20 @@ export function calculate(input: CalculationInput): CalculationResult {
       }
       case 'dispose': {
         const pool = poolFor(eff.accountId, eff.asset);
-        const { parts, shortfall } = pool.take(eff.quantity, {
-          eventId: item.eventId,
-          timestamp: item.timestamp,
-          kind: eff.kind,
-        });
+        const use = { eventId: item.eventId, timestamp: item.timestamp, kind: eff.kind };
+        const choice =
+          item.eventId && (eff.kind === 'sale' || eff.kind === 'swap')
+            ? pending.get(item.eventId)
+            : undefined;
+        if (choice && choice.lots.some(({ lotId }) => unidentifiable.has(lotId)))
+          throw new IdentificationError('Synthetic shortfall units cannot be identified.');
+        if (choice && (!rules.costBasis.specificIdentification || !(pool instanceof LotPool)))
+          throw new IdentificationError('Specific lots require a lot-based method.');
+        const { parts, shortfall } =
+          choice && pool instanceof LotPool
+            ? pool.takeIdentified(choice, use)
+            : pool.take(eff.quantity, use);
+        if (choice) pending.delete(choice.eventId);
         if (scope === 'per_user') {
           // The existing basis warning covers the pool shortfall. Only check the
           // units covered by the pool against the wallet's pre-disposal balance.
@@ -750,6 +774,10 @@ export function calculate(input: CalculationInput): CalculationResult {
   }
 
   // --- Output -----------------------------------------------------------------------------
+  if (pending.size)
+    throw new IdentificationError(
+      'Each selected trade must be a sale or swap in the ledger by the end of the report year.',
+    );
   const holdings: Holding[] = [];
   for (const [key, pool] of pools) {
     const quantity = pool.quantity();
@@ -763,6 +791,7 @@ export function calculate(input: CalculationInput): CalculationResult {
 
   return {
     engineVersion: ENGINE_VERSION,
+    ...(choices.length ? { specificIdentifications: choices } : {}),
     rulePack: { id: pack.id, version: pack.version, status: pack.status },
     taxYear: input.taxYear,
     reportingCurrency: pack.reportingCurrency,

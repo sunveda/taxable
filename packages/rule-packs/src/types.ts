@@ -45,6 +45,8 @@ export interface YearRules {
   basisScopeRule: RuleId;
   costBasis: {
     allowed: readonly CostBasisMethod[];
+    /** May a recorded selection replace the default order for one trade? */
+    specificIdentification?: boolean;
     default: CostBasisMethod;
     rule: RuleId;
   };

@@ -487,9 +487,46 @@ export const SavedCalculationPage = z
   })
   .openapi('SavedCalculationPage');
 
+// Preserve identifiers verbatim. Trimming would silently target a different record.
+const selectionId = z
+  .string()
+  .min(1)
+  .regex(/\S/)
+  .regex(/^[^\p{Cc}\p{Cs}]+$/u);
+export const specificIdentifications = z
+  .array(
+    z.strictObject({
+      eventId: selectionId,
+      accountId: selectionId,
+      asset: selectionId,
+      reference: inputLabel.describe(
+        'Reference to the existing user record. Do not send credentials or private documents.',
+      ),
+      lots: z
+        .array(
+          z.strictObject({
+            lotId: selectionId,
+            quantity: decimal
+              .max(128)
+              .refine((s) => /[1-9]/.test(s), 'Lot quantity must be positive'),
+          }),
+        )
+        .min(1)
+        .max(10000),
+    }),
+  )
+  .min(1)
+  .max(10000)
+  .openapi('SpecificIdentifications');
+
 export const CalculateBody = z
   .object({
     jurisdiction: z.enum(['us', 'jp']),
+    specificIdentifications: specificIdentifications
+      .optional()
+      .describe(
+        'US sales and swaps only. Identify the entire outgoing quantity of each selected trade, excluding fees.',
+      ),
     archiveReportId: sha256
       .optional()
       .describe('Save this calculation only if its report ID matches the supplied digest.'),
@@ -687,6 +724,7 @@ export const CalculationSchema = z
     unreportedSalesWorksheet: UnreportedWorksheet.optional(),
     timeZone: z.string(),
     methods: z.record(z.string(), z.string()),
+    specificIdentifications: specificIdentifications.optional(),
     disposals: z.array(
       z.looseObject({
         proceedsSource: valuationSource,

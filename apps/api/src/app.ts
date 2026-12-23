@@ -79,6 +79,7 @@ import {
 import { getRulePack, UnsupportedTaxYearError } from '@svdt/rule-packs';
 import {
   calculate,
+  IdentificationError,
   reconcileBrokerStatement,
   type CalculationInput,
   type Override,
@@ -1274,6 +1275,9 @@ export function createApp(database: Database) {
             reason: 'opening_balance' as const,
           })) ?? [],
         overrides,
+        ...(body.specificIdentifications
+          ? { specificIdentifications: body.specificIdentifications }
+          : {}),
         ...(body.methods ? { methods: compact(body.methods) } : {}),
         ...(body.timeZone ? { timeZone: body.timeZone } : {}),
       };
@@ -1343,6 +1347,9 @@ export function createApp(database: Database) {
           taxYear: result.taxYear,
           timeZone: result.timeZone,
           methods: input.methods ?? {},
+          ...(result.specificIdentifications
+            ? { specificIdentifications: result.specificIdentifications }
+            : {}),
           reportingCurrency: result.reportingCurrency,
         },
         brokerEvidence,
@@ -1357,6 +1364,8 @@ export function createApp(database: Database) {
           : null,
       };
     } catch (e) {
+      if (e instanceof IdentificationError)
+        return c.json(errorBody('invalid_lot_identification', e.message), 422);
       if (e instanceof WorksheetInputError)
         return c.json(errorBody('worksheet_review', e.message), 422);
       if (e instanceof UnsupportedTaxYearError) {
@@ -1385,7 +1394,7 @@ export function createApp(database: Database) {
         401: err('Missing or invalid API key'),
         404: err('No such user, statement, price snapshot or opening balance'),
         422: err(
-          'Unsupported year, incompatible opening balance currency or broker statement scope',
+          'Unsupported year, invalid lot identification, incompatible opening balance currency or broker statement scope',
         ),
       },
     }),
