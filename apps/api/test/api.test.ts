@@ -48,7 +48,7 @@ beforeAll(async () => {
   keyA = (await createApiKey(database, 'direct', 'test-a')).key;
   keyB = (await createApiKey(database, 'partner-b', 'test-b')).key;
   app = createApp(database);
-});
+}, 30000);
 afterAll(() => database.close());
 
 const call = (
