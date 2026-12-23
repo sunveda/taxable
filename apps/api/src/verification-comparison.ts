@@ -64,13 +64,31 @@ export function compareArchiveSummaries(beforeInput: unknown, afterInput: unknow
   };
 }
 
+const groups = z.record(z.enum(inventoryTables), VerificationGroup);
 const inventory = z.strictObject({
   format: z.literal('svdt-tenant-v1'),
-  tables: z.record(z.enum(inventoryTables), VerificationGroup).refine((t) => t.tenants.count === 1),
+  tables: groups.refine((t) => t.tenants.count === 1),
 });
 export function compareTenantInventories(beforeInput: unknown, afterInput: unknown) {
   const before = parse(inventory, beforeInput, 'Before', inventory.shape.format.value);
   const after = parse(inventory, afterInput, 'After', inventory.shape.format.value);
+  return compareTables(before, after);
+}
+
+const database = z.strictObject({
+  format: z.literal('svdt-database-v1'),
+  tables: groups.refine((t) => t.tenants.count > 0),
+});
+export function compareDatabaseInventories(beforeInput: unknown, afterInput: unknown) {
+  return compareTables(
+    parse(database, beforeInput, 'Before', database.shape.format.value),
+    parse(database, afterInput, 'After', database.shape.format.value),
+  );
+}
+function compareTables(
+  before: { tables: z.infer<typeof groups> },
+  after: { tables: z.infer<typeof groups> },
+) {
   if (!before.tables.users.count) throw new Error('Before must contain at least one user.');
   const tables = Object.fromEntries(
     inventoryTables.map((name) => [name, compare(before.tables[name], after.tables[name])]),

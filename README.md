@@ -94,6 +94,51 @@ Leave the GitHub environment variable `SVDT_EXPECTED_BACKEND` unset or set it to
 The public deployment workflow rejects any other value before upload. The standalone checker
 still accepts `api` for a private development server and `demo` for writable local samples.
 
+#### Check every tenant after a database copy
+
+Use the same code version on both sides and stop writes during the copy. Independently verify
+the complete list of tenant UUIDs for this database, including the built-in `direct` tenant
+and any empty tenants. Save this private request outside the repository as `/private/roster.json`.
+Replace both example IDs with the actual list. Use the **same file** on both sides.
+
+```json
+{
+  "svdt": "database-inventory",
+  "tenantIds": ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"]
+}
+```
+
+Use a protected directory and a new output path for each capture. Configure the source PostgreSQL
+connection and CA certificate as described below. A partial or failed capture is unusable.
+
+```sh
+umask 077
+pnpm --filter @svdt/api --silent tenant-inventory --database /private/roster.json > /private/source.json
+```
+
+Repeat against the restored PostgreSQL database with a different output file. For an isolated AWS
+database, first verify the **specific** Lambda version supports `database-inventory`. Older versions
+can run migrations for unknown requests. Only invoke a verified version directly through IAM.
+Check the invocation succeeded without `FunctionError` before comparing the two files.
+
+```sh
+aws lambda invoke --function-name svdt-taxable-api --qualifier "$VERIFIED_VERSION" \
+  --payload fileb:///private/roster.json /private/restored.json
+pnpm --filter @svdt/api --silent report compare-databases /private/source.json /private/restored.json
+```
+
+Each capture uses one read-only, repeatable-read snapshot. The owner counts rows in the 12 mapped
+tables. The application role then reads each listed tenant under row-level security. Capture fails
+if a tenant is missing, duplicated or unexpected, if a table lacks active isolation, or if the
+counts disagree. Each table digest combines the ordered tenant IDs, counts and content digests.
+Only counts and digests leave the process. The comparison prints counts and match flags. Exit 0
+means the mapped data matched, 2 means it differed, and 1 means the check failed or the source
+had no users. Check individual tenants below to locate a difference.
+
+Allow for a full table count plus a scan of each tenant's data. A timeout leaves verification
+incomplete. These checks exclude API keys, database roles, sequences, migration history and
+external storage. Verify those separately before retiring the original service.
+
 #### Check a tenant after a database copy
 
 Use the same code version on both sides. Pause writes and independently confirm the expected
@@ -137,8 +182,8 @@ and exercise the signed-in workflow before switching traffic.
 To rehearse the comparison on synthetic data, run `bash apps/api/scripts/check-database-copy.sh`
 from the repository root with local Docker available. CI runs the same rehearsal. It starts a
 disposable PostgreSQL 18 container on loopback, restores a dump to another database and checks
-all 12 table groups. It then changes one parsed broker line and requires the comparison to flag
-only that table. The rehearsal supplies its own connection settings and removes the container
+all 12 table groups across two tenants. It checks that a changed broker line affects only the
+broker table and that an unexpected empty tenant prevents a complete capture. The rehearsal supplies its own connection settings and removes the container
 and temporary files on exit.
 
 #### API
