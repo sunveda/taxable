@@ -6,6 +6,10 @@ A documented, exchange-neutral CSV that any history can be converted into. It's 
 fallback for exchanges we don't support yet, the target for partner exports (B2B), and
 the format the [ledger download](#downloading-the-ledger) writes.
 
+The writable import screen provides a [blank template](../../apps/web/public/templates/svdt-canonical-v1.csv) and a Japanese or English guide to all seven row types. Automatic detection opens the guide when the local check or the upload cannot identify a format. If you chose a specific format, check its required headings first.
+
+Copy the 19-column header without changing it. The template includes optional fee valuations and contains no transactions. Enter one row per transaction and leave unused fields blank. Select the completed file, choose automatic detection and check it on your device before importing.
+
 ## Rules
 - UTF-8, comma-separated, RFC 4180 quoting, first row is the header. Column order doesn't matter; unknown columns are ignored.
 - A populated field past the last header column produces an `unrecognized_row` warning on that record’s starting line. Other records still import. For example, write the quantity `"1,234"` in a single quoted field. Empty trailing cells are allowed.

@@ -5,7 +5,7 @@ import type { CsvPreview, PreviewInput } from '../../lib/preview-import';
 import { t, type Lang } from '../../lib/i18n';
 import { downloadFile } from '../../lib/download-json';
 
-export function PreviewCheck({ lang }: { lang: Lang }) {
+export function PreviewCheck({ lang, onUnrecognized }: { lang: Lang; onUnrecognized: () => void }) {
   const tr = t(lang).importPage;
   const [result, setResult] = useState<CsvPreview | 'checking'>();
   const active = useRef<Worker | null>(null);
@@ -37,6 +37,8 @@ export function PreviewCheck({ lang }: { lang: Lang }) {
         worker.terminate();
         active.current = null;
         setResult(response);
+        if (!response.ok && response.error === 'unknownFormat' && !response.selected)
+          onUnrecognized();
       }
       worker.onmessage = ({ data }: MessageEvent<CsvPreview>) => finish(data);
       worker.onerror = worker.onmessageerror = () => finish({ ok: false, error: 'checkFailed' });

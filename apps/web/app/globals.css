@@ -632,6 +632,23 @@ details.explain summary {
   white-space: nowrap;
 }
 
+details.import-guide summary {
+  white-space: normal;
+}
+
+.import-guide {
+  overflow-wrap: anywhere;
+  margin-block: 1rem;
+}
+
+.import-guide dt {
+  font-weight: 600;
+}
+
+.import-guide dd {
+  margin: 0 0 0.75rem;
+}
+
 details.explain[open] summary {
   margin-bottom: 6px;
 }
