@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
+import { readdir } from 'node:fs/promises';
 import { getTableColumns, getTableName, sql } from 'drizzle-orm';
+import { checkAppAccess } from './app-access';
 import { withTenant, type Database, type Tx } from './client';
 import * as schema from './schema';
 
@@ -143,6 +145,116 @@ async function checkInventoryLayout(tx: Tx) {
   if (expected.size) throw new Error();
 }
 
+// A data-only restore may omit post-data constraints. Compare logical keys from
+// the migrations, not generated names or database-local object identifiers.
+async function checkInventoryKeys(tx: Tx) {
+  const primary: Record<Table, string[]> = {
+    tenants: ['id'],
+    users: ['tenant_id', 'id'],
+    accounts: ['tenant_id', 'user_id', 'name'],
+    rawBlobs: ['tenant_id', 'sha256'],
+    imports: ['tenant_id', 'id'],
+    importWriteCounts: ['tenant_id', 'import_id'],
+    events: ['tenant_id', 'user_id', 'id'],
+    overrides: ['tenant_id', 'user_id', 'id'],
+    brokerStatements: ['tenant_id', 'user_id', 'id'],
+    priceSnapshots: ['tenant_id', 'user_id', 'id'],
+    openingBalances: ['tenant_id', 'user_id', 'id'],
+    savedCalculations: ['tenant_id', 'user_id', 'id'],
+  };
+  const tableName = (name: Table) => getTableName(schema[name]);
+  const expected = new Set<string>();
+  const foreign = (name: Table, fields: string[], target: Table, cascade = false) => {
+    expected.add(
+      JSON.stringify([
+        tableName(name),
+        'f',
+        fields,
+        tableName(target),
+        primary[target],
+        cascade ? 'c' : 'a',
+      ]),
+    );
+  };
+  for (const name of inventoryTables)
+    expected.add(JSON.stringify([tableName(name), 'p', primary[name]]));
+  expected.add(JSON.stringify(['tenants', 'u', ['slug']]));
+  expected.add(JSON.stringify(['users', 'u', ['tenant_id', 'external_ref']]));
+  expected.add(
+    JSON.stringify([
+      'broker_statements',
+      'u',
+      ['tenant_id', 'user_id', 'account_name', 'tax_year', 'sha256'],
+    ]),
+  );
+  foreign('users', ['tenant_id'], 'tenants');
+  foreign('rawBlobs', ['tenant_id'], 'tenants');
+  foreign('imports', ['tenant_id', 'user_id', 'account_name'], 'accounts');
+  foreign('imports', ['tenant_id', 'sha256'], 'rawBlobs');
+  foreign('events', ['tenant_id', 'import_id'], 'imports');
+  foreign('importWriteCounts', ['tenant_id', 'import_id'], 'imports', true);
+  for (const name of ['accounts', 'events', 'overrides'] as const)
+    foreign(name, ['tenant_id', 'user_id'], 'users');
+  for (const name of [
+    'brokerStatements',
+    'priceSnapshots',
+    'openingBalances',
+    'savedCalculations',
+  ] as const)
+    foreign(name, ['tenant_id', 'user_id'], 'users', true);
+
+  // PostgreSQL 18 added conenforced. Read it through JSON to support 15–17.
+  // A foreign key also needs both child checks and both parent actions enabled.
+  const result = (await tx.execute(sql`
+    select src.relname as relation, k.contype as kind,
+      array(select a.attname::text from unnest(k.conkey) with ordinality as col(num, pos)
+            join pg_catalog.pg_attribute a on a.attrelid = src.oid and a.attnum = col.num
+            order by col.pos) as fields,
+      dst.relname as target, k.confdeltype as deletion,
+      array(select a.attname::text from unnest(k.confkey) with ordinality as col(num, pos)
+            join pg_catalog.pg_attribute a on a.attrelid = dst.oid and a.attnum = col.num
+            order by col.pos) as referenced,
+      k.convalidated and not k.condeferrable
+        and coalesce((to_jsonb(k)->>'conenforced')::boolean, true)
+        and idx.indisvalid and idx.indisready and idx.indislive and idx.indisunique
+        and idx.indimmediate and not idx.indnullsnotdistinct
+        and case when k.contype = 'f' then
+          dst.relnamespace = src.relnamespace and k.confupdtype = 'a' and k.confmatchtype = 's'
+          and (select count(*) = 4 and bool_and(t.tgenabled in ('O','A'))
+               from pg_catalog.pg_trigger t where t.tgconstraint = k.oid and t.tgisinternal)
+        else true end
+        and not exists (
+          select 1 from pg_catalog.pg_index extra
+          where extra.indrelid = src.oid and (extra.indisunique or extra.indisexclusion)
+            and not exists (select 1 from pg_catalog.pg_constraint owner
+                            where owner.conrelid = src.oid and owner.contype in ('p','u')
+                              and owner.conindid = extra.indexrelid)
+        ) as ready
+    from pg_catalog.pg_constraint k
+    join pg_catalog.pg_class src on src.oid = k.conrelid
+    left join pg_catalog.pg_class dst on dst.oid = k.confrelid
+    left join pg_catalog.pg_index idx on idx.indexrelid = k.conindid
+    where src.relnamespace = 'svdt'::regnamespace and src.relname not in ('schema_migrations','api_keys')
+      and k.contype in ('p','u','f')
+  `)) as unknown as {
+    rows: {
+      relation: string;
+      kind: string;
+      fields: string[];
+      target: string | null;
+      deletion: string;
+      referenced: string[];
+      ready: boolean;
+    }[];
+  };
+  for (const row of result.rows) {
+    const key: unknown[] = [row.relation, row.kind, row.fields];
+    if (row.kind === 'f') key.push(row.target, row.referenced, row.deletion);
+    if (row.ready !== true || !expected.delete(JSON.stringify(key))) throw new Error();
+  }
+  if (expected.size) throw new Error();
+}
+
 // Corrections replay in seq order. A restore can preserve every row and still
 // reuse an earlier position on the next write. Never advance or reset the counter.
 async function checkCorrectionOrder(tx: Tx) {
@@ -163,6 +275,19 @@ async function checkCorrectionOrder(tx: Tx) {
   if (result.rows[0]?.ready !== true) throw new Error();
 }
 
+// Inventory is stricter than readiness. A newer, unknown version on either
+// side could change writes even when all mapped rows and keys still agree.
+async function checkMigrationHistory(tx: Tx, versions: string[]) {
+  const expected = new Set(versions);
+  const result = (await tx.execute(sql`
+    select version from svdt.schema_migrations
+  `)) as unknown as { rows: { version: string }[] };
+  for (const { version } of result.rows) {
+    if (!expected.delete(version)) throw new Error();
+  }
+  if (expected.size) throw new Error();
+}
+
 /** Verify the entire roster in one snapshot, including tenants without users.
  * The owner checks layout, order and counts. Compute content digests as the restricted app role.
  */
@@ -170,6 +295,7 @@ export async function databaseInventory(
   database: Database,
   expectedIds: readonly string[],
   detail = false,
+  migrations: URL = new URL('../migrations/', import.meta.url),
 ) {
   try {
     const ids = expectedIds.map((id) => id.toLowerCase()).sort();
@@ -180,9 +306,16 @@ export async function databaseInventory(
       ids.some((id) => !/^([0-9a-f]{8})-([0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id))
     )
       throw new Error();
+    const scripts = (await readdir(migrations, { withFileTypes: true })).filter((file) =>
+      file.name.endsWith('.sql'),
+    );
+    if (!scripts.length || scripts.some((file) => !file.isFile())) throw new Error();
+    const versions = scripts.map((file) => file.name.slice(0, -4));
     return await database.db.transaction(
       async (tx) => {
         await checkInventoryLayout(tx);
+        await checkMigrationHistory(tx, versions);
+        await checkInventoryKeys(tx);
         // Never certify a partial roster or a table hidden by restrictive policies.
         const counts = new Map<Table, number>();
         for (const name of inventoryTables) {
@@ -200,6 +333,7 @@ export async function databaseInventory(
         await checkCorrectionOrder(tx);
 
         await tx.execute(sql`set local role svdt_app`);
+        await checkAppAccess(tx);
         await tx.execute(sql`set local search_path to svdt`);
         const totals = inventoryRollup();
         const byTenant: Tables[] = [];

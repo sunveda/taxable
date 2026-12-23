@@ -190,8 +190,34 @@ had no users. Check individual tenants below to locate a difference.
 
 Both aggregate and detailed database captures reject unrecognized storage tables in `svdt`,
 including materialized views and foreign or partitioned tables. They check mapped column names,
-types, nullability and identity settings. The checks exclude the administrative tables
-`api_keys` and `schema_migrations`. They do not compare indexes, constraints, defaults or policies.
+types, nullability and identity settings. Neither `api_keys` nor `schema_migrations` contributes
+to tenant digests.
+
+For a full database capture, each SQL migration shipped with the reviewed release must have
+exactly one entry in `svdt.schema_migrations`. A missing, repeated or unexpected version stops
+capture. The local command checks the repository migration directory. The AWS operator uses
+the files packaged with its Lambda version. Both check version names in the same read-only
+snapshot as the tenant data. Neither runs migrations or returns version names. If a check
+fails, reconcile the release and restore history before retrying. A matching list cannot
+prove which SQL actually ran or when it ran.
+
+Matching rows can hide an incomplete restore. Database capture checks the mapped primary,
+unique and foreign keys against the migrations, including ordered columns, referenced tables,
+delete actions and whether foreign key triggers run for ordinary writes. It also rejects extra
+unique or exclusion indexes. Constraint names may differ. If capture fails after copying data,
+check that the restore finished creating and validating its keys and re-enabled its triggers.
+Do this before accepting writes. These checks do not compare ordinary indexes, check constraints,
+defaults, collations, operator classes or policy definitions.
+
+Full database capture and deployment readiness check effective permissions as `svdt_app`.
+The role must be able to read all 12 mapped tables and insert into all except `tenants`.
+Only `users`, `accounts` and `events` allow updates. Neither the API key table nor the
+migration ledger allows direct reads or writes. The checks reject schema creation, direct
+deletion, truncation, triggers, references and delegation of the checked table or column
+permissions. Even a single forbidden column grant through `PUBLIC` stops verification.
+Compare the effective grants against the reviewed migrations before retrying. These are
+read-only permission checks. They do not exercise writes, check function bodies or certify
+other roles. The single-tenant digest remains a content check.
 
 Corrections replay in insertion order. A copied database can contain matching rows and still
 reuse a position on the next edit. Capture checks for duplicate positions and verifies that the
@@ -202,7 +228,7 @@ Use fresh captures from the same reviewed release on both sides. The offline com
 establish which checks ran when older files were created.
 
 Allow for table counts, the correction order check and a scan of each tenant's data. A timeout
-leaves verification incomplete. Verify database roles, API keys, migration history, other
+leaves verification incomplete. Verify database roles, API keys, migration contents, other
 sequences and external storage separately before retiring the original service.
 
 #### Locate differences without repeating the copy
@@ -306,7 +332,7 @@ and temporary files on exit.
   Use `readiness` only on a function version that includes this action. Earlier handlers can
   run migrations for unknown actions. The new probe uses a read-only transaction and returns
   `{"ready":true}` when all bundled migrations are recorded and the application role has schema
-  access, SELECT grants and active row-level security on the mapped tables. Failure categories
+  access, the expected table permissions and active row-level security on the mapped tables. Failure categories
   are `migration_bundle`, `database`, `pending_migrations` and `tenant_access`. Check both the
   Lambda invocation status and the JSON result. This probe neither reads ledger rows nor
   establishes that historical data was copied or a complete signed-in upload works.

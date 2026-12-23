@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   createDatabase,
   createTenant,
@@ -262,6 +262,126 @@ it('refuses to certify unrepresented tables, columns and empty-table schema drif
       'ALTER TABLE svdt.raw_blobs ALTER COLUMN size_bytes SET NOT NULL; ALTER TABLE svdt.raw_blobs ALTER COLUMN size_bytes TYPE bigint',
     );
     await invalid();
+  } finally {
+    await db.close();
+  }
+}, 30000);
+
+it('matches the deployment migration bundle exactly without applying or exposing versions', async () => {
+  const db = await createDatabase();
+  const dir = mkdtempSync(join(tmpdir(), 'svdt-inventory-bundle-'));
+  const source = new URL('../../../packages/db/migrations/', import.meta.url);
+  const bootstrap = vi.fn();
+  try {
+    await migrate(db);
+    const [tenant] = await db.db.select({ id: schema.tenants.id }).from(schema.tenants);
+    const ids = [tenant!.id];
+    await withTenant(db, ids[0]!, (tx) => createUser(tx, ids[0]!, 'synthetic'));
+    const original = await databaseInventory(db, ids);
+    const reject = async (bundle = source) => {
+      for (const detail of [false, true]) {
+        const action = operatorAction(detail ? { ...command(ids), detail } : command(ids))!;
+        await expect(runOperatorAction(action, db, bundle, bootstrap)).rejects.toThrow(
+          /^Database inventory unavailable$/,
+        );
+      }
+    };
+    const empty = pathToFileURL(dir + '/');
+    await reject(empty);
+    writeFileSync(join(dir, '0001_init.sql'), 'select 1;');
+    await reject(empty);
+    await db.exec("DELETE FROM svdt.schema_migrations WHERE version = '0003_broker_statements'");
+    await reject();
+    await db.exec(
+      "INSERT INTO svdt.schema_migrations(version) VALUES ('0003_broker_statements'), ('private-extra-version')",
+    );
+    await reject();
+    await db.exec("DELETE FROM svdt.schema_migrations WHERE version = 'private-extra-version'");
+    expect(await databaseInventory(db, ids)).toEqual(original);
+    await db.exec(
+      "ALTER TABLE svdt.schema_migrations DROP CONSTRAINT schema_migrations_pkey; INSERT INTO svdt.schema_migrations(version) VALUES ('0001_init')",
+    );
+    await reject();
+    expect(bootstrap).not.toHaveBeenCalled();
+  } finally {
+    await db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 30000);
+
+it('rejects a readable restore with missing or excessive application grants', async () => {
+  const db = await createDatabase();
+  try {
+    await migrate(db);
+    const [tenant] = await db.db.select({ id: schema.tenants.id }).from(schema.tenants);
+    const ids = [tenant!.id];
+    const original = await databaseInventory(db, ids);
+    for (const [change, repair] of [
+      ['REVOKE INSERT ON svdt.imports FROM svdt_app', 'GRANT INSERT ON svdt.imports TO svdt_app'],
+      [
+        'GRANT UPDATE (content) ON svdt.raw_blobs TO PUBLIC',
+        'REVOKE UPDATE (content) ON svdt.raw_blobs FROM PUBLIC',
+      ],
+      ['GRANT SELECT ON svdt.api_keys TO svdt_app', 'REVOKE SELECT ON svdt.api_keys FROM svdt_app'],
+    ] as const) {
+      await db.exec(change);
+      for (const detail of [false, true]) {
+        await expect(databaseInventory(db, ids, detail)).rejects.toThrow(
+          /^Database inventory unavailable$/,
+        );
+      }
+      await db.exec(repair);
+      expect(await databaseInventory(db, ids)).toEqual(original);
+    }
+  } finally {
+    await db.close();
+  }
+}, 30000);
+
+it('checks restored primary, unique and foreign keys even on empty tables', async () => {
+  const db = await createDatabase();
+  try {
+    await migrate(db);
+    const [tenant] = await db.db.select({ id: schema.tenants.id }).from(schema.tenants);
+    const ids = [tenant!.id];
+    await withTenant(db, ids[0]!, (tx) => createUser(tx, ids[0]!, 'synthetic'));
+    const original = await databaseInventory(db, ids);
+    const invalid = async (change: string) => {
+      await db.exec(change);
+      for (const detail of [false, true]) {
+        await expect(databaseInventory(db, ids, detail)).rejects.toThrow(
+          /^Database inventory unavailable$/,
+        );
+      }
+    };
+    await invalid('ALTER TABLE svdt.users DROP CONSTRAINT users_tenant_id_external_ref_key');
+    await invalid(
+      'ALTER TABLE svdt.users ADD CONSTRAINT private_key UNIQUE NULLS NOT DISTINCT (tenant_id, external_ref)',
+    );
+    await db.exec(
+      'ALTER TABLE svdt.users DROP CONSTRAINT private_key, ADD CONSTRAINT renamed UNIQUE (tenant_id, external_ref)',
+    );
+    expect(await databaseInventory(db, ids)).toEqual(original);
+
+    await invalid('ALTER TABLE svdt.opening_balances DROP CONSTRAINT opening_balances_pkey');
+    await invalid('ALTER TABLE svdt.opening_balances ADD PRIMARY KEY (tenant_id, id)');
+    await db.exec(
+      'ALTER TABLE svdt.opening_balances DROP CONSTRAINT opening_balances_pkey, ADD PRIMARY KEY (tenant_id, user_id, id)',
+    );
+    await invalid('CREATE UNIQUE INDEX unwanted ON svdt.opening_balances(tenant_id, user_id)');
+    await db.exec('DROP INDEX svdt.unwanted');
+
+    const table = 'ALTER TABLE svdt.opening_balances';
+    const fk =
+      'ADD CONSTRAINT restored_fk FOREIGN KEY (tenant_id, user_id) REFERENCES svdt.users(tenant_id, id)';
+    await invalid(table + ' DROP CONSTRAINT opening_balances_tenant_id_user_id_fkey');
+    await invalid(table + ' ' + fk);
+    await invalid(table + ' DROP CONSTRAINT restored_fk, ' + fk + ' ON DELETE CASCADE NOT VALID');
+    await db.exec(table + ' VALIDATE CONSTRAINT restored_fk');
+    expect(await databaseInventory(db, ids)).toEqual(original);
+    await invalid(table + ' DISABLE TRIGGER ALL');
+    await db.exec(table + ' ENABLE TRIGGER ALL');
+    expect(await databaseInventory(db, ids)).toEqual(original);
   } finally {
     await db.close();
   }

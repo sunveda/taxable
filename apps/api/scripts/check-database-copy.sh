@@ -74,6 +74,48 @@ pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
   'ALTER TABLE svdt.users DROP COLUMN untracked_field'
 echo 'Rejected a reset correction counter and an untracked column in the restored database.'
 
+# Matching rows do not prove that the post-data part of a restore ran.
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.users DROP CONSTRAINT users_tenant_id_external_ref_key'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.users ADD CONSTRAINT renamed UNIQUE (tenant_id, external_ref);
+   ALTER TABLE svdt.import_write_counts DISABLE TRIGGER ALL'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.import_write_counts ENABLE TRIGGER ALL'
+capture_details restored repaired-keys
+compare_details repaired-keys > "$work/repaired-keys-match.json"
+echo 'Rejected a missing uniqueness constraint and disabled foreign key checks. Verified the repaired copy.'
+
+# The ledger must reflect the exact release, even with every application row intact.
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  "DELETE FROM svdt.schema_migrations WHERE version = '0003_broker_statements'"
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  "INSERT INTO svdt.schema_migrations(version) VALUES ('0003_broker_statements'), ('unexpected_release')"
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  "DELETE FROM svdt.schema_migrations WHERE version = 'unexpected_release'"
+capture_details restored repaired-history
+compare_details repaired-history > "$work/repaired-history-match.json"
+echo 'Rejected missing and unexpected migration versions. Verified the repaired history.'
+
+# Matching rows are insufficient if a restored application can no longer import
+# or can now edit original files. Verify both repairs without touching a row.
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'REVOKE INSERT ON svdt.imports FROM svdt_app'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'GRANT INSERT ON svdt.imports TO svdt_app;
+   GRANT UPDATE (content) ON svdt.raw_blobs TO PUBLIC'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'REVOKE UPDATE (content) ON svdt.raw_blobs FROM PUBLIC'
+capture_details restored repaired-access
+compare_details repaired-access > "$work/repaired-access-match.json"
+echo 'Rejected missing import access and an unexpected column grant. Verified the repaired permissions.'
+
 # Change only the parsed broker line. Both original byte strings and all counts still match.
 pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c "UPDATE svdt.broker_statements SET lines = '[{}]'"
 DATABASE_URL="$base/restored" api tenant-inventory "$tenant" > "$work/changed.json"

@@ -66,7 +66,7 @@ export async function runOperatorAction(
 ) {
   switch (action.svdt) {
     case 'database-inventory':
-      return databaseInventory(database, action.tenantIds, action.detail);
+      return databaseInventory(database, action.tenantIds, action.detail, migrations);
     case 'tenant-inventory':
       return tenantInventory(database, action.tenantId);
     case 'readiness':
