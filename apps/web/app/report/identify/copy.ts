@@ -6,6 +6,16 @@ export const copy = (lang: Lang) =>
         title: '売却・交換ロットの個別指定',
         back: 'レポートに戻る',
         reuse: '以前のロット指定を引き継ぐ',
+        replay: '保存したロット指定で再計算',
+        standard: '通常の計算と比較',
+        exclusion: '現在の計算には、保存したロット指定が適用されていません。',
+        replayInfo:
+          '保存したロット指定をすべて現在の取引履歴に適用しました。その他の計算条件は現在の設定に従います。',
+        replayError:
+          '保存したロット指定を確認できませんでした。米国、同じ対象年とタイムゾーンを設定し、取引履歴を確認してください。',
+        count: 'ロットを指定した取引数',
+        equal: '指定内容と参照番号は同じです。',
+        different: '指定内容または参照番号に違いがあります。',
         carry: 'このロット指定を引き継ぐ',
         how: '設定で米国と対象年を選び、同じタイムゾーンの前年以前の保存済みレポートから「保存した数値と根拠」を開いてください。',
         history: '保存済みレポートを選ぶ',
@@ -54,6 +64,16 @@ export const copy = (lang: Lang) =>
         title: 'Identify lots for sales and swaps',
         back: 'Back to report',
         reuse: 'Reuse earlier lot selections',
+        replay: 'Recalculate with saved lot selections',
+        standard: 'Compare with standard calculation',
+        exclusion: 'The current calculation excludes the saved lot selections.',
+        replayInfo:
+          'All saved lot selections were applied to the current ledger. Other inputs use the current workspace settings.',
+        replayError:
+          'Could not confirm the saved lot selections. Select US, the same year and time zone, then check the trade history.',
+        count: 'Trades with selected lots',
+        equal: 'The lot selections and record references match.',
+        different: 'The lot selections or record references differ.',
         carry: 'Carry these lot selections forward',
         how: 'Choose US and the target year in Settings. In Saved reports, open Saved figures and evidence for an earlier US report with the same time zone.',
         history: 'Choose a saved report',

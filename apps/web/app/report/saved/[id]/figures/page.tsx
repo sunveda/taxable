@@ -117,7 +117,11 @@ export default async function SavedFigures({
           !!report.specificIdentifications?.length && (
             <section className="card">
               <h2>{identificationCopy(lang).reuse}</h2>
-              {jurisdiction === 'us' && taxYear > report.taxYear ? (
+              {jurisdiction === 'us' && taxYear === report.taxYear ? (
+                <Link prefetch={false} href={'/report/saved/' + id + '/preview?lots=saved'}>
+                  {identificationCopy(lang).replay}
+                </Link>
+              ) : jurisdiction === 'us' && taxYear > report.taxYear ? (
                 <Link prefetch={false} href={{ pathname: '/report/identify', query: { from: id } }}>
                   {identificationCopy(lang).carry} · {report.taxYear} → {taxYear}
                 </Link>

@@ -344,6 +344,18 @@ p {
   padding: 0 20px;
 }
 
+/* Comparisons sit directly inside main, outside the padded report cards. */
+.comparison-table {
+  margin-inline: -16px;
+  padding-inline: 16px;
+}
+
+.comparison-table th[scope='row'] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 10rem;
+}
+
 table {
   width: 100%;
   border-collapse: collapse;

@@ -2,6 +2,7 @@ import { selectFigure } from '@svdt/tax-engine/figure-path';
 import Link from 'next/link';
 import type { SavedReportComparison } from '../../../lib/api-types';
 import { t, type Lang } from '../../../lib/i18n';
+import { copy } from '../identify/copy';
 
 export function ComparisonChanges({
   result,
@@ -19,6 +20,7 @@ export function ComparisonChanges({
   savedAfter: boolean;
 }) {
   const tr = t(lang).report;
+  const labels = copy(lang);
   function value(id: string | undefined, path: string, amount: unknown) {
     const text = <code>{JSON.stringify(amount)}</code>;
     return id && typeof amount === 'string' && selectFigure(path) ? (
@@ -35,6 +37,12 @@ export function ComparisonChanges({
   return (
     <>
       <h2>{tr.inputsChanged}</h2>
+      {result.lotSelections && (
+        <p>
+          {labels.count} · {result.lotSelections.before} → {result.lotSelections.after}.{' '}
+          {result.lotSelections.unchanged ? labels.equal : labels.different}
+        </p>
+      )}
       {result.changedInputs.length ? (
         <ul>
           {result.changedInputs.map((input) => (
@@ -46,7 +54,7 @@ export function ComparisonChanges({
       )}
       <h2>{tr.changedOutputs(result.totalChanges)}</h2>
       {result.changes.length ? (
-        <div className="table-wrap">
+        <div className="table-wrap comparison-table">
           <table>
             <thead>
               <tr>

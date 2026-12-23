@@ -60,6 +60,8 @@ it('links only earlier US reports with choices, without embedding their referenc
     downloadSavedCalculation.mockResolvedValueOnce(Response.json(variant));
     expect(await page()).not.toContain('/report/identify?from=');
   }
+  downloadSavedCalculation.mockResolvedValueOnce(Response.json({ ...identified, taxYear: 2026 }));
+  expect(await page()).toContain('/report/saved/' + id + '/preview?lots=saved');
   downloadSavedCalculation.mockResolvedValueOnce(Response.json(identified));
   const html = await page();
   expect(html).toContain('/report/identify?from=' + id);

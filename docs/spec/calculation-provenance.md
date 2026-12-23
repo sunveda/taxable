@@ -247,6 +247,14 @@ For the partner API, send `specificIdentifications` with the calculation, previe
 }
 ```
 
+### Recalculate a saved selection in the same year
+
+For a saved US calculation with explicit selections, **Compare with current calculation** shows what the standard workspace calculation would produce without those selections. To isolate the effect of other changes, choose **Recalculate with saved lot selections** from the comparison or **Saved figures and evidence**. Select the same US year and time zone first. The app verifies the original archive and applies the entire schedule, including any earlier selections, to the current ledger. Current prices, opening balances and methods still apply. Broker worksheet inputs are not copied.
+
+The comparison shows the number of trades with selected lots on each side. The API and offline comparison include `lotSelections` whenever either side has selections. Its `unchanged` field compares the complete ordered schedule including quantities and references, even if the changed rows are on a different page. A reference-only change can leave the amounts unchanged.
+
+Paging and restarting a replay keep the selected comparison mode. An unconfirmed schedule or a changed candidate cannot be saved from that view. If the recalculation produces the same report ID, no new save is offered. Otherwise, saving reads the original schedule again and requires the reviewed result ID. The original stays intact.
+
 ### Carry selections into a later year
 
 In **Settings**, select US and the later tax year. In **Saved reports**, open **Saved figures and evidence** for an earlier US report with the same time zone. Choose **Carry these lot selections forward**. Expand each trade to check the recorded reference, lot IDs and quantities. Preview this schedule by itself, including in a year with no sales, or add current-year sales and swaps. Compare the year-end cost basis for each changed wallet and asset before saving.

@@ -662,6 +662,16 @@ export const ReportComparison = z
   .object({
     before: sha256,
     after: sha256,
+    lotSelections: z
+      .strictObject({
+        before: z.number().int().nonnegative(),
+        after: z.number().int().nonnegative(),
+        unchanged: z.boolean(),
+      })
+      .optional()
+      .describe(
+        'Trade counts and exact schedule equality across all pages, including references and lot order. Omitted when neither calculation has selections.',
+      ),
     changedInputs: z.array(ReportProvenance.shape.inputs.keyof()),
     changes: z.array(
       z.discriminatedUnion('change', [
