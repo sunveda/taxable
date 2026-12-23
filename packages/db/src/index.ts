@@ -16,3 +16,4 @@ export * from './price-snapshots';
 export * from './opening-balances';
 export * from './saved-calculations';
 export { databaseReadiness, type DatabaseReadiness } from './readiness';
+export { verifyUploads } from './upload-verification';

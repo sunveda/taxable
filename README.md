@@ -67,7 +67,7 @@ The web app and API run as separate Lambda functions in Sydney (`ap-southeast-2`
 [SunVeda infrastructure](https://github.com/sunveda/iac/tree/main/taxable) manages both Function URLs,
 the upload bucket and the private RDS for PostgreSQL instance.
 
-Compare independently downloaded full ledger exports [before and after a data move](docs/spec/canonical-csv.md#compare-two-full-ledgers). The offline check covers exported transactions, import metadata and correction history. It does not connect to either deployment.
+Compare independently downloaded full ledger exports [before and after a data move](docs/spec/canonical-csv.md#compare-two-full-ledgers). The ledger comparison covers exported transactions, import metadata and correction history. For original CSVs, [verify the stored bytes and compare the upload summaries](docs/spec/canonical-csv.md#verify-original-uploads). Both comparison commands run offline.
 
 #### Web
 

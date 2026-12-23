@@ -7,6 +7,7 @@ import {
   checkReportBrokerWorksheet,
 } from './report-broker-statement';
 import { checkCorrectionSource, checkReportCorrections } from './report-corrections';
+import { compareUploadSummaries } from './upload-comparison';
 import { compareLedgerExports } from './ledger-comparison';
 import { compareReports } from './report-comparison';
 import { checkFigureEvidence } from './report-figure-evidence';
@@ -20,7 +21,7 @@ function localFile(path: string) {
 async function read(path: string): Promise<unknown> {
   return JSON.parse((await localFile(path)).toString('utf8'));
 }
-async function ledgerFile(path: string, side: 'Before' | 'After') {
+async function comparisonFile(path: string, side: 'Before' | 'After') {
   try {
     const file = resolve(process.env.INIT_CWD ?? process.cwd(), path);
     const info = await stat(file, { bigint: true });
@@ -32,12 +33,15 @@ async function ledgerFile(path: string, side: 'Before' | 'After') {
   }
 }
 try {
-  if (command === 'compare-ledgers' && args.length === 2) {
-    const before = await ledgerFile(args[0]!, 'Before');
-    const after = await ledgerFile(args[1]!, 'After');
+  if ((command === 'compare-ledgers' || command === 'compare-uploads') && args.length === 2) {
+    const before = await comparisonFile(args[0]!, 'Before');
+    const after = await comparisonFile(args[1]!, 'After');
     if (before.info.dev === after.info.dev && before.info.ino === after.info.ino)
-      throw new Error('Provide two distinct ledger export files.');
-    const summary = compareLedgerExports(before.data, after.data);
+      throw new Error('Provide two distinct input files.');
+    const summary =
+      command === 'compare-ledgers'
+        ? compareLedgerExports(before.data, after.data)
+        : compareUploadSummaries(before.data, after.data);
     console.log(JSON.stringify(summary));
     if (!summary.match) process.exitCode = 2;
   } else if (command === 'verify' && (args.length === 1 || args.length === 2)) {
@@ -112,7 +116,7 @@ try {
     console.log(JSON.stringify(checkSourceCsv(evidence, csv, args[2])));
   } else {
     throw new Error(
-      'Usage: report verify FILE [EXPECTED_REPORT_ID] | report compare BEFORE AFTER | report compare-ledgers BEFORE.json AFTER.json | report check-broker-statement SNAPSHOTS.json ORIGINAL.csv EXPECTED_STATEMENT_ID EXPECTED_CSV_SHA256 | report check-report-broker-statement REPORT.json SNAPSHOTS.json ORIGINAL.csv EXPECTED_REPORT_ID STATEMENT_ID [SOURCE_LINES.csv] | report check-correction-source EVIDENCE.json REPORT.json ORIGINAL.csv EXPECTED_REPORT_ID CORRECTION_ID EXPECTED_EVIDENCE_SHA256 | report check-report-corrections REPORT.json OVERRIDES.csv EXPECTED_REPORT_ID | report check-report-broker-history REPORT.json HISTORY.csv EXPECTED_REPORT_ID | report check-report-broker-worksheet PACKAGE_DIR ORIGINALS_DIR EXPECTED_REPORT_ID | report check-source-csv EVIDENCE.json ORIGINAL.csv [EXPECTED_IMPORTER_ID] | report check-figure EVIDENCE.json REPORT.json | report check-evidence EVIDENCE.json REPORT.json ORIGINAL.csv EXPECTED_REPORT_ID [EXPECTED_CSV_SHA256 [EXPECTED_EVIDENCE_SHA256 [EXPECTED_IMPORTER_ID]]]',
+      'Usage: report verify FILE [EXPECTED_REPORT_ID] | report compare BEFORE AFTER | report compare-ledgers BEFORE.json AFTER.json | report compare-uploads BEFORE.json AFTER.json | report check-broker-statement SNAPSHOTS.json ORIGINAL.csv EXPECTED_STATEMENT_ID EXPECTED_CSV_SHA256 | report check-report-broker-statement REPORT.json SNAPSHOTS.json ORIGINAL.csv EXPECTED_REPORT_ID STATEMENT_ID [SOURCE_LINES.csv] | report check-correction-source EVIDENCE.json REPORT.json ORIGINAL.csv EXPECTED_REPORT_ID CORRECTION_ID EXPECTED_EVIDENCE_SHA256 | report check-report-corrections REPORT.json OVERRIDES.csv EXPECTED_REPORT_ID | report check-report-broker-history REPORT.json HISTORY.csv EXPECTED_REPORT_ID | report check-report-broker-worksheet PACKAGE_DIR ORIGINALS_DIR EXPECTED_REPORT_ID | report check-source-csv EVIDENCE.json ORIGINAL.csv [EXPECTED_IMPORTER_ID] | report check-figure EVIDENCE.json REPORT.json | report check-evidence EVIDENCE.json REPORT.json ORIGINAL.csv EXPECTED_REPORT_ID [EXPECTED_CSV_SHA256 [EXPECTED_EVIDENCE_SHA256 [EXPECTED_IMPORTER_ID]]]',
     );
   }
 } catch (error) {

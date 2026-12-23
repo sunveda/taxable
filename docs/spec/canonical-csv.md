@@ -108,3 +108,24 @@ The command runs offline and prints one JSON summary with counts for `events`, `
 | 2 | Differences or broken links found. Inspect the files locally before retiring the source. |
 
 Re-importing a CSV can create new import IDs even when the underlying transactions look identical. A match only covers the supplied JSON. Verify that the files came from the intended environments and separately check original uploads, saved calculations, opening balances, prices and access controls.
+
+## Verify original uploads
+
+While writes are paused, request `GET /v1/users/{userId}/upload-verification` with the appropriate tenant API key on each deployment. Both deployments must support this endpoint. Use the same user ID and download each successful response separately. Keep the two summaries private and outside the repository.
+
+In one read-only snapshot, PostgreSQL checks every referenced exchange file against its recorded byte length and SHA-256, then checks every broker statement version against its recorded SHA-256. A missing or inconsistent file returns HTTP 409 with no partial summary. A failed or timed-out request leaves verification incomplete. Run this check on demand because it reads all of the user's stored upload bytes.
+
+A successful response downloads `svdt-uploads.json` in the `svdt-uploads-v1` format. It contains counts and aggregate checksums for two groups.
+
+- `imports` covers every receipt, including repeated imports of identical bytes. The checksum includes the receipt ID, source account, importer ID, filename, encoding and verified file digest.
+- `brokerStatements` covers all stored versions, including corrections. The checksum includes the statement ID, account, tax year and verified file digest.
+
+Each group is sorted by ID and bound to the user ID. The response omits individual IDs, account names, filenames, file digests and raw data. Compare the two downloads from the repository root.
+
+```sh
+pnpm --filter @svdt/api --silent report compare-uploads /private/before-uploads.json /private/after-uploads.json
+```
+
+The command prints counts and a match flag for each group. Exit 0 means both groups match. Exit 1 means invalid input, the same file twice or no uploads at the source. Exit 2 means a count or checksum changed. Preserve the source and investigate discrepancies before retiring it.
+
+These summaries cover the original files linked to database receipts and broker statements. They cannot establish the origin of a supplied summary, verify unlinked objects in storage, or check parsed transactions and saved calculations. Use the separate ledger and report checks for those records.
