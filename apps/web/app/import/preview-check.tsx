@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import type { CsvPreview, PreviewInput } from '../../lib/preview-import';
 import { t, type Lang } from '../../lib/i18n';
+import { downloadFile } from '../../lib/download-json';
 
 export function PreviewCheck({ lang }: { lang: Lang }) {
   const tr = t(lang).importPage;
@@ -102,7 +103,17 @@ export function PreviewResult({ result, lang }: { result: CsvPreview; lang: Lang
         <span className="badge">{tr.skipped(result.stats.skipped)}</span>
         <span className="badge">{tr.previewEvents(result.events)}</span>
       </p>
-      {result.repeats > 0 && <p className="notice warn">{tr.repeatedIds(result.repeats)}</p>}
+      {result.repeats > 0 && (
+        <div className="notice warn">
+          <strong>{tr.repeatedIds(result.repeats)}</strong>
+          <p>{tr.repeatHint}</p>
+          <ul>
+            {result.repeatExamples.map(({ line, firstLine }, index) => (
+              <li key={index}>{tr.repeatPair(line, firstLine)}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {result.warnings.length ? (
         <>
           <h3>{tr.warnings}</h3>
@@ -116,10 +127,36 @@ export function PreviewResult({ result, lang }: { result: CsvPreview; lang: Lang
             ))}
           </ul>
         </>
-      ) : (
+      ) : !result.repeats ? (
         <p>{tr.checkedClean}</p>
-      )}
+      ) : null}
+      {result.issueFile && <IssueDownload file={result.issueFile} lang={lang} />}
       <p className="small">{tr.checkLimit}</p>
     </section>
+  );
+}
+
+function IssueDownload({ file, lang }: { file: Blob; lang: Lang }) {
+  const tr = t(lang).importPage;
+  const [failed, setFailed] = useState(false);
+  return (
+    <div>
+      <button
+        type="button"
+        className="secondary receipt-download"
+        onClick={() => {
+          try {
+            downloadFile('svdt-csv-issues.csv', file);
+            setFailed(false);
+          } catch {
+            setFailed(true);
+          }
+        }}
+      >
+        {tr.downloadIssues}
+      </button>
+      <p className="small muted">{tr.issueContents}</p>
+      {failed && <p className="notice error">{tr.issueDownloadError}</p>}
+    </div>
   );
 }

@@ -2,7 +2,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import { PreviewResult } from '../app/import/preview-check';
-import { previewImport, type CsvPreview } from './preview-import';
+import { importCsv } from '@svdt/importers';
+import { locateImportIssues, previewImport, type CsvPreview } from './preview-import';
 import { maxImportBytes } from './upload-limits';
 
 const csv = `timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,fee_asset,fee_quantity,value,value_currency,to_account,income_type,id
@@ -26,11 +27,19 @@ it('counts source rows separately from generated fees and repeated event IDs', a
     stats: { rows: 4, imported: 3, skipped: 0 },
     events: 4,
     repeats: 1,
+    repeatExamples: [{ line: 3, firstLine: 2 }],
+    issueFile: expect.any(Blob),
     warnings: [{ code: 'unknown_type', count: 1, examples: [5] }],
   });
   expect(JSON.stringify(result)).not.toContain('private-');
   expect(render(result, 'ja')).toContain('5行目');
   expect(render(result, 'en')).toContain('1 candidate transaction repeats');
+  expect(render(result, 'en')).toContain('Repeat on line 3 · First on line 2');
+  expect(render(result, 'ja')).toContain('重複行 3 ・ 最初の行 2');
+  if (!result.ok) throw Error('expected preview');
+  expect(await result.issueFile?.text()).toBe(
+    'issue,source_line,first_id_line\r\nunknown_type,5,\r\nrepeated_id,3,2\r\n',
+  );
   expect(await check(csv, 'svdt.canonical.v1')).toEqual(result);
 });
 
@@ -43,6 +52,65 @@ it('caps examples while counting every warning with physical line numbers', asyn
     warnings: [{ code: 'unknown_type', count: 9, examples: [3, 4, 5, 6, 7] }],
   });
   expect(JSON.stringify(result)).not.toContain('private-');
+  if (!result.ok) throw Error('expected preview');
+  const lines = (await result.issueFile?.text())?.trimEnd().split('\r\n');
+  expect(lines).toHaveLength(10);
+  expect(lines?.at(-1)).toBe('unknown_type,11,');
+});
+
+it('points every repeat back to the original candidate across a multiline CSV record', async () => {
+  const [header, trade] = csv.split('\n');
+  const row = trade!.replace('private-t1', '"=private-\nsecret"');
+  const result = await check([header, ...Array(8).fill(row)].join('\r\n'));
+  if (!result.ok) throw Error('expected preview');
+  expect(result.repeats).toBe(7);
+  expect(result.repeatExamples).toHaveLength(5);
+  expect(result.repeatExamples.at(-1)).toEqual({ line: 12, firstLine: 2 });
+  expect((await result.issueFile?.text())?.trimEnd().split('\r\n')).toEqual([
+    'issue,source_line,first_id_line',
+    ...[4, 6, 8, 10, 12, 14, 16].map((line) => 'repeated_id,' + line + ',2'),
+  ]);
+  expect(render(result, 'en')).not.toContain('no warnings');
+});
+
+it('distinguishes a generated withdrawal fee ID from the parent withdrawal ID', async () => {
+  const rows = csv.split('\n');
+  const result = await check(
+    [rows[0], rows[3], rows[1]!.replace('private-t1', 'private-t2:fee'), rows[3]].join('\n'),
+  );
+  if (!result.ok) throw Error('expected preview');
+  expect(result.events).toBe(5);
+  expect(await result.issueFile?.text()).toBe(
+    'issue,source_line,first_id_line\r\nrepeated_id,3,2\r\nrepeated_id,4,2\r\nrepeated_id,4,2\r\n',
+  );
+});
+
+it('emits only codes and positions for grouped entries, missing positions and file warnings', async () => {
+  const event = importCsv(csv, { accountId: 'wallet' }).events[0]!;
+  const issues = locateImportIssues({
+    events: [
+      { ...event, sourceRef: 'lines 19,20' },
+      { ...event, sourceRef: 'lines 44,45,46' },
+      { ...event, sourceRef: 'private-1' },
+    ],
+    warnings: [
+      {
+        code: 'assumption',
+        line: null,
+        message: 'private-warning',
+        previousEventIds: ['private-id'],
+      },
+    ],
+  });
+  expect(await issues.issueFile?.text()).toBe(
+    'issue,source_line,first_id_line\r\nassumption,,\r\nrepeated_id,44,19\r\nrepeated_id,,19\r\n',
+  );
+});
+
+it('offers no download for a file without warnings or repeats', async () => {
+  const result = await check(csv.split('\n').slice(0, 2).join('\n'));
+  expect(result).toMatchObject({ ok: true, repeatExamples: [], issueFile: null });
+  expect(render(result, 'en')).not.toContain('Download all warnings');
 });
 
 it('suggests supported formats for a tied header and honors the selection', async () => {

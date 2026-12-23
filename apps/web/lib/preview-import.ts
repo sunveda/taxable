@@ -5,6 +5,7 @@ import {
   csvImporters,
   decodeText,
   importCsv,
+  type ImportResult,
   type WarningCode,
 } from '@svdt/importers';
 import { importAccount, maxImportBytes } from './upload-limits';
@@ -19,6 +20,49 @@ interface WarningGroup {
   code: WarningCode;
   count: number;
   examples: (number | null)[];
+}
+
+interface RepeatLocation {
+  line: number | null;
+  firstLine: number | null;
+}
+
+// Grouped transactions can span multiple records. Use the first referenced record only.
+function startLine(ref?: string) {
+  const match = /^lines? ([1-9]\d*)(?:,|$)/.exec(ref ?? '');
+  const line = Number(match?.[1]);
+  return Number.isSafeInteger(line) ? line : null;
+}
+
+export function locateImportIssues({
+  events,
+  warnings,
+}: Pick<ImportResult, 'events' | 'warnings'>) {
+  const first = new Map<string, number | null>();
+  const repeatExamples: RepeatLocation[] = [];
+  let repeats = 0;
+  // Only internal codes and numeric positions leave the worker. Never copy a cell or message.
+  const rows = warnings.map(({ code, line }) => `${code},${line ?? ''},`);
+  for (const event of events) {
+    const line = startLine(event.sourceRef);
+    const firstLine = first.get(event.id);
+    if (firstLine === undefined) {
+      first.set(event.id, line);
+      continue;
+    }
+    repeats++;
+    if (repeatExamples.length < 5) repeatExamples.push({ line, firstLine });
+    rows.push(`repeated_id,${line ?? ''},${firstLine ?? ''}`);
+  }
+  return {
+    repeats,
+    repeatExamples,
+    issueFile: rows.length
+      ? new Blob(['issue,source_line,first_id_line\r\n', rows.join('\r\n'), '\r\n'], {
+          type: 'text/csv;charset=utf-8',
+        })
+      : null,
+  };
 }
 
 export type CsvPreview =
@@ -45,10 +89,12 @@ export type CsvPreview =
       stats: { rows: number; imported: number; skipped: number };
       events: number;
       repeats: number;
+      repeatExamples: RepeatLocation[];
+      issueFile: Blob | null;
       warnings: WarningGroup[];
     };
 
-// Send back bounded counts and source positions only. Parser messages can contain CSV values.
+// Keep the visible summary bounded and prepare the optional file in the worker.
 export async function previewImport({
   file,
   account,
@@ -68,7 +114,6 @@ export async function previewImport({
       if (group.examples.length < 5 && !group.examples.includes(line)) group.examples.push(line);
       groups.set(code, group);
     }
-    const ids = new Set(parsed.events.map((event) => event.id));
     return {
       ok: true,
       name: parsed.importer.name,
@@ -76,7 +121,7 @@ export async function previewImport({
       encoding,
       stats: parsed.stats,
       events: parsed.events.length,
-      repeats: parsed.events.length - ids.size,
+      ...locateImportIssues(parsed),
       warnings: [...groups.values()],
     };
   } catch (cause) {

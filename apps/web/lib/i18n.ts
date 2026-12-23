@@ -145,6 +145,13 @@ const ja = {
     previewEvents: (n: number) => `取引候補 ${n}件`,
     repeatedIds: (n: number) => `同じファイル内で取引IDが重複している候補が${n}件あります。`,
     checkedClean: '読み取り時の警告はありません。',
+    repeatHint:
+      '同じIDでは最初の取引候補だけが取り込み対象です。先頭の5件まで表示します。複数行の取引は最初の参照行を示します。',
+    repeatPair: (line: number | null, first: number | null) =>
+      `重複行 ${line ?? '不明'} ・ 最初の行 ${first ?? '不明'}`,
+    downloadIssues: '警告と重複の全件をダウンロード（CSV）',
+    issueContents: '種類と行番号だけを保存します。口座名、取引ID、元の値は含まれません。',
+    issueDownloadError: 'ダウンロードを開始できませんでした。もう一度お試しください。',
     exampleLines: '警告の種類ごとに、該当する行を最大5件表示します。',
     checkLimit:
       '台帳との照合は取り込み時に行うため、実際に保存される取引数は変わる場合があります。',
@@ -712,6 +719,14 @@ const en: Dict = {
     repeatedIds: (n: number) =>
       `${n} candidate transaction${n === 1 ? ' repeats' : 's repeat'} an earlier ID in this file.`,
     checkedClean: 'The parser reported no warnings.',
+    repeatHint:
+      'Only the first candidate for each ID can be saved. Up to five repeats are shown. Grouped transactions use the first referenced line.',
+    repeatPair: (line: number | null, first: number | null) =>
+      `Repeat on line ${line ?? 'unknown'} · First on line ${first ?? 'unknown'}`,
+    downloadIssues: 'Download all warnings and repeats (CSV)',
+    issueContents:
+      'Only issue codes and line numbers are included. Account names, transaction IDs and source values stay out of the file.',
+    issueDownloadError: 'Could not start the download. Try again.',
     exampleLines: 'Up to five source lines are shown for each warning type.',
     checkLimit: 'Import checks against the existing ledger, so the number saved may differ.',
     format: 'Format',
