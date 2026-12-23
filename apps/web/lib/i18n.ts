@@ -293,6 +293,17 @@ const ja = {
     intro:
       '税額への影響が大きい順に並んでいます。上から解決すると、数字の確からしさが早く上がります。',
     impact: '影響額',
+    allImpacts: 'すべての影響額',
+    amountImpact: '影響額あり',
+    reviewOnly: '確認のみ',
+    allIssues: 'すべての項目',
+    withSuggestion: '提案あり',
+    withoutSuggestion: '提案なし',
+    noMatches: '条件に一致する項目はありません。',
+    range: (first: number, last: number, count: number, total: number) =>
+      `全${total}件中、該当${count}件のうち${first}〜${last}件を表示`,
+    previous: '前の項目',
+    next: '次の項目',
     unknown: '影響額不明',
     review: '確認のみ',
     suggested: 'おすすめの解決方法',
@@ -811,6 +822,19 @@ const en: Dict = {
     intro:
       'Ordered by how much each item could change your tax. Fixing from the top makes your number trustworthy fastest.',
     impact: 'Impact',
+    allImpacts: 'All impacts',
+    amountImpact: 'Nonzero estimate',
+    reviewOnly: 'Review only',
+    allIssues: 'All issues',
+    withSuggestion: 'With a suggestion',
+    withoutSuggestion: 'Without a suggestion',
+    noMatches: 'No issues match these filters.',
+    range: (first: number, last: number, count: number, total: number) =>
+      count === total
+        ? `Showing ${first}–${last} of ${total}`
+        : `Showing ${first}–${last} of ${count} matches · ${total} in the full queue`,
+    previous: 'Previous issues',
+    next: 'Next issues',
     unknown: 'Impact unknown',
     review: 'Review',
     suggested: 'Suggested fix',
