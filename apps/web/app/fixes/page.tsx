@@ -7,13 +7,13 @@ import { getCalculation } from '../../lib/data';
 import { dateTime } from '../../lib/format';
 import { correctionReason, t } from '../../lib/i18n';
 import { CorrectionForm } from '../correction-form';
-import { IssueList } from '../issues';
+import { FixQueue, type QueueParams } from './queue';
 import { indexTransferMatches, SourceLinks } from '../source-links';
 import { YearSwitcher } from '../year-switcher';
 
 export const metadata: Metadata = { title: 'Fix queue' };
 
-export default async function Fixes() {
+export default async function Fixes({ searchParams }: { searchParams: Promise<QueueParams> }) {
   const { session, calc, error } = await getCalculation();
   const tr = t(session.lang);
   const backend = getBackend();
@@ -43,7 +43,8 @@ export default async function Fixes() {
         {error || !calc ? (
           <div className="notice error">{error}</div>
         ) : (
-          <IssueList
+          <FixQueue
+            params={await searchParams}
             readOnly={backend.readOnly}
             issues={calc.issues}
             transferMatches={calc.transferMatches}

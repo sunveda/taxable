@@ -177,6 +177,8 @@ type Issue = {
   - None for `missing_basis`, `negative_balance` and the rest: only the user knows what they paid or what history is missing, and a guess could understate tax.
 - Dust-level issues are auto-resolved with the default resolution and logged. _(Not built yet.)_
 
+The web Fix queue keeps the engine ranking when filtering by potential impact or availability of a suggested fix. A known range with either endpoint away from zero counts as a nonzero estimate. Both endpoints must be zero for review only. Unknown impact remains separate even when the displayed range is zero. The queue shows up to 25 matches per page. Corrections and changes of year recalculate the list and move an out-of-range page to the last available page. These filters leave correction history, calculations and exports unchanged.
+
 ### 8.1 Overrides (ADR-0009)
 
 `CalculationInput.overrides` is the override layer: `{ id, eventId, createdAt, author, note?, action }`, append-only. Amounts are in the report currency.
