@@ -7,7 +7,7 @@ import { t, type Lang } from '../../../lib/i18n';
 import { DownloadReport } from '../download-report';
 import { reviewLots } from './actions';
 import { copy } from './copy';
-import type { lotOptions } from './options';
+import { splitBalance, type lotOptions } from './options';
 
 type Props = ReturnType<typeof lotOptions> & {
   lang: Lang;
@@ -73,6 +73,9 @@ export function LotForm({ lang, baseline, timeZone, year, original, trades, lots
         <fieldset disabled={pending}>
           {selected.map((item, index) => {
             const trade = trades.find((row) => row.eventId === item.eventId)!;
+            const balance = splitBalance(trade.quantity, item.lots);
+            const nextQuantity =
+              balance?.status === 'remaining' && balance.amount.length <= 128 ? balance.amount : '';
             const candidates = lots.filter(
               (lot) =>
                 lot.accountId === trade.accountId &&
@@ -153,11 +156,20 @@ export function LotForm({ lang, baseline, timeZone, year, original, trades, lots
                     </div>
                   );
                 })}
+                <p role="status" className="small">
+                  {!balance
+                    ? tr.enterQuantity
+                    : balance.status === 'balanced'
+                      ? tr.balanced
+                      : `${tr[balance.status]} · ${qty(balance.amount)} ${trade.asset}`}
+                </p>
                 {item.lots.length < candidates.length && (
                   <button
                     type="button"
                     className="secondary"
-                    onClick={() => update({ lots: [...item.lots, { lotId: '', quantity: '' }] })}
+                    onClick={() =>
+                      update({ lots: [...item.lots, { lotId: '', quantity: nextQuantity }] })
+                    }
                   >
                     {tr.addLot}
                   </button>

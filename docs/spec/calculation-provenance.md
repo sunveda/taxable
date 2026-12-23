@@ -220,7 +220,7 @@ Partners can call `POST /v1/users/{userId}/calculations/{beforeId}/preview` with
 
 ### Identify lots for sales and swaps
 
-In a connected US workspace, open **Report → Identify lots for sales and swaps**. Choose a trade in the report year, enter a short reference to the existing record and select one or more acquisition lots. The initial quantity is the full trade amount. For a split, edit the first quantity and use **Add a lot** for each additional portion. Include every unit sent in the trade and exclude fees. Select another trade to identify several in one calculation.
+In a connected US workspace, open **Report → Identify lots for sales and swaps**. Choose a trade in the report year, enter a short reference to the existing record and select one or more acquisition lots. The initial quantity is the full trade amount. For a split, edit the first quantity and use **Add a lot** for each additional portion. The running balance shows how many units are still unassigned or over the trade amount. Adding a row fills in any positive remainder that fits the field. Choose the acquisition lot yourself and check the amount. Include every unit sent in the trade and exclude fees. Select another trade to identify several in one calculation.
 
 The list shows original quantities and acquisition costs in the same wallet, including lots that may already be depleted. The engine checks availability at the time of the trade. A transfer creates a child lot in the destination wallet. Use its ID for a subsequent sale there. A candidate with an older acquisition date may have arrived in the wallet later.
 

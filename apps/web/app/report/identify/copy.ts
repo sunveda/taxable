@@ -18,6 +18,10 @@ export const copy = (lang: Lang) =>
         refHelp:
           '個人情報や認証情報は入力しないでください。参照番号は保存するレポートと ZIP に含まれます。',
         addLot: 'ロットを追加',
+        remaining: '未指定の数量',
+        over: '超過した数量',
+        balanced: '指定数量と取引数量が一致しています。',
+        enterQuantity: '各ロットに0より大きい数量を入力してください。',
         remove: '削除',
         preview: '指定内容を確認',
         results: '指定後の計算結果',
@@ -50,6 +54,10 @@ export const copy = (lang: Lang) =>
         refHelp:
           'Use a short reference without personal details or credentials. It will appear in the saved report and ZIP.',
         addLot: 'Add a lot',
+        remaining: 'Still to allocate',
+        over: 'Over by',
+        balanced: 'Quantities match the trade amount.',
+        enterQuantity: 'Enter a positive quantity for each lot.',
         remove: 'Remove',
         preview: 'Review selected lots',
         results: 'Calculation with selected lots',

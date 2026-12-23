@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError, type Calculation } from '../../../lib/api-types';
 import { reviewLots } from './actions';
-import { lotOptions } from './options';
+import { lotOptions, splitBalance } from './options';
 
 const { calculate, backend, current } = vi.hoisted(() => ({
   calculate: vi.fn(),
@@ -58,6 +58,37 @@ it('groups sale rows by event and excludes fees and shortfall descendants', () =
   });
   expect(options.trades).toMatchObject([{ quantity: '0.015', eventId: first.eventId }]);
   expect(options.lots.map((l) => l.id)).toEqual(base.lots.map((l) => l.id));
+});
+it('keeps tiny disposal portions when grouping and splitting the same trade', () => {
+  const first = base.disposals[0]!;
+  const tiny = '0.' + '0'.repeat(99) + '1';
+  const whole = '0.01' + '0'.repeat(97) + '1';
+  const { trades } = lotOptions({ ...base, disposals: [first, { ...first, quantity: tiny }] });
+  expect(trades[0]!.quantity).toBe(whole);
+  expect(splitBalance(whole, [{ quantity: '0.01' }])).toEqual({
+    status: 'remaining',
+    amount: tiny,
+  });
+  expect(splitBalance('0.01', [{ quantity: tiny }, { quantity: '0.01' }])).toEqual({
+    status: 'over',
+    amount: tiny,
+  });
+});
+it('prefills only a positive remainder that fits a quantity field', () => {
+  expect(splitBalance('1', [{ quantity: '0.75' }])).toEqual({
+    status: 'remaining',
+    amount: '0.25',
+  });
+  expect(splitBalance('1', [{ quantity: '0.75' }, { quantity: '0.250' }])).toEqual({
+    status: 'balanced',
+    amount: '0',
+  });
+  expect(
+    splitBalance('1234', [{ quantity: '0.' + '1'.repeat(126) }])?.amount.length,
+  ).toBeGreaterThan(128);
+  for (const quantity of ['', '0', '0.00', '1.', '.1', '-3', '0x2', '1e2', '1'.repeat(129)]) {
+    expect(splitBalance('1', [{ quantity }])).toBeNull();
+  }
 });
 it('uses the signed-in session for preview, then saves only the reviewed ID', async () => {
   expect(await reviewLots(id, choice)).toEqual({ report: selected });
