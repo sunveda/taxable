@@ -1,5 +1,6 @@
-import type { z } from '@hono/zod-openapi';
-import { ArchiveVerification, UploadVerification } from './schemas';
+import { inventoryTables } from '@svdt/db';
+import { z } from '@hono/zod-openapi';
+import { ArchiveVerification, UploadVerification, VerificationGroup } from './schemas';
 
 function parse<T extends z.ZodType>(
   schema: T,
@@ -61,4 +62,18 @@ export function compareArchiveSummaries(beforeInput: unknown, afterInput: unknow
     openingBalances,
     calculations,
   };
+}
+
+const inventory = z.strictObject({
+  format: z.literal('svdt-tenant-v1'),
+  tables: z.record(z.enum(inventoryTables), VerificationGroup).refine((t) => t.tenants.count === 1),
+});
+export function compareTenantInventories(beforeInput: unknown, afterInput: unknown) {
+  const before = parse(inventory, beforeInput, 'Before', inventory.shape.format.value);
+  const after = parse(inventory, afterInput, 'After', inventory.shape.format.value);
+  if (!before.tables.users.count) throw new Error('Before must contain at least one user.');
+  const tables = Object.fromEntries(
+    inventoryTables.map((name) => [name, compare(before.tables[name], after.tables[name])]),
+  );
+  return { match: Object.values(tables).every((group) => group.match), tables };
 }

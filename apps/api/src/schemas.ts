@@ -271,7 +271,7 @@ export function isTimeZone(tz: string): boolean {
 }
 
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
-const VerificationGroup = z.strictObject({ count: z.number().int().nonnegative(), sha256 });
+export const VerificationGroup = z.strictObject({ count: z.number().int().nonnegative(), sha256 });
 export const UploadVerification = z
   .strictObject({
     format: z.literal('svdt-uploads-v1'),

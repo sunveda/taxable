@@ -2,7 +2,7 @@ import { createDatabase } from '@svdt/db';
 import { expect, it, vi } from 'vitest';
 import { operatorAction, runOperatorAction } from '../src/operator';
 
-it.each(['bootstrap', 'migrate', 'readiness', 'create-key'])(
+it.each(['bootstrap', 'migrate', 'readiness', 'tenant-inventory', 'create-key'])(
   'keeps %s off the public request path',
   (svdt) => {
     expect(operatorAction({ requestContext: {}, svdt, name: 'web' })).toBeNull();
@@ -12,6 +12,8 @@ it.each(['bootstrap', 'migrate', 'readiness', 'create-key'])(
 
 it.each([
   { svdt: 'unrecognized' },
+  { svdt: 'tenant-inventory' },
+  { svdt: 'tenant-inventory', tenantId: 'invalid' },
   { svdt: 'create-key' },
   { svdt: 'create-key', name: '   ' },
   { svdt: 'create-key', name: 'web', tenant: 42 },

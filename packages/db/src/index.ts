@@ -18,3 +18,4 @@ export * from './saved-calculations';
 export { databaseReadiness, type DatabaseReadiness } from './readiness';
 export { verifyUploads } from './upload-verification';
 export { verificationRecords } from './verification-records';
+export { tenantInventory, inventoryTables } from './tenant-inventory';

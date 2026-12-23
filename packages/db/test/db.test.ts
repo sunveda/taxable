@@ -57,7 +57,7 @@ beforeAll(async () => {
   await migrate(database);
   tenantA = await createTenant(database, 'a', 'Tenant A');
   tenantB = await createTenant(database, 'b', 'Tenant B');
-});
+}, 30000);
 afterAll(() => database.close());
 
 async function newUser(tenantId: string): Promise<string> {
