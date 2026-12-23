@@ -711,3 +711,37 @@ details.lot-balances summary {
 .lot-balances li + li {
   margin-top: 0.75rem;
 }
+
+.identify-lots {
+  overflow-wrap: anywhere;
+}
+.identify-lots fieldset {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.identify-lots fieldset > button {
+  justify-self: start;
+}
+.identify-lots :is(label, input, select, .card) {
+  min-width: 0;
+  max-width: 100%;
+}
+.identify-lots .lot-choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 9rem auto;
+  gap: 12px;
+  align-items: end;
+  margin-block: 16px;
+}
+@media (max-width: 640px) {
+  .identify-lots .lot-choice {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .identify-lots .lot-choice label:first-child {
+    grid-column: 1/-1;
+  }
+}

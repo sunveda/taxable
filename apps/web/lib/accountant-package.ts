@@ -122,6 +122,13 @@ export function accountantPackage(
     `Report ID: ${calc.provenance?.reportId ?? 'unavailable / 旧形式'}`,
     `Open issues / 要確認事項: ${calc.issues.length}`,
     '',
+    ...(schedules.identifications
+      ? [
+          'lot-identifications.csv lists the specific lots supplied for US trades. Match eventId and lotId to sale or swap rows for this year. Earlier selections affect the opening inventory. Check each reference against the original record.',
+          'lot-identifications.csv は米国の取引で指定されたロットの一覧です。当年の売却・交換は eventId と lotId で照合してください。前年以前の指定は期首残高に影響します。参照番号を原本と照合してください。',
+          '',
+        ]
+      : []),
     ...(calc.lots.some((lot) => lot.yearEnd)
       ? [
           'lots.csv records original amounts and the exact yearEndQuantity and yearEndCostBasis for open lots. Follow parentLotId to trace transfers.',
@@ -373,6 +380,9 @@ export function accountantPackage(
     ]),
     'holdings.csv': strToU8(schedules.holdings),
     'lots.csv': strToU8(schedules.lots),
+    ...(schedules.identifications
+      ? { 'lot-identifications.csv': strToU8(schedules.identifications) }
+      : {}),
     ...(schedules.reductions ? { 'lot-reductions.csv': strToU8(schedules.reductions) } : {}),
     'price-suggestions.csv': table(
       calc.issues.flatMap(({ id, suggestedResolution }) => {

@@ -117,7 +117,12 @@ function yearRules(taxYear: number): YearRules {
     taxYear,
     basisScope: 'per_account',
     basisScopeRule: 'us.basis.per_wallet',
-    costBasis: { allowed: ['FIFO', 'LIFO', 'HIFO'], default: 'FIFO', rule: 'us.basis.methods' },
+    costBasis: {
+      specificIdentification: true,
+      allowed: ['FIFO', 'LIFO', 'HIFO'],
+      default: 'FIFO',
+      rule: 'us.basis.methods',
+    },
     holdingPeriod: { longTermAfterYears: 1, rule: 'us.holding_period' },
     income: {
       staking: { taxableAtReceipt: true, basis: 'fair_market_value', rule: 'us.income.staking' },

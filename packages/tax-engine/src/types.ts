@@ -13,7 +13,17 @@ import type {
 } from '@svdt/domain';
 import type { CostBasisMethod, JurisdictionId, RuleId, RulePack } from '@svdt/rule-packs';
 
+/** A user-supplied record for the entire outgoing side of one US sale or swap. */
+export interface SpecificIdentification {
+  eventId: EventId;
+  accountId: AccountId;
+  asset: AssetId;
+  reference: string;
+  lots: readonly { lotId: string; quantity: DecimalString }[];
+}
+
 export interface CalculationInput {
+  specificIdentifications?: readonly SpecificIdentification[];
   rulePack: RulePack;
   taxYear: number;
   events: readonly LedgerEvent[];
@@ -326,6 +336,7 @@ export interface JpSummary {
 }
 
 export interface CalculationResult {
+  specificIdentifications?: readonly SpecificIdentification[];
   engineVersion: string;
   rulePack: { id: JurisdictionId; version: string; status: RulePack['status'] };
   taxYear: number;

@@ -35,16 +35,20 @@ async function checkLotPackage(directory: string, expectedId: string) {
       if (!(await lstat(path)).isFile()) throw new Error();
       return await readFile(path);
     } catch (cause) {
-      if (name === 'lot-reductions.csv' && (cause as NodeJS.ErrnoException).code === 'ENOENT')
+      if (
+        (name === 'lot-reductions.csv' || name === 'lot-identifications.csv') &&
+        (cause as NodeJS.ErrnoException).code === 'ENOENT'
+      )
         return null;
       throw new Error('Expected a readable regular file for ' + name + '.', { cause });
     }
   }
-  const [json, holdings, lots, reductions] = await Promise.all([
+  const [json, holdings, lots, reductions, identifications] = await Promise.all([
     file('calculation.json'),
     file('holdings.csv'),
     file('lots.csv'),
     file('lot-reductions.csv'),
+    file('lot-identifications.csv'),
   ]);
   if (!json || !holdings || !lots) throw new Error('Incomplete lot package.');
   let report: unknown;
@@ -53,7 +57,7 @@ async function checkLotPackage(directory: string, expectedId: string) {
   } catch {
     throw new Error('Expected valid UTF-8 JSON in calculation.json.');
   }
-  return checkReportLots(report, expectedId, { holdings, lots, reductions });
+  return checkReportLots(report, expectedId, { holdings, lots, reductions, identifications });
 }
 
 async function comparisonFile(path: string, side: 'Before' | 'After') {

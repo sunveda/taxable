@@ -1,5 +1,11 @@
 import type { Reconciliation, UnreportedRequest, UnreportedWorksheet } from './broker-statements';
-import type { AverageBasis, LotReduction, Override, ValuationSource } from '@svdt/tax-engine';
+import type {
+  AverageBasis,
+  LotReduction,
+  Override,
+  SpecificIdentification,
+  ValuationSource,
+} from '@svdt/tax-engine';
 import type { LedgerEvent, PriceQuote } from '@svdt/domain';
 import type { TransferMatch } from '@svdt/importers';
 import type { CalculationProvenance } from '@svdt/tax-engine/report-provenance';
@@ -215,6 +221,7 @@ export type Summary =
     };
 
 export interface Calculation {
+  specificIdentifications?: readonly SpecificIdentification[];
   /** Older API responses predate the v1 manifest. Preserve their original payload on download. */
   provenance?: CalculationProvenance;
   reconciliation?: Reconciliation;
@@ -304,6 +311,7 @@ export interface SavedCalculation {
 }
 
 export interface CalculateRequest {
+  specificIdentifications?: Calculation['specificIdentifications'];
   archiveReportId?: string;
   brokerStatementId?: string;
   openingBalanceId?: string;
