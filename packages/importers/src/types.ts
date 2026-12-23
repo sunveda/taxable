@@ -19,6 +19,8 @@ export interface ImportWarning {
   line: number | null;
   code: WarningCode;
   message: string;
+  /** Japanese explanation when supplied by the importer. */
+  messageJa?: string;
 }
 
 export interface ImportContext {

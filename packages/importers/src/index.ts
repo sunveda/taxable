@@ -1,5 +1,6 @@
 import { decodeText } from './text';
 import { CsvInputError, findHeaderIndex, parseCsvRecords, tableFromHeader, toTable } from './csv';
+import { bitbankBrokerageCsv, bitbankExecutionCsv } from './formats/bitbank';
 import { canonicalCsv } from './formats/canonical';
 import { coinbaseCsv } from './formats/coinbase';
 import { cryptoComCsv } from './formats/cryptocom';
@@ -43,6 +44,8 @@ export const csvImporters: readonly CsvImporter[] = [
   jpIndustryStandardCsv,
   bitflyerCsv,
   gmoCoinCsv,
+  bitbankBrokerageCsv,
+  bitbankExecutionCsv,
 ];
 
 export class UnknownFormatError extends Error {
@@ -172,16 +175,23 @@ export function readSourceRows(
 
 type EarlierSourceEvent = { id: string; sourceRef?: string | null | undefined };
 
+const stableTradeIds = new Set([gmoCoinCsv.id, bitbankBrokerageCsv.id, bitbankExecutionCsv.id]);
+
 export function canLinkImportWarning(importerId: string, code: string): boolean {
-  if (importerId === gmoCoinCsv.id)
-    return code === 'unrecognized_row' || code === 'invalid_number' || code === 'invalid_timestamp';
+  if (stableTradeIds.has(importerId))
+    return (
+      code === 'unrecognized_row' ||
+      code === 'invalid_number' ||
+      code === 'invalid_timestamp' ||
+      (importerId === bitbankExecutionCsv.id && code === 'unsupported_type')
+    );
   if (importerId === bitflyerCsv.id) return code === 'unsupported_type';
   return (
     importerId === coinbaseCsv.id && (code === 'unrecognized_row' || code === 'invalid_number')
   );
 }
 
-/** GMO numeric fill IDs survive statement changes. Other formats require the original file and line. */
+/** GMO and bitbank trade IDs survive statement changes. Other formats require the original file and line. */
 export async function linkEarlierImportEntries<W extends { line: number | null; code: string }>(
   {
     warnings,
@@ -204,7 +214,7 @@ export async function linkEarlierImportEntries<W extends { line: number | null; 
       for (const id of priorEventIdsByLine.get(line) ?? []) candidates.add(id);
   }
   if (!candidates.size) return warnings;
-  const match = importer.id === gmoCoinCsv.id ? 'execution' : 'source_row';
+  const match = stableTradeIds.has(importer.id) ? 'execution' : 'source_row';
   const existing = new Map(
     (await findEntries([...candidates], match)).map(({ id, sourceRef }) => [id, sourceRef]),
   );

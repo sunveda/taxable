@@ -272,3 +272,37 @@ it('applies the same local year cutoff to demo pages, event details and download
   const csvFile = await demoBackend.exportLedger(user, 'csv', filters);
   expect((await csvFile.text()).trim().split('\n')).toHaveLength(2);
 });
+
+it.each([
+  ['brokerage', '注文ID,通貨,売/買,数量,指値価格,売買日時', '700,btc,買,1,20,2025/02/01 12:00:00'],
+  [
+    'execution',
+    '注文id,取引id,通貨ペア,現物/信用,タイプ,売/買,数量,価格,実現損益,発生手数料,実現手数料,実現利息,m/t,取引日時',
+    '21,700,btc_jpy,現物,limit,buy,1,20,,0,0,,maker,2025/02/01 12:00:00',
+  ],
+])(
+  'links a withheld bitbank %s to the right earlier entry until replacement',
+  async (kind, header, row) => {
+    const user = 'bitbank-warning-' + kind;
+    const upload = (account: string, ...rows: string[]) =>
+      demoBackend.importCsv(user, {
+        account,
+        filename: 'synthetic.csv',
+        content: new TextEncoder().encode([header, ...rows].join('\n')),
+      });
+    await upload('venue', row);
+    const bad = row.replace(',20,', ',invalid,');
+    expect((await upload('other', bad)).warnings[0]).not.toHaveProperty('previousEventIds');
+    const receipt = await upload('venue', row.replace('700', '701'), bad);
+    const read = () => demoBackend.getImportWarnings(user, receipt.importId, 0, 10);
+    const warning = receipt.warnings.find((w) => w.line === 3);
+    expect(warning).toMatchObject({
+      code: 'invalid_number',
+      messageJa: expect.any(String),
+      previousEventIds: [`bitbank:${kind}:venue:700`],
+    });
+    expect((await read()).data).toEqual(receipt.warnings);
+    await upload('venue', row);
+    expect((await read()).data.find((w) => w.line === 3)).not.toHaveProperty('previousEventIds');
+  },
+);

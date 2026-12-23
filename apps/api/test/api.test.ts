@@ -366,6 +366,48 @@ describe('import → fix queue → override → recalculate', () => {
     expect(calculation.issues).toEqual([]);
   });
 
+  it('imports overlapping bitbank brokerage downloads and calculates a yen disposal in Japan time', async () => {
+    const userId = await newUser();
+    const header = '注文ID,通貨,売/買,数量,指値価格,売買日時';
+    const buy = '90071992547409930,btc,買,0.002,8000000,2025/01/01 00:05:00';
+    const sell = '90071992547409931,btc,売,0.001,10000000,2025/12/31 23:55:00';
+    const send = async (rows: string[]) => {
+      const response = await importCsv(userId, [header, ...rows].join('\r\n'), 'bitbank');
+      expect(response.status).toBe(201);
+      return response.json();
+    };
+    expect(await send([buy, sell])).toMatchObject({
+      importer: { id: 'bitbank.brokerage.csv.v1', status: 'unverified' },
+      upserted: 2,
+      warnings: [
+        {
+          line: 2,
+          code: 'assumption',
+          message: expect.stringContaining('settled yen'),
+          messageJa: expect.stringContaining('受渡金額'),
+        },
+        { line: 3, code: 'assumption' },
+      ],
+    });
+    expect(await send([sell])).toMatchObject({ upserted: 1, conflicts: [] });
+    const ledger = await (await call('GET', `/v1/users/${userId}/events`)).json();
+    expect(ledger).toMatchObject({
+      data: [
+        { event: { received: { asset: 'BTC', quantity: '0.002' }, sourceRef: 'line 2' } },
+        { event: { sent: { asset: 'BTC', quantity: '0.001' }, sourceRef: 'line 2' } },
+      ],
+    });
+    const response = await call('POST', `/v1/users/${userId}/calculations`, {
+      json: { jurisdiction: 'jp', taxYear: 2025 },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      disposals: [{ asset: 'BTC', proceeds: '10000', gain: '2000' }],
+      summary: { model: 'jp_miscellaneous_income', miscellaneousIncome: '2000' },
+      issues: [],
+    });
+  });
+
   it('runs the whole loop', async () => {
     const userId = await newUser();
 
@@ -2891,6 +2933,33 @@ describe('saved calculation history', () => {
       undefined,
       undefined,
     ]);
+  });
+
+  it('keeps bitbank warning links scoped to an earlier exchange fill across changed files', async () => {
+    const user = await newUser();
+    const header =
+      '注文id,取引id,通貨ペア,現物/信用,タイプ,売/買,数量,価格,実現損益,発生手数料,実現手数料,実現利息,m/t,取引日時';
+    const fill = '101,700,sol_jpy,現物,limit,buy,1,15000,,10,10,,taker,2025-01-01 09:00:00';
+    const send = async (account: string, ...rows: string[]) => {
+      const response = await importCsv(user, [header, ...rows].join('\n'), account);
+      expect(response.status).toBe(201);
+      return ImportSchema.parse(await response.json());
+    };
+    expect((await send('venue', fill)).upserted).toBe(1);
+    const wrong = fill + ',extra';
+    expect((await send('other', wrong)).warnings[0]).not.toHaveProperty('previousEventIds');
+    const receipt = await send('venue', fill.replace(',700,', ',701,'), fill, wrong);
+    const id = 'bitbank:execution:venue:700';
+    expect(receipt.upserted).toBe(1);
+    expect(receipt.warnings).toMatchObject([
+      { line: 3, previousEventIds: [id], messageJa: expect.any(String) },
+      { line: 4, previousEventIds: [id], messageJa: expect.any(String) },
+    ]);
+    const path = `/v1/users/${user}/imports/${receipt.importId}/warnings?limit=1&offset=1`;
+    const read = async () => WarningPageSchema.parse(await (await call('GET', path)).json());
+    expect(await read()).toMatchObject({ total: 2, data: [receipt.warnings[1]] });
+    await send('venue', fill);
+    expect((await read()).data[0]).not.toHaveProperty('previousEventIds');
   });
 
   it('links rejected GMO executions across statements only while the earlier fill survives', async () => {
