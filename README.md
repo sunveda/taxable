@@ -89,6 +89,46 @@ The GitHub production environment variable `SVDT_EXPECTED_BACKEND` defaults to `
 it to `api` only after user authentication and API configuration are ready. This setting checks
 the deployed mode and never supplies credentials or switches the app to a different backend.
 
+#### Check a tenant after a database copy
+
+Use the same code version on both sides. Pause writes and independently confirm the expected
+tenant UUIDs. Repeat for **every** tenant. A single inventory covers all users of that tenant,
+including people without active transactions, account names, superseded events, warning metadata,
+write counts, raw uploads, broker lines, corrections and saved calculations. It includes all columns
+mapped by the app, including timestamps. API keys, database roles, migration history, sequences and
+external storage need separate checks.
+
+Keep the output files private and outside the repository. With the source PostgreSQL connection
+already configured through `DATABASE_URL` or `POSTGRES_URL` and the appropriate CA certificate,
+run the following from the repository root. Use a new output path for each successful capture.
+
+```sh
+umask 077
+pnpm --filter @svdt/api --silent tenant-inventory "$TENANT_ID" > /private/before.json
+```
+
+For an isolated AWS database, verify the deployed function version supports `tenant-inventory`
+**before invoking it**. Older handlers can apply migrations for unknown commands. Use a direct
+IAM invocation of that verified version and check that the response has no `FunctionError`.
+The public URL cannot run operator actions.
+
+```sh
+aws lambda invoke --function-name svdt-taxable-api --qualifier "$VERIFIED_VERSION" \
+  --cli-binary-format raw-in-base64-out \
+  --payload "{\"svdt\":\"tenant-inventory\",\"tenantId\":\"$TENANT_ID\"}" /private/after.json
+pnpm --filter @svdt/api --silent report compare-tenants /private/before.json /private/after.json
+```
+
+Each capture uses a read-only, repeatable-read snapshot with tenant isolation. PostgreSQL hashes
+the rows and returns only table counts and digests. The comparison prints counts and match flags.
+Exit 0 means all mapped table snapshots match, 2 means differences and 1 means invalid input or a
+source with no users. Treat a timeout, failed capture, unexpected tenant or missing baseline as
+unverified. For large tables the database must scan the rows and sort their digests. Run during a
+maintenance window. Investigate PostgreSQL JSON rendering differences across versions before
+interpreting a mismatch. A match cannot detect corruption already present on both sides. Also
+[verify individual saved reports and originals](docs/spec/calculation-provenance.md#compare-saved-archives-across-deployments)
+and exercise the signed-in workflow before switching traffic.
+
 #### API
 
 - **Build:** `pnpm --filter @svdt/api build:lambda` bundles `src/lambda.ts` into `apps/api/.lambda/`,

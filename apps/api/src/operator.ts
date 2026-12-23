@@ -1,10 +1,11 @@
-import { createApiKey, databaseReadiness, migrate, type Database } from '@svdt/db';
+import { createApiKey, databaseReadiness, migrate, tenantInventory, type Database } from '@svdt/db';
 import { z } from 'zod';
 
 const actionSchema = z.discriminatedUnion('svdt', [
   z.object({ svdt: z.literal('bootstrap') }),
   z.object({ svdt: z.literal('migrate') }),
   z.object({ svdt: z.literal('readiness') }),
+  z.strictObject({ svdt: z.literal('tenant-inventory'), tenantId: z.uuid() }),
   z.object({
     svdt: z.literal('create-key'),
     name: z.string().trim().min(1),
@@ -35,6 +36,8 @@ export async function runOperatorAction(
   bootstrap: () => Promise<Record<string, unknown>>,
 ) {
   switch (action.svdt) {
+    case 'tenant-inventory':
+      return tenantInventory(database, action.tenantId);
     case 'readiness':
       return databaseReadiness(database, migrations);
     case 'bootstrap':
