@@ -94,6 +94,27 @@ Leave the GitHub environment variable `SVDT_EXPECTED_BACKEND` unset or set it to
 The public deployment workflow rejects any other value before upload. The standalone checker
 still accepts `api` for a private development server and `demo` for writable local samples.
 
+#### Verify the AWS inventory target
+
+An older API handler may apply migrations for an unknown command. Before using either inventory
+command on AWS, find the successful **Deploy API (AWS Lambda)** run for a reviewed commit that
+implements the required command. Copy its **API ZIP SHA-256 (Base64)** summary value into
+`EXPECTED_ZIP_SHA256`. Keep this independent of the candidate function. A checksum read from
+the candidate cannot establish which release you intended to run.
+
+Set `VERSION` to a numbered release of that package in Sydney. The deploy workflow updates
+the current code without publishing a numbered version. If no such release exists or the
+trusted summary is unavailable, stop. Do not test an unknown handler by invoking it.
+
+```sh
+node apps/api/scripts/verify-inventory-version.mjs "$VERSION" "$EXPECTED_ZIP_SHA256"
+```
+
+This command only reads Lambda configuration. It prints the fully qualified SunVeda function
+ARN after checking the account, region, function, exact version, package checksum, active state,
+runtime, handler and architecture. It rejects aliases and `$LATEST`. Confirm the release uses the
+intended database separately. The check does not validate database settings or credentials.
+
 #### Check every tenant after a database copy
 
 Use the same code version on both sides and stop writes during the copy. Independently verify
@@ -117,14 +138,16 @@ pnpm --filter @svdt/api --silent tenant-inventory --database /private/roster.jso
 ```
 
 Repeat against the restored PostgreSQL database with a different output file. For an isolated AWS
-database, first verify the **specific** Lambda version supports `database-inventory`. Older versions
-can run migrations for unknown requests. Only invoke a verified version directly through IAM.
-Check the invocation succeeded without `FunctionError` before comparing the two files.
+database, use the [verified AWS target](#verify-the-aws-inventory-target) for a release supporting
+`database-inventory`. The following command only compares after the verified invocation succeeds.
 
 ```sh
-aws lambda invoke --function-name svdt-taxable-api --qualifier "$VERIFIED_VERSION" \
-  --payload fileb:///private/roster.json /private/restored.json
-pnpm --filter @svdt/api --silent report compare-databases /private/source.json /private/restored.json
+target="$(node apps/api/scripts/verify-inventory-version.mjs "$VERSION" "$EXPECTED_ZIP_SHA256")" &&
+  failure="$(aws lambda invoke --region ap-southeast-2 --function-name "$target" \
+    --payload fileb:///private/roster.json --cli-read-timeout 90 \
+    --query FunctionError --output text /private/restored.json)" &&
+  test "$failure" = None &&
+  pnpm --filter @svdt/api --silent report compare-databases /private/source.json /private/restored.json
 ```
 
 Each capture uses one read-only, repeatable-read snapshot. The owner counts rows in the 12 mapped
@@ -157,16 +180,17 @@ umask 077
 pnpm --filter @svdt/api --silent tenant-inventory "$TENANT_ID" > /private/before.json
 ```
 
-For an isolated AWS database, verify the deployed function version supports `tenant-inventory`
-**before invoking it**. Older handlers can apply migrations for unknown commands. Use a direct
-IAM invocation of that verified version and check that the response has no `FunctionError`.
-The public URL cannot run operator actions.
+For an isolated AWS database, use the [verified AWS target](#verify-the-aws-inventory-target)
+for a release supporting `tenant-inventory`. The public URL cannot run operator actions.
 
 ```sh
-aws lambda invoke --function-name svdt-taxable-api --qualifier "$VERIFIED_VERSION" \
-  --cli-binary-format raw-in-base64-out \
-  --payload "{\"svdt\":\"tenant-inventory\",\"tenantId\":\"$TENANT_ID\"}" /private/after.json
-pnpm --filter @svdt/api --silent report compare-tenants /private/before.json /private/after.json
+target="$(node apps/api/scripts/verify-inventory-version.mjs "$VERSION" "$EXPECTED_ZIP_SHA256")" &&
+  failure="$(aws lambda invoke --region ap-southeast-2 --function-name "$target" \
+    --cli-binary-format raw-in-base64-out --cli-read-timeout 90 \
+    --payload "{\"svdt\":\"tenant-inventory\",\"tenantId\":\"$TENANT_ID\"}" \
+    --query FunctionError --output text /private/after.json)" &&
+  test "$failure" = None &&
+  pnpm --filter @svdt/api --silent report compare-tenants /private/before.json /private/after.json
 ```
 
 Each capture uses a read-only, repeatable-read snapshot with tenant isolation. PostgreSQL hashes
