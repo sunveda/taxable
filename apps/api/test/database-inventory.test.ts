@@ -267,6 +267,55 @@ it('refuses to certify unrepresented tables, columns and empty-table schema drif
   }
 }, 30000);
 
+it('checks restored primary, unique and foreign keys even on empty tables', async () => {
+  const db = await createDatabase();
+  try {
+    await migrate(db);
+    const [tenant] = await db.db.select({ id: schema.tenants.id }).from(schema.tenants);
+    const ids = [tenant!.id];
+    await withTenant(db, ids[0]!, (tx) => createUser(tx, ids[0]!, 'synthetic'));
+    const original = await databaseInventory(db, ids);
+    const invalid = async (change: string) => {
+      await db.exec(change);
+      for (const detail of [false, true]) {
+        await expect(databaseInventory(db, ids, detail)).rejects.toThrow(
+          /^Database inventory unavailable$/,
+        );
+      }
+    };
+    await invalid('ALTER TABLE svdt.users DROP CONSTRAINT users_tenant_id_external_ref_key');
+    await invalid(
+      'ALTER TABLE svdt.users ADD CONSTRAINT private_key UNIQUE NULLS NOT DISTINCT (tenant_id, external_ref)',
+    );
+    await db.exec(
+      'ALTER TABLE svdt.users DROP CONSTRAINT private_key, ADD CONSTRAINT renamed UNIQUE (tenant_id, external_ref)',
+    );
+    expect(await databaseInventory(db, ids)).toEqual(original);
+
+    await invalid('ALTER TABLE svdt.opening_balances DROP CONSTRAINT opening_balances_pkey');
+    await invalid('ALTER TABLE svdt.opening_balances ADD PRIMARY KEY (tenant_id, id)');
+    await db.exec(
+      'ALTER TABLE svdt.opening_balances DROP CONSTRAINT opening_balances_pkey, ADD PRIMARY KEY (tenant_id, user_id, id)',
+    );
+    await invalid('CREATE UNIQUE INDEX unwanted ON svdt.opening_balances(tenant_id, user_id)');
+    await db.exec('DROP INDEX svdt.unwanted');
+
+    const table = 'ALTER TABLE svdt.opening_balances';
+    const fk =
+      'ADD CONSTRAINT restored_fk FOREIGN KEY (tenant_id, user_id) REFERENCES svdt.users(tenant_id, id)';
+    await invalid(table + ' DROP CONSTRAINT opening_balances_tenant_id_user_id_fkey');
+    await invalid(table + ' ' + fk);
+    await invalid(table + ' DROP CONSTRAINT restored_fk, ' + fk + ' ON DELETE CASCADE NOT VALID');
+    await db.exec(table + ' VALIDATE CONSTRAINT restored_fk');
+    expect(await databaseInventory(db, ids)).toEqual(original);
+    await invalid(table + ' DISABLE TRIGGER ALL');
+    await db.exec(table + ' ENABLE TRIGGER ALL');
+    expect(await databaseInventory(db, ids)).toEqual(original);
+  } finally {
+    await db.close();
+  }
+}, 30000);
+
 it('rejects a reset or exhausted correction sequence and never consumes a sequence value', async () => {
   const db = await createDatabase();
   try {

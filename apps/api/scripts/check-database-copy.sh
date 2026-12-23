@@ -74,6 +74,20 @@ pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
   'ALTER TABLE svdt.users DROP COLUMN untracked_field'
 echo 'Rejected a reset correction counter and an untracked column in the restored database.'
 
+# Matching rows do not prove that the post-data part of a restore ran.
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.users DROP CONSTRAINT users_tenant_id_external_ref_key'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.users ADD CONSTRAINT renamed UNIQUE (tenant_id, external_ref);
+   ALTER TABLE svdt.import_write_counts DISABLE TRIGGER ALL'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.import_write_counts ENABLE TRIGGER ALL'
+capture_details restored repaired-keys
+compare_details repaired-keys > "$work/repaired-keys-match.json"
+echo 'Rejected a missing uniqueness constraint and disabled foreign key checks. Verified the repaired copy.'
+
 # Change only the parsed broker line. Both original byte strings and all counts still match.
 pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c "UPDATE svdt.broker_statements SET lines = '[{}]'"
 DATABASE_URL="$base/restored" api tenant-inventory "$tenant" > "$work/changed.json"

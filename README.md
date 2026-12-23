@@ -191,7 +191,15 @@ had no users. Check individual tenants below to locate a difference.
 Both aggregate and detailed database captures reject unrecognized storage tables in `svdt`,
 including materialized views and foreign or partitioned tables. They check mapped column names,
 types, nullability and identity settings. The checks exclude the administrative tables
-`api_keys` and `schema_migrations`. They do not compare indexes, constraints, defaults or policies.
+`api_keys` and `schema_migrations`.
+
+Matching rows can hide an incomplete restore. Database capture checks the mapped primary,
+unique and foreign keys against the migrations, including ordered columns, referenced tables,
+delete actions and whether foreign key triggers run for ordinary writes. It also rejects extra
+unique or exclusion indexes. Constraint names may differ. If capture fails after copying data,
+check that the restore finished creating and validating its keys and re-enabled its triggers.
+Do this before accepting writes. These checks do not compare ordinary indexes, check constraints,
+defaults, collations, operator classes or policy definitions.
 
 Corrections replay in insertion order. A copied database can contain matching rows and still
 reuse a position on the next edit. Capture checks for duplicate positions and verifies that the
