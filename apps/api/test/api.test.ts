@@ -1,5 +1,6 @@
 import { z } from '@hono/zod-openapi';
 import * as db from '@svdt/db';
+import { compareLedgerExports } from '../src/ledger-comparison';
 import { LedgerExport } from '../src/ledger-export';
 import { parseCsvRecords } from '@svdt/importers';
 import {
@@ -1804,6 +1805,13 @@ describe('open ledger export', () => {
     const archive = LedgerExport.parse(raw);
     expect(raw).toEqual(archive);
     expect(archive.events).toHaveLength(1004);
+    const secondExport = await (await call('GET', prefix + '/ledger-export')).json();
+    expect(compareLedgerExports(raw, secondExport)).toMatchObject({
+      match: true,
+      events: { before: 1004, after: 1004 },
+      imports: { before: 2 },
+      overrides: { before: 2 },
+    });
     expect(archive.events[0]).toMatchObject({
       accountName: 'history',
       importId: firstImport,
@@ -1849,6 +1857,11 @@ describe('open ledger export', () => {
     expect(ImportSchema.parse(await (await importCsv(user, text)).json()).upserted).toBe(3);
     const after = LedgerExport.parse(await (await call('GET', path)).json());
     expect(after.events.map((r) => r.event)).toEqual(before.events.map((r) => r.event));
+    expect(compareLedgerExports(before, after)).toMatchObject({
+      match: false,
+      events: { changed: 3 },
+      imports: { added: 2 },
+    });
     expect((await call('DELETE', '/v1/users/' + user)).status).toBe(204);
     expect((await call('GET', path)).status).toBe(404);
   });

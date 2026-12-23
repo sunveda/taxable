@@ -90,3 +90,21 @@ Rows marked `svdt-ledger-v1` must supply their original `id` and `account` (the 
 To remove a withdrawal fee, reimport the canonical withdrawal under the same source account and explicit row ID with blank fee fields or a zero fee quantity. The upload receipt shows how many former withdrawal fees this correction removed from the current ledger. The API returns this count in `supersededWithdrawalFees`. Repeating the same correction returns zero. New calculations use the corrected withdrawal. Saved reports keep the original fee and CSV evidence. A later import can restore the fee. Correcting the same row to a different transaction type also retires the former withdrawal fee. For example, a corrected transfer uses the fee on the transfer row. Importing just the withdrawal from a ledger CSV selection updates only the event in that selection. A fee entered on its own CSV row stays independent.
 
 If an earlier import treated an explicit valuation or cost-basis currency such as `fiat:USD` as unknown, import the same file under the original source account and calculate a new report. Previously saved reports retain the figures recorded at the time.
+
+## Compare two full ledgers
+
+Pause writes while collecting the two exports. Download the full JSON ledger for the same user from the source and destination separately. Clear transaction filters first. Keep these files outside the repository and run this command from the repository root.
+
+```sh
+pnpm --filter @svdt/api --silent report compare-ledgers /private/before.json /private/after.json
+```
+
+The command runs offline and prints one JSON summary with counts for `events`, `imports` and `overrides`. It compares every exported field by ID, including decimal strings and notes. Formatting and object key order do not matter. A change in relative order among shared IDs sets `reordered`, including when two corrections switch places. A missing import, an importer mismatch or disagreement between a row ID and its nested event ID contributes to `brokenEventLinks`.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | The exports match, the source has transactions and the event links pass. |
+| 1 | Input error. Use two distinct files with full v1 archives. Check for invalid JSON, unknown fields, blank or duplicate IDs, or an empty source. |
+| 2 | Differences or broken links found. Inspect the files locally before retiring the source. |
+
+Re-importing a CSV can create new import IDs even when the underlying transactions look identical. A match only covers the supplied JSON. Verify that the files came from the intended environments and separately check original uploads, saved calculations, opening balances, prices and access controls.
