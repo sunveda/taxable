@@ -65,8 +65,14 @@ const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${(++seq
 
 export const demoBackend: Backend = {
   mode: 'demo',
+  // Lambda can reuse the same in-memory demo ledger for unrelated visitors.
+  get readOnly() {
+    return Boolean(process.env['AWS_LAMBDA_FUNCTION_NAME']);
+  },
 
   async importCsv(userId, { account, filename, importerId, content }) {
+    if (demoBackend.readOnly)
+      throw new ApiError(403, 'read_only_demo', 'Shared demo is read-only.');
     const s = store(userId);
     const { text, encoding } = decodeText(content);
     let parsed;
@@ -134,6 +140,8 @@ export const demoBackend: Backend = {
   },
 
   async addOverride(userId, { eventId, action, note }) {
+    if (demoBackend.readOnly)
+      throw new ApiError(403, 'read_only_demo', 'Shared demo is read-only.');
     const s = store(userId);
     if (!targetExists(s, eventId)) {
       throw new ApiError(422, 'unknown_event', `No event "${eventId}"`);

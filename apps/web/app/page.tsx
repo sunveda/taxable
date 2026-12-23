@@ -10,9 +10,8 @@ import { YearSwitcher } from './year-switcher';
 export default async function Overview() {
   const { session, calc, error } = await getCalculation();
   const tr = t(session.lang);
-  const imports = await getBackend()
-    .listImports(session.userId)
-    .catch(() => []);
+  const backend = getBackend();
+  const imports = await backend.listImports(session.userId).catch(() => []);
   const events = imports.reduce((n, i) => n + i.stats.imported, 0);
   // Accounts that hold or held something, as the engine saw them.
   const accounts = new Set([
@@ -48,7 +47,7 @@ export default async function Overview() {
               )}
               <p className="muted small">{tr.overview.accounts(accounts)}</p>
               <Link href="/import" className="button secondary">
-                {tr.overview.importMore}
+                {backend.readOnly ? tr.importPage.history : tr.overview.importMore}
               </Link>
             </div>
           </div>

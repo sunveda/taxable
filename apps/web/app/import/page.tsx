@@ -11,9 +11,8 @@ export const metadata: Metadata = { title: 'Import' };
 export default async function ImportPage() {
   const session = await getSession();
   const tr = t(session.lang).importPage;
-  const imports = await getBackend()
-    .listImports(session.userId)
-    .catch(() => []);
+  const backend = getBackend();
+  const imports = await backend.listImports(session.userId).catch(() => []);
   // Formats for this country's users first.
   const formats = [...csvImporters]
     .sort(
@@ -29,16 +28,18 @@ export default async function ImportPage() {
       <div className="page-head">
         <div>
           <h1>{tr.title}</h1>
-          <p className="muted">{tr.intro}</p>
+          {!backend.readOnly && <p className="muted">{tr.intro}</p>}
         </div>
       </div>
-      <section className="card">
-        <ImportForm
-          lang={session.lang}
-          formats={formats}
-          accounts={[...new Set(imports.map((i) => i.accountName))]}
-        />
-      </section>
+      {!backend.readOnly && (
+        <section className="card">
+          <ImportForm
+            lang={session.lang}
+            formats={formats}
+            accounts={[...new Set(imports.map((i) => i.accountName))]}
+          />
+        </section>
+      )}
       <section className="card">
         <h2>{tr.history}</h2>
         {imports.length === 0 ? (

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { Issue } from '../lib/api-types';
+import { getBackend } from '../lib/backend';
 import { money, swing } from '../lib/format';
 import { t, type Lang } from '../lib/i18n';
 import { addOverride } from './actions';
@@ -35,6 +36,7 @@ function IssueItem({ issue, currency, lang }: { issue: Issue; currency: string; 
   const amount = swing(issue.impact);
   const eventId = issue.eventIds[0];
   const suggestion = tr.suggestion(issue, currency);
+  const { readOnly } = getBackend();
   return (
     <li className="issue">
       <div className="issue-impact">
@@ -57,7 +59,12 @@ function IssueItem({ issue, currency, lang }: { issue: Issue; currency: string; 
           </div>
         ) : null}
 
-        {issue.suggestedResolution && suggestion ? (
+        {readOnly && suggestion ? (
+          <p className="suggestion-text">
+            <strong>{tr.fixes.suggested}:</strong> {suggestion}
+          </p>
+        ) : null}
+        {!readOnly && issue.suggestedResolution && suggestion ? (
           <form action={addOverride} className="suggestion">
             <div className="suggestion-text">
               <strong>{tr.fixes.suggested}:</strong> {suggestion}{' '}
@@ -77,7 +84,7 @@ function IssueItem({ issue, currency, lang }: { issue: Issue; currency: string; 
           </form>
         ) : null}
 
-        {eventId ? (
+        {!readOnly && eventId ? (
           <ManualFix issue={issue} eventId={eventId} lang={lang} currency={currency} />
         ) : null}
       </div>

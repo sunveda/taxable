@@ -22,6 +22,7 @@ import { demoBackend } from './demo-backend';
  */
 export interface Backend {
   readonly mode: 'api' | 'demo';
+  readonly readOnly: boolean;
   importCsv(
     userId: string,
     input: { account: string; filename: string | null; importerId?: string; content: Uint8Array },
@@ -84,6 +85,7 @@ function httpBackend(base: string, key: string): Backend {
   const u = (userId: string) => `/v1/users/${encodeURIComponent(userId)}`;
   return {
     mode: 'api',
+    readOnly: false,
     importCsv: (userId, { account, filename, importerId, content }) => {
       const q = new URLSearchParams({ account });
       if (filename) q.set('filename', filename);
