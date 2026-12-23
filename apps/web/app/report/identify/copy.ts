@@ -1,0 +1,69 @@
+import type { Lang } from '../../../lib/i18n';
+
+export const copy = (lang: Lang) =>
+  lang === 'ja'
+    ? {
+        title: '売却・交換ロットの個別指定',
+        back: 'レポートに戻る',
+        intro:
+          '当年の取引を選び、記録に基づいてロットと数量を入力してください。手数料は除きます。指定は今回の計算だけに適用され、通常のレポートは変わりません。',
+        caution:
+          '候補には取得時の数量と取得費を表示します。取引時の残高は再計算時に確認します。指定の適否や記録の有効性は判定しません。',
+        trade: '取引を選択',
+        lot: '取得ロット',
+        noLots:
+          '取引日時までにこの口座で取得したロットがありません。取引履歴と期首残高を確認してください。',
+        quantity: '指定数量',
+        reference: '記録の参照番号',
+        refHelp:
+          '個人情報や認証情報は入力しないでください。参照番号は保存するレポートと ZIP に含まれます。',
+        addLot: 'ロットを追加',
+        remove: '削除',
+        preview: '指定内容を確認',
+        results: '指定後の計算結果',
+        short: '短期損益',
+        long: '長期損益',
+        basis: '取得費',
+        gain: '損益',
+        issues: '要確認の項目数',
+        working: '確認中…',
+        empty: '当年の売却・交換はありません。',
+        changed:
+          'レポートが変わったか、指定を確認できませんでした。ページを再読み込みして、再度確認してください。',
+        invalid:
+          '参照番号、ロットの重複、取引時の残高を確認してください。指定数量の合計は手数料を除いた取引数量と一致させてください。',
+        unavailable: '米国のレポートと接続済みの API が必要です。設定と接続を確認してください。',
+      }
+    : {
+        title: 'Identify lots for sales and swaps',
+        back: 'Back to report',
+        intro:
+          'Choose a trade from this year and enter the lots and quantities in your records. Exclude fees. Your choices apply to this calculation only. The standard report stays unchanged.',
+        caution:
+          'Candidates show original units and cost. The calculation checks the remaining balance at the time of the trade. It cannot establish whether your records meet identification requirements.',
+        trade: 'Choose a trade',
+        lot: 'Acquisition lot',
+        noLots:
+          'No matching acquisition was found in this wallet by the trade date. Check your transaction history and opening balances.',
+        quantity: 'Selected quantity',
+        reference: 'Record reference',
+        refHelp:
+          'Use a short reference without personal details or credentials. It will appear in the saved report and ZIP.',
+        addLot: 'Add a lot',
+        remove: 'Remove',
+        preview: 'Review selected lots',
+        results: 'Calculation with selected lots',
+        short: 'Short-term gain',
+        long: 'Long-term gain',
+        basis: 'Cost basis',
+        gain: 'Gain',
+        issues: 'Issues to review',
+        working: 'Checking…',
+        empty: 'No sales or swaps this year.',
+        changed:
+          'The report changed or the API could not confirm your selections. Reload and review before saving.',
+        invalid:
+          'Check the reference, duplicate lots and available units at the time of the trade. Quantities must add up to the trade amount excluding fees.',
+        unavailable:
+          'This requires a US report and a connected API. Check the settings and connection.',
+      };

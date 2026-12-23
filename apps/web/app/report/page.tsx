@@ -1,3 +1,4 @@
+import { copy as identificationCopy } from './identify/copy';
 import { Holdings } from './holdings';
 import { AverageBasisEvidence } from './average-basis';
 import { CalculationInputLinks } from '../calculation-input-links';
@@ -50,6 +51,12 @@ export default async function Report({
       {getBackend().mode === 'api' && (
         <p>
           <Link href="/report/saved">{tr.report.history}</Link>
+          {session.jurisdiction === 'us' && calc?.provenance && !getBackend().readOnly && (
+            <>
+              {' '}
+              · <Link href="/report/identify">{identificationCopy(session.lang).title}</Link>
+            </>
+          )}
         </p>
       )}
       {getBackend().mode === 'api' && (

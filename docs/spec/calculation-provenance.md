@@ -218,6 +218,39 @@ From **Saved reports**, choose **Compare with current calculation**. Select the 
 
 Partners can call `POST /v1/users/{userId}/calculations/{beforeId}/preview` with the usual calculation inputs, including broker worksheet selections where applicable. The preview returns the same comparison fields as the saved-report comparison. For each additional page, pass `?after={afterId}&offset={nextOffset}` with the same request body. HTTP 409 means the candidate changed or the saved report failed verification. The `report_changed` error allows the client to start a fresh preview. To accept the result, use the separate calculation save request with `archiveReportId` set to the reviewed `after` ID.
 
+### Identify lots for sales and swaps
+
+In a connected US workspace, open **Report → Identify lots for sales and swaps**. Choose a trade in the report year, enter a short reference to the existing record and select one or more acquisition lots. The initial quantity is the full trade amount. For a split, edit the first quantity and use **Add a lot** for each additional portion. Include every unit sent in the trade and exclude fees. Select another trade to identify several in one calculation.
+
+The list shows original quantities and acquisition costs in the same wallet, including lots that may already be depleted. The engine checks availability at the time of the trade. A transfer creates a child lot in the destination wallet. Use its ID for a subsequent sale there. A candidate with an older acquisition date may have arrived in the wallet later.
+
+**Review selected lots** compares the standard and selected annual short-term and long-term totals and shows the selected rows with exact quantities, basis and gain. Editing clears the preview. Review the full calculation and outstanding issues before saving. Saving pins this result to the reviewed report ID. The selections belong to that calculation. Returning to the regular report, opening a worksheet or starting a new calculation uses the standard method unless you supply the selections again. Keep the original records separately. The reference appears in the calculation, archive and ZIP. Do not include credentials, personal details or document contents.
+
+For the partner API, send `specificIdentifications` with the calculation, preview and save requests. Use event IDs from the report and lot IDs from `lots.csv` or `calculation.json`. This example assigns a 1 BTC sale to two lots. Replace the example IDs with your own.
+
+```json
+{
+  "jurisdiction": "us",
+  "taxYear": 2025,
+  "specificIdentifications": [
+    {
+      "eventId": "canonical:wallet:sale",
+      "accountId": "wallet",
+      "asset": "BTC",
+      "reference": "order-101",
+      "lots": [
+        { "lotId": "canonical:wallet:second#0", "quantity": "0.75" },
+        { "lotId": "canonical:wallet:first#0", "quantity": "0.25" }
+      ]
+    }
+  ]
+}
+```
+
+For later years, include earlier identifications through the report year in the API request to reproduce the same remaining inventory. The web form offers current-year sales and swaps. An invalid request shape returns HTTP 400. An inapplicable selection returns HTTP 422 with `invalid_lot_identification`. When saving, include `archiveReportId` alongside the same inputs. A changed calculation returns HTTP 409. Clients must verify that the response contains their selections before relying on it because older servers may ignore unknown fields.
+
+The report records the selected rows and their order in both the settings fingerprint and the calculation output. The accountant ZIP includes `lot-identifications.csv` when selections were supplied. Match current-year rows to disposals using event ID and lot ID. Earlier selections can affect the current report without corresponding current-year disposal rows. The software does not verify the reference with a broker or establish the adequacy or timing of an identification.
+
 ### Verify the lot schedules offline
 
 Extract the original accountant ZIP into its own folder. Use the report ID retained separately when the calculation was saved. Run this from the repository root.
@@ -226,9 +259,9 @@ Extract the original accountant ZIP into its own folder. Use the report ID retai
 pnpm --filter @svdt/api --silent report check-report-lots "$package_dir" "$expected_report_id"
 ```
 
-The command checks the saved calculation and its report ID, then compares `holdings.csv`, `lots.csv` and any required `lot-reductions.csv` byte for byte with the recorded amounts and references. It checks the original row order, CSV quoting and line endings. Keep a separate working copy for spreadsheets. Missing files, extra reduction files, changed figures and mismatched IDs fail the check.
+The command checks the saved calculation and its report ID, then compares `holdings.csv`, `lots.csv` and any required `lot-reductions.csv` and `lot-identifications.csv` byte for byte with the recorded amounts and references. It checks the original row order, CSV quoting and line endings. Keep a separate working copy for spreadsheets. Missing files, unexpected reduction or identification files, changed figures and mismatched IDs fail the check.
 
-The single JSON result reports the number of holdings, lots and reductions compared and the number of open balances reconciled. Open lots from 0.10.0 onward require a reduction list. For each entry, the check verifies the proportional cost allocation, subtracts quantity and cost in sequence and compares the intermediate and closing amounts at engine precision. An empty list must leave the original amounts intact. Older reports without reduction lists and pooled holdings contribute no reconciled balances. A ten-column `lots.csv` is accepted only for pre-0.9 reports without closing amounts. The check covers the recorded schedules. It cannot establish whether every transaction was imported or the rules were appropriate.
+The single JSON result reports the number of holdings, lots and reductions compared and the number of open balances reconciled. When an identification schedule is present, `identifiedLotRowsCompared` counts its individual allocations. Open lots from 0.10.0 onward require a reduction list. For each entry, the check verifies the proportional cost allocation, subtracts quantity and cost in sequence and compares the intermediate and closing amounts at engine precision. An empty list must leave the original amounts intact. Older reports without reduction lists and pooled holdings contribute no reconciled balances. A ten-column `lots.csv` is accepted only for pre-0.9 reports without closing amounts. The check covers the recorded schedules. It cannot establish whether every transaction was imported or the rules were appropriate.
 
 ### Download a transaction’s archived CSV rows
 
