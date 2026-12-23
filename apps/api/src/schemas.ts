@@ -271,14 +271,23 @@ export function isTimeZone(tz: string): boolean {
 }
 
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
-const UploadGroup = z.strictObject({ count: z.number().int().nonnegative(), sha256 });
+const VerificationGroup = z.strictObject({ count: z.number().int().nonnegative(), sha256 });
 export const UploadVerification = z
   .strictObject({
     format: z.literal('svdt-uploads-v1'),
-    imports: UploadGroup,
-    brokerStatements: UploadGroup,
+    imports: VerificationGroup,
+    brokerStatements: VerificationGroup,
   })
   .openapi('UploadVerification');
+
+export const ArchiveVerification = z
+  .strictObject({
+    format: z.literal('svdt-archives-v1'),
+    priceSnapshots: VerificationGroup,
+    openingBalances: VerificationGroup,
+    calculations: VerificationGroup,
+  })
+  .openapi('ArchiveVerification');
 
 const reviewKey = z.string().regex(/^[a-f0-9]{64}$/);
 

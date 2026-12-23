@@ -128,4 +128,4 @@ pnpm --filter @svdt/api --silent report compare-uploads /private/before-uploads.
 
 The command prints counts and a match flag for each group. Exit 0 means both groups match. Exit 1 means invalid input, the same file twice or no uploads at the source. Exit 2 means a count or checksum changed. Preserve the source and investigate discrepancies before retiring it.
 
-These summaries cover the original files linked to database receipts and broker statements. They cannot establish the origin of a supplied summary, verify unlinked objects in storage, or check parsed transactions and saved calculations. Use the separate ledger and report checks for those records.
+These summaries cover the original files linked to database receipts and broker statements. They cannot establish the origin of a supplied summary, verify unlinked objects in storage, or check parsed transactions and saved calculations. Use the separate ledger check and [saved archive verification](calculation-provenance.md#compare-saved-archives-across-deployments) for those records.

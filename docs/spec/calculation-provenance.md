@@ -231,3 +231,17 @@ This verifies the calculation’s content hash and report ID, finds the figure b
 For Form 8949, the matching installed rule pack supplies the rounding rule. If an older download lists an additional rule that the saved calculation alone cannot confirm, the command exits with the required pack ID and version. Earlier downloads that omit a rule list still support the amount and transaction checks.
 
 Archive availability flags and citation text come from outside the calculation JSON. Use `check-source-csv` to check the listed raw cells against the original CSV, and `verify` with an independently retained report ID to confirm the expected calculation.
+
+## Compare saved archives across deployments
+
+Use this check alongside [ledger and original upload comparisons](canonical-csv.md#compare-two-full-ledgers). Both deployments must support the endpoint. Pause writes while collecting these independent downloads. Request `GET /v1/users/{userId}/archive-verification` for the same user on each deployment with its tenant API key. Save both successful JSON responses separately outside the repository.
+
+Each request reads a single database snapshot in batches. It checks the stored IDs against the quote sets and opening declarations, including the basis currency. For each saved calculation it verifies the report ID, output hash, year and jurisdiction, and checks that recorded source references belong to imports for this user. HTTP 409 means verification failed. No partial summary is returned. If either request times out, leave migration verification open.
+
+The `svdt-archives-v1` download contains user-specific counts and aggregate checksums for price snapshots, opening balances and saved calculations. The calculation checksum includes the original JSON text, save time and source map. Reserializing a report, changing a reference or losing the distinction between a legacy missing map and an empty map changes the checksum.
+
+```sh
+pnpm --filter @svdt/api --silent report compare-archives /private/before-archives.json /private/after-archives.json
+```
+
+The command prints counts and match flags. Exit 0 means all three groups match. Exit 1 indicates an input problem or a source without any saved records. Exit 2 means a group differs. Investigate before retiring the source. Identical summaries cannot establish their own origin, prove that all historical rows existed in the source, or verify the contents of original uploads.
