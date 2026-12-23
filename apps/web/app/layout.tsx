@@ -16,11 +16,12 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const { session, calc } = await getCalculation();
   const tr = t(session.lang);
+  const mode = getBackend().mode;
   const open = calc?.issues.length ?? 0;
   return (
     <html lang={session.lang}>
-      <body>
-        {getBackend().mode === 'demo' ? <div className="banner">{tr.demoBanner}</div> : null}
+      <body data-svdt-backend={mode} data-svdt-calculation={calc ? 'ready' : 'failed'}>
+        {mode === 'demo' ? <div className="banner">{tr.demoBanner}</div> : null}
         <header className="topbar">
           <div className="topbar-inner">
             <Link href="/" className="brand">

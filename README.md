@@ -72,6 +72,16 @@ the upload bucket and the private RDS for PostgreSQL instance.
 bundle and smoke tests the site. The public web deployment uses demo data while login is pending.
 Keep the single-user API settings above limited to private testing.
 
+Run `node apps/web/scripts/check-deployment.mjs http://localhost:3000 demo` against a running
+web server. The workflow tests the packaged server in demo mode before upload and then checks
+the deployed site against the expected backend. Each check requires HTTP 200, a rendered heading
+and a successful calculation on the overview, import and report pages. A failed post-deployment
+check does not roll the function back. Upload and persistence require separate tests.
+
+The GitHub production environment variable `SVDT_EXPECTED_BACKEND` defaults to `demo`. Change
+it to `api` only after user authentication and API configuration are ready. This setting checks
+the deployed mode and never supplies credentials or switches the app to a different backend.
+
 #### API
 
 - **Build:** `pnpm --filter @svdt/api build:lambda` bundles `src/lambda.ts` into `apps/api/.lambda/`,
