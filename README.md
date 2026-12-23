@@ -70,7 +70,10 @@ the upload bucket and the private RDS for PostgreSQL instance.
 `pnpm --filter @svdt/web build:lambda` packages the standalone Next.js server for
 `svdt-taxable-web`. The [web deployment workflow](.github/workflows/deploy-web.yml) uploads the
 bundle and smoke tests the site. The public web deployment uses demo data while login is pending.
-Keep the single-user API settings above limited to private testing.
+When Lambda supplies `AWS_LAMBDA_FUNCTION_NAME`, the shared demo ledger is read-only.
+Visitors can inspect sample transactions, review issues and switch display preferences. Run the
+app locally to try file imports and corrections with synthetic examples. Keep the single-user API
+settings above limited to private testing. Enabling API mode requires separate access controls.
 
 Run `node apps/web/scripts/check-deployment.mjs http://localhost:3000 demo` against a running
 web server. The workflow tests the packaged server in demo mode before upload and then checks

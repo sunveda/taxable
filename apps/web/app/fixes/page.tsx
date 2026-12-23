@@ -13,9 +13,8 @@ export const metadata: Metadata = { title: 'Fix queue' };
 export default async function Fixes() {
   const { session, calc, error } = await getCalculation();
   const tr = t(session.lang);
-  const overrides = await getBackend()
-    .listOverrides(session.userId)
-    .catch(() => []);
+  const backend = getBackend();
+  const overrides = await backend.listOverrides(session.userId).catch(() => []);
   const status = new Map(calc?.overrides.map((o) => [o.overrideId, o]) ?? []);
   const revoked = new Set(
     overrides.flatMap((o) => (o.action.type === 'revoke' ? [o.action.overrideId] : [])),
@@ -27,7 +26,7 @@ export default async function Fixes() {
       <div className="page-head">
         <div>
           <h1>{tr.fixes.title}</h1>
-          <p className="muted">{tr.fixes.intro}</p>
+          {!backend.readOnly && <p className="muted">{tr.fixes.intro}</p>}
         </div>
         <YearSwitcher session={session} />
       </div>
@@ -51,7 +50,10 @@ export default async function Fixes() {
                   const s = status.get(o.id);
                   const label = s ? (tr.fixes.status[s.status] ?? s.status) : '—';
                   const canUndo =
-                    o.action.type !== 'revoke' && s?.status === 'applied' && !revoked.has(o.id);
+                    !backend.readOnly &&
+                    o.action.type !== 'revoke' &&
+                    s?.status === 'applied' &&
+                    !revoked.has(o.id);
                   return (
                     <tr key={o.id}>
                       <td style={{ whiteSpace: 'nowrap' }}>

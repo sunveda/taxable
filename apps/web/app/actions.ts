@@ -62,13 +62,15 @@ export type ImportState =
   | { status: 'idle' }
   | {
       status: 'error';
-      error: 'noFile' | 'badAccount' | 'tooLarge' | 'unknownFormat' | 'generic';
+      error: 'readOnly' | 'noFile' | 'badAccount' | 'tooLarge' | 'unknownFormat' | 'generic';
       detail?: string;
     }
   | { status: 'done'; result: ImportResult };
 
 export async function importFile(_prev: ImportState, form: FormData): Promise<ImportState> {
   const session = await getSession();
+  const backend = getBackend();
+  if (backend.readOnly) return { status: 'error', error: 'readOnly' };
   const file = form.get('file');
   const account = String(form.get('account') ?? '').trim();
   const importerId = String(form.get('importerId') ?? '');
@@ -76,7 +78,7 @@ export async function importFile(_prev: ImportState, form: FormData): Promise<Im
   if (!ACCOUNT.test(account)) return { status: 'error', error: 'badAccount' };
   if (file.size > MAX_BYTES) return { status: 'error', error: 'tooLarge' };
   try {
-    const result = await getBackend().importCsv(session.userId, {
+    const result = await backend.importCsv(session.userId, {
       account,
       filename: file.name || null,
       ...(importerId ? { importerId } : {}),
@@ -95,6 +97,8 @@ export async function importFile(_prev: ImportState, form: FormData): Promise<Im
 
 /** Applies a suggested resolution or a correction typed in the fix queue. */
 export async function addOverride(form: FormData): Promise<void> {
+  const backend = getBackend();
+  if (backend.readOnly) return;
   const session = await getSession();
   const eventId = String(form.get('eventId') ?? '');
   // The zone calendar dates are read in: the rule pack's (Japan) or the user's (US).
@@ -102,7 +106,7 @@ export async function addOverride(form: FormData): Promise<void> {
     session.jurisdiction === 'jp' ? 'Asia/Tokyo' : (session.timeZone ?? 'America/New_York');
   const action = parseAction(form, session.jurisdiction, zone);
   if (!eventId || !action) return;
-  await getBackend().addOverride(session.userId, { eventId, action });
+  await backend.addOverride(session.userId, { eventId, action });
   revalidatePath('/', 'layout');
 }
 

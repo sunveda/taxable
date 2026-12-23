@@ -26,4 +26,5 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: node --test apps/web/scripts/check-deployment.cases.mjs
+      - run: pnpm --filter @svdt/api exec tsx --test ../web/scripts/lambda-demo.cases.mjs
       - run: pnpm build

@@ -52,7 +52,7 @@ jobs:
             demo|api) ;;
             *) echo "SVDT_EXPECTED_BACKEND must be demo or api" >&2; exit 1 ;;
           esac
-          PORT=4106 ./run.sh &
+          AWS_LAMBDA_FUNCTION_NAME="$FUNCTION_NAME" PORT=4106 ./run.sh &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           curl --fail --silent --retry 5 --retry-connrefused --max-time 10 -o /dev/null http://127.0.0.1:4106/
