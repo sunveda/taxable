@@ -52,6 +52,28 @@ api report compare-databases "$work/before-all.json" "$work/after-all.json" > "$
 capture_details restored restored-details
 compare_details restored-details > "$work/matching-details.json"
 
+# The restored rows can remain identical while the next edit would reuse seq=1.
+expect_invalid_restore() {
+  local rc=0
+  DATABASE_URL="$base/restored" api tenant-inventory --database "$work/detailed-roster.json" \
+    > "$work/invalid.json" 2> "$work/invalid.log" || rc=$?
+  [[ "$rc" == 1 && ! -s "$work/invalid.json" ]]
+  grep -q 'Tenant inventory unavailable' "$work/invalid.log"
+}
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.overrides ALTER COLUMN seq RESTART WITH 1'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.overrides ALTER COLUMN seq RESTART WITH 2'
+capture_details restored safe-gap
+compare_details safe-gap > "$work/verified-gap.json"
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.users ADD COLUMN untracked_field text'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.users DROP COLUMN untracked_field'
+echo 'Rejected a reset correction counter and an untracked column in the restored database.'
+
 # Change only the parsed broker line. Both original byte strings and all counts still match.
 pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c "UPDATE svdt.broker_statements SET lines = '[{}]'"
 DATABASE_URL="$base/restored" api tenant-inventory "$tenant" > "$work/changed.json"
