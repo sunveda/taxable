@@ -3506,10 +3506,34 @@ describe('saved calculation history', () => {
     for (const [figure, value, unit] of [
       ['/disposals/0/proceeds', '45.123456789012345678', 'USD'],
       ['/lots/0/quantity', '1', 'BTC'],
+      ['/lots/1/yearEnd/quantity', '0.75', 'BTC'],
+      ['/lots/1/yearEnd/costBasis', '75', 'USD'],
     ]) {
       const r = await call('GET', at(figure!));
       expect(r.status).toBe(200);
       expect(await r.json()).toMatchObject({ path: figure, value, unit });
+    }
+    const balance = at('/lots/1/yearEnd/quantity');
+    const closing = FigureExplanation.parse(await (await call('GET', balance)).json());
+    expect(closing.row).toMatchObject({
+      quantity: '1',
+      yearEnd: { quantity: '0.75', costBasis: '75' },
+    });
+    expect(closing.sourceTransactions.map((row) => row.eventId).sort()).toEqual([
+      'canonical:first:buy',
+      'canonical:first:send',
+      'canonical:second:receive',
+    ]);
+    expect(closing.sourceTransactions.every((row) => row.archivedSourceHref)).toBe(true);
+    expect((await call('GET', balance, { key: keyB })).status).toBe(404);
+    expect((await call('GET', at('/lots/0/yearEnd/quantity'))).status).toBe(404);
+    for (const invalid of [
+      '/income/0/yearEnd/quantity',
+      '/lots/1/yearEnd/gain',
+      '/lots/01/yearEnd/costBasis',
+      '/lots/1/yearEnd/yearEnd/quantity',
+    ]) {
+      expect((await call('GET', at(invalid))).status).toBe(400);
     }
     expect((await call('GET', at('/disposals/500/gain'))).status).toBe(404);
     expect((await call('GET', at('/summary/form8949/0/sellingCosts'))).status).toBe(400);
@@ -3519,6 +3543,7 @@ describe('saved calculation history', () => {
     expect((await call('GET', at(pointer).replace(owner, await newUser()))).status).toBe(404);
     await importCsv(owner, CSV, 'later');
     expect(await (await call('GET', at(pointer))).json()).toEqual(evidence);
+    expect(await (await call('GET', balance)).json()).toEqual(closing);
   });
 
   it('keeps the first archived import after a correction, retry and user purge', async () => {

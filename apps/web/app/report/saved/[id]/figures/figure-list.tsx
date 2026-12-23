@@ -36,7 +36,18 @@ export function FigureList({
       ? (section as Collection)
       : (keys.find((key) => sections[key].rows.length) ?? 'disposals');
   const rows = sections[current].rows;
-  const fields = fieldsByCollection[current];
+  const columns = fieldsByCollection[current].map((field) => ({
+    field,
+    path: String(field),
+    label: tr[field],
+    yearEnd: false,
+  }));
+  if (current === 'lots' && report.lots.some((lot) => lot.yearEnd)) {
+    columns.push(
+      { field: 'costBasis', path: 'yearEnd/costBasis', label: tr.yearEndCostBasis, yearEnd: true },
+      { field: 'quantity', path: 'yearEnd/quantity', label: tr.yearEndQuantity, yearEnd: true },
+    );
+  }
 
   return (
     <>
@@ -66,9 +77,9 @@ export function FigureList({
             <thead>
               <tr>
                 <th>{tr.savedRow}</th>
-                {fields.map((field) => (
-                  <th scope="col" key={field}>
-                    {tr[field]}
+                {columns.map(({ path, label }) => (
+                  <th scope="col" key={path}>
+                    {label}
                   </th>
                 ))}
               </tr>
@@ -100,17 +111,22 @@ export function FigureList({
                         {date}
                       </time>
                     </th>
-                    {fields.map((field) => {
-                      const amount = row[field];
+                    {columns.map(({ field, path, yearEnd }) => {
+                      const amounts: Partial<Record<FigureField, string>> | undefined = yearEnd
+                        ? report.lots[index]?.yearEnd
+                        : row;
+                      const amount = amounts?.[field];
                       const unit = field === 'quantity' ? row.asset : report.reportingCurrency;
                       return (
-                        <td key={field} className="num">
-                          {typeof amount === 'string' && (
+                        <td key={path} className="num">
+                          {typeof amount !== 'string' ? (
+                            '—'
+                          ) : (
                             <Link
                               prefetch={false}
                               href={{
                                 pathname,
-                                query: { path: '/' + current + '/' + index + '/' + field },
+                                query: { path: '/' + current + '/' + index + '/' + path },
                               }}
                             >
                               {amount} {unit}

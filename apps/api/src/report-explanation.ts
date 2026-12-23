@@ -17,6 +17,7 @@ const lot = z.looseObject({
   id: z.string(),
   eventId: z.string().nullable(),
   parentLotId: z.string().nullable(),
+  yearEnd: z.object({ quantity: z.string(), costBasis: z.string() }).optional(),
   ruleRefs: z.array(z.string()),
 });
 const match = z.looseObject({
@@ -139,8 +140,9 @@ export function explainSavedFigure(
   const { collection, index, field } = target;
   const form = collection === 'summary/form8949';
   const selected = form ? report.summary.form8949?.[index] : report[collection][index];
-  if (!selected || typeof selected[field] !== 'string') return null;
-  const value = selected[field];
+  if (!selected) return null;
+  const value = target.yearEnd ? report.lots[index]?.yearEnd?.[target.field] : selected[field];
+  if (typeof value !== 'string') return null;
 
   let disposal;
   if (form) {

@@ -206,7 +206,11 @@ Partners can request the same attachment by adding `&download=1` to the comparis
 
 ### Preview a recalculation before saving
 
-From **Saved reports**, choose **Saved figures and evidence**. Select an amount from a Form 8949 line, disposal, income, expense, or lot. The detail view shows the exact saved amount, its recorded basis and applicable rules. **CSV rows at time of save** shows the cells from the original saved import. **Current transaction** opens the latest import. Earlier archives can have only the current transaction link. In a saved comparison each supported changed amount links to its own report. A preview links the saved side.
+From **Saved reports**, choose **Saved figures and evidence**. In **Lots**, open **Year-end quantity** or **Year-end cost basis** to trace the saved balance to the original acquisition and any transfers. These columns appear only when the archive records open lots. A dash means the lot has no recorded closing balance. The history follows the origin of the lot. It does not enumerate all previous sales.
+
+For the API, use `/lots/0/yearEnd/quantity` or `/lots/0/yearEnd/costBasis` as the explanation path for the first lot. The original amounts remain at `/lots/0/quantity` and `/lots/0/costBasis`. A missing year-end balance returns 404. Both the web page and the offline evidence check use the archived values.
+
+Select an amount from a Form 8949 line, disposal, income, expense, or lot. The detail view shows the exact saved amount, its recorded basis and applicable rules. **CSV rows at time of save** shows the cells from the original saved import. **Current transaction** opens the latest import. Earlier archives can have only the current transaction link. In a saved comparison each supported changed amount links to its own report. A preview links the saved side.
 
 From **Saved reports**, choose **Compare with current calculation**. Select the saved report’s jurisdiction and tax year in Settings. The year selector includes every year supported by the installed rule pack and defaults to the current calendar year in the reporting time zone when that year is supported. A previously selected supported year stays selected. The preview uses the current ledger, corrections, workspace method, time zone, selected prices and opening balances. It shows the input categories and output values that changed. **Save this report** archives the reviewed result if its ID still matches. The original report keeps its ID and contents.
 

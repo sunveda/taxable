@@ -120,3 +120,21 @@ describe('offline rule references', () => {
     expect(() => check(recordedRules.slice(1))).toThrow(/rule IDs/i);
   });
 });
+
+it('verifies the recorded transferred balance against both the acquisition and transfer', () => {
+  const closing = { path: '/lots/1/yearEnd/costBasis', value: '502.5', unit: 'USD' };
+  for (const id of [eventId, 'canonical:coinbase:t3']) {
+    expect(
+      checkFigureEvidence({ ...evidence, eventId: id, figure: closing }, report),
+    ).toMatchObject(closing);
+  }
+  for (const changed of [
+    { unit: 'BTC' },
+    { value: '1005' },
+    { path: '/lots/0/yearEnd/costBasis' },
+  ]) {
+    expect(() =>
+      checkFigureEvidence({ ...evidence, figure: { ...closing, ...changed } }, report),
+    ).toThrow();
+  }
+});

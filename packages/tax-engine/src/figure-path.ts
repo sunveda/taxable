@@ -9,12 +9,18 @@ export const fieldsByCollection = {
 export type FigureField = (typeof fieldsByCollection)[keyof typeof fieldsByCollection][number];
 
 export function selectFigure(path: string) {
-  const parsed = /^\/(.+)\/(0|[1-9]\d*)\/([a-zA-Z]+)$/.exec(path);
+  const parsed = /^\/(.+)\/(0|[1-9]\d*)\/(yearEnd\/)?([a-zA-Z]+)$/.exec(path);
   if (!parsed || !Object.hasOwn(fieldsByCollection, parsed[1]!)) return null;
   const collection = parsed[1] as keyof typeof fieldsByCollection;
-  const field = parsed[3]!;
+  const index = Number(parsed[2]);
+  if (!Number.isSafeInteger(index)) return null;
+  const field = parsed[4]!;
+  if (parsed[3] !== undefined)
+    return collection === 'lots' && (field === 'costBasis' || field === 'quantity')
+      ? ({ collection, index, field, yearEnd: true } as const)
+      : null;
   const fields: readonly string[] = fieldsByCollection[collection];
   return fields.includes(field)
-    ? { collection, index: Number(parsed[2]), field: field as FigureField }
+    ? { collection, index, field: field as FigureField, yearEnd: false as const }
     : null;
 }

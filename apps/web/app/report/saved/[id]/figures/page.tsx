@@ -298,7 +298,13 @@ export default async function SavedFigures({
         · <code className="figure-id">{id}</code>
       </p>
       <section className="card">
-        <h2>{tr[selected.field]}</h2>
+        <h2>
+          {selected.yearEnd
+            ? selected.field === 'quantity'
+              ? tr.yearEndQuantity
+              : tr.yearEndCostBasis
+            : tr[selected.field]}
+        </h2>
         <p className="num">
           <strong>
             {figure.value} {figure.unit}

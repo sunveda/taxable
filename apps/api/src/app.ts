@@ -1568,7 +1568,7 @@ export function createApp(database: Database) {
       path: '/v1/users/{userId}/calculations/{reportId}/explain',
       security,
       description:
-        'Trace a saved disposal, Form 8949 line, income, expense, or lot amount to its recorded evidence. The JSON Pointer uses zero-based array indices. The report is verified before its figures are returned.',
+        'Trace a saved disposal, Form 8949 line, income, expense, or lot amount to its recorded evidence. The JSON Pointer uses zero-based array indices. For open lots, /lots/0/yearEnd/quantity and /lots/0/yearEnd/costBasis select the remaining amounts. The report is verified before its figures are returned.',
       request: { params: SavedCalculationParams, query: ExplainFigureQuery },
       responses: {
         200: ok(
