@@ -22,6 +22,14 @@ _Status: Draft v0.2 · Last updated: 2026-10-12 · Architecture: [ADR-0017](../a
 | Broker tax forms | 1099-DA CSV/PDF | Stored as the **reported-figures** layer, not as ledger events |
 | B2B push | Tax API batch import | Partner-provided events in the canonical schema |
 
+### Check a CSV before uploading
+
+On the writable import page, choose a file and account, then select **Check CSV before upload**. The browser runs the same CSV parser in a worker with the selected format or automatic detection. Checking does not upload the file or write to the ledger. The public demo has no upload form.
+
+The summary shows the format, encoding, source row counts, candidate transactions and repeated transaction IDs within the file. It groups warnings by type and shows up to five distinct source lines per group. Raw cells and parser messages stay out of the summary. Editing an input, resetting or submitting clears the result and cancels an active check.
+
+**Import** sends the file and parses it again. Only that step checks existing ledger entries and determines how many transactions are saved.
+
 ### Downloading import history
 
 The upload receipt shows how many source rows the importer parsed and how many ledger transactions it inserted or updated. A conflicting ID can reduce the saved count. A withdrawal with a separate fee can create two transactions from one row. Past imports shows both counts. Receipts from before saved counts were collected show “Not recorded” for ledger writes.

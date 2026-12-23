@@ -1,0 +1,125 @@
+'use client';
+import { useEffect, useRef, useState } from 'react';
+import { useFormStatus } from 'react-dom';
+import type { CsvPreview, PreviewInput } from '../../lib/preview-import';
+import { t, type Lang } from '../../lib/i18n';
+
+export function PreviewCheck({ lang }: { lang: Lang }) {
+  const tr = t(lang).importPage;
+  const [result, setResult] = useState<CsvPreview | 'checking'>();
+  const active = useRef<Worker | null>(null);
+  const { pending } = useFormStatus();
+  useEffect(
+    () => () => {
+      active.current?.terminate();
+      active.current = null;
+    },
+    [],
+  );
+
+  function check(form: HTMLFormElement) {
+    const data = new FormData(form);
+    const file = data.get('file');
+    const input: PreviewInput = {
+      file: file instanceof File ? file : null,
+      account: String(data.get('account') ?? ''),
+      importerId: String(data.get('importerId') ?? ''),
+    };
+    try {
+      const worker = new Worker(new URL('./preview.worker.ts', import.meta.url), {
+        type: 'module',
+      });
+      active.current = worker;
+      setResult('checking');
+      function finish(response: CsvPreview) {
+        if (active.current !== worker) return;
+        worker.terminate();
+        active.current = null;
+        setResult(response);
+      }
+      worker.onmessage = ({ data }: MessageEvent<CsvPreview>) => finish(data);
+      worker.onerror = worker.onmessageerror = () => finish({ ok: false, error: 'checkFailed' });
+      worker.postMessage(input);
+    } catch {
+      active.current?.terminate();
+      active.current = null;
+      setResult({ ok: false, error: 'checkFailed' });
+    }
+  }
+
+  return (
+    <>
+      <div>
+        <button
+          type="button"
+          className="secondary"
+          disabled={pending}
+          onClick={({ currentTarget }) => {
+            if (result) {
+              active.current?.terminate();
+              active.current = null;
+              setResult(undefined);
+            } else if (currentTarget.form) check(currentTarget.form);
+          }}
+        >
+          {result === 'checking' ? tr.cancelCheck : result ? tr.clearCheck : tr.checkFile}
+        </button>
+        <p className="small muted">{tr.localCheck}</p>
+      </div>
+      <div role="status" aria-live="polite">
+        {result === 'checking' ? (
+          tr.checking
+        ) : result ? (
+          <PreviewResult result={result} lang={lang} />
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+export function PreviewResult({ result, lang }: { result: CsvPreview; lang: Lang }) {
+  const tr = t(lang).importPage;
+  if (!result.ok)
+    return (
+      <p className="notice error">
+        {result.line ? <strong>{tr.line(result.line)} · </strong> : null}
+        {result.selected
+          ? tr.requiredHeader(result.selected.name, result.selected.requiredColumns)
+          : { ...tr.errors, ...tr.checkErrors }[result.error]}{' '}
+        {result.matches?.join(' / ')}
+      </p>
+    );
+  return (
+    <section className="card">
+      <h2>{tr.checkTitle}</h2>
+      <p>
+        <strong>{result.name}</strong> · {result.encoding === 'utf-8' ? 'UTF-8' : 'Shift_JIS'}
+      </p>
+      {!result.verified && <p className="notice warn small">{tr.unverifiedNote}</p>}
+      <p className="row">
+        <span className="badge">{tr.rows(result.stats.rows)}</span>
+        <span className="badge">{tr.parsedRows(result.stats.imported)}</span>
+        <span className="badge">{tr.skipped(result.stats.skipped)}</span>
+        <span className="badge">{tr.previewEvents(result.events)}</span>
+      </p>
+      {result.repeats > 0 && <p className="notice warn">{tr.repeatedIds(result.repeats)}</p>}
+      {result.warnings.length ? (
+        <>
+          <h3>{tr.warnings}</h3>
+          <p className="muted small">{tr.exampleLines}</p>
+          <ul>
+            {result.warnings.map((group) => (
+              <li key={group.code}>
+                {tr.warningTypeCount(tr.warningTypeNames[group.code], group.count)} ·{' '}
+                {group.examples.map((line) => tr.line(line)).join(' · ')}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p>{tr.checkedClean}</p>
+      )}
+      <p className="small">{tr.checkLimit}</p>
+    </section>
+  );
+}

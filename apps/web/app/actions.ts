@@ -1,6 +1,6 @@
 'use server';
 import { getRulePack, resolveTimeZone } from '@svdt/rule-packs';
-import { maxImportBytes } from '../lib/upload-limits';
+import { importAccount, maxImportBytes } from '../lib/upload-limits';
 
 import { csvImporters } from '@svdt/importers';
 import { formatLocalDate, localDate, overrideNoteMaxLength } from '@svdt/domain';
@@ -17,7 +17,6 @@ import { getSession, isTimeZone, METHODS, taxYears } from '../lib/session';
  */
 
 const YEAR = 60 * 60 * 24 * 365;
-const ACCOUNT = /^[A-Za-z0-9._-]{1,64}$/;
 const GROUPED_DECIMAL = /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/;
 
 export async function saveSettings(form: FormData): Promise<void> {
@@ -90,7 +89,7 @@ export async function importFile(_prev: ImportState, form: FormData): Promise<Im
   const importerId = String(form.get('importerId') ?? '');
   const retry = {
     status: 'error' as const,
-    account: ACCOUNT.test(account) ? account : '',
+    account: importAccount.test(account) ? account : '',
     importerId: csvImporters.find((format) => format.id === importerId)?.id ?? '',
   };
   if (!(file instanceof File) || file.size === 0) return { ...retry, error: 'noFile' };
