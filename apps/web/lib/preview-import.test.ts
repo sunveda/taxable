@@ -1,0 +1,109 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { expect, it, vi } from 'vitest';
+import { PreviewResult } from '../app/import/preview-check';
+import { previewImport, type CsvPreview } from './preview-import';
+import { maxImportBytes } from './upload-limits';
+
+const csv = `timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,fee_asset,fee_quantity,value,value_currency,to_account,income_type,id
+2025-01-02T10:00:00Z,trade,USD,1000,BTC,0.01,USD,5,,,,,private-t1
+2025-01-04T10:00:00Z,income,,,ETH,0.1,,,300,USD,,staking,private-t1
+2025-01-05T10:00:00Z,withdrawal,BTC,0.005,,,BTC,0.0001,,,,,private-t2
+2025-01-06T10:00:00Z,bad-private-type,,,,,,,,,,,private-t3`;
+const file = (text: string) => new File([text], 'private-statement.csv');
+const check = (text: string, importerId = '') =>
+  previewImport({ file: file(text), account: ' private-wallet ', importerId });
+const render = (result: CsvPreview, lang: 'en' | 'ja') =>
+  renderToStaticMarkup(createElement(PreviewResult, { result, lang }));
+
+it('counts source rows separately from generated fees and repeated event IDs', async () => {
+  const result = await check(csv);
+  expect(result).toEqual({
+    ok: true,
+    name: 'svdt canonical CSV (v1)',
+    verified: true,
+    encoding: 'utf-8',
+    stats: { rows: 4, imported: 3, skipped: 0 },
+    events: 4,
+    repeats: 1,
+    warnings: [{ code: 'unknown_type', count: 1, examples: [5] }],
+  });
+  expect(JSON.stringify(result)).not.toContain('private-');
+  expect(render(result, 'ja')).toContain('5行目');
+  expect(render(result, 'en')).toContain('1 candidate transaction repeats');
+  expect(await check(csv, 'svdt.canonical.v1')).toEqual(result);
+});
+
+it('caps examples while counting every warning with physical line numbers', async () => {
+  const rows = csv.split('\n');
+  const result = await check([rows[0], '', ...Array(9).fill(rows[4])].join('\r\n'));
+  expect(result).toMatchObject({
+    ok: true,
+    events: 0,
+    warnings: [{ code: 'unknown_type', count: 9, examples: [3, 4, 5, 6, 7] }],
+  });
+  expect(JSON.stringify(result)).not.toContain('private-');
+});
+
+it('suggests supported formats for a tied header and honors the selection', async () => {
+  const ambiguous =
+    '取引日時,取引種別,増加通貨名,増加数量,減少通貨名,減少数量,通貨1,通貨1数量,通貨2,通貨2数量,timestamp,type\n2025/01/01 12:00:00,受取,BTC,1,,,ETH,2,,,2025-01-01T00:00:00Z,deposit';
+  const result = await check(ambiguous);
+  expect(result).toMatchObject({
+    ok: false,
+    error: 'ambiguousFormat',
+    matches: [expect.any(String), expect.any(String)],
+  });
+  expect(render(result, 'en')).toContain('Choose one');
+  expect(await check(ambiguous, 'jp.industry-standard.csv.v1')).toMatchObject({
+    ok: true,
+    events: 1,
+  });
+  const wrong = await check(csv, 'bitflyer.trade-history.csv.v1');
+  expect(wrong).toMatchObject({ ok: false, error: 'unknownFormat' });
+  expect(render(wrong, 'ja')).toContain('取引日時');
+  expect(await check('private-heading')).toEqual({ ok: false, error: 'unknownFormat' });
+});
+
+it('omits CSV contents from malformed file errors', async () => {
+  expect(await check(csv.split('\n')[0] + ',id\n')).toEqual({
+    ok: false,
+    error: 'duplicateColumn',
+    line: 1,
+  });
+  const broken = await check(csv + '\n"private-value');
+  expect(broken).toEqual({ ok: false, error: 'unclosedQuote', line: 6 });
+  expect(render(broken, 'en')).toContain('Line 6');
+  expect(render(broken, 'ja')).not.toContain('private-');
+});
+
+it('rejects invalid inputs before reading and hides browser read errors', async () => {
+  const input = { file: file(csv), account: 'wallet', importerId: '' };
+  const read = vi.spyOn(input.file, 'arrayBuffer').mockRejectedValue(new Error('private-error'));
+  for (const missing of [null, file('')])
+    expect(await previewImport({ ...input, file: missing })).toEqual({
+      ok: false,
+      error: 'noFile',
+    });
+  for (const account of [' ', 'a/b', 'x'.repeat(65)])
+    expect(await previewImport({ ...input, account })).toEqual({ ok: false, error: 'badAccount' });
+  const large = new File([new Uint8Array(maxImportBytes + 1)], 'large.csv');
+  const readLarge = vi.spyOn(large, 'arrayBuffer');
+  expect(await previewImport({ ...input, file: large })).toEqual({ ok: false, error: 'tooLarge' });
+  expect(readLarge).not.toHaveBeenCalled();
+  expect(read).not.toHaveBeenCalled();
+  expect(await previewImport(input)).toEqual({ ok: false, error: 'checkFailed' });
+});
+
+it('decodes Shift_JIS without echoing the source ID', async () => {
+  const bytes = new TextEncoder().encode(csv.split('\n').slice(0, 2).join('\n'));
+  const result = await previewImport({
+    file: new File([bytes, Uint8Array.of(0x82, 0xa0)], 'sjis.csv'),
+    account: 'wallet',
+    importerId: '',
+  });
+  expect(result).toMatchObject({ ok: true, events: 1, warnings: [] });
+  expect(render(result, 'en')).toContain('Shift_JIS');
+  expect(render(result, 'en')).toContain('>1 row<');
+  expect(JSON.stringify(result)).not.toContain('private-');
+});

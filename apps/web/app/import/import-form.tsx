@@ -8,6 +8,7 @@ import { t, type Lang } from '../../lib/i18n';
 import { WarningRows, WARNINGS_PER_PAGE } from './warning-rows';
 import { UploadFileInput } from '../upload-file-input';
 import { SubmitButton } from '../submit-button';
+import { PreviewCheck } from './preview-check';
 
 export function ImportForm({
   lang,
@@ -19,12 +20,20 @@ export function ImportForm({
   accounts: string[];
 }) {
   const tr = t(lang).importPage;
+  const [revision, setRevision] = useState(0);
+  const clearPreview = () => setRevision((n) => n + 1);
   const [state, action] = useActionState<ImportState, FormData>(importFile, { status: 'idle' });
   const retry = state.status === 'error' ? state : undefined;
   const selectedFormat = formats.find((format) => format.id === retry?.importerId);
   return (
     <>
-      <form action={action} className="stack">
+      <form
+        action={action}
+        className="stack"
+        onChange={clearPreview}
+        onSubmit={clearPreview}
+        onReset={clearPreview}
+      >
         <label>
           {tr.file}
           <UploadFileInput accept=".csv,text/csv" tooLarge={tr.errors.tooLarge} />
@@ -62,6 +71,7 @@ export function ImportForm({
             ))}
           </select>
         </label>
+        <PreviewCheck key={revision} lang={lang} />
         <div>
           <SubmitButton pendingLabel={tr.submitting}>{tr.submit}</SubmitButton>
         </div>
