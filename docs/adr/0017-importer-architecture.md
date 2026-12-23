@@ -50,6 +50,6 @@ US and Japan users need their exchange history in the engine. Constraints:
 ## Consequences
 - We can ship parsers now without pretending they're proven. The verification gate makes the remaining risk visible in code and in the UI.
 - **Next steps:** collect anonymized real exports (Coinbase, Kraken, bitFlyer, Coincheck) for fixtures; then add Gemini, Robinhood, bitbank, GMO Coin, SBI VC Trade.
-  - Coincheck staking rewards live in a separate 暗号資産報酬履歴 file, which needs its own importer.
+  - Coincheck includes trading-account staking rewards in its industry-standard history. Lending-account staking rewards use a separate file that still needs its own importer. [Coincheck staking history](https://faq.coincheck.com/answer/6875ea449cb3d9ba8e3572c6/)
 - Transfer matching is heuristic. A confirmation UI (accept or split a match) and user overrides (ADR-0009, override layer) are needed before GA.
 - Margin, futures, and Kraken rollover/settlement entries are reported as unsupported.
