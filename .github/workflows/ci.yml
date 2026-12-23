@@ -25,4 +25,5 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - run: node --test apps/web/scripts/check-deployment.cases.mjs
       - run: pnpm build
