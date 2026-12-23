@@ -537,8 +537,17 @@ export function createApp(database: Database) {
             },
           }),
         });
-        const warnings = await linkEarlierImportEntries(parsed, (ids) =>
-          listEarlierSourceEvents(tx, tenantId, userId, account, parsed.importer.id, receipt, ids),
+        const warnings = await linkEarlierImportEntries(parsed, (ids, match) =>
+          listEarlierSourceEvents(
+            tx,
+            tenantId,
+            userId,
+            account,
+            parsed.importer.id,
+            receipt,
+            ids,
+            match,
+          ),
         );
         return { ...receipt, warnings };
       });
@@ -660,7 +669,7 @@ export function createApp(database: Database) {
         }
         const data = await linkEarlierImportEntries(
           { importer: { id: importerId }, warnings: page.data, priorEventIdsByLine: candidates },
-          (ids) =>
+          (ids, match) =>
             listEarlierSourceEvents(
               tx,
               tenantId,
@@ -669,6 +678,7 @@ export function createApp(database: Database) {
               importerId,
               { importId, sha256 },
               ids,
+              match,
             ),
         );
         return { ...page, data };

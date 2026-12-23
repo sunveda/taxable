@@ -13,7 +13,7 @@ export type WarningCode = (typeof warningCodes)[number];
 
 /** A row we couldn't import as-is. Rows are never dropped silently. */
 export interface ImportWarning {
-  /** Receipt links to existing ledger entries from the same file, account and original row. */
+  /** Receipt links to existing ledger entries from the same account and matching source row or execution. */
   previousEventIds?: string[];
   /** 1-based line number in the source file; `null` for file-level warnings. */
   line: number | null;

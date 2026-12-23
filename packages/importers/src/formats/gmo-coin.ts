@@ -178,12 +178,15 @@ export const gmoCoinCsv: CsvImporter = {
       ]);
       accepted.set(line, { event, terms });
     }
-    for (const lines of fills.values()) {
-      if (lines.length < 2) continue;
+    const priorEventIdsByLine = new Map<number, readonly string[]>();
+    for (const [id, lines] of fills) {
+      // A withheld numeric fill can still have a saved trade from a different statement.
       const firstLine = lines[0]!;
       const first = accepted.get(firstLine);
+      if (first && lines.length === 1) continue;
       const agree = first && lines.every((line) => accepted.get(line)?.terms === first.terms);
       for (const line of lines) {
+        if (!agree) priorEventIdsByLine.set(line, [id]);
         if (!accepted.has(line)) continue; // A malformed execution already has its own warning.
         if (agree && line === firstLine) continue;
         accepted.delete(line);
@@ -206,6 +209,7 @@ export const gmoCoinCsv: CsvImporter = {
     const events = Array.from(accepted.values(), ({ event }) => event);
     return {
       events,
+      priorEventIdsByLine,
       warnings,
       stats: { rows: table.rows.length, imported: events.length, skipped },
     };

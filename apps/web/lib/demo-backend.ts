@@ -105,7 +105,15 @@ function earlierSourceEvents(
   importId: string,
   source: Uint8Array,
   ids: string[],
+  match: 'execution' | 'source_row',
 ) {
+  // Receipts are newest first. Use their order even when two uploads share a clock tick.
+  const earlierImports = new Set<string>();
+  if (match === 'execution') {
+    const index = s.imports.findIndex((item) => item.id === importId);
+    if (index < 0) return [];
+    for (const receipt of s.imports.slice(index + 1)) earlierImports.add(receipt.id);
+  }
   const matches = new Map<Uint8Array, boolean>();
   const earlier = [];
   const bytes = Buffer.from(source.buffer, source.byteOffset, source.byteLength);
@@ -118,6 +126,10 @@ function earlierSourceEvents(
       row.importerId !== importerId
     )
       continue;
+    if (match === 'execution') {
+      if (earlierImports.has(row.importId)) earlier.push({ id, sourceRef: row.event.sourceRef });
+      continue;
+    }
     const original = csvSources.get(row);
     if (!original) continue;
     if (!matches.has(original)) matches.set(original, bytes.equals(original));
@@ -291,8 +303,8 @@ export const demoBackend: Backend = {
       }),
       createdAt: new Date().toISOString(),
     });
-    const warnings = await linkEarlierImportEntries(parsed, (ids) =>
-      earlierSourceEvents(s, account, parsed.importer.id, importId, source, ids),
+    const warnings = await linkEarlierImportEntries(parsed, (ids, match) =>
+      earlierSourceEvents(s, account, parsed.importer.id, importId, source, ids, match),
     );
     return {
       importId,
@@ -336,7 +348,7 @@ export const demoBackend: Backend = {
             warnings: rows,
             priorEventIdsByLine: review.candidates,
           },
-          (ids) =>
+          (ids, match) =>
             earlierSourceEvents(
               s,
               record.accountName,
@@ -344,6 +356,7 @@ export const demoBackend: Backend = {
               importId,
               review.source,
               ids,
+              match,
             ),
         )
       : rows;

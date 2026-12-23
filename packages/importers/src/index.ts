@@ -173,13 +173,15 @@ export function readSourceRows(
 type EarlierSourceEvent = { id: string; sourceRef?: string | null | undefined };
 
 export function canLinkImportWarning(importerId: string, code: string): boolean {
+  if (importerId === gmoCoinCsv.id)
+    return code === 'unrecognized_row' || code === 'invalid_number' || code === 'invalid_timestamp';
   if (importerId === bitflyerCsv.id) return code === 'unsupported_type';
   return (
     importerId === coinbaseCsv.id && (code === 'unrecognized_row' || code === 'invalid_number')
   );
 }
 
-/** Return receipt links only when both a historical event ID and its recorded source line match. */
+/** GMO numeric fill IDs survive statement changes. Other formats require the original file and line. */
 export async function linkEarlierImportEntries<W extends { line: number | null; code: string }>(
   {
     warnings,
@@ -190,7 +192,10 @@ export async function linkEarlierImportEntries<W extends { line: number | null; 
     warnings: W[];
     priorEventIdsByLine?: ImportResult['priorEventIdsByLine'];
   },
-  findEntries: (ids: string[]) => EarlierSourceEvent[] | Promise<EarlierSourceEvent[]>,
+  findEntries: (
+    ids: string[],
+    match: 'execution' | 'source_row',
+  ) => EarlierSourceEvent[] | Promise<EarlierSourceEvent[]>,
 ): Promise<(W & { previousEventIds?: string[] })[]> {
   if (!priorEventIdsByLine?.size) return warnings;
   const candidates = new Set<string>();
@@ -199,14 +204,17 @@ export async function linkEarlierImportEntries<W extends { line: number | null; 
       for (const id of priorEventIdsByLine.get(line) ?? []) candidates.add(id);
   }
   if (!candidates.size) return warnings;
+  const match = importer.id === gmoCoinCsv.id ? 'execution' : 'source_row';
   const existing = new Map(
-    (await findEntries([...candidates])).map(({ id, sourceRef }) => [id, sourceRef]),
+    (await findEntries([...candidates], match)).map(({ id, sourceRef }) => [id, sourceRef]),
   );
   return warnings.map((warning) => {
     if (warning.line === null || !canLinkImportWarning(importer.id, warning.code)) return warning;
     const ids = priorEventIdsByLine
       .get(warning.line)
-      ?.filter((id) => existing.get(id) === `line ${warning.line}`);
+      ?.filter((id) =>
+        match === 'execution' ? existing.has(id) : existing.get(id) === `line ${warning.line}`,
+      );
     return ids?.length ? { ...warning, previousEventIds: ids } : warning;
   });
 }

@@ -180,3 +180,25 @@ it('rejects a stale transfer correction after rematching and keeps its undo hist
   expect(await demoBackend.listOverrides(user)).toHaveLength(3);
   expect(replacement.eventId).toBe('transfer:canonical:sender:w>1>canonical:closer:d2');
 });
+
+it('links a rejected GMO execution to the older demo trade until it is replaced', async () => {
+  const user = 'gmo-warning-links';
+  const header =
+    '日時,精算区分,日本円受渡金額,約定ID,建玉ID,銘柄名,取引区分,売買区分,約定数量,約定金額,注文手数料,レバレッジ手数料';
+  const fill = '2025/02/01 12:29,取引所現物取引,12170,7001,,BTC,,売,0.001,12171,1,';
+  const upload = (...rows: string[]) =>
+    demoBackend.importCsv(user, {
+      account: 'venue',
+      filename: 'statement.csv',
+      content: new TextEncoder().encode([header, ...rows].join('\n')),
+    });
+  await upload(fill);
+  const receipt = await upload(fill.replace('7001', '123'), fill.replace('12170', '0'));
+  const read = () => demoBackend.getImportWarnings(user, receipt.importId, 0, 10);
+  expect(receipt.warnings).toMatchObject([
+    { line: 3, previousEventIds: ['gmo:venue:exchange:7001'] },
+  ]);
+  expect((await read()).data).toEqual(receipt.warnings);
+  await upload(fill);
+  expect((await read()).data[0]).not.toHaveProperty('previousEventIds');
+});

@@ -7,6 +7,7 @@ import {
   EventPageSchema,
   OverrideSchema,
   ImportSchema,
+  WarningPageSchema,
   OpeningBalanceMeta,
   OpeningBalancePage,
   ReportComparison,
@@ -2508,6 +2509,73 @@ describe('saved calculation history', () => {
       undefined,
       undefined,
     ]);
+  });
+
+  it('links rejected GMO executions across statements only while the earlier fill survives', async () => {
+    const owner = await newUser();
+    const header =
+      '日時,精算区分,日本円受渡金額,約定ID,建玉ID,銘柄名,取引区分,売買区分,約定数量,約定金額,注文手数料,レバレッジ手数料,送付手数料';
+    const fill = '2025/02/01 12:29,取引所現物取引,12170,7001,,BTC,,売,0.001,12171,1,,';
+    const upload = async (rows: string[], account = 'gmo') => {
+      const result = await importCsv(owner, [header, ...rows].join('\n'), account);
+      expect(result.status).toBe(201);
+      return ImportSchema.parse(await result.json());
+    };
+    const id = 'gmo:gmo:exchange:7001';
+    const original = await upload([fill]);
+    const other = fill.replace('7001', '7002');
+    const mixed = [
+      other,
+      fill,
+      fill + '0.01',
+      fill.replace('取引所現物取引', '販売所取引') + '0.01',
+    ];
+    const rejected = await upload(mixed);
+    expect(rejected.upserted).toBe(1);
+    expect(rejected.warnings.map((w) => [w.line, w.previousEventIds])).toEqual([
+      [3, [id]],
+      [4, [id]],
+      [5, undefined],
+    ]);
+    const path =
+      '/v1/users/' +
+      owner +
+      '/imports/' +
+      rejected.importId +
+      '/warnings?code=unrecognized_row&limit=1&offset=1';
+    const page = async () => WarningPageSchema.parse(await (await call('GET', path)).json());
+    expect(await page()).toMatchObject({ total: 3, data: [{ line: 4, previousEventIds: [id] }] });
+    const { tenantId } = await createApiKey(database, 'direct', 'gmo-legacy');
+    const legacy = await withTenant(database, tenantId, (tx) =>
+      saveImport(tx, {
+        tenantId,
+        userId: owner,
+        accountName: 'gmo',
+        importerId: rejected.importer.id,
+        content: Buffer.from([header, ...mixed].join('\n')),
+        filename: 'legacy.csv',
+        encoding: 'utf-8',
+        stats: rejected.stats,
+        events: [],
+        warnings: rejected.warnings.map(({ line, code, message }) => ({ line, code, message })),
+      }),
+    );
+    const oldPage = await call('GET', path.replace(rejected.importId, legacy.importId));
+    expect(await oldPage.json()).toMatchObject({ data: [{ line: 4, previousEventIds: [id] }] });
+    const ledger = LedgerExport.parse(
+      await (await call('GET', '/v1/users/' + owner + '/ledger-export')).json(),
+    );
+    expect(ledger.events.find((row) => row.event.id === id)).toMatchObject({
+      importId: original.importId,
+    });
+    expect((await upload([fill + '0.01'], 'other')).warnings[0]?.previousEventIds).toBeUndefined();
+    for (const invalid of [fill.replace('2025/', 'bad/'), fill.replace('0.001', 'bad')]) {
+      expect((await upload([invalid])).warnings[0]?.previousEventIds).toEqual([id]);
+    }
+    const duplicate = await upload([fill, fill]);
+    expect(duplicate.warnings).toMatchObject([{ code: 'assumption' }]);
+    expect(duplicate.warnings[0]?.previousEventIds).toBeUndefined();
+    expect((await page()).data[0]).not.toHaveProperty('previousEventIds');
   });
 
   it('preserves a Coinbase reward when a re-import omits its valuation currency', async () => {
