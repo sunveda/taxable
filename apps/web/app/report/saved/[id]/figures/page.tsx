@@ -12,6 +12,7 @@ import { t } from '../../../../../lib/i18n';
 import { LotReductions } from '../../../lot-reductions';
 import { AverageBasisEvidence } from '../../../average-basis';
 import { Fragment } from 'react';
+import { CorrectionIndex, historySelection } from './correction-index';
 import { SourceCorrections } from './source-corrections';
 import { BrokerSources } from './broker-sources';
 import { FigureList, figurePageSize } from './figure-list';
@@ -33,10 +34,22 @@ export default async function SavedFigures({
     offset?: string;
     event?: string;
     correction?: string | string[];
+    history?: string | string[];
+    historyPage?: string | string[];
+    historySource?: string | string[];
   }>;
 }) {
   const { id } = await params;
-  const { path, section, offset = '0', event, correction } = await searchParams;
+  const {
+    path,
+    section,
+    offset = '0',
+    event,
+    correction,
+    history,
+    historyPage,
+    historySource,
+  } = await searchParams;
   const { userId, lang, jurisdiction, taxYear } = await getSession();
   const backend = getBackend();
   const labels = t(lang);
@@ -66,7 +79,9 @@ export default async function SavedFigures({
       : null;
   }
   if (path === undefined) {
+    const selection = historySelection(history, historyPage, historySource);
     if (
+      !selection ||
       typeof offset !== 'string' ||
       !/^(0|[1-9]\d{0,8})$/.test(offset) ||
       (section !== undefined && typeof section !== 'string') ||
@@ -130,6 +145,15 @@ export default async function SavedFigures({
               )}
             </section>
           )}
+        <CorrectionIndex
+          report={report}
+          lang={lang}
+          pathname={pathname}
+          section={section}
+          offset={offset}
+          selection={selection}
+          correctionId={correctionId}
+        />
         {(!!report.correctionSourceEventIds?.length || !!correctionId) && (
           <details
             id="correction-sources"
@@ -140,6 +164,15 @@ export default async function SavedFigures({
             <form action={pathname + '#correction-sources'} method="get">
               {section && <input type="hidden" name="section" value={section} />}
               <input type="hidden" name="offset" value={offset} />
+              {selection.history && (
+                <>
+                  <input type="hidden" name="history" value={selection.history} />
+                  <input type="hidden" name="historyPage" value={selection.historyPage} />
+                  {selection.historySource && (
+                    <input type="hidden" name="historySource" value={selection.historySource} />
+                  )}
+                </>
+              )}
               <label>
                 {tr.lookupCorrection}{' '}
                 <input key={correctionId} name="correction" defaultValue={correctionId} />
@@ -152,7 +185,7 @@ export default async function SavedFigures({
                   prefetch={false}
                   href={{
                     pathname,
-                    query: { section, offset, correction: '' },
+                    query: { section, offset, ...selection, correction: '' },
                     hash: 'correction-sources',
                   }}
                 >
@@ -181,6 +214,7 @@ export default async function SavedFigures({
                       query: {
                         section,
                         offset,
+                        ...selection,
                         ...(correctionId && { correction: correctionId }),
                         event: eventId,
                       },
@@ -214,6 +248,15 @@ export default async function SavedFigures({
             </ul>
           </details>
         )}
+        {correctionTarget && event === undefined && (
+          <SourceCorrections
+            report={report}
+            pathname={pathname}
+            query={{ section, offset, ...selection }}
+            correctionId={correctionId}
+            lang={lang}
+          />
+        )}
         {event !== undefined && (
           <div id="correction-rows">
             {selectedSource ? (
@@ -229,8 +272,7 @@ export default async function SavedFigures({
                   report={report}
                   sourceId={selectedSource.eventId}
                   pathname={pathname}
-                  section={section}
-                  offset={offset}
+                  query={{ section, offset, ...selection }}
                   correctionId={correctionId}
                   lang={lang}
                 />
@@ -428,6 +470,28 @@ export default async function SavedFigures({
                     {' · '}
                   </>
                 )}
+                {row.correctionCount !== undefined &&
+                  Number.isSafeInteger(row.correctionCount) &&
+                  row.correctionCount > 0 && (
+                    <>
+                      <Link
+                        prefetch={false}
+                        href={{
+                          pathname,
+                          query: {
+                            section: selected.collection,
+                            offset: Math.floor(selected.index / figurePageSize) * figurePageSize,
+                            history: 'all',
+                            historySource: row.eventId,
+                          },
+                          hash: 'saved-corrections',
+                        }}
+                      >
+                        {tr.savedCorrections} ({row.correctionCount})
+                      </Link>
+                      {' · '}
+                    </>
+                  )}
                 <Link
                   prefetch={false}
                   href={{ pathname: '/transactions', query: { eventId: row.eventId } }}

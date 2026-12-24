@@ -37,6 +37,27 @@ type CorrectionSourceReport = {
   transferMatches: readonly { transferId: string; withdrawalId: string; depositId: string }[];
 };
 
+/** Index decisions even without archived CSVs. A transfer decision belongs
+ * to both legs, while a leg decision belongs to that leg alone. */
+export function correctionsBySource<T extends { eventId: string }>(
+  history: readonly T[] | undefined,
+  matches: CorrectionSourceReport['transferMatches'],
+) {
+  const result = new Map<string, T[]>();
+  if (!history?.length) return result;
+  const transfers = new Map(matches.map((m) => [m.transferId, m]));
+  for (const entry of history) {
+    const match = transfers.get(entry.eventId);
+    const ids = match ? new Set([match.withdrawalId, match.depositId]) : [entry.eventId];
+    for (const id of ids) {
+      const entries = result.get(id);
+      if (entries) entries.push(entry);
+      else result.set(id, [entry]);
+    }
+  }
+  return result;
+}
+
 /** Keep the saved correction order and, for transfers, the archived source order. */
 export function correctionSourceRows(report: CorrectionSourceReport, correctionId?: string) {
   const history = report.correctionHistory;

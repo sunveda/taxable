@@ -359,8 +359,8 @@ p {
   padding: 0 20px;
 }
 
-/* Comparisons sit directly inside main, outside the padded report cards. */
-.comparison-table {
+/* Top-level tables use main's 16px gutter instead of a card's 20px gutter. */
+main > .table-wrap {
   margin-inline: -16px;
   padding-inline: 16px;
 }
@@ -714,6 +714,23 @@ button.link {
 .notice.warn {
   background: var(--warn-soft);
   color: var(--warn);
+}
+
+/* Allow for the language selector and navigation wrapping onto separate rows. */
+#saved-corrections,
+#correction-sources,
+#correction-rows,
+#linked-corrections {
+  scroll-margin-top: 4.5rem;
+}
+
+@media (max-width: 760px) {
+  #saved-corrections,
+  #correction-sources,
+  #correction-rows,
+  #linked-corrections {
+    scroll-margin-top: 9rem;
+  }
 }
 
 li[id^='warning-'],

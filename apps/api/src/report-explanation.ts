@@ -4,6 +4,7 @@ import type { LedgerEvent } from '@svdt/domain';
 import type { TransferMatch } from '@svdt/importers';
 import type { CalculationResult } from '@svdt/tax-engine';
 import { traceLotHistory } from '@svdt/tax-engine';
+import { correctionsBySource } from '@svdt/tax-engine/report-provenance';
 import { selectFigure } from '@svdt/tax-engine/figure-path';
 import { savedLotBalance } from './report-lots';
 import { verifyReport } from './report-provenance';
@@ -35,6 +36,7 @@ const archive = z.object({
   lots: z.array(lot),
   summary: z.object({ form8949: z.array(z.looseObject({ disposalId: z.string() })).optional() }),
   transferMatches: z.array(match),
+  correctionHistory: z.array(z.object({ eventId: z.string() })).optional(),
 });
 
 type SourceLedger = readonly { event: LedgerEvent; importId: string }[];
@@ -104,6 +106,7 @@ export const FigureExplanation = z
     sourceTransactions: z.array(
       z.object({
         eventId: z.string(),
+        correctionCount: z.number().int().positive().optional(),
         currentLedgerHref: z.string(),
         archivedSourceHref: z.string().nullable(),
       }),
@@ -192,6 +195,7 @@ export function explainSavedFigure(
     eventIds.add(m.withdrawalId);
     eventIds.add(m.depositId);
   }
+  const corrections = correctionsBySource(report.correctionHistory, report.transferMatches);
   const versionedPack = matchingRulePack(report.rulePack);
   if (form && versionedPack) ruleIds.add(versionedPack.reportRounding.rule);
   return {
@@ -206,6 +210,7 @@ export function explainSavedFigure(
     transferMatches,
     sourceTransactions: [...eventIds].map((eventId) => ({
       eventId,
+      ...(corrections.has(eventId) && { correctionCount: corrections.get(eventId)!.length }),
       archivedSourceHref:
         sourceRefs && Object.hasOwn(sourceRefs, eventId)
           ? '/v1/users/' +
