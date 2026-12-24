@@ -98,6 +98,25 @@ describe('mapping an external CSV on the device', () => {
     );
   });
 
+  it('maps equivalent transactions to original source lines and preserves both rows', async () => {
+    const missing = row.replace('private-id', '');
+    const result = await convert(
+      [
+        headings,
+        missing.replace('secret, ignored', 'one\ntwo'),
+        '',
+        missing.replace('6789,', '67890,'),
+      ].join('\n'),
+    );
+    if (result.kind !== 'ready' || !result.generatedIds?.normalized)
+      throw Error('no equivalent transactions');
+    expect(result.events).toBe(2);
+    expect(result.generatedIds.repeated).toBe(0);
+    expect(await result.generatedIds.normalized.file.text()).toBe(
+      'source_line,first_equivalent_line\r\n5,2\r\n',
+    );
+  });
+
   it('matches supplied IDs on original lines without conflating the default wallet with a named one', async () => {
     const missing = row.replace('private-id', '').replace('secret, ignored', 'one\ntwo');
     const mixed = await convert([headings, missing, '', row].join('\n'));

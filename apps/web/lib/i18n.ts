@@ -183,6 +183,11 @@ const ja = {
     previewEvents: (n: number) => `取引候補 ${n}件`,
     repeatedIds: (n: number) => `同じファイル内で取引IDが重複している候補が${n}件あります。`,
     generatedIds: (n: number) => 'IDが自動生成される行は' + n + '件です。',
+    normalizedRows: (n: number) =>
+      'セルの内容は異なりますが、取引内容が一致する行は' + n + '件です。',
+    normalizedHint:
+      'IDがない行どうしを手数料も含めて比較しました。数量の表記などが異なる場合があります。別々の取引か確認してください。先頭5組まで表示します。',
+    normalizedDownload: '表記が異なる一致行をダウンロード（CSV）',
     identifiedRows: (n: number) => '入力済みのIDがある取引と一致する行は' + n + '件です。',
     identifiedHint:
       '手数料を含む取引内容が一致します。別々の取引か確認してください。先頭5組まで表示します。',
@@ -847,6 +852,13 @@ const en: Dict = {
     },
     generatedIds: (n: number) =>
       n === 1 ? '1 row uses a generated ID' : n + ' rows use generated IDs',
+    normalizedRows: (n: number) =>
+      n === 1
+        ? '1 row has different cells but matches an earlier transaction.'
+        : n + ' rows have different cells but match earlier transactions.',
+    normalizedHint:
+      'These rows have no supplied ID. The transaction details match, including fees, even when quantities are written differently. Check whether they are separate transactions. Up to five pairs are shown.',
+    normalizedDownload: 'Download matches with different cells (CSV)',
     identifiedRows: (n: number) =>
       n === 1
         ? '1 row matches a transaction with a supplied ID'

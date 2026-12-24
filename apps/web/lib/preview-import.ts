@@ -177,8 +177,9 @@ type ParsedRows = Pick<
   'events' | 'warnings' | 'generatedIdRows' | 'canonicalSourceRows'
 >;
 
-function matchingSuppliedIds(parsed: ParsedRows, original: (line: number) => number | null) {
-  if (!parsed.canonicalSourceRows?.length || !parsed.generatedIdRows?.length) return;
+function matchGeneratedRows(parsed: ParsedRows, original: (line: number) => number | null) {
+  if (!parsed.generatedIdRows?.length) return {};
+  if (!parsed.canonicalSourceRows?.length && parsed.generatedIdRows.length === 1) return {};
   // Compare whole source rows. A withdrawal and its generated fee are one unit.
   const byLine = new Map<number, object[]>();
   for (const event of parsed.events) {
@@ -190,18 +191,35 @@ function matchingSuppliedIds(parsed: ParsedRows, original: (line: number) => num
     else byLine.set(line, [details]);
   }
   const first = new Map<string, number>();
-  for (const { line } of parsed.canonicalSourceRows) {
+  for (const { line } of parsed.canonicalSourceRows ?? []) {
     const group = byLine.get(line);
     if (!group) continue;
     const key = canonicalJson(group);
     if (!first.has(key)) first.set(key, line);
   }
+  const firstGenerated = new Map<string, number>();
+  const normalizedExamples: RepeatLocation[] = [];
+  const normalizedLines = ['source_line,first_equivalent_line'];
   const examples: { line: number; supplied: number }[] = [];
   const lines = ['generated_id_line,first_supplied_id_line'];
   for (const row of parsed.generatedIdRows) {
     const group = byLine.get(row.line);
     if (!group) continue;
-    const match = first.get(canonicalJson(group));
+    const key = canonicalJson(group);
+    // Exact copies already point to the first row with those cells. Compare
+    // only the first occurrence of each distinct version to avoid double counting.
+    if (row.firstLine === undefined) {
+      const earlier = firstGenerated.get(key);
+      if (earlier === undefined) firstGenerated.set(key, row.line);
+      else {
+        const line = original(row.line);
+        const firstLine = original(earlier);
+        if (line === null || firstLine === null) throw new Error('Missing original CSV line');
+        if (normalizedExamples.length < 5) normalizedExamples.push({ line, firstLine });
+        normalizedLines.push(line + ',' + firstLine);
+      }
+    }
+    const match = first.get(key);
     if (match === undefined) continue;
     const line = original(row.line),
       supplied = original(match);
@@ -209,11 +227,17 @@ function matchingSuppliedIds(parsed: ParsedRows, original: (line: number) => num
     if (examples.length < 5) examples.push({ line, supplied });
     lines.push(line + ',' + supplied);
   }
-  if (lines.length === 1) return;
+  function pairs<T>(rows: string[], samples: T[]) {
+    if (rows.length === 1) return;
+    return {
+      count: rows.length - 1,
+      examples: samples,
+      file: new Blob([rows.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' }),
+    };
+  }
   return {
-    count: lines.length - 1,
-    examples,
-    file: new Blob([lines.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' }),
+    identified: pairs(lines, examples),
+    normalized: pairs(normalizedLines, normalizedExamples),
   };
 }
 
@@ -258,7 +282,7 @@ export function summarizeImportIssues(
       ? {
           generatedIds: {
             ...generatedIdReport(parsed.generatedIdRows, original),
-            identified: matchingSuppliedIds(parsed, original),
+            ...matchGeneratedRows(parsed, original),
           },
         }
       : {}),

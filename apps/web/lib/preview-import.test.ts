@@ -74,6 +74,56 @@ it('compares whole withdrawals to identified rows in either order, including fee
   expect(JSON.stringify(result)).not.toMatch(/private|different-fee|BTC/);
 });
 
+it('separates equivalent parsed withdrawals from identical cells and ID matches', async () => {
+  const item = '2025-01-01T00:00:00Z,withdrawal,BTC,1,BTC,0.000000000000000001,private-wallet,';
+  const variant = item.replace(',1,', ',1.00,');
+  const result = await check(
+    [
+      'timestamp,type,sent_asset,sent_quantity,fee_asset,fee_quantity,account,id',
+      item,
+      item.replace('0001,', '0002,'),
+      item.replace('private-wallet', 'another-wallet'),
+      variant,
+      variant,
+      item + 'private-id',
+      item.replace(',1,', ',1.00000000000000000001,'),
+      item.replace('BTC,0.000000000000000001,', ',,'),
+    ].join('\n'),
+  );
+  if (!result.ok || !result.generatedIds?.normalized) throw Error('expected normalized matches');
+  const { normalized, identified, examples } = result.generatedIds;
+  expect(normalized.examples).toEqual([{ line: 5, firstLine: 2 }]);
+  expect(await normalized.file.text()).toBe('source_line,first_equivalent_line\r\n5,2\r\n');
+  expect(examples).toEqual([{ line: 6, firstLine: 5 }]);
+  expect(identified?.count).toBe(3);
+  expect(result.events).toBe(15);
+  expect(result.repeats).toBe(0);
+  expect(render(result, 'en')).toContain('1 row has different cells');
+  expect(render(result, 'ja')).toContain('セルの内容は異なりますが、取引内容が一致する行は1件');
+  expect(JSON.stringify(result) + render(result, 'en')).not.toMatch(/private|another-wallet|BTC/);
+});
+
+it('shows only five equivalent pairs but exports every pair even without supplied IDs', async () => {
+  const result = await check(
+    [
+      'timestamp,type,received_asset,received_quantity',
+      ...Array.from(
+        { length: 7 },
+        (_, i) => '2025-01-01T00:00:00Z,deposit,ETH,1.' + '0'.repeat(i + 1),
+      ),
+    ].join('\n'),
+  );
+  if (!result.ok || !result.generatedIds?.normalized) throw Error('expected normalized matches');
+  const { normalized, identified, repeated } = result.generatedIds;
+  expect(normalized.count).toBe(6);
+  expect(normalized.examples).toHaveLength(5);
+  expect(await normalized.file.text()).toBe(
+    'source_line,first_equivalent_line\r\n3,2\r\n4,2\r\n5,2\r\n6,2\r\n7,2\r\n8,2\r\n',
+  );
+  expect(identified).toBeUndefined();
+  expect(repeated).toBe(0);
+});
+
 it('counts source rows separately from generated fees and repeated event IDs', async () => {
   const result = await check(csv);
   expect(result).toEqual({

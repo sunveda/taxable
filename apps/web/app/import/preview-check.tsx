@@ -227,6 +227,24 @@ export function GeneratedIdDetails({
           </ul>
         </>
       )}
+      {report.normalized && (
+        <>
+          <p>
+            <strong>{tr.normalizedRows(report.normalized.count)}</strong> {tr.normalizedHint}
+          </p>
+          <ul>
+            {report.normalized.examples.map(({ line, firstLine }) => (
+              <li key={line}>{tr.repeatPair(line, firstLine)}</li>
+            ))}
+          </ul>
+          <IssueDownload
+            lang={lang}
+            file={report.normalized.file}
+            filename="svdt-equivalent-rows.csv"
+            label={tr.normalizedDownload}
+          />
+        </>
+      )}
       {report.identified && (
         <>
           <p>
