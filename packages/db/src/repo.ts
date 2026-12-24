@@ -498,6 +498,7 @@ export async function overrideTargetExists(
 const TRANSFER_PREFIX = 'transfer:';
 
 export interface ImportRow {
+  sha256?: string;
   id: string;
   accountName: string;
   filename: string | null;
@@ -593,10 +594,16 @@ export async function getImportWarnings(
 }
 
 /** Newest first. */
-export async function listImports(tx: Tx, tenantId: string, userId: string): Promise<ImportRow[]> {
+export async function listImports(
+  tx: Tx,
+  tenantId: string,
+  userId: string,
+  includeChecksums = false,
+): Promise<ImportRow[]> {
   const rows = await tx
     .select({
       id: imports.id,
+      ...(includeChecksums && { sha256: imports.sha256 }),
       accountName: imports.accountName,
       filename: imports.filename,
       importerId: imports.importerId,

@@ -333,3 +333,74 @@ it('only emits approved field labels once per repeat, including for unexpected p
   expect(result.differences.every((d) => d.count === 1 && d.examples[0]?.line === null)).toBe(true);
   expect(JSON.stringify(result)).not.toMatch(/private-|secret|123/);
 });
+
+it('checks exact original bytes against history without returning private fields or fingerprints', async () => {
+  const original = '\uFEFF' + csv.replaceAll('\n', '\r\n');
+  const { createHash } = await import('node:crypto');
+  const sha256 = createHash('sha256').update(original).digest('hex');
+  const receipt = { accountName: 'private-wallet', importerId: 'svdt.canonical.v1', sha256 };
+  const history = [
+    { ...receipt, accountName: 'private-WALLET' },
+    { ...receipt, importerId: 'other' },
+    receipt,
+    { ...receipt, sha256: 'invalid' },
+    { accountName: 'a', importerId: 'b' },
+    receipt,
+    { ...receipt, sha256: '0'.repeat(64) },
+  ];
+  const options = { account: ' private-wallet ', importerId: '', history };
+  const result = await previewImport({ ...options, file: new File([original], 'renamed.csv') });
+  expect(result).toMatchObject({
+    ok: true,
+    fileMatches: { same: 2, other: 2, unchecked: 2, newestIndex: 2 },
+  });
+  const text = JSON.stringify(result);
+  expect(text).not.toContain(sha256);
+  expect(text).not.toContain('private-');
+  const html = renderToStaticMarkup(
+    createElement(PreviewResult, { result, lang: 'en', latestReceipt: 'match-2' }),
+  );
+  expect(html).toContain('2 with this account and format');
+  expect(html).toContain('receipts that could not be checked');
+  expect(html).toContain('/transactions?importId=match-2');
+  expect(html).not.toContain(sha256);
+  expect(render(result, 'ja')).toContain('同じ口座・形式で2件');
+  const changed = await previewImport({ ...options, file: file(csv) });
+  expect(changed).toMatchObject({
+    ok: true,
+    fileMatches: { same: 0, other: 0, unchecked: 2, newestIndex: null },
+  });
+  expect(render(changed, 'en')).not.toContain('No identical file');
+  for (const bytes of [original.slice(1), '\uFEFF' + csv]) {
+    const different = await previewImport({ ...options, file: file(bytes), history: [receipt] });
+    expect(render(different, 'en')).toContain('No identical file');
+  }
+  const other = await previewImport({
+    ...options,
+    file: file(original),
+    history: [{ ...receipt, accountName: 'other' }],
+  });
+  expect(other).toMatchObject({ ok: true, fileMatches: { same: 0, other: 1, newestIndex: null } });
+  expect(render(other, 'en')).not.toContain('/transactions?');
+});
+
+it('still parses CSVs when prior receipts or browser hashing are unavailable', async () => {
+  const options = { account: 'a', importerId: '', file: file(csv) };
+  const missing = await previewImport({ ...options, history: null });
+  expect(missing).toMatchObject({ ok: true, fileMatches: null, events: 4 });
+  expect(render(missing, 'en')).toContain('Previous files could not be checked');
+  vi.stubGlobal('crypto', undefined);
+  try {
+    const result = await previewImport({
+      ...options,
+      history: [{ importerId: 'b', accountName: 'a', sha256: 'a'.repeat(64) }],
+    });
+    expect(result).toMatchObject({ ok: true, fileMatches: null, events: 4 });
+    expect(render(result, 'ja')).toContain('以前のファイルと照合できませんでした');
+    expect(render(await previewImport({ ...options, history: [] }), 'en')).toContain(
+      'No identical file',
+    );
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

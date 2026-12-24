@@ -12,7 +12,52 @@ import {
 import { canonicalJson } from '@svdt/tax-engine/report-provenance';
 import { importAccount, maxImportBytes } from './upload-limits';
 
+export interface PreviousFile {
+  accountName: string;
+  importerId: string;
+  sha256?: string;
+}
+
+interface FileMatches {
+  same: number;
+  other: number;
+  unchecked: number;
+  newestIndex: number | null;
+}
+
+// Compare original bytes, before decoding. Never send the new file or its digest
+// outside the worker. The page resolves the index against the same snapshot.
+async function compareFile(
+  bytes: ArrayBuffer,
+  history: readonly PreviousFile[] | null,
+  account: string,
+  format: string,
+): Promise<FileMatches | null> {
+  if (!history) return null;
+  const result: FileMatches = { same: 0, other: 0, unchecked: 0, newestIndex: null };
+  if (!history.length) return result;
+  try {
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    const sha256 = Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
+    for (const [index, row] of history.entries()) {
+      if (typeof row.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(row.sha256)) {
+        result.unchecked++;
+      } else if (row.sha256 === sha256) {
+        if (row.accountName === account && row.importerId === format) {
+          result.same++;
+          result.newestIndex ??= index;
+        } else result.other++;
+      }
+    }
+    return result;
+  } catch {
+    // Some browsers can parse local files without providing Web Crypto.
+    return null;
+  }
+}
+
 export interface PreviewInput {
+  history?: readonly PreviousFile[] | null;
   file: File | null;
   account: string;
   importerId: string;
@@ -201,6 +246,7 @@ export type CsvPreview =
     }
   | {
       ok: true;
+      fileMatches?: FileMatches | null;
       name: string;
       verified: boolean;
       encoding: string;
@@ -221,16 +267,21 @@ export async function previewImport({
   file,
   account,
   importerId,
+  history,
 }: PreviewInput): Promise<CsvPreview> {
   if (!file?.size) return { ok: false, error: 'noFile' };
   const accountId = account.trim();
   if (!importAccount.test(accountId)) return { ok: false, error: 'badAccount' };
   if (file.size > maxImportBytes) return { ok: false, error: 'tooLarge' };
   try {
-    const { text, encoding } = decodeText(new Uint8Array(await file.arrayBuffer()));
+    const bytes = await file.arrayBuffer();
+    const { text, encoding } = decodeText(new Uint8Array(bytes));
     const parsed = importCsv(text, { accountId, ...(importerId ? { importerId } : {}) });
     return {
       ok: true,
+      ...(history !== undefined && {
+        fileMatches: await compareFile(bytes, history, accountId, parsed.importer.id),
+      }),
       name: parsed.importer.name,
       verified: parsed.importer.format.status === 'verified',
       encoding,

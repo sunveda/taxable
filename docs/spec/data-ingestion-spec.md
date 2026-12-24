@@ -38,7 +38,11 @@ Each warning type has its own CSV download in the preview. It includes all occur
 
 **Download all warnings and repeats (CSV)** saves `svdt-csv-issues.csv` locally. The file lists every parser warning in parser order, followed by every repeated candidate in processing order. The `issue` column holds the warning code or `repeated_id`. The `source_line` column identifies the physical record start, and `first_id_line` points to the first occurrence for a repeated ID. A grouped candidate uses its first referenced line. File-level warnings and unavailable positions leave the line blank. Multiple issues can share a line. No account names, transaction IDs, raw cells or warning messages are exported.
 
-**Import** sends the file and parses it again. Only that step checks existing ledger entries and determines how many transactions are saved.
+The browser also compares the SHA-256 checksum of the original bytes with the receipt history loaded on the writable page. Renaming the file keeps the match. Changing a line ending, byte order mark or encoding can change it. The result separates matches for the selected account and detected format from matches under other settings. The link opens current transactions from the newest matching receipt for this account and format. A later correction can leave that selection empty.
+
+The preview reports incomplete history when an earlier receipt lacks a usable checksum. If the browser cannot compute a checksum or history could not load, file parsing still works. Reload to include uploads made since the page opened. A match does not prove that rows were saved or remain current. A different file can still repeat transactions. **Import** sends the file and parses it again. Only that step checks existing ledger entries and determines how many transactions are saved.
+
+The authenticated imports endpoint returns original byte checksums only with `includeChecksums=true`. These values stay out of the history download, ledger archive and warning files. The public demo does not request them.
 
 ### Downloading import history
 

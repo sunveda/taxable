@@ -1,11 +1,23 @@
 'use client';
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useFormStatus } from 'react-dom';
-import type { CsvPreview, PreviewInput } from '../../lib/preview-import';
+import type { CsvPreview, PreviewInput, PreviousFile } from '../../lib/preview-import';
 import { t, type Lang } from '../../lib/i18n';
 import { downloadFile } from '../../lib/download-json';
 
-export function PreviewCheck({ lang, onUnrecognized }: { lang: Lang; onUnrecognized: () => void }) {
+export type PreviewHistory = readonly (PreviousFile & { id: string })[] | null;
+
+export function PreviewCheck({
+  lang,
+  onUnrecognized,
+  history,
+}: {
+  lang: Lang;
+  onUnrecognized: () => void;
+  history: PreviewHistory;
+}) {
+  const [latestReceipt, setLatestReceipt] = useState<string>();
   const tr = t(lang).importPage;
   const [result, setResult] = useState<CsvPreview | 'checking'>();
   const active = useRef<Worker | null>(null);
@@ -23,6 +35,7 @@ export function PreviewCheck({ lang, onUnrecognized }: { lang: Lang; onUnrecogni
     const file = data.get('file');
     const input: PreviewInput = {
       file: file instanceof File ? file : null,
+      history: history?.map(({ id: _id, ...previous }) => previous) ?? null,
       account: String(data.get('account') ?? ''),
       importerId: String(data.get('importerId') ?? ''),
     };
@@ -36,6 +49,8 @@ export function PreviewCheck({ lang, onUnrecognized }: { lang: Lang; onUnrecogni
         if (active.current !== worker) return;
         worker.terminate();
         active.current = null;
+        const index = response.ok ? response.fileMatches?.newestIndex : null;
+        setLatestReceipt(index != null ? history?.[index]?.id : undefined);
         setResult(response);
         if (!response.ok && response.error === 'unknownFormat' && !response.selected)
           onUnrecognized();
@@ -73,14 +88,22 @@ export function PreviewCheck({ lang, onUnrecognized }: { lang: Lang; onUnrecogni
         {result === 'checking' ? (
           tr.checking
         ) : result ? (
-          <PreviewResult result={result} lang={lang} />
+          <PreviewResult result={result} lang={lang} latestReceipt={latestReceipt} />
         ) : null}
       </div>
     </>
   );
 }
 
-export function PreviewResult({ result, lang }: { result: CsvPreview; lang: Lang }) {
+export function PreviewResult({
+  result,
+  lang,
+  latestReceipt,
+}: {
+  result: CsvPreview;
+  lang: Lang;
+  latestReceipt?: string | undefined;
+}) {
   const tr = t(lang).importPage;
   if (!result.ok)
     return (
@@ -92,9 +115,41 @@ export function PreviewResult({ result, lang }: { result: CsvPreview; lang: Lang
         {result.matches?.join(' / ')}
       </p>
     );
+  const matches = result.fileMatches;
   return (
     <section className="card">
       <h2>{tr.checkTitle}</h2>
+      {matches === null ? (
+        <p className="notice warn small">{tr.fileCheckUnavailable}</p>
+      ) : (
+        matches && (
+          <div
+            className={
+              matches.same || matches.other || matches.unchecked ? 'notice warn' : 'muted small'
+            }
+          >
+            {matches.same || matches.other ? (
+              <>
+                <strong>{tr.previousFile(matches.same, matches.other)}</strong>
+                <p>{tr.reimportNote}</p>
+                {matches.same > 0 && latestReceipt && (
+                  <Link
+                    prefetch={false}
+                    target="_blank"
+                    rel="noopener"
+                    href={{ pathname: '/transactions', query: { importId: latestReceipt } }}
+                  >
+                    {tr.previousFileLink}
+                  </Link>
+                )}
+              </>
+            ) : (
+              matches.unchecked === 0 && tr.noFileMatch
+            )}
+            {matches.unchecked > 0 && <p>{tr.uncheckedFiles(matches.unchecked)}</p>}
+          </div>
+        )
+      )}
       <p>
         <strong>{result.name}</strong> · {result.encoding === 'utf-8' ? 'UTF-8' : 'Shift_JIS'}
       </p>

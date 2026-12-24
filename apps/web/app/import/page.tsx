@@ -17,7 +17,7 @@ export default async function ImportPage() {
   const session = await getSession();
   const tr = t(session.lang).importPage;
   const backend = getBackend();
-  const imports = await backend.listImports(session.userId).catch(() => null);
+  const imports = await backend.listImports(session.userId, !backend.readOnly).catch(() => null);
   // Formats for this country's users first.
   const formats = [...csvImporters]
     .sort(
@@ -45,7 +45,21 @@ export default async function ImportPage() {
       </div>
       {!backend.readOnly && (
         <section className="card">
-          <ImportForm lang={session.lang} formats={formats} accounts={accounts} />
+          <ImportForm
+            lang={session.lang}
+            formats={formats}
+            accounts={accounts}
+            history={
+              imports
+                ?.filter(({ id }) => backend.mode !== 'demo' || id !== 'demo-import')
+                .map(({ id, accountName, importerId, sha256 }) => ({
+                  id,
+                  accountName,
+                  importerId,
+                  ...(sha256 && { sha256 }),
+                })) ?? null
+            }
+          />
         </section>
       )}
       <section className="card">

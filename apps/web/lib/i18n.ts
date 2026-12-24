@@ -159,6 +159,19 @@ const ja = {
     clearCheck: '確認結果を閉じる',
     localCheck: '確認はこのブラウザ内で行います。「取り込む」を押すまでファイルは送信されません。',
     checkTitle: 'ファイルの確認結果（未保存）',
+    previousFile: (same: number, other: number) =>
+      '同じ内容のファイルを取り込んだ履歴があります。同じ口座・形式で' +
+      same +
+      '件、別の口座または形式で' +
+      other +
+      '件です。',
+    reimportNote:
+      '以前の取り込みで保存された取引を確認してください。再取り込みで取引が上書きされることがあります。',
+    previousFileLink: '同じ口座・形式で一致した最新の取り込みの現在の取引を見る（新しいタブ）',
+    noFileMatch:
+      '読み込んだ履歴にバイト単位で一致するファイルはありません。取引が重複する場合はあります。',
+    uncheckedFiles: (count: number) => '照合できなかった履歴が' + count + '件あります。',
+    fileCheckUnavailable: '以前のファイルと照合できませんでした。このCSVの確認結果を表示します。',
     checkErrors: {
       unclosedQuote: '閉じていない引用符を修正して、もう一度確認してください。',
       duplicateColumn: '重複している列名を修正して、もう一度確認してください。',
@@ -793,6 +806,20 @@ const en: Dict = {
     clearCheck: 'Dismiss check',
     localCheck: 'This check runs in your browser. Only Import sends the file to the server.',
     checkTitle: 'File check · nothing saved',
+    previousFile: (same: number, other: number) =>
+      'Identical file in loaded history · ' +
+      same +
+      ' with this account and format · ' +
+      other +
+      ' with another account or format',
+    reimportNote:
+      'Check which transactions were saved. Importing again may replace existing transactions.',
+    previousFileLink:
+      'View current transactions from the latest match for this account and format (new tab)',
+    noFileMatch: 'No identical file in the loaded history. Transactions may still overlap.',
+    uncheckedFiles: (count: number) => 'Earlier receipts that could not be checked · ' + count,
+    fileCheckUnavailable:
+      'Previous files could not be checked. The CSV preview is still available.',
     checkErrors: {
       unclosedQuote: 'Close the quoted field and check the file again.',
       duplicateColumn: 'Fix the duplicate column name and check the file again.',

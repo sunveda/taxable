@@ -78,7 +78,7 @@ export interface Backend {
     limit: number,
     code?: WarningCode,
   ): Promise<ImportWarningPage>;
-  listImports(userId: string): Promise<ImportSummary[]>;
+  listImports(userId: string, includeChecksums?: boolean): Promise<ImportSummary[]>;
   listEvents(
     userId: string,
     opts: {
@@ -269,8 +269,10 @@ function httpBackend(base: string, key: string): Backend {
       if (code) query.set('code', code);
       return call('GET', `${u(userId)}/imports/${encodeURIComponent(importId)}/warnings?${query}`);
     },
-    listImports: async (userId) =>
-      (await call<{ data: ImportSummary[] }>('GET', `${u(userId)}/imports`)).data,
+    listImports: async (userId, includeChecksums = false) => {
+      const suffix = includeChecksums ? '?includeChecksums=true' : '';
+      return (await call<{ data: ImportSummary[] }>('GET', u(userId) + '/imports' + suffix)).data;
+    },
     listEvents: async (
       userId,
       {
