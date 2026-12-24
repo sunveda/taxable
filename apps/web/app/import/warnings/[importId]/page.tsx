@@ -83,7 +83,7 @@ export default async function SavedWarnings({
   const path = `/import/warnings/${encodeURIComponent(importId)}`;
   const href = (n: number) =>
     path + '?' + new URLSearchParams({ page: String(n), ...(code ? { code } : {}) });
-  const confirmed = !code || result.code === code;
+  const confirmed = result.code === code;
   const last = Math.max(1, Math.ceil(result.total / WARNINGS_PER_PAGE));
   if (confirmed && page > last) redirect(href(last));
   return (
@@ -105,13 +105,26 @@ export default async function SavedWarnings({
           <button type="submit">{tr.applyWarningFilter}</button>
         </Form>
         {confirmed && (
-          <DownloadWarningPage
-            importId={importId}
-            page={page}
-            pageSize={WARNINGS_PER_PAGE}
-            result={result}
-            label={tr.downloadWarningPage}
-          />
+          <>
+            <div className="row" style={{ marginTop: 16, marginBottom: 8 }}>
+              <DownloadWarningPage
+                importId={importId}
+                page={page}
+                pageSize={WARNINGS_PER_PAGE}
+                result={result}
+                label={tr.downloadWarningPage}
+              />
+              <a
+                className="button secondary receipt-download"
+                style={{ textAlign: 'center' }}
+                download
+                href={path + '/export' + (code ? '?' + new URLSearchParams({ code }) : '')}
+              >
+                {tr.downloadWarningCsv}
+              </a>
+            </div>
+            <p className="muted small">{tr.warningCsvDetails}</p>
+          </>
         )}
         {!confirmed ? (
           <p className="notice error" role="alert">

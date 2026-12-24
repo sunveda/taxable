@@ -30,7 +30,7 @@ export function DownloadWarningPage({
     });
   }
   return (
-    <button type="button" onClick={download}>
+    <button className="secondary receipt-download" type="button" onClick={download}>
       {label}
     </button>
   );

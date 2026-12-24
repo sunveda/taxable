@@ -772,6 +772,42 @@ describe('saved import warnings', () => {
     );
   });
 
+  it('exports every matching warning without ledger or receipt details', async () => {
+    const owner = await newUser();
+    const other = await newUser();
+    const rows = Array.from({ length: 105 }, (_, i) => `bad-${i},trade,USD,1,BTC,1,,,private-${i}`);
+    rows.splice(1, 0, '2025-06-01T10:00:00Z,mystery,USD,1,BTC,1,,,other');
+    const receipt = ImportSchema.parse(
+      await (await importCsv(owner, [CSV.split('\n')[0], ...rows].join('\n'))).json(),
+    );
+    const path = (user: string) => `/v1/users/${user}/imports/${receipt.importId}/warnings.csv`;
+    const res = await call('GET', path(owner) + '?code=invalid_timestamp');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('private, no-store');
+    expect(res.headers.get('content-type')).toContain('text/csv');
+    expect(res.headers.get('x-svdt-warning-code')).toBe('invalid_timestamp');
+    const header = 'issue,source_line\r\n';
+    const invalid = rows.flatMap((row, i) =>
+      row.startsWith('bad-') ? [`invalid_timestamp,${i + 2}\r\n`] : [],
+    );
+    expect(await res.text()).toBe(header + invalid.join(''));
+    const all = await call('GET', path(owner));
+    expect(all.headers.get('x-svdt-warning-code')).toBe('all');
+    expect(await all.text()).toBe(
+      header + invalid[0] + 'unknown_type,3\r\n' + invalid.slice(1).join(''),
+    );
+    expect(await (await call('GET', path(owner) + '?code=assumption')).text()).toBe(header);
+    for (const query of [
+      '?code=other',
+      '?code=',
+      '?code=assumption&code=unknown_type',
+      '?offset=50',
+    ])
+      expect((await call('GET', path(owner) + query)).status).toBe(400);
+    expect((await call('GET', path(other))).status).toBe(404);
+    expect((await call('GET', path(owner), { key: keyB })).status).toBe(404);
+  });
+
   it('returns original rows in bounded pages and scopes details to the owner', async () => {
     const userId = await newUser();
     const other = await newUser();

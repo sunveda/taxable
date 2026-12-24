@@ -70,6 +70,7 @@ export interface Backend {
     filters?: LedgerEventFilters,
   ): Promise<Response>;
   getLedgerSummary(userId: string): Promise<{ eventCount: number; sourceAccountCount: number }>;
+  exportImportWarnings(userId: string, importId: string, code?: WarningCode): Promise<Response>;
   getImportWarnings(
     userId: string,
     importId: string,
@@ -244,6 +245,21 @@ function httpBackend(base: string, key: string): Backend {
       return call('POST', `${u(userId)}/imports?${q}`, { bytes: content, type: 'text/csv' });
     },
     getLedgerSummary: (userId) => call('GET', `${u(userId)}/ledger-summary`),
+    exportImportWarnings: async (userId, importId, code) => {
+      const query = code ? '?' + new URLSearchParams({ code }) : '';
+      const file = await request(
+        'GET',
+        `${u(userId)}/imports/${encodeURIComponent(importId)}/warnings.csv${query}`,
+      );
+      if (
+        file.headers.get('X-Svdt-Warning-Code') !== (code ?? 'all') ||
+        file.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() !== 'text/csv'
+      ) {
+        void file.body?.cancel().catch(() => {});
+        throw new ApiError(502, 'unsupported_filter', 'Unconfirmed warning export');
+      }
+      return file;
+    },
     getImportWarnings: (userId, importId, offset, limit, code) => {
       const query = new URLSearchParams({ offset: String(offset), limit: String(limit) });
       if (code) query.set('code', code);

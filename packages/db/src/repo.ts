@@ -511,6 +511,28 @@ export interface ImportRow {
 const warningArray = sql`case when jsonb_typeof(${imports.warnings}) = 'array' then ${imports.warnings} else '[]'::jsonb end`;
 const warningCount = sql<number>`jsonb_array_length(${warningArray})`;
 
+/** Project only the two export columns in one read. No source file or event lookup. */
+export async function getImportWarningLines(
+  tx: Tx,
+  tenantId: string,
+  userId: string,
+  importId: string,
+) {
+  const [row] = await tx
+    .select({
+      lines: sql<{ code: string; line: number | null }[]>`to_jsonb(array(
+     select jsonb_build_object('code', item->'code', 'line', item->'line')
+     from jsonb_array_elements(${warningArray}) with ordinality as w(item, position)
+     order by position
+   ))`,
+    })
+    .from(imports)
+    .where(
+      and(eq(imports.tenantId, tenantId), eq(imports.userId, userId), eq(imports.id, importId)),
+    );
+  return row?.lines;
+}
+
 export async function getImportWarnings(
   tx: Tx,
   tenantId: string,

@@ -315,3 +315,36 @@ it.each([
     expect((await read()).data.find((w) => w.line === 3)).not.toHaveProperty('previousEventIds');
   },
 );
+
+it('exports lines across saved demo pages and excludes private details', async () => {
+  const user = 'saved-warning-export';
+  const rows = Array.from({ length: 55 }, (_, i) => `${i},btc,買,1,20,2025/02/01 12:00:00`);
+  rows.push('700,btc,予約,1,20,2025/02/01 12:00:00');
+  const { importId } = await demoBackend.importCsv(user, {
+    account: 'personal',
+    filename: 'private.csv',
+    content: new TextEncoder().encode(
+      ['注文ID,通貨,売/買,数量,指値価格,売買日時', ...rows].join('\n'),
+    ),
+  });
+  const all = await demoBackend.exportImportWarnings(user, importId);
+  const header = 'issue,source_line\r\n';
+  const last = 'unsupported_type,57\r\n';
+  expect(await all.text()).toBe(
+    header +
+      rows
+        .slice(0, -1)
+        .map((_, i) => `assumption,${i + 2}\r\n`)
+        .join('') +
+      last,
+  );
+  expect(
+    await (await demoBackend.exportImportWarnings(user, importId, 'unsupported_type')).text(),
+  ).toBe(header + last);
+  expect(
+    await (await demoBackend.exportImportWarnings(user, importId, 'invalid_timestamp')).text(),
+  ).toBe(header);
+  await expect(demoBackend.exportImportWarnings('other', importId)).rejects.toMatchObject({
+    status: 404,
+  });
+});

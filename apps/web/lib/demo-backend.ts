@@ -2,6 +2,7 @@ import { isPublicDemo } from './public-demo';
 import { validLedgerPeriod, matchesLedgerFilters } from '@svdt/domain';
 import { hash, randomUUID } from 'node:crypto';
 import {
+  savedWarningCsv,
   compareWarningLines,
   importCsv as parseCsv,
   generatedWithdrawalFees,
@@ -160,6 +161,14 @@ const sampleMeta = {
   createdAt: '2026-01-01T00:00:00Z',
 };
 const sampleStatement: Statement = { ...sampleMeta, lines: parseBrokerStatement(sampleCsv, 2025) };
+
+function warningReceipt(s: Store, importId: string) {
+  const record = s.imports.find((item) => item.id === importId);
+  if (!record) throw new ApiError(404, 'not_found', 'Import not found');
+  if (!record.warnings && record.warningCount > 0)
+    throw new ApiError(503, 'unavailable', 'Saved warning details are unavailable.');
+  return record;
+}
 
 export const demoBackend: Backend = {
   mode: 'demo',
@@ -341,12 +350,16 @@ export const demoBackend: Backend = {
     return { eventCount: events.size, sourceAccountCount: accounts.size };
   },
 
+  async exportImportWarnings(userId, importId, code) {
+    const record = warningReceipt(store(userId), importId);
+    return new Response(savedWarningCsv(record.warnings ?? [], code), {
+      headers: { 'Content-Type': 'text/csv; charset=utf-8' },
+    });
+  },
+
   async getImportWarnings(userId, importId, offset, limit, code) {
     const s = store(userId);
-    const record = s.imports.find((item) => item.id === importId);
-    if (!record) throw new ApiError(404, 'not_found', 'Import not found');
-    if (!record.warnings && record.warningCount > 0)
-      throw new ApiError(503, 'unavailable', 'Saved warning details are unavailable.');
+    const record = warningReceipt(s, importId);
     const all = record.warnings ?? [];
     const warnings = (code ? all.filter((warning) => warning.code === code) : [...all]).sort(
       compareWarningLines,
