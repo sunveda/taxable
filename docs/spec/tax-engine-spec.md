@@ -202,6 +202,10 @@ A transaction detail links to its issues in the selected calculation year and it
 
 `CalculationInput.overrides` is the override layer: `{ id, eventId, createdAt, author, note?, action }`, append-only. Amounts are in the report currency.
 
+Engine 0.12.0 keeps the original `action.currency` (USD or JPY) on monetary corrections. The web app supplies it for unit prices, deposit basis and explicit withdrawal proceeds, including zero. Suggested unit prices carry the currency of the proposed amount even when the source is an exchange rate. An amount in a different currency is excluded before choosing the latest correction for that report. History shows its original currency and `not_applicable` with reason `currency_mismatch`. No conversion occurs. The mismatch alone does not create an invalid-correction issue. Missing prices, missing basis and unresolved withdrawals still appear when applicable. An undo applies to its original correction in both reports.
+
+Existing entries and older API submissions without a currency keep the prior interpretation in the current report currency. Their original currency cannot be inferred. Deploy the API before the web app so the field survives validation.
+
 | Action | Applies to | Effect |
 |---|---|---|
 | `set_unit_price { asset, unitPrice }` | any event holding that asset | Values every amount of that asset in the event (incl. fees). Resolves `missing_price`. |
@@ -211,7 +215,7 @@ A transaction detail links to its issues in the selected calculation year and it
 | `revoke { overrideId }` | same event as the target | Withdraws an earlier override. |
 
 - The Fix queue displays the latest permitted acquisition day in the report time zone. A missing acquisition date with known basis requires a date. When entering missing basis, the date stays optional. Before saving a dated correction, the web action reads the exact original deposit in the current ledger. It rejects dates after receipt and keeps a same-day acquisition no later than the receipt instant. An unavailable or mismatched lookup prevents the write. The engine still checks the event at calculation time.
-- Manual unit prices, cost basis and withdrawal proceeds accept non-negative decimals. An optional dollar or yen symbol may appear at either end. Commas or spaces may separate groups of three digits in the integer part. The form flags malformed amounts before recording a correction. Blank withdrawal proceeds remain unspecified, while an explicit zero is recorded.
+- Manual unit prices, cost basis and withdrawal proceeds accept non-negative decimals. An optional matching dollar or yen symbol may appear at either end. The form rejects a different symbol or a currency changed in another tab before saving an amount. Commas or spaces may separate groups of three digits in the integer part. The form flags malformed amounts before recording a correction. Blank withdrawal proceeds remain unspecified, while an explicit zero is recorded.
 - In the web fix queue, a user can attach an optional note when applying a suggestion, entering a manual correction, or undoing a correction. Each note stays with its own history entry and appears in the full JSON ledger export.
 - The Fix queue links each applied undo to the withdrawn correction and back, using the exact correction IDs and transaction ID. The current calculation must confirm both outcomes. An undo that appears only in a newer history read suppresses duplicate undo actions while it awaits calculation. Following a link keeps the current filters and does not submit a correction.
 - **Latest active override wins** per target (event + action type, + asset for prices), ordered by `createdAt`; when timestamps tie, by position in the input list (the API passes insertion order). Earlier ones are `superseded`.

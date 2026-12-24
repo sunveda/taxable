@@ -151,6 +151,7 @@ function IssueItem({
         ) : issue.suggestedResolution && suggestion ? (
           <CorrectionForm lang={lang} submitLabel={tr.fixes.apply} className="suggestion">
             {suggestionDetails}
+            <input type="hidden" name="reportCurrency" value={currency} />
             <input
               type="hidden"
               name="eventId"
@@ -226,7 +227,12 @@ function ManualFix({
   timeZone: string;
 }) {
   const tr = t(lang);
-  const hidden = <input type="hidden" name="eventId" value={eventId} />;
+  const hidden = (
+    <>
+      <input type="hidden" name="eventId" value={eventId} />
+      <input type="hidden" name="reportCurrency" value={currency} />
+    </>
+  );
   switch (issue.kind) {
     case 'missing_price':
       return (

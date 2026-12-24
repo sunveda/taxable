@@ -189,7 +189,12 @@ function missingPrice(
           suggestedResolution: {
             override: {
               eventId,
-              action: { type: 'set_unit_price', asset: amount.asset, unitPrice },
+              action: {
+                type: 'set_unit_price',
+                asset: amount.asset,
+                unitPrice,
+                currency: ctx.reportingCurrency,
+              },
             },
             referenceQuote: reportQuote(detail.quote),
             confidence: priceConfidence(detail.ageMs),

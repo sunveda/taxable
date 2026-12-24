@@ -6,6 +6,13 @@ export type Lang = 'ja' | 'en';
 
 const correctionReasons = new Map<string, Record<Lang, string>>([
   [
+    'currency_mismatch',
+    {
+      en: 'This amount belongs to a different reporting currency. It was excluded without conversion.',
+      ja: 'この金額は別の計算通貨で入力されたため、換算せずに除外しました。',
+    },
+  ],
+  [
     'report_currency_has_no_price',
     {
       en: 'The reporting currency already has a unit price of 1.',
@@ -582,6 +589,10 @@ const ja = {
     acquiredAt: '取得日（任意）',
     acquiredAtRequired: '取得日（必須）',
     receivedOn: (day: string, zone: string) => `受取日 ${day}（${zone}）以前`,
+    currencyChanged:
+      '計算通貨が変更されています。最新の要確認画面で通貨を確認し、入力し直してください。',
+    wrongCurrency:
+      '金額の通貨記号が計算通貨と一致しません。表示された通貨で金額を入力してください。',
     acquiredAfterReceipt: '取得日には受取日以前の日付を入力してください。',
     receiptUnavailable: '受取日を確認できなかったため、保存していません。もう一度お試しください。',
     proceeds: '売却・支払額（任意）',
@@ -617,7 +628,8 @@ const ja = {
     noOverrides: 'まだ修正はありません。',
     empty: '要確認の項目はありません。',
     undo: '取り消す',
-    action(a: OverrideAction, currency: string, timeZone: string): string {
+    action(a: OverrideAction, reportCurrency: string, timeZone: string): string {
+      const currency = a.type === 'revoke' ? reportCurrency : (a.currency ?? reportCurrency);
       switch (a.type) {
         case 'set_unit_price':
           return `${a.asset} の単価を ${a.unitPrice} ${currency} に設定`;
@@ -1414,6 +1426,10 @@ const en: Dict = {
     acquiredAt: 'Acquired on (optional)',
     acquiredAtRequired: 'Acquired on (required)',
     receivedOn: (day: string, zone: string) => `On or before ${day} (${zone})`,
+    currencyChanged:
+      'The reporting currency changed. Reopen the queue and check the currency before entering the amount again.',
+    wrongCurrency:
+      'The currency symbol does not match the report. Enter the amount in the currency shown.',
     acquiredAfterReceipt: 'Choose the day you received the deposit or an earlier date.',
     receiptUnavailable: 'Could not check the receipt date. Nothing was saved. Please try again.',
     proceeds: 'Proceeds (optional)',
@@ -1448,7 +1464,8 @@ const en: Dict = {
     noOverrides: 'No corrections yet.',
     empty: 'Nothing to fix.',
     undo: 'Undo',
-    action(a: OverrideAction, currency: string, timeZone: string): string {
+    action(a: OverrideAction, reportCurrency: string, timeZone: string): string {
+      const currency = a.type === 'revoke' ? reportCurrency : (a.currency ?? reportCurrency);
       switch (a.type) {
         case 'set_unit_price':
           return `Set ${a.asset} price to ${a.unitPrice} ${currency}`;

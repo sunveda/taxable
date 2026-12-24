@@ -4114,3 +4114,29 @@ describe('saved calculation history', () => {
     expect((await call('GET', path + '/' + id)).status).toBe(404);
   });
 });
+
+describe('correction amounts across reporting currencies', () => {
+  it('preserves a quoted currency in ledger history and excludes it from other reports', async () => {
+    const user = await newUser();
+    await importCsv(user);
+    const root = '/v1/users/' + user;
+    const eventId = 'canonical:coinbase:t3';
+    const action = { type: 'classify_withdrawal', as: 'spent', proceeds: '1000', currency: 'JPY' };
+    const send = (currency: unknown) =>
+      call('POST', root + '/overrides', { json: { eventId, action: { ...action, currency } } });
+    for (const currency of ['eur', 'EUR', '', null])
+      expect((await send(currency)).status).toBe(400);
+    const saved = await send('JPY');
+    expect(saved.status).toBe(201);
+    expect(await saved.json()).toMatchObject({ action });
+    const us = await calculate(user);
+    expect(us.overrides).toMatchObject([{ status: 'not_applicable', reason: 'currency_mismatch' }]);
+    expect(us.issues.map((i) => i.kind)).toContain('unmatched_withdrawal');
+    const jp = await call('POST', root + '/calculations', {
+      json: { jurisdiction: 'jp', taxYear: 2025 },
+    });
+    expect(await jp.json()).toMatchObject({ overrides: [{ status: 'applied' }] });
+    const ledger = await call('GET', root + '/ledger-export?format=json');
+    expect(await ledger.json()).toMatchObject({ overrides: [{ action }] });
+  });
+});

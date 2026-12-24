@@ -86,6 +86,17 @@ export function resolveOverrides(
       set(o, 'revoked');
       continue;
     }
+    // A correction entered in another currency must never occupy this report's
+    // slot. Resolve revocations first so a withdrawn correction stays withdrawn.
+    const action = o.action;
+    if (
+      action.type !== 'revoke' &&
+      action.currency !== undefined &&
+      action.currency !== reportingCurrency
+    ) {
+      set(o, 'not_applicable', 'currency_mismatch');
+      continue;
+    }
     const slot = slotOf(o);
     const prev = winners.get(slot);
     if (prev) set(prev, 'superseded');
@@ -167,7 +178,8 @@ function checkOverride(
   const a = o.action;
   switch (a.type) {
     case 'set_unit_price':
-      if (a.asset === fiatAsset(reportingCurrency)) return 'report_currency_has_no_price';
+      if (a.asset === fiatAsset(a.currency ?? reportingCurrency))
+        return 'report_currency_has_no_price';
       if (!amountsOf(event).some((x) => x.asset === a.asset)) return 'asset_not_in_event';
       return nonNegative(a.unitPrice) ? null : 'invalid_amount';
     case 'set_cost_basis':

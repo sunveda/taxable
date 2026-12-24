@@ -135,6 +135,8 @@ type CorrectionError =
   | 'readOnly'
   | 'invalidCorrection'
   | 'invalidAmount'
+  | 'currencyChanged'
+  | 'wrongCurrency'
   | 'invalidNote'
   | 'targetUnavailable'
   | 'acquiredAfterReceipt'
@@ -151,6 +153,28 @@ export async function addOverride(
   const action = parseAction(form);
   if (!eventId || !action) return 'invalidCorrection';
   if (action === 'invalidAmount') return action;
+  if (
+    action.type === 'set_unit_price' ||
+    action.type === 'set_cost_basis' ||
+    (action.type === 'classify_withdrawal' && action.proceeds !== undefined)
+  ) {
+    // Never reinterpret a form left open while the report changed in another tab.
+    const currency = getRulePack(session.jurisdiction).reportingCurrency;
+    if (
+      form.get('reportCurrency') !== currency ||
+      (form.has('currency') && form.get('currency') !== currency)
+    )
+      return 'currencyChanged';
+    const field =
+      action.type === 'set_unit_price'
+        ? 'unitPrice'
+        : action.type === 'set_cost_basis'
+          ? 'costBasis'
+          : 'proceeds';
+    const raw = String(form.get(field));
+    if (currency === 'USD' ? /[¥￥]/u.test(raw) : raw.includes('$')) return 'wrongCurrency';
+    action.currency = currency;
+  }
   const rawNote = form.get('note');
   if (rawNote !== null && typeof rawNote !== 'string') return 'invalidNote';
   const note = rawNote?.replace(/\r\n?/g, '\n').trim();

@@ -73,6 +73,7 @@ describe('suggested resolutions', () => {
       type: 'set_unit_price',
       asset: 'XYZ',
       unitPrice: '25',
+      currency: 'USD',
     });
     expect(proposal.referenceQuote).toEqual(fx);
     expect(proposal.message).toContain('25 USD per XYZ, derived from the nearest exchange rate');
@@ -285,4 +286,82 @@ describe('overrides that cannot apply', () => {
     };
     expect(JSON.stringify(calculate(input))).toBe(JSON.stringify(calculate(input)));
   });
+});
+
+describe('currency of saved corrections', () => {
+  it('prevents a later yen price from replacing a dollar price in a US calculation', () => {
+    const usdPrice = override(airdrop.id, {
+      type: 'set_unit_price',
+      asset: 'XYZ',
+      unitPrice: '5',
+      currency: 'USD',
+    });
+    const jpyPrice = override(airdrop.id, {
+      type: 'set_unit_price',
+      asset: 'XYZ',
+      unitPrice: '750',
+      currency: 'JPY',
+    });
+    const input = { events: [airdrop], overrides: [usdPrice, jpyPrice] };
+    const usResult = run(input);
+    expect(s(usResult.income[0]!.value)).toBe('500');
+    expect(usResult.overrides).toMatchObject([
+      { status: 'applied' },
+      { status: 'not_applicable', reason: 'currency_mismatch' },
+    ]);
+    const jpResult = run({ ...input, rulePack: jp });
+    expect(s(jpResult.income[0]!.value)).toBe('75000');
+    expect(jpResult.overrides).toMatchObject([
+      { status: 'not_applicable', reason: 'currency_mismatch' },
+      { status: 'applied' },
+    ]);
+  });
+
+  it('leaves basis and withdrawal unresolved when only foreign amounts are available', () => {
+    const result = run({
+      events: [deposit, sellEth, buyBtc, withdrawal],
+      overrides: [
+        override(deposit.id, {
+          type: 'set_cost_basis',
+          costBasis: '12000',
+          currency: 'JPY',
+          acquiredAt: '2024-01-01T12:00:00Z',
+        }),
+        override(withdrawal.id, {
+          type: 'classify_withdrawal',
+          as: 'spent',
+          proceeds: '0',
+          currency: 'JPY',
+        }),
+      ],
+    });
+    expect(result.overrides.map((o) => o.reason)).toEqual([
+      'currency_mismatch',
+      'currency_mismatch',
+    ]);
+    expect(result.issues.map((i) => i.kind)).toEqual(
+      expect.arrayContaining(['missing_basis', 'unmatched_withdrawal']),
+    );
+  });
+});
+
+it('keeps a withdrawal undo effective in both reports and preserves untagged history', () => {
+  const legacy = override(withdrawal.id, { type: 'classify_withdrawal', as: 'own_wallet' });
+  const proceeds = override(withdrawal.id, {
+    type: 'classify_withdrawal',
+    as: 'spent',
+    proceeds: '7000',
+    currency: 'JPY',
+  });
+  const revoke = override(withdrawal.id, { type: 'revoke', overrideId: proceeds.id });
+  for (const rulePack of [us, jp]) {
+    const input = { rulePack, events: [withdrawal], overrides: [legacy, proceeds] };
+    const current = run(input);
+    expect(current.overrides.map((o) => o.status)).toEqual(
+      rulePack === jp ? ['superseded', 'applied'] : ['applied', 'not_applicable'],
+    );
+    expect(current.issues.map((i) => i.kind)).not.toContain('invalid_override');
+    const after = run({ ...input, overrides: [legacy, proceeds, revoke] });
+    expect(after.overrides.map((o) => o.status)).toEqual(['applied', 'revoked', 'applied']);
+  }
 });

@@ -45,18 +45,29 @@ export interface CalculationInput {
 
 /**
  * A correction from the fix queue. Keyed on a stable event id so it survives
- * re-normalization; amounts are in the report currency.
+ * re-normalization. A tagged amount applies only in its original reporting currency.
+ * Historical actions without a tag retain the original report-relative interpretation.
  */
 export type OverrideAction =
   /** Price for an asset in this event (resolves `missing_price`). */
-  | { type: 'set_unit_price'; asset: AssetId; unitPrice: DecimalString }
+  | { type: 'set_unit_price'; asset: AssetId; unitPrice: DecimalString; currency?: CurrencyCode }
   /** Original basis of an external deposit (resolves `missing_basis`). */
-  | { type: 'set_cost_basis'; costBasis: DecimalString; acquiredAt?: Timestamp }
+  | {
+      type: 'set_cost_basis';
+      costBasis: DecimalString;
+      acquiredAt?: Timestamp;
+      currency?: CurrencyCode;
+    }
   /**
    * What an external withdrawal was (resolves `unmatched_withdrawal`): a move to a wallet
    * the user owns, or crypto sold or spent (a disposal, at `proceeds` or market value).
    */
-  | { type: 'classify_withdrawal'; as: 'own_wallet' | 'spent'; proceeds?: DecimalString }
+  | {
+      type: 'classify_withdrawal';
+      as: 'own_wallet' | 'spent';
+      proceeds?: DecimalString;
+      currency?: CurrencyCode;
+    }
   /** Withdraws an earlier override on the same event. */
   | { type: 'revoke'; overrideId: string };
 
@@ -75,7 +86,7 @@ export interface OverrideOutcome {
   /**
    * `applied`: in effect. `superseded`: a later override replaced it. `revoked`: withdrawn.
    * `event_not_found`: its event is gone (e.g. after re-import); `not_applicable`: it
-   * doesn't fit its event (see `reason`). The last two also raise an issue.
+   * doesn't fit this calculation (see `reason`). Both raise an issue except for a different report currency.
    */
   status: 'applied' | 'superseded' | 'revoked' | 'event_not_found' | 'not_applicable';
   reason?: string;

@@ -37,7 +37,7 @@ export function CorrectionForm({
           return;
         if (
           (error === 'acquiredAfterReceipt' && target.name === 'acquiredAt') ||
-          (error === 'invalidAmount' &&
+          ((error === 'invalidAmount' || error === 'wrongCurrency') &&
             ['unitPrice', 'costBasis', 'proceeds'].includes(target.name)) ||
           (error === 'invalidNote' && target.name === 'note')
         )
@@ -63,7 +63,7 @@ export function CorrectionForm({
       {error && !pending && !edited && (
         <p className="notice error" role="alert">
           {copy[error]}
-          {error === 'targetUnavailable' && (
+          {(error === 'targetUnavailable' || error === 'currencyChanged') && (
             <>
               {' '}
               <a href="/fixes">{copy.openCurrentQueue}</a>

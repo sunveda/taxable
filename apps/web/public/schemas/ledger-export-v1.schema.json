@@ -312,6 +312,9 @@
                       },
                       "unitPrice": {
                         "$ref": "#/$defs/__schema5"
+                      },
+                      "currency": {
+                        "$ref": "#/$defs/__schema7"
                       }
                     },
                     "required": ["type", "asset", "unitPrice"],
@@ -323,6 +326,9 @@
                       "type": {
                         "type": "string",
                         "const": "set_cost_basis"
+                      },
+                      "currency": {
+                        "$ref": "#/$defs/__schema7"
                       },
                       "costBasis": {
                         "$ref": "#/$defs/__schema5"
@@ -340,6 +346,9 @@
                       "type": {
                         "type": "string",
                         "const": "classify_withdrawal"
+                      },
+                      "currency": {
+                        "$ref": "#/$defs/__schema7"
                       },
                       "as": {
                         "type": "string",
@@ -444,6 +453,10 @@
       },
       "required": ["amount", "currency"],
       "additionalProperties": false
+    },
+    "__schema7": {
+      "type": "string",
+      "enum": ["USD", "JPY"]
     }
   }
 }
