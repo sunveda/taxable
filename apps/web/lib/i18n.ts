@@ -217,6 +217,10 @@ const ja = {
     comparisonConflictHint:
       '同じIDの最初の行と後の行で内容が異なります。ファイル間で最初の行が一致する場合もあります。取り込む前に両方のCSVで行番号を確認してください。',
     comparisonConflictDownload: '比較で見つかった重複IDの相違をダウンロード',
+    comparisonFields: '変更項目別の件数',
+    comparisonFieldsHint:
+      '各項目を開くと、該当する行を最大5組表示します。複数の項目が異なるIDは、項目ごとに1件と数えます。',
+    comparisonFieldDownload: (field: string) => '「' + field + '」が異なる行をすべてダウンロード',
     comparisonExamples: '内容が異なる行（最大5組）',
     comparisonPair: (current: number | null, earlier: number | null) =>
       '今回の行 ' + (current ?? '不明') + ' ・ 以前の行 ' + (earlier ?? '不明'),
@@ -960,6 +964,10 @@ const en: Dict = {
     comparisonConflictHint:
       'A later row differs from the first row with that ID. This can happen even when the first rows match across files. Check the line numbers in both exports before importing.',
     comparisonConflictDownload: 'Download comparison conflicts',
+    comparisonFields: 'Changes by field',
+    comparisonFieldsHint:
+      'Open a field to see up to five line pairs. Each ID counts once for every field that changed.',
+    comparisonFieldDownload: (field: string) => 'Download all changes to “' + field + '”',
     comparisonExamples: 'Changed details (up to five pairs)',
     comparisonPair: (current: number | null, earlier: number | null) =>
       'Current line ' + (current ?? 'unknown') + ' · Earlier line ' + (earlier ?? 'unknown'),

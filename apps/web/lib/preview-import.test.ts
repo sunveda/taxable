@@ -49,6 +49,7 @@ it('compares the first candidate for each ID across two files without exposing v
     throw Error('missing comparison');
   expect(result.repeats).toBe(1);
   expect(result.comparison).toMatchObject({
+    byField: [{ field: 'receivedQuantity', count: 1, examples: [{ current: 2, earlier: 4 }] }],
     earlierWarnings: 1,
     earlierRepeats: 1,
     earlierSkipped: 1,
@@ -229,8 +230,50 @@ it('compares a removed withdrawal fee separately and treats row moves as unchang
   );
   expect(result).toMatchObject({
     ok: true,
-    comparison: { counts: { unchanged: 1, earlier_only: 1, current_only: 0, changed: 0 } },
+    comparison: {
+      byField: [],
+      counts: { unchanged: 1, earlier_only: 1, current_only: 0, changed: 0 },
+    },
   });
+});
+
+it('indexes each changed field across all pairs without exporting private IDs or values', async () => {
+  const header = 'timestamp,type,received_asset,received_quantity,id';
+  const entries = Array.from(
+    { length: 7 },
+    (_, index) => '2025-01-01T00:00:00Z,deposit,ETH,1,private-' + index,
+  );
+  const current = entries.map((row) => row.replace(',1,', ',2,'));
+  current[6] = current[6]!.replace('ETH', 'BTC');
+  const result = await compare(
+    [header, ...current].join('\n'),
+    file([header, ...entries.reverse()].join('\n')),
+  );
+  if (!result.ok || !result.comparison || 'error' in result.comparison)
+    throw Error('missing comparison');
+  const { byField, counts, examples } = result.comparison;
+  expect(counts.changed).toBe(7);
+  expect(examples.every((pair) => !pair.fields.includes('receivedAsset'))).toBe(true);
+  expect(byField).toHaveLength(2);
+  expect(byField[0]).toMatchObject({ field: 'receivedQuantity', count: 7 });
+  expect(byField[0]!.examples).toHaveLength(5);
+  expect(await byField[0]!.file.text()).toBe(
+    'changed_field,current_line,earlier_line\r\n' +
+      entries.map((_, i) => 'receivedQuantity,' + (i + 2) + ',' + (8 - i) + '\r\n').join(''),
+  );
+  expect(byField[1]).toMatchObject({
+    field: 'receivedAsset',
+    count: 1,
+    examples: [{ current: 8, earlier: 2 }],
+  });
+  expect(await byField[1]!.file.text()).toBe(
+    'changed_field,current_line,earlier_line\r\nreceivedAsset,8,2\r\n',
+  );
+  expect(render(result, 'en')).toContain('Current line 8 · Earlier line 2');
+  expect(render(result, 'ja')).toContain('今回の行 8 ・ 以前の行 2');
+  expect(render(result, 'en') + render(result, 'ja') + JSON.stringify(byField)).not.toMatch(
+    /private-|ETH|BTC/,
+  );
 });
 
 it('bounds changed examples and includes every change in the download', async () => {

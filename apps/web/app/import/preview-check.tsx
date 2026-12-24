@@ -288,6 +288,26 @@ function ExportComparison({
               </li>
             ))}
           </ul>
+          <strong>{tr.comparisonFields}</strong>
+          <p className="small">{tr.comparisonFieldsHint}</p>
+          {comparison.byField.map(({ field, count, examples: pairs, file }) => (
+            <details className="explain" key={field}>
+              <summary>
+                {tr.differenceNames[field]} ({count})
+              </summary>
+              <ul>
+                {pairs.map(({ current, earlier }, index) => (
+                  <li key={index}>{tr.comparisonPair(current, earlier)}</li>
+                ))}
+              </ul>
+              <IssueDownload
+                lang={lang}
+                file={file}
+                filename={'svdt-comparison-' + field + '.csv'}
+                label={tr.comparisonFieldDownload(tr.differenceNames[field])}
+              />
+            </details>
+          ))}
         </>
       )}
       <IssueDownload

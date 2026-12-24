@@ -478,11 +478,9 @@ async function compareExports(
     const affected = { current: 0, earlier: 0, both: 0 };
     const counts = { unchanged: 0, changed: 0, current_only: 0, earlier_only: 0 };
     const rows = ['comparison,current_line,earlier_line,changed_fields'];
-    const examples: {
-      current: number | null;
-      earlier: number | null;
-      fields: DifferenceField[];
-    }[] = [];
+    type Pair = { current: number | null; earlier: number | null };
+    const examples: (Pair & { fields: DifferenceField[] })[] = [];
+    const byField = new Map<DifferenceField, { examples: Pair[]; lines: string[] }>();
     function record(
       status: ComparisonStatus,
       after?: Candidate,
@@ -509,8 +507,20 @@ async function compareExports(
           ].join(','),
         );
       }
-      if (status === 'changed' && examples.length < 5) {
-        examples.push({ current: currentLine, earlier: earlierLine, fields });
+      if (status === 'changed') {
+        const pair = { current: currentLine, earlier: earlierLine };
+        if (examples.length < 5) examples.push({ ...pair, fields });
+        // changedFields emits each allowlisted label once per ID, including when
+        // both sides of a transfer change account. Count beyond the example limit.
+        for (const field of fields) {
+          let group = byField.get(field);
+          if (!group) {
+            group = { examples: [], lines: ['changed_field,current_line,earlier_line'] };
+            byField.set(field, group);
+          }
+          if (group.examples.length < 5) group.examples.push(pair);
+          group.lines.push([field, currentLine, earlierLine].join(','));
+        }
       }
       rows.push([status, currentLine, earlierLine, fields.join('|')].join(','));
     }
@@ -529,6 +539,12 @@ async function compareExports(
     return {
       counts,
       examples,
+      byField: Array.from(byField, ([field, group]) => ({
+        field,
+        count: group.lines.length - 1,
+        examples: group.examples,
+        file: csvFile(group.lines),
+      })),
       earlierRepeats,
       differentIds,
       earlierIssueFile: earlierIssues.length > 1 ? csvFile(earlierIssues) : null,
