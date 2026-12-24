@@ -248,7 +248,9 @@ export function accountantPackage(
     ...(calc.overrides.length
       ? [
           'overrides.csv includes correction actions, authors, timestamps and optional notes. revokesOverrideId identifies the correction withdrawn. outside_report_scope means the target transaction could not be dated to this report year. unrecorded means a historical report saved only the outcome.',
+          'For unit prices, cost basis and explicit proceeds, check currency in actionDetails. If it is missing, the report uses its own currency. Verify the amount against the source record. No conversion is implied.',
           'overrides.csv には修正内容、入力者、日時、任意のメモが含まれます。revokesOverrideId は取り消した修正の ID です。outside_report_scope は対象取引をこの年に特定できない場合、unrecorded は過去のレポートに処理結果のみが保存された場合を示します。',
+          '単価、取得価額、入力した売却額は actionDetails の currency を確認してください。記録がない場合はレポートの通貨として扱います。換算は行いません。元の取引記録と金額を照合してください。',
         ]
       : []),
     ...(calc.transferMatches.length

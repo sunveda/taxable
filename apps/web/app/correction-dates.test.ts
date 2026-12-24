@@ -21,6 +21,7 @@ function correction(day: string, receivedAt: string) {
   const form = new FormData();
   form.set('eventId', 'deposit');
   form.set('type', 'set_cost_basis');
+  form.set('reportCurrency', session.jurisdiction === 'jp' ? 'JPY' : 'USD');
   form.set('costBasis', '100');
   form.set('acquiredAt', day);
   form.set('receivedAt', receivedAt);
@@ -53,7 +54,11 @@ it.each(['2025-02-29', 'not-a-date'])('rejects the invalid acquisition day %s', 
 
 it('allows an omitted day without inventing an acquisition date', async () => {
   expect(await correction('', '2025-03-20T12:00:00Z')).toBeNull();
-  expect(write.mock.calls[0]![1].action).toEqual({ type: 'set_cost_basis', costBasis: '100' });
+  expect(write.mock.calls[0]![1].action).toEqual({
+    type: 'set_cost_basis',
+    costBasis: '100',
+    currency: 'USD',
+  });
   expect(read).not.toHaveBeenCalled();
 });
 

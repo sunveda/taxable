@@ -20,11 +20,7 @@ export const snapshotIdPattern = /^[0-9a-f]{64}$/;
 export type Jurisdiction = 'us' | 'jp';
 export type Method = 'FIFO' | 'LIFO' | 'HIFO' | 'MOVING_AVERAGE' | 'TOTAL_AVERAGE';
 
-export type OverrideAction =
-  | { type: 'set_unit_price'; asset: string; unitPrice: string }
-  | { type: 'set_cost_basis'; costBasis: string; acquiredAt?: string }
-  | { type: 'classify_withdrawal'; as: 'own_wallet' | 'spent'; proceeds?: string }
-  | { type: 'revoke'; overrideId: string };
+export type OverrideAction = Override['action'];
 
 export type { AssetAmount, LedgerEvent } from '@svdt/domain';
 

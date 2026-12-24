@@ -949,7 +949,8 @@ export function createApp(database: Database) {
       description:
         'Records a correction (ADR-0009). Overrides are append-only: to undo one, add a ' +
         '`revoke`. A suggested resolution from a calculation can be posted as-is. `eventId` ' +
-        'is a stored event or a matched transfer (`transfer:<withdrawal>><deposit>`).',
+        'is a stored event or a matched transfer (`transfer:<withdrawal>><deposit>`). ' +
+        'Send action.currency (USD or JPY) with monetary corrections. Omitting it retains legacy behavior in every report currency.',
       request: {
         params: UserIdParams,
         body: { content: { 'application/json': { schema: CreateOverrideBody } } },

@@ -270,17 +270,27 @@ export const EventPageSchema = z
   })
   .openapi('EventPage');
 
+// Optional for earlier clients and already persisted ledger entries.
+const correctionCurrency = z.enum(['USD', 'JPY']).optional();
+
 /** Mirrors `OverrideAction` in @svdt/tax-engine. */
 export const OverrideActionSchema = z
   .discriminatedUnion('type', [
-    z.object({ type: z.literal('set_unit_price'), asset: z.string().min(1), unitPrice: decimal }),
+    z.object({
+      type: z.literal('set_unit_price'),
+      asset: z.string().min(1),
+      unitPrice: decimal,
+      currency: correctionCurrency,
+    }),
     z.object({
       type: z.literal('set_cost_basis'),
+      currency: correctionCurrency,
       costBasis: decimal,
       acquiredAt: instant.optional(),
     }),
     z.object({
       type: z.literal('classify_withdrawal'),
+      currency: correctionCurrency,
       as: z.enum(['own_wallet', 'spent']),
       proceeds: decimal.optional(),
     }),

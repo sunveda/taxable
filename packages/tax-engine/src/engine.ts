@@ -43,7 +43,7 @@ import type {
 } from './types';
 import { Valuer } from './valuation';
 
-export const ENGINE_VERSION = '0.11.0';
+export const ENGINE_VERSION = '0.12.0';
 
 // Colons delimit opening lot IDs. Escape percent first to keep literal escape sequences distinct.
 const openingIdPart = (value: string) => value.replaceAll('%', '%25').replaceAll(':', '%3A');
@@ -110,6 +110,9 @@ export function calculate(input: CalculationInput): CalculationResult {
         o.overrideId,
       );
     } else if (o.status === 'not_applicable') {
+      // A correction for a different report is valid in its own currency.
+      // Its history explains the exclusion. Missing inputs still raise their own issues.
+      if (o.reason === 'currency_mismatch') continue;
       const event = eventsById.get(o.eventId)!;
       const year = yearOf(event.timestamp);
       if (year > input.taxYear) continue;

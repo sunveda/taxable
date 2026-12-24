@@ -82,6 +82,7 @@ it.each([
   expect(html).toContain(rate);
   expect(html).toContain('dateTime="' + instant + '"');
   expect(html).toContain('name="unitPrice" value="50"');
+  expect(html.match(/name="reportCurrency" value="USD"/g)).toHaveLength(2);
 });
 
 it.each([
