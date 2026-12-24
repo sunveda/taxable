@@ -4,6 +4,7 @@ import { getBackend } from '../lib/backend';
 import { getCalculation } from '../lib/data';
 import { isZero, money, sumDecimals, swing } from '../lib/format';
 import { t, type Lang } from '../lib/i18n';
+import { IssueTypeLinks } from './fixes/issue-types';
 import { IssueList } from './issues';
 import { YearSwitcher } from './year-switcher';
 
@@ -54,6 +55,7 @@ export default async function Overview() {
               <h2 style={{ margin: 0 }}>{tr.overview.topFixes}</h2>
               {calc.issues.length > 3 ? <Link href="/fixes">{tr.overview.seeAll} →</Link> : null}
             </div>
+            <IssueTypeLinks issues={calc.issues} lang={session.lang} />
             <IssueList
               readOnly={backend.readOnly}
               issues={calc.issues}

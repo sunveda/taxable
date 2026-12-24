@@ -1,4 +1,5 @@
 import { getRulePack, resolveTimeZone } from '@svdt/rule-packs';
+import { canFilterFixes } from '../source-links';
 import { OriginalRows } from '../original-rows';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -65,7 +66,7 @@ export default async function Transactions({
       limit: PAGE,
       includeTotal: filtered && !eventId,
       ...filters,
-      ...(eventId ? { eventId } : cursor ? { cursor } : {}),
+      ...(eventId ? { eventId, includeSourceRows: true } : cursor ? { cursor } : {}),
     })
     .catch((error: unknown) => {
       if (
@@ -293,6 +294,13 @@ export default async function Transactions({
           </nav>
         )}
       </section>
+      {canFilterFixes(eventId) && page?.data.length === 1 && page.data[0]?.id === eventId && (
+        <p>
+          <Link href={{ pathname: '/fixes', query: { eventId } }} prefetch={false}>
+            {tr.relatedFixes(session.taxYear)}
+          </Link>
+        </p>
+      )}
       {eventId && page?.data[0] && <OriginalRows row={page.data[0]} lang={session.lang} />}
     </>
   );

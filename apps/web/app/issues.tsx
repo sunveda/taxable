@@ -1,3 +1,4 @@
+import { formatLocalDate, localDate } from '@svdt/domain';
 import Link from 'next/link';
 import type { Calculation, Issue } from '../lib/api-types';
 import { asset, money, swing } from '../lib/format';
@@ -188,14 +189,31 @@ function IssueItem({
             {!readOnly && <Link href="/import">{tr.fixes.importHistory} →</Link>}
           </p>
         ) : !readOnly && eventId ? (
-          <ManualFix issue={issue} eventId={eventId} lang={lang} currency={currency} />
+          <ManualFix
+            timeZone={timeZone}
+            issue={issue}
+            eventId={eventId}
+            lang={lang}
+            currency={currency}
+          />
         ) : null}
       </div>
     </li>
   );
 }
 
+function receiptDay(timestamp: string | undefined, zone: string) {
+  if (!timestamp) return undefined;
+  try {
+    return formatLocalDate(localDate(timestamp, zone));
+  } catch {
+    // An older response may lack a usable instant. Saving still checks the ledger.
+    return undefined;
+  }
+}
+
 function ManualFix({
+  timeZone,
   issue,
   eventId,
   lang,
@@ -205,6 +223,7 @@ function ManualFix({
   eventId: string;
   lang: Lang;
   currency: string;
+  timeZone: string;
 }) {
   const tr = t(lang);
   const hidden = <input type="hidden" name="eventId" value={eventId} />;
@@ -229,13 +248,13 @@ function ManualFix({
       // Both are fixed with set_cost_basis; when only the date is missing, the known basis
       // is filled in and the date is required.
       const dateOnly = issue.kind === 'missing_acquisition_date';
+      const lastDay = receiptDay(issue.params['receivedAt'], timeZone);
       return (
         <details className="manual">
           <summary>{tr.fixes.orManual}</summary>
           <CorrectionForm lang={lang} submitLabel={tr.fixes.save} secondary className="row">
             {hidden}
             <input type="hidden" name="type" value="set_cost_basis" />
-            <input type="hidden" name="receivedAt" value={issue.params['receivedAt'] ?? ''} />
             <label>
               {tr.fixes.costBasis} ({currency})
               <input
@@ -247,8 +266,9 @@ function ManualFix({
               />
             </label>
             <label>
-              {tr.fixes.acquiredAt}
-              <input name="acquiredAt" type="date" required={dateOnly} />
+              {dateOnly ? tr.fixes.acquiredAtRequired : tr.fixes.acquiredAt}
+              <input name="acquiredAt" type="date" required={dateOnly} max={lastDay} />
+              {lastDay && <span className="hint">{tr.fixes.receivedOn(lastDay, timeZone)}</span>}
             </label>
           </CorrectionForm>
         </details>

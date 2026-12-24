@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { Calculation } from '../../../../../lib/api-types';
+import { correctionLinks } from '../../../../../lib/correction-links';
 import { dateTime } from '../../../../../lib/format';
 import { correctionReason, t, type Lang } from '../../../../../lib/i18n';
 
@@ -30,24 +31,7 @@ export function SourceCorrections({
   const entries = correctionId ? related.filter((entry) => entry.id === correctionId) : related;
   if (!entries.length) return null;
   const outcomes = new Map(report.overrides.map((outcome) => [outcome.overrideId, outcome]));
-  const byId = new Map(related.map((entry) => [entry.id, entry]));
-  const withdrawals = new Map<string, string[]>();
-  const originals = new Map<string, string>();
-  for (const entry of related) {
-    if (entry.action.type !== 'revoke' || outcomes.get(entry.id)?.status !== 'applied') continue;
-    const target = byId.get(entry.action.overrideId);
-    if (
-      !target ||
-      target.eventId !== entry.eventId ||
-      target.action.type === 'revoke' ||
-      outcomes.get(target.id)?.status !== 'revoked'
-    )
-      continue;
-    originals.set(entry.id, target.id);
-    const ids = withdrawals.get(target.id);
-    if (ids) ids.push(entry.id);
-    else withdrawals.set(target.id, [entry.id]);
-  }
+  const { originals, withdrawals } = correctionLinks(related, outcomes);
   const recordLink = (id: string) => (
     <Link
       prefetch={false}

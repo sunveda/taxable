@@ -278,6 +278,21 @@ p {
   font-size: 36px;
 }
 
+.transfer-evidence {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
+  gap: 12px;
+}
+
+.transfer-evidence dt {
+  font-weight: 600;
+}
+
+.transfer-evidence dd {
+  margin: 4px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
 .breakdown {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -392,6 +407,43 @@ td.gain-neg {
 
 /* --- Fix queue ----------------------------------------------------------------------- */
 
+.issue-assets {
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+
+.issue-assets .issue-types a {
+  max-width: 100%;
+}
+
+.issue-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.issue-types a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--fg);
+  padding: 8px 12px;
+  font-size: 14px;
+}
+
+.issue-types strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.fix-filters label,
+.fix-filters select {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .issues {
   list-style: none;
   margin: 0;
@@ -454,6 +506,55 @@ td.gain-neg {
 .correction-note textarea {
   width: min(24rem, 100%);
   resize: vertical;
+}
+
+.correction-history {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.correction-history > li {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding: 16px 0;
+  overflow-wrap: anywhere;
+}
+
+.correction-history > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.correction-history > li > div {
+  flex: 1 1 24rem;
+  min-width: 0;
+}
+
+.correction-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-bottom: 4px;
+}
+
+.correction-meta .badge {
+  white-space: normal;
+}
+
+.correction-history form {
+  flex: 0 1 18rem;
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.correction-history .correction-note {
+  width: 100%;
+  min-width: 0;
 }
 
 .correction-history-note {
@@ -616,12 +717,14 @@ button.link {
 }
 
 li[id^='warning-'],
-tr[id^='disposal-'] {
+tr[id^='disposal-'],
+.correction-history > li {
   scroll-margin-top: 7rem;
 }
 
 li[id^='warning-']:target,
-tr[id^='disposal-']:target {
+tr[id^='disposal-']:target,
+.correction-history > li:target {
   background: var(--accent-soft);
 }
 

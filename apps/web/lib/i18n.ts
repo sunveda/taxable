@@ -493,6 +493,7 @@ const ja = {
     type: '種類',
     detail: '内容',
     source: '取込元',
+    relatedFixes: (year: number) => `この取引の${year}年分の確認項目と修正履歴を見る`,
     all: 'すべての取引',
     missing: '取込元の取引が見つかりませんでした。',
     sourceLines: (lines: string) => `${lines} 行目`,
@@ -541,6 +542,21 @@ const ja = {
     intro:
       '税額への影響が大きい順に並んでいます。上から解決すると、数字の確からしさが早く上がります。',
     impact: '影響額',
+    sourceOnly: '振替の照合情報を取得できないため、この取引の修正履歴のみを表示します。',
+    sourceScope: 'この取引の確認項目と修正履歴',
+    transferScope: 'この振替の確認項目と修正履歴',
+    scopeHint: (year: number) =>
+      `確認項目は${year}年分の計算結果です。修正履歴には関連する取引のすべての修正が含まれます。`,
+    wholeQueue: 'すべての確認項目と修正履歴を表示',
+    noSourceIssues: '今回の計算結果に、選択した取引に関連する確認項目はありません。',
+    noSourceOverrides: '選択した取引に関連する修正はありません。',
+    sourceTypeCounts: '種類別・資産別の件数は、選択した取引に関連する絞り込み前の項目数です。',
+    issueType: '確認項目の種類',
+    allTypes: 'すべての種類',
+    byAsset: '資産別の確認項目',
+    allAssets: 'すべての資産',
+    noAsset: '資産の指定なし',
+    typeCounts: '種類別・資産別の件数は、絞り込み前の全項目を対象にしています。',
     allImpacts: 'すべての影響額',
     amountImpact: '影響額あり',
     reviewOnly: '確認のみ',
@@ -548,7 +564,7 @@ const ja = {
     withSuggestion: '提案あり',
     withoutSuggestion: '提案なし',
     noMatches: '条件に一致する項目はありません。',
-    range: (first: number, last: number, count: number, total: number) =>
+    range: (first: number, last: number, count: number, total: number, _scoped = false) =>
       `全${total}件中、該当${count}件のうち${first}〜${last}件を表示`,
     previous: '前の項目',
     next: '次の項目',
@@ -564,6 +580,10 @@ const ja = {
     quoteSource: '価格の出典',
     fxQuoteSource: '換算に使った為替レートの出典',
     acquiredAt: '取得日（任意）',
+    acquiredAtRequired: '取得日（必須）',
+    receivedOn: (day: string, zone: string) => `受取日 ${day}（${zone}）以前`,
+    acquiredAfterReceipt: '取得日には受取日以前の日付を入力してください。',
+    receiptUnavailable: '受取日を確認できなかったため、保存していません。もう一度お試しください。',
     proceeds: '売却・支払額（任意）',
     save: '保存',
     ownWallet: '自分のウォレットへの移動',
@@ -571,6 +591,8 @@ const ja = {
     importHistory: '不足している取引履歴を取り込む',
     event: '対象の取引',
     resolved: '修正履歴',
+    originalCorrection: '取り消し前の修正',
+    statusUnavailable: '適用状況を確認できません',
     matchedSourceCorrection: (id: string) =>
       `${id} は振替の一部として計算されるため、この取引単独に対する修正は適用されていません。`,
     status: {
@@ -838,6 +860,10 @@ const ja = {
         return `修正の対象だった取引（${p['eventId']}）が見つからないため、修正は適用されていません。`;
       case 'invalid_override':
         return `修正を取引（${p['eventId']}）に適用できませんでした。${correctionReason('ja', p['reason'])}`;
+      case 'opening_position_order':
+        return `${i.asset} の期首残高より前に取引があります。取得価額をまとめて計算するため、期首残高は既存の残高に加算しています。`;
+      case 'basis_currency_mismatch':
+        return `取得価額の通貨（${p['currency']}）がレポートの通貨と異なるため、取得価額は不明として扱っています。`;
       case 'opening_position_mismatch':
         return `申告した期首残高（${p['declared']}）が履歴上の保有量（${p['held']}）と一致しません。`;
       default:
@@ -1296,6 +1322,7 @@ const en: Dict = {
     type: 'Type',
     detail: 'Details',
     source: 'Source',
+    relatedFixes: (year: number) => `Review ${year} issues and corrections for this transaction`,
     all: 'All transactions',
     missing: 'This source transaction could not be found.',
     sourceLines: (lines: string) => `Line${lines.includes(',') ? 's' : ''} ${lines}`,
@@ -1344,6 +1371,22 @@ const en: Dict = {
     intro:
       'Ordered by how much each item could change your tax. Fixing from the top makes your number trustworthy fastest.',
     impact: 'Impact',
+    sourceOnly:
+      'Transfer matches are unavailable. Only corrections for this transaction are shown.',
+    sourceScope: 'Issues and corrections for this transaction',
+    transferScope: 'Issues and corrections for this matched transfer',
+    scopeHint: (year: number) =>
+      `Issues use the ${year} calculation. Corrections include the full history of the linked transactions.`,
+    wholeQueue: 'Show all issues and corrections',
+    noSourceIssues: 'No issues are linked to this selection in the current calculation.',
+    noSourceOverrides: 'No corrections are linked to this selection.',
+    sourceTypeCounts: 'Type and asset counts cover the linked issues before filters.',
+    issueType: 'Issue type',
+    allTypes: 'All types',
+    byAsset: 'Review issues by asset',
+    allAssets: 'All assets',
+    noAsset: 'No asset specified',
+    typeCounts: 'Type and asset counts include the full queue before filters.',
     allImpacts: 'All impacts',
     amountImpact: 'Nonzero estimate',
     reviewOnly: 'Review only',
@@ -1351,10 +1394,10 @@ const en: Dict = {
     withSuggestion: 'With a suggestion',
     withoutSuggestion: 'Without a suggestion',
     noMatches: 'No issues match these filters.',
-    range: (first: number, last: number, count: number, total: number) =>
+    range: (first: number, last: number, count: number, total: number, scoped = false) =>
       count === total
         ? `Showing ${first}–${last} of ${total}`
-        : `Showing ${first}–${last} of ${count} matches · ${total} in the full queue`,
+        : `Showing ${first}–${last} of ${count} matches · ${total} ${scoped ? 'linked issues' : 'in the full queue'}`,
     previous: 'Previous issues',
     next: 'Next issues',
     unknown: 'Impact unknown',
@@ -1369,6 +1412,10 @@ const en: Dict = {
     quoteSource: 'Price source',
     fxQuoteSource: 'Exchange rate source',
     acquiredAt: 'Acquired on (optional)',
+    acquiredAtRequired: 'Acquired on (required)',
+    receivedOn: (day: string, zone: string) => `On or before ${day} (${zone})`,
+    acquiredAfterReceipt: 'Choose the day you received the deposit or an earlier date.',
+    receiptUnavailable: 'Could not check the receipt date. Nothing was saved. Please try again.',
     proceeds: 'Proceeds (optional)',
     save: 'Save',
     ownWallet: 'Moved to my own wallet',
@@ -1376,6 +1423,8 @@ const en: Dict = {
     importHistory: 'Import the missing history',
     event: 'Transaction',
     resolved: 'Your corrections',
+    originalCorrection: 'Original correction',
+    statusUnavailable: 'Status unavailable',
     matchedSourceCorrection: (id: string) =>
       `${id} is part of a matched transfer. The correction on this individual transaction was not applied.`,
     status: {

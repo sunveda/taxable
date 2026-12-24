@@ -1,16 +1,29 @@
+import { IssueAssetLinks } from './issue-assets';
+import { createElement } from 'react';
+import { IssueTypeLinks } from './issue-types';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, expect, it, vi } from 'vitest';
-import type { Issue } from '../../lib/api-types';
+import type { Calculation, Issue } from '../../lib/api-types';
 import Fixes from './page';
 
 const { listOverrides, data } = vi.hoisted(() => ({
   listOverrides: vi.fn(),
-  data: { issues: [] as Issue[], lang: 'en', readOnly: false },
+  data: {
+    evidence: undefined as Calculation['transferMatches'][number]['evidence'],
+    issues: [] as Issue[],
+    outcomes: [] as Calculation['overrides'],
+    lang: 'en',
+    readOnly: false,
+    unavailable: false,
+  },
 }));
 beforeEach(() => {
   data.issues = [];
+  data.outcomes = [];
+  data.evidence = undefined;
   data.lang = 'en';
   data.readOnly = false;
+  data.unavailable = false;
   listOverrides.mockResolvedValue([]);
 });
 vi.mock('../../lib/backend', () => ({
@@ -22,11 +35,17 @@ vi.mock('../../lib/data', () => ({
     calc: {
       issues: data.issues,
       transferMatches: [
-        { transferId: 'match', withdrawalId: 'wallet:send', depositId: 'vault:receive' },
+        {
+          transferId: 'match',
+          withdrawalId: 'wallet:send',
+          depositId: 'vault:receive',
+          evidence: data.evidence,
+        },
       ],
       reportingCurrency: 'USD',
       timeZone: 'UTC',
       overrides: [
+        ...data.outcomes,
         { overrideId: 'basis', eventId: 'deposit-a', status: 'applied' },
         { overrideId: 'price', eventId: 'match', status: 'superseded' },
         { overrideId: 'orphan', eventId: 'removed', status: 'event_not_found' },
@@ -39,6 +58,7 @@ vi.mock('../../lib/data', () => ({
         },
       ],
     },
+    ...(data.unavailable && { calc: null, error: 'Calculation unavailable' }),
   }),
 }));
 vi.mock('../year-switcher', () => ({ YearSwitcher: () => null }));
@@ -91,6 +111,8 @@ it('links available sources and keeps missing or uncalculated targets as text', 
   expect(links).toEqual(['wallet:send', 'vault:receive', 'deposit-a']);
   expect(html).toContain('<code>removed</code>');
   expect(html).toContain('<code>pending</code>');
+  expect(html).toContain('Status unavailable');
+  expect(html).toContain('aria-label="Your corrections"');
 });
 
 it('explains a rejected undo alongside its correction history entry', async () => {
@@ -207,4 +229,432 @@ it('falls back to the ranked list for invalid and repeated filter values', async
   const html = await queue({ impact: ['amount', 'review'], suggestion: 'unexpected', page: '2.5' });
   expect(html.match(/Check \w+/g)).toEqual(['Check a', 'Check b']);
   expect(html).not.toContain('unexpected');
+});
+
+function overviewLinks() {
+  return renderToStaticMarkup(
+    createElement(IssueTypeLinks, { issues: data.issues, lang: data.lang === 'ja' ? 'ja' : 'en' }),
+  );
+}
+
+it('links every type in rank order beyond the overview limit, grouping unknown kinds under a fixed key', async () => {
+  expect(overviewLinks()).toBe('');
+  data.issues = [
+    'missing_basis',
+    'missing_basis',
+    'missing_basis',
+    'missing_price',
+    'private/123',
+    'constructor',
+    '__proto__',
+  ].map((kind, i) => ({ ...problem('row' + i), kind }));
+  const links = overviewLinks();
+  expect(Array.from(links.matchAll(/href="([^"]+)"/g), (m) => m[1])).toEqual([
+    '/fixes?kind=missing_basis',
+    '/fixes?kind=missing_price',
+    '/fixes?kind=other',
+  ]);
+  expect(links).toContain('Missing cost basis <strong>3</strong>');
+  expect(links).toContain('Other issues <strong>3</strong>');
+  expect(links).not.toContain('private');
+  const html = await queue({ kind: 'other' });
+  expect(html.match(/Check row\d+/g)).toEqual(['Check row4', 'Check row5', 'Check row6']);
+  expect(html).not.toContain('private');
+});
+
+it('counts the full queue and combines type, amount and suggestion before paging', async () => {
+  data.readOnly = true;
+  data.issues = Array.from({ length: 105 }, (_, i) => ({
+    ...problem('row' + i, i !== 0, '-3', i % 4 === 0),
+    kind: i % 2 === 0 ? 'missing_price' : 'missing_basis',
+  }));
+  data.issues.push({ ...problem('wrongType', true, '-3', true), kind: 'missing_basis' });
+  const filters = { kind: 'missing_price', impact: 'amount', suggestion: 'yes' };
+  const html = await queue(filters);
+  expect(html).toContain('All types (106)');
+  expect(html).toContain('Missing price (53)');
+  expect(html).toContain('Missing cost basis (53)');
+  expect(html.match(/Check row\d+/g)).toEqual(
+    Array.from({ length: 25 }, (_, i) => 'Check row' + (i + 1) * 4),
+  );
+  const prefix = '/fixes?kind=missing_price&amp;impact=amount&amp;suggestion=yes';
+  expect(html).toContain('href="' + prefix + '&amp;page=2"');
+  const last = await queue({ ...filters, page: '5' });
+  expect(last).toContain('href="' + prefix + '"');
+  expect(last.match(/Check \w+/g)).toEqual(['Check row104']);
+  expect(last).not.toContain('name="eventId"');
+});
+
+it('retains a zero-count selected type and a way back when corrections clear matches', async () => {
+  data.lang = 'ja';
+  for (const issues of [[{ ...problem('a'), kind: 'negative_balance' }], []]) {
+    data.issues = issues;
+    const html = await queue({ kind: 'missing_price', page: '3' });
+    expect(html).toMatch(/<option value="missing_price" selected="">時価不明 \(0\)<\/option>/);
+    expect(html).toContain('条件に一致する項目はありません。');
+    expect(html).toContain('href="/fixes"');
+    expect(html).not.toContain('page=2');
+  }
+  expect(await queue({})).not.toContain('name="kind"');
+});
+
+it('ignores repeated, inherited or unrecognized kind filters and keeps the impact filter', async () => {
+  data.issues = [
+    { ...problem('a'), kind: 'missing_price' },
+    { ...problem('b', false), kind: 'negative_balance' },
+  ];
+  for (const kind of [
+    ['missing_price', 'negative_balance'],
+    'constructor',
+    '__proto__',
+    'arbitrary',
+  ]) {
+    const html = await queue({ kind, impact: 'amount' });
+    expect(html.match(/Check \w+/g)).toEqual(['Check a']);
+    expect(html).not.toContain('arbitrary');
+  }
+});
+
+it('identifies two opening and currency problems in Japanese with no English fallback', async () => {
+  data.lang = 'ja';
+  data.issues = [
+    { ...problem('first'), kind: 'opening_position_order', asset: 'BTC' },
+    { ...problem('second'), kind: 'basis_currency_mismatch', params: { currency: 'USD' } },
+  ];
+  expect(overviewLinks()).toContain('期首残高の日付');
+  const html = await queue({});
+  expect(html).toContain('BTC の期首残高より前に取引があります。');
+  expect(html).toContain('取得価額の通貨（USD）');
+  expect(html).not.toContain('Check first');
+  expect(html).not.toContain('Check second');
+});
+
+it('reviews either transfer source with its matched pair and only their correction history', async () => {
+  data.issues = [
+    { ...problem('direct'), eventIds: ['wallet:send'] },
+    { ...problem('derived'), eventIds: ['match', 'vault:receive', 'wallet:send'] },
+    { ...problem('opposite'), eventIds: ['vault:receive'] },
+    problem('wallet:send:fee'),
+    { ...problem('global'), eventIds: [] },
+  ];
+  listOverrides.mockResolvedValue(
+    [
+      ['price', 'match'],
+      ['source-price', 'vault:receive'],
+      ['basis', 'deposit-a'],
+    ].map(([id, eventId]) => ({
+      id,
+      eventId,
+      createdAt: '2025-01-01T00:00:00Z',
+      action: { type: 'set_unit_price', asset: 'BTC', unitPrice: '120' },
+      note: 'review-' + id,
+    })),
+  );
+  for (const eventId of ['wallet:send', 'vault:receive']) {
+    const html = await queue({ eventId });
+    expect(html).toContain('Issues and corrections for this matched transfer');
+    expect(html.match(/Check \w+/g)).toEqual(['Check direct', 'Check derived', 'Check opposite']);
+    expect(html).toContain('All types (3)');
+    expect(html).toContain('review-price');
+    expect(html).toContain('review-source-price');
+    expect(html).not.toContain('review-basis');
+    expect(html).toContain('href="/transactions?eventId=wallet%3Asend"');
+    expect(html).toContain('href="/transactions?eventId=vault%3Areceive"');
+    expect(html).toContain('href="/fixes"');
+    const empty = await queue({ eventId, kind: 'missing_price' });
+    expect(empty).toContain('No issues match these filters.');
+    expect(empty).toContain('review-price');
+    expect(empty).not.toContain('review-basis');
+  }
+});
+
+it('preserves an exact source through filtering and paging without using unrelated issues or notes', async () => {
+  const eventId = '東京 & a+b?x#1';
+  data.readOnly = true;
+  data.issues = Array.from({ length: 53 }, (_, i) => ({
+    ...problem('item' + i, i !== 0),
+    eventIds: [i % 2 === 0 ? eventId : eventId + '1'],
+  }));
+  const html = await queue({ eventId, impact: 'amount' });
+  expect(html).toContain('All types (27)');
+  expect(html).toContain('27 linked issues');
+  expect(html).toContain('name="eventId" value="東京 &amp; a+b?x#1"');
+  const encoded = new URLSearchParams({ eventId }).toString();
+  expect(html).toContain('href="/fixes?' + encoded + '&amp;impact=amount&amp;page=2"');
+  const last = await queue({ eventId, impact: 'amount', page: '2' });
+  expect(last.match(/Check item\d+/g)).toEqual(['Check item52']);
+  expect(last).toContain('href="/fixes?' + encoded + '&amp;impact=amount"');
+  expect(last).not.toContain('name="type"');
+});
+
+it('shows scoped empty states and distinguishes an unavailable correction history', async () => {
+  data.issues = [problem('different')];
+  data.lang = 'ja';
+  const html = await queue({ eventId: 'missing' });
+  expect(html).toContain('今回の計算結果に、選択した取引に関連する確認項目はありません。');
+  expect(html).toContain('選択した取引に関連する修正はありません。');
+  expect(html).toContain('すべての確認項目と修正履歴を表示');
+  listOverrides.mockRejectedValueOnce(new Error('unavailable'));
+  data.lang = 'en';
+  const failure = await queue({ eventId: 'missing' });
+  expect(failure).not.toContain('No corrections are linked');
+  expect(failure).not.toContain('Check different');
+  expect(failure).toContain('notice error');
+});
+
+it('rejects ambiguous or non-round-tripping source selections before reading correction history', async () => {
+  listOverrides.mockClear();
+  for (const eventId of [['wallet:send', 'vault:receive'], '', 'x\ny', 'x\ry', 'x\0y']) {
+    await expect(queue({ eventId })).rejects.toThrow(/404/);
+  }
+  expect(listOverrides).not.toHaveBeenCalled();
+});
+
+it('limits history to the exact source and offers no undo when transfer matching is unavailable', async () => {
+  data.unavailable = true;
+  listOverrides.mockResolvedValue(
+    ['vault:receive', 'wallet:send', 'match'].map((eventId, index) => ({
+      id: 'correction' + index,
+      eventId,
+      createdAt: '2025-01-01T00:00:00Z',
+      action: { type: 'set_unit_price', asset: 'ETH', unitPrice: '3' },
+      note: 'prior-' + index,
+    })),
+  );
+  const html = await queue({ eventId: 'vault:receive' });
+  expect(html).toContain('Transfer matches are unavailable.');
+  expect(html).toContain('Calculation unavailable');
+  expect(html).toContain('prior-0');
+  expect(html).not.toContain('prior-1');
+  expect(html).not.toContain('prior-2');
+  expect(html).not.toContain('name="overrideId"');
+  expect(html).not.toContain('No issues are linked');
+});
+
+it('keeps precise withdrawal, deposit and inferred fee evidence together from either leg', async () => {
+  data.evidence = {
+    asset: 'BTC',
+    fromAccountId: 'exchange',
+    toAccountId: 'cold-wallet',
+    withdrawnAt: '2024-12-31T23:50:00Z',
+    depositedAt: '2025-01-01T00:15:00Z',
+    sentQuantity: '1.000000000000000001',
+    receivedQuantity: '1',
+    feeQuantity: '0.000000000000000001',
+  };
+  for (const eventId of ['wallet:send', 'vault:receive']) {
+    const html = await queue({ eventId });
+    expect(html).toMatch(
+      /Withdrawal.*1\.000000000000000001 BTC · exchange.*2024-12-31T23:50:00Z.*wallet:send.*Deposit.*1 BTC · cold-wallet.*2025-01-01T00:15:00Z.*vault:receive/,
+    );
+    expect(html).toMatch(/Fee inferred from the difference.*0\.000000000000000001 BTC/);
+  }
+  data.lang = 'ja';
+  data.evidence = { ...data.evidence, sentQuantity: '1', feeQuantity: '0' };
+  expect(await queue({ eventId: 'vault:receive' })).toMatch(
+    /出金.*入金.*差額から推定した手数料.*>0 BTC</,
+  );
+  expect(await queue({ eventId: 'unrelated' })).not.toContain('exchange');
+  expect(await queue({})).not.toContain('cold-wallet');
+});
+
+it('distinguishes an out-of-year transfer from a legacy pair without inventing a fee', async () => {
+  const params = { eventId: 'wallet:send' };
+  expect(await queue(params)).toContain('This report contains only the source transaction IDs.');
+  data.evidence = null;
+  const html = await queue(params);
+  expect(html).toContain('Both transactions fall outside the report year.');
+  expect(html).not.toContain('only the source transaction IDs');
+  expect(html).not.toContain('<time');
+  expect(html).toContain('href="/transactions?eventId=vault%3Areceive"');
+});
+
+it('links exact assets from the report in rank order without confusing fiat, absent or literal IDs', async () => {
+  const links = () =>
+    renderToStaticMarkup(createElement(IssueAssetLinks, { issues: data.issues, lang: 'en' }));
+  expect(links()).toBe('');
+  data.issues = ['fiat:USD', 'USD', null, 'none', 'fiat:USD', 'usd'].map((asset, index) => ({
+    ...problem('r' + index),
+    asset,
+  }));
+  const html = links();
+  expect(html).toContain('Review issues by asset (6)');
+  expect([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual([
+    '/fixes?asset=id%3Afiat%3AUSD',
+    '/fixes?asset=id%3AUSD',
+    '/fixes?asset=none',
+    '/fixes?asset=id%3Anone',
+    '/fixes?asset=id%3Ausd',
+  ]);
+  for (const [asset, ids] of [
+    ['id:fiat:USD', [0, 4]],
+    ['id:USD', [1]],
+    ['none', [2]],
+    ['id:none', [3]],
+    ['id:usd', [5]],
+  ] as const) {
+    const filtered = await queue({ asset });
+    expect(filtered.match(/Check r\d/g)).toEqual(ids.map((i) => 'Check r' + i));
+    expect(filtered).toContain('fiat:USD (2)');
+    expect(filtered).toContain('No asset specified (1)');
+  }
+  data.lang = 'ja';
+  expect(await queue({ asset: 'none' })).toContain('資産の指定なし (1)');
+});
+
+it('counts and pages exact assets within a transaction before applying other filters', async () => {
+  data.readOnly = true;
+  const id = '東京:token & a+b?#';
+  data.issues = Array.from({ length: 54 }, (_, i) => ({
+    ...problem('a' + i, true, '-3', true),
+    asset: i % 2 === 0 ? id : 'other',
+    kind: 'missing_price',
+    eventIds: ['source'],
+  }));
+  data.issues.push({ ...problem('foreign'), asset: 'hidden' });
+  data.issues.push({
+    ...problem('differentKind', true, '-3', true),
+    asset: id,
+    eventIds: ['source'],
+  });
+  const params = {
+    eventId: 'source',
+    kind: 'missing_price',
+    asset: 'id:' + id,
+    impact: 'amount',
+    suggestion: 'yes',
+  };
+  const html = await queue(params);
+  expect(html).toContain('All assets (55)');
+  expect(html).toContain('東京:token &amp; a+b?# (28)');
+  expect(html).not.toContain('hidden (1)');
+  expect(html).toContain(
+    'href="/fixes?' +
+      new URLSearchParams({ ...params, page: '2' }).toString().replaceAll('&', '&amp;') +
+      '"',
+  );
+  const last = await queue({ ...params, page: '50' });
+  expect(last.match(/Check \w+/g)).toEqual(['Check a50', 'Check a52']);
+  expect(last).toContain('href="/fixes?eventId=source"');
+  data.issues = [];
+  const cleared = await queue(params);
+  expect(cleared).toContain('東京:token &amp; a+b?# (0)');
+  expect(cleared).toContain('No issues match these filters.');
+});
+
+it('rejects ambiguous asset queries and keeps stale choices from broadening the review', async () => {
+  data.issues = [
+    { ...problem('line'), asset: 'a\nb' },
+    { ...problem('literal'), asset: 'a\\nb' },
+  ];
+  expect((await queue({ asset: 'id:a\\nb' })).match(/Check \w+/g)).toEqual(['Check line']);
+  expect((await queue({ asset: 'id:a\\\\nb' })).match(/Check \w+/g)).toEqual(['Check literal']);
+  expect(await queue({ asset: 'id:unknown' })).toContain('No issues match these filters.');
+  expect((await queue({ asset: '' })).match(/Check \w+/g)).toHaveLength(2);
+  listOverrides.mockClear();
+  for (const asset of [['none', 'id:BTC'], 'id:', 'id:a\nb', 'invalid']) {
+    await expect(queue({ asset })).rejects.toThrow(/404/);
+  }
+  expect(listOverrides).not.toHaveBeenCalled();
+});
+
+it('links only verified undos in both directions within a matched pair and preserves distinct notes', async () => {
+  const eventId = 'wallet:send';
+  const original = {
+    id: 'a /# ?東京',
+    eventId,
+    createdAt: '2025-01-01T00:00:00Z',
+    action: { type: 'set_cost_basis', costBasis: '75' },
+    note: 'Original sample',
+  };
+  const undo = (id: string, source = eventId) => ({
+    ...original,
+    id,
+    eventId: source,
+    action: { type: 'revoke', overrideId: original.id },
+    note: 'Note for ' + id,
+  });
+  const list = [
+    original,
+    undo('first'),
+    undo('second'),
+    undo('rejected'),
+    undo('other-leg', 'vault:receive'),
+    undo('new'),
+    undo('stale'),
+  ];
+  listOverrides.mockResolvedValue(list);
+  data.outcomes = list
+    .filter((o) => o.id !== 'new')
+    .map((o) => ({
+      overrideId: o.id,
+      eventId: o.id === 'stale' ? 'vault:receive' : o.eventId,
+      status: o === original ? 'revoked' : o.id === 'rejected' ? 'not_applicable' : 'applied',
+    }));
+  const params = { eventId: 'vault:receive', kind: 'missing_price', asset: 'id:ETH' };
+  const html = await queue(params);
+  const rows = [...html.matchAll(/<li id="([^"]+)"[^>]*>(.*?)<\/li>/gs)].map(([, id, row]) => ({
+    id,
+    row: row!,
+  }));
+  const entry = (note: string) => rows.find((r) => r.row.includes(note))!;
+  expect(rows).toHaveLength(7);
+  expect(new Set(rows.map((r) => r.id)).size).toBe(7);
+  const target = entry('Original sample');
+  for (const key of ['first', 'second']) {
+    const withdrawal = entry('Note for ' + key);
+    expect(withdrawal.row).toContain('href="#' + target.id + '">Original correction');
+    expect(target.row).toContain('href="#' + withdrawal.id + '">Withdrawal record');
+  }
+  expect(html.match(/href="#correction-/g)).toHaveLength(4);
+  expect(target.row).not.toContain('Note for');
+  expect(html).not.toContain('name="overrideId"');
+  data.lang = 'ja';
+  expect(await queue(params)).toContain('取り消し前の修正');
+  data.unavailable = true;
+  expect(await queue({ eventId })).not.toContain('href="#correction-');
+});
+
+it('withholds links and undo controls when the calculation assigns the correction ID to another transaction', async () => {
+  listOverrides.mockResolvedValue([
+    {
+      id: 'basis',
+      eventId: 'other',
+      createdAt: '2025-01-01T00:00:00Z',
+      action: { type: 'set_cost_basis', costBasis: '1' },
+    },
+  ]);
+  const html = await queue({ eventId: 'other' });
+  expect(html).not.toContain('>Applied<');
+  expect(html).not.toContain('name="overrideId"');
+  expect(html).not.toContain('href="#correction-');
+});
+
+it('keeps the exact saved time, note, status and undo with each entry in newest-first order', async () => {
+  const at = '2025-05-09T12:34:56.000Z';
+  const eventId = 'deposit-a';
+  const note = 'source ' + 'x'.repeat(1800);
+  const action = { type: 'set_cost_basis', costBasis: '800' };
+  listOverrides.mockResolvedValue([
+    { id: 'unconfirmed', eventId, action, note: 'Older note', createdAt: '2025-05-01T11:00:00Z' },
+    { id: 'basis', eventId, action, note, createdAt: at },
+  ]);
+  const html = await queue({ eventId });
+  const records = Array.from(
+    html.matchAll(/<li id="correction-[^"]+"[^>]*>(.*?)<\/li>/gs),
+    (m) => m[1],
+  );
+  expect(records).toHaveLength(2);
+  expect(records[0]).toContain('dateTime="' + at + '"');
+  expect(records[0]).toContain(note);
+  expect(records[0]).toContain('>Applied<');
+  expect(records[0]).toContain('name="overrideId" value="basis"');
+  expect(records[1]).toContain('Older note');
+  expect(records[1]).toContain('Status unavailable');
+  expect(records[1]).not.toContain('name="overrideId"');
+  data.lang = 'ja';
+  data.readOnly = true;
+  const ja = await queue({ eventId });
+  expect(ja).toContain('適用状況を確認できません');
+  expect(ja).not.toContain('name="overrideId"');
 });

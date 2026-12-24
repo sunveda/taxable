@@ -165,3 +165,22 @@ it('requires one valid receipt and an explicit API acknowledgement on pages and 
     '/ledger-export/selection?format=json&importId=' + importId,
   );
 });
+
+it('requests the source CSV only for an explicit transaction detail lookup', async () => {
+  vi.stubEnv('SVDT_API_URL', 'http://ledger-api.test');
+  vi.stubEnv('SVDT_API_KEY', 'test');
+  const request = vi.fn(async (_url: string) => Response.json({ data: [], nextCursor: null }));
+  vi.stubGlobal('fetch', request);
+  const eventId = 'deposit&includeSourceRows=true';
+  const backend = getBackend();
+  for (const [query, expected] of [
+    [{ eventId }, null],
+    [{ eventId, includeSourceRows: true }, 'true'],
+    [{ includeSourceRows: true }, null],
+  ] as const) {
+    await backend.listEvents('owner', { limit: 1, ...query });
+    const url = new URL(request.mock.lastCall![0]);
+    expect(url.searchParams.get('includeSourceRows')).toBe(expected);
+    expect(url.searchParams.get('eventId')).toBe('eventId' in query ? eventId : null);
+  }
+});

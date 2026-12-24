@@ -181,3 +181,44 @@ it('opens the affected asset and wallet even when fixes are read-only', () => {
   expect(html).toContain('Review BTC transactions in A &amp; B');
   expect(html).not.toContain('href="/import"');
 });
+
+it.each([
+  ['en', 'America/Los_Angeles', '2025-12-31', 'Acquired on (required)', 'Acquired on (optional)'],
+  ['ja', 'Asia/Tokyo', '2026-01-01', '取得日（必須）', '取得日（任意）'],
+] as const)(
+  'limits both cost basis forms to the receipt day in %s',
+  (lang, zone, day, required, optional) => {
+    function form(kind: 'missing_basis' | 'missing_acquisition_date', receivedAt = instant) {
+      const issue: Issue = {
+        id: 'deposit',
+        kind,
+        eventIds: ['deposit'],
+        asset: 'BTC',
+        taxYear: 2026,
+        message: 'Check deposit',
+        params: { asset: 'BTC', quantity: '1', receivedAt, costBasis: '0.0100' },
+        impact: { min: '0', max: '0' },
+        impactKnown: false,
+      };
+      return renderToStaticMarkup(
+        <IssueList
+          issues={[issue]}
+          transferMatches={[]}
+          currency="USD"
+          timeZone={zone}
+          lang={lang}
+        />,
+      );
+    }
+    for (const kind of ['missing_basis', 'missing_acquisition_date'] as const) {
+      const html = form(kind);
+      const date = html.match(/<input[^>]*name="acquiredAt"[^>]*>/)?.[0];
+      expect(date).toContain('max="' + day + '"');
+      expect(html).toContain(kind === 'missing_basis' ? optional : required);
+      expect(html).toContain(zone);
+      expect(date?.includes('required')).toBe(kind === 'missing_acquisition_date');
+      expect(html.includes('value="0.0100"')).toBe(kind === 'missing_acquisition_date');
+      expect(form(kind, 'invalid')).not.toContain('max="');
+    }
+  },
+);

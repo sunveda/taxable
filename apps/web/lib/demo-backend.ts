@@ -413,6 +413,7 @@ export const demoBackend: Backend = {
       limit,
       cursor,
       eventId,
+      includeSourceRows,
       importId,
       account,
       wallet,
@@ -436,6 +437,8 @@ export const demoBackend: Backend = {
     };
     const accepts = (row: EventRow) => matchesLedgerFilters(row, filters);
     if (match && accepts(match)) {
+      if (!includeSourceRows)
+        return { ...(includeTotal && { total: 1 }), data: [match], nextCursor: null };
       const file = csvSources.get(match);
       return {
         ...(includeTotal && { total: 1 }),
