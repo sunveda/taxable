@@ -110,3 +110,27 @@ it('keeps the original currency on all monetary history labels across report cha
     );
   }
 });
+
+it('flags only monetary corrections missing their original currency, including zero proceeds', async () => {
+  const { t } = await import('../lib/i18n');
+  for (const lang of ['en', 'ja'] as const) {
+    const fixes = t(lang).fixes;
+    const warning = lang === 'en' ? 'original currency not recorded' : '元の通貨は未記録';
+    for (const action of [
+      { type: 'set_unit_price', asset: 'BTC', unitPrice: '0' },
+      { type: 'set_cost_basis', costBasis: '0' },
+      { type: 'classify_withdrawal', as: 'spent', proceeds: '0' },
+    ] as const) {
+      const label = fixes.action(action, 'JPY', 'UTC');
+      expect(label).toContain('0 JPY');
+      expect(label).toContain(warning);
+      expect(fixes.action({ ...action, currency: 'JPY' }, 'JPY', 'UTC')).not.toContain(warning);
+    }
+    for (const action of [
+      { type: 'classify_withdrawal', as: 'own_wallet' },
+      { type: 'classify_withdrawal', as: 'spent' },
+      { type: 'revoke', overrideId: 'prior' },
+    ] as const)
+      expect(fixes.action(action, 'USD', 'UTC')).not.toContain(warning);
+  }
+});

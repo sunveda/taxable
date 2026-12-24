@@ -647,6 +647,7 @@ it('keeps the exact saved time, note, status and undo with each entry in newest-
   expect(records).toHaveLength(2);
   expect(records[0]).toContain('dateTime="' + at + '"');
   expect(records[0]).toContain(note);
+  expect(records[0]).toContain('original currency not recorded');
   expect(records[0]).toContain('>Applied<');
   expect(records[0]).toContain('name="overrideId" value="basis"');
   expect(records[1]).toContain('Older note');
@@ -656,5 +657,6 @@ it('keeps the exact saved time, note, status and undo with each entry in newest-
   data.readOnly = true;
   const ja = await queue({ eventId });
   expect(ja).toContain('適用状況を確認できません');
+  expect(ja).toContain('元の通貨は未記録');
   expect(ja).not.toContain('name="overrideId"');
 });

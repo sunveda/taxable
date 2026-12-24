@@ -267,6 +267,8 @@ describe('accountant package', () => {
     const json = JSON.stringify(calc);
     const files = await unpack(json, true);
     expect(files['calculation.json']).toBe(json);
+    expect(files['README.txt']).toContain('check currency in actionDetails');
+    expect(files['README.txt']).toContain('元の取引記録と金額を照合');
     const evidence = rows(files['overrides.csv']!);
     expect(evidence).toHaveLength(2);
     expect(evidence[0]).toMatchObject({

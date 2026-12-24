@@ -180,6 +180,7 @@ it('joins each archived leg to its own corrections and those on the matched tran
   for (const text of [
     'deposit-fix note',
     'transfer-fix note',
+    '10 USD (original currency not recorded)',
     'undo note',
     'reviewer',
     'Withdrawn',

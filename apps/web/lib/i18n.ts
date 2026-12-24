@@ -629,7 +629,8 @@ const ja = {
     empty: '要確認の項目はありません。',
     undo: '取り消す',
     action(a: OverrideAction, reportCurrency: string, timeZone: string): string {
-      const currency = a.type === 'revoke' ? reportCurrency : (a.currency ?? reportCurrency);
+      const currency =
+        a.type === 'revoke' ? '' : (a.currency ?? `${reportCurrency}（元の通貨は未記録）`.trim());
       switch (a.type) {
         case 'set_unit_price':
           return `${a.asset} の単価を ${a.unitPrice} ${currency} に設定`;
@@ -1465,7 +1466,10 @@ const en: Dict = {
     empty: 'Nothing to fix.',
     undo: 'Undo',
     action(a: OverrideAction, reportCurrency: string, timeZone: string): string {
-      const currency = a.type === 'revoke' ? reportCurrency : (a.currency ?? reportCurrency);
+      const currency =
+        a.type === 'revoke'
+          ? ''
+          : (a.currency ?? `${reportCurrency} (original currency not recorded)`.trim());
       switch (a.type) {
         case 'set_unit_price':
           return `Set ${a.asset} price to ${a.unitPrice} ${currency}`;

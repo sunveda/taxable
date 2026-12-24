@@ -204,7 +204,7 @@ A transaction detail links to its issues in the selected calculation year and it
 
 Engine 0.12.0 keeps the original `action.currency` (USD or JPY) on monetary corrections. The web app supplies it for unit prices, deposit basis and explicit withdrawal proceeds, including zero. Suggested unit prices carry the currency of the proposed amount even when the source is an exchange rate. An amount in a different currency is excluded before choosing the latest correction for that report. History shows its original currency and `not_applicable` with reason `currency_mismatch`. No conversion occurs. The mismatch alone does not create an invalid-correction issue. Missing prices, missing basis and unresolved withdrawals still appear when applicable. An undo applies to its original correction in both reports.
 
-Existing entries and older API submissions without a currency keep the prior interpretation in the current report currency. Their original currency cannot be inferred. Deploy the API before the web app so the field survives validation.
+Existing entries and older API submissions without a currency keep the prior interpretation in the current report currency. Their original currency cannot be inferred. The Fix queue and saved evidence flag these amounts in both languages. The accountant guide explains how to check the currency in `actionDetails` without changing the CSV layout. Deploy the API before the web app so the field survives validation.
 
 | Action | Applies to | Effect |
 |---|---|---|
