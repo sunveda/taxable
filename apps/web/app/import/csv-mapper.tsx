@@ -4,8 +4,16 @@ import { targets, validChoices, type MappingInput, type MappingResult } from '..
 import { t, type Lang } from '../../lib/i18n';
 import { downloadFile } from '../../lib/download-json';
 
+import { IssueDetails, IssueDownload } from './preview-check';
+
 const copy = {
   en: {
+    report:
+      'Fix the original CSV or change the mapping, then check again. All line numbers refer to the original file.',
+    repeated:
+      'Each repeated ID is compared with its first occurrence. Up to five examples are shown per group. Resolve all repeats before converting.',
+    widthDownload: (count: number) =>
+      'Download rows with the wrong column count (' + count + ', CSV)',
     title: 'Map columns from another CSV',
     about:
       'For files with different headings but the same values as the template. Use a comma-separated CSV with headings first. Only the headings are displayed. This tool runs locally and saves nothing to the ledger.',
@@ -46,6 +54,11 @@ const copy = {
     failed: 'Could not finish the local check or download. Try again.',
   },
   ja: {
+    report:
+      '元のCSVまたは列の対応を修正し、もう一度確認してください。行番号はすべて元のCSVのものです。',
+    repeated:
+      '重複したIDは初出の行と比較します。各グループの先頭5件まで表示します。変換するにはすべての重複を解消してください。',
+    widthDownload: (count: number) => '列数が異なる行の一覧をダウンロード（' + count + '件、CSV）',
     title: '別のCSVの列を対応付ける',
     about:
       '見出しが異なり、値の形式がテンプレートと同じ場合に使えます。先頭行が見出しのカンマ区切りCSVを選びます。表示は見出しのみです。処理は端末内で行い、台帳には保存しません。',
@@ -253,6 +266,20 @@ function Mapper({ lang, close }: { lang: Lang; close: () => void }) {
           {result.warning && <>{imp.warningTypeNames[result.warning]} · </>}
           {tr[result.reason === 'recipe' ? 'recipeError' : result.reason]}
         </p>
+      )}
+      {result?.kind === 'error' && result.widthReport && (
+        <IssueDownload
+          file={result.widthReport.file}
+          lang={lang}
+          filename="svdt-column-count.csv"
+          label={tr.widthDownload(result.widthReport.count)}
+        />
+      )}
+      {result?.kind === 'error' && result.issues && (
+        <>
+          <p>{tr.report}</p>
+          <IssueDetails result={result.issues} lang={lang} repeatHint={tr.repeated} />
+        </>
       )}
       {result?.kind === 'ready' && (
         <div>

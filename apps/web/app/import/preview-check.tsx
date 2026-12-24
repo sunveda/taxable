@@ -2,7 +2,12 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useFormStatus } from 'react-dom';
-import type { CsvPreview, PreviewInput, PreviousFile } from '../../lib/preview-import';
+import type {
+  CsvPreview,
+  PreviewInput,
+  PreviousFile,
+  summarizeImportIssues,
+} from '../../lib/preview-import';
 import { t, type Lang } from '../../lib/i18n';
 import { downloadFile } from '../../lib/download-json';
 
@@ -193,10 +198,28 @@ export function PreviewResult({
         <span className="badge">{tr.skipped(result.stats.skipped)}</span>
         <span className="badge">{tr.previewEvents(result.events)}</span>
       </p>
+      <IssueDetails result={result} lang={lang} />
+      <p className="small">{tr.checkLimit}</p>
+    </section>
+  );
+}
+
+export function IssueDetails({
+  result,
+  lang,
+  repeatHint,
+}: {
+  result: ReturnType<typeof summarizeImportIssues>;
+  lang: Lang;
+  repeatHint?: string;
+}) {
+  const tr = t(lang).importPage;
+  return (
+    <>
       {result.repeats > 0 && (
         <div className="notice warn">
           <strong>{tr.repeatedIds(result.repeats)}</strong>
-          <p>{tr.repeatHint}</p>
+          <p>{repeatHint ?? tr.repeatHint}</p>
           {result.conflictFile && (
             <>
               <p>
@@ -276,8 +299,7 @@ export function PreviewResult({
           <p className="small muted">{tr.issueContents}</p>
         </>
       )}
-      <p className="small">{tr.checkLimit}</p>
-    </section>
+    </>
   );
 }
 
@@ -364,7 +386,7 @@ function ReceiptMatches({
   );
 }
 
-function IssueDownload({
+export function IssueDownload({
   file,
   lang,
   filename,

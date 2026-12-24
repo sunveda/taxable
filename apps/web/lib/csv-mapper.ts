@@ -8,6 +8,7 @@ import {
   type WarningCode,
 } from '@svdt/importers';
 import { csvCell } from '@svdt/importers/csv-cell';
+import { summarizeImportIssues } from './preview-import';
 import { maxImportBytes } from './upload-limits';
 
 // Keep archive-only identifiers and markers out of user mappings.
@@ -53,7 +54,14 @@ type Failure =
   | 'output'
   | 'failed';
 export type MappingResult =
-  | { kind: 'error'; reason: Failure; line?: number; warning?: WarningCode }
+  | {
+      kind: 'error';
+      reason: Failure;
+      line?: number;
+      warning?: WarningCode;
+      issues?: ReturnType<typeof summarizeImportIssues>;
+      widthReport?: { count: number; file: Blob };
+    }
   | { kind: 'columns'; headings: string[]; choices: string[]; rows: number; encoding: string }
   | {
       kind: 'ready';
@@ -102,9 +110,21 @@ export async function mapCsv(input: MappingInput): Promise<MappingResult> {
       keys.includes('text_encoding')
     )
       return { kind: 'error', reason: 'header', line: header.line };
-    for (const row of rows)
-      if (row.fields.length !== headings.length)
-        return { kind: 'error', reason: 'width', line: row.line };
+    const mismatches = rows.filter((row) => row.fields.length !== headings.length);
+    if (mismatches.length) {
+      const locations = mismatches.map((row) => 'column_count,' + row.line);
+      return {
+        kind: 'error',
+        reason: 'width',
+        line: mismatches[0]!.line,
+        widthReport: {
+          count: locations.length,
+          file: new Blob(['issue,source_line\r\n', locations.join('\r\n'), '\r\n'], {
+            type: 'text/csv;charset=utf-8',
+          }),
+        },
+      };
+    }
     const info = { kind: 'columns' as const, headings, rows: rows.length, encoding };
     if (input.action === 'inspect') {
       return { ...info, choices: headings.map((h) => (known.has(h) ? h : '')) };
@@ -149,20 +169,27 @@ export async function mapCsv(input: MappingInput): Promise<MappingResult> {
     const csv = new Blob([converted], { type: 'text/csv;charset=utf-8' });
     if (csv.size > maxImportBytes) return { kind: 'error', reason: 'output' };
     const result = importCsv(converted, { accountId: 'preview', importerId: 'svdt.canonical.v1' });
+    const issues = summarizeImportIssues(result, sourceLines);
     const first = result.warnings[0];
     if (first) {
       const line = first.line === null ? undefined : sourceLines.get(first.line);
-      return { kind: 'error', reason: 'invalid', warning: first.code, ...(line && { line }) };
+      return {
+        kind: 'error',
+        reason: 'invalid',
+        warning: first.code,
+        ...(line && { line }),
+        issues,
+      };
     }
-    const seen = new Set<string>();
-    for (const event of result.events) {
-      if (seen.has(event.id)) {
-        const line = sourceLines.get(Number(event.sourceRef?.split(' ')[1]));
-        return { kind: 'error', reason: 'repeat', ...(line && { line }) };
-      }
-      seen.add(event.id);
+    if (issues.repeats) {
+      // Canonical rows arrive in file order. Each group retains its first location.
+      const matching = issues.repeatExamples[0]?.line;
+      const conflict = issues.conflictExamples[0]?.line;
+      const line = matching && conflict ? Math.min(matching, conflict) : (matching ?? conflict);
+      return { kind: 'error', reason: 'repeat', ...(line && { line }), issues };
     }
-    if (!seen.size || result.stats.rows !== rows.length) return { kind: 'error', reason: 'empty' };
+    if (!result.events.length || result.stats.rows !== rows.length)
+      return { kind: 'error', reason: 'empty' };
     return {
       kind: 'ready',
       csv,
@@ -173,7 +200,7 @@ export async function mapCsv(input: MappingInput): Promise<MappingResult> {
         : null,
       imported: result.stats.imported,
       skipped: result.stats.skipped,
-      events: seen.size,
+      events: result.events.length,
     };
   } catch (error) {
     if (error instanceof CsvInputError || error instanceof InvalidCsvQuoteError)
