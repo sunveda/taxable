@@ -162,6 +162,7 @@ Activity older than a pack's first supported year (e.g. a 2013 purchase under th
 type Issue = {
   id; kind: IssueKind;            // missing_basis, unmatched_transfer, unknown_classification, missing_price, negative_balance, 1099da_mismatch, ...
   eventIds: EventId[];
+  asset: AssetId | null;
   impact: { min: Money; max: Money };  // change in taxable amount across plausible resolutions
   impactKnown: boolean;                // false when there is nothing to estimate from
   suggestedResolution?: { override; confidence: number; message; params }; // ready-to-apply override
@@ -191,7 +192,9 @@ type Issue = {
 
 The overview links each issue type to the ranked Fix queue. Type counts include all issues for the calculation, even those beyond the three shown on the overview. Types appear in the order of their first ranked issue. The queue keeps these counts independent of its filters. A selected type with no remaining issues stays visible with a zero count. Unrecognized API types appear together under Other issues.
 
-The web Fix queue keeps the engine ranking when filtering by issue type, potential impact or availability of a suggested fix. A known range with either endpoint away from zero counts as a nonzero estimate. Both endpoints must be zero for review only. Unknown impact remains separate even when the displayed range is zero. The queue shows up to 25 matches per page. Corrections and changes of year recalculate the list and move an out-of-range page to the last available page. These filters leave correction history, calculations and exports unchanged.
+The current report links to issues by asset across all wallets, including assets with no remaining balance. Each issue counts once under its own exact asset ID or under No asset specified. The groups follow the first ranked occurrence. The Fix queue shows counts for the current scope before filtering and retains a selected asset at zero if its last issue disappears.
+
+The web Fix queue keeps the engine ranking when filtering by issue type, asset ID, potential impact or availability of a suggested fix. A known range with either endpoint away from zero counts as a nonzero estimate. Both endpoints must be zero for review only. Unknown impact remains separate even when the displayed range is zero. The queue shows up to 25 matches per page. Corrections and changes of year recalculate the list and move an out-of-range page to the last available page. These filters leave correction history, calculations and exports unchanged.
 
 A transaction detail links to its issues in the selected calculation year and its correction history across years. When the current calculation matches a withdrawal and deposit, either source opens the same review for both sources and their derived transfer. One issue counts once even if it cites several of these IDs. No association is inferred from amounts, accounts, timestamps or ID prefixes. A missing calculation allows only exact-ID history. An unavailable history remains distinct from an empty history. The ordinary queue filters and pagination stay inside the selection. Clearing them preserves the transaction, while **Show all issues and corrections** returns to the full queue.
 

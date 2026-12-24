@@ -3,6 +3,7 @@ import type { ComponentProps } from 'react';
 import { swing } from '../../lib/format';
 import { t } from '../../lib/i18n';
 import { IssueList } from '../issues';
+import { assetKey, issueAssets } from './issue-assets';
 import { categoryOf, isCategory, issueTypes } from './issue-types';
 
 export type QueueParams = Record<string, string | string[] | undefined>;
@@ -21,8 +22,10 @@ export function FixQueue({
   const impact = ['amount', 'unknown', 'review'].find((value) => value === params.impact);
   const suggestion = ['yes', 'no'].find((value) => value === params.suggestion);
   const kind = isCategory(params.kind) ? params.kind : undefined;
-  const filtered = !!(kind || impact || suggestion);
+  const asset = typeof params.asset === 'string' ? params.asset : undefined;
+  const filtered = !!(kind || asset || impact || suggestion);
   const matches = issues.filter((issue) => {
+    if (asset && assetKey(issue.asset) !== asset) return false;
     if (kind && categoryOf(issue) !== kind) return false;
     if (suggestion && Boolean(issue.suggestedResolution) !== (suggestion === 'yes')) return false;
     if (!impact) return true;
@@ -42,6 +45,7 @@ export function FixQueue({
     const query = new URLSearchParams();
     if (eventId) query.set('eventId', eventId);
     if (kind) query.set('kind', kind);
+    if (asset) query.set('asset', asset);
     if (impact) query.set('impact', impact);
     if (suggestion) query.set('suggestion', suggestion);
     if (target > 1) query.set('page', String(target));
@@ -62,6 +66,19 @@ export function FixQueue({
             </option>
             {issueTypes(issues, props.lang, kind).map(({ kind: value, label, count }) => (
               <option key={value} value={value}>
+                {label} ({count})
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {tx.assetId}
+          <select name="asset" defaultValue={asset ?? ''}>
+            <option value="">
+              {copy.allAssets} ({issues.length})
+            </option>
+            {issueAssets(issues, props.lang, asset).map(({ key, count, label }) => (
+              <option key={key} value={key}>
                 {label} ({count})
               </option>
             ))}

@@ -407,6 +407,15 @@ td.gain-neg {
 
 /* --- Fix queue ----------------------------------------------------------------------- */
 
+.issue-assets {
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+
+.issue-assets .issue-types a {
+  max-width: 100%;
+}
+
 .issue-types {
   display: flex;
   flex-wrap: wrap;

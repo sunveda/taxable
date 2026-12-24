@@ -1,3 +1,4 @@
+import { IssueAssetLinks } from './issue-assets';
 import { createElement } from 'react';
 import { IssueTypeLinks } from './issue-types';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -461,4 +462,93 @@ it('distinguishes an out-of-year transfer from a legacy pair without inventing a
   expect(html).not.toContain('only the source transaction IDs');
   expect(html).not.toContain('<time');
   expect(html).toContain('href="/transactions?eventId=vault%3Areceive"');
+});
+
+it('links exact assets from the report in rank order without confusing fiat, absent or literal IDs', async () => {
+  const links = () =>
+    renderToStaticMarkup(createElement(IssueAssetLinks, { issues: data.issues, lang: 'en' }));
+  expect(links()).toBe('');
+  data.issues = ['fiat:USD', 'USD', null, 'none', 'fiat:USD', 'usd'].map((asset, index) => ({
+    ...problem('r' + index),
+    asset,
+  }));
+  const html = links();
+  expect(html).toContain('Review issues by asset (6)');
+  expect([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual([
+    '/fixes?asset=id%3Afiat%3AUSD',
+    '/fixes?asset=id%3AUSD',
+    '/fixes?asset=none',
+    '/fixes?asset=id%3Anone',
+    '/fixes?asset=id%3Ausd',
+  ]);
+  for (const [asset, ids] of [
+    ['id:fiat:USD', [0, 4]],
+    ['id:USD', [1]],
+    ['none', [2]],
+    ['id:none', [3]],
+    ['id:usd', [5]],
+  ] as const) {
+    const filtered = await queue({ asset });
+    expect(filtered.match(/Check r\d/g)).toEqual(ids.map((i) => 'Check r' + i));
+    expect(filtered).toContain('fiat:USD (2)');
+    expect(filtered).toContain('No asset specified (1)');
+  }
+  data.lang = 'ja';
+  expect(await queue({ asset: 'none' })).toContain('資産の指定なし (1)');
+});
+
+it('counts and pages exact assets within a transaction before applying other filters', async () => {
+  data.readOnly = true;
+  const id = '東京:token & a+b?#';
+  data.issues = Array.from({ length: 54 }, (_, i) => ({
+    ...problem('a' + i, true, '-3', true),
+    asset: i % 2 === 0 ? id : 'other',
+    kind: 'missing_price',
+    eventIds: ['source'],
+  }));
+  data.issues.push({ ...problem('foreign'), asset: 'hidden' });
+  data.issues.push({
+    ...problem('differentKind', true, '-3', true),
+    asset: id,
+    eventIds: ['source'],
+  });
+  const params = {
+    eventId: 'source',
+    kind: 'missing_price',
+    asset: 'id:' + id,
+    impact: 'amount',
+    suggestion: 'yes',
+  };
+  const html = await queue(params);
+  expect(html).toContain('All assets (55)');
+  expect(html).toContain('東京:token &amp; a+b?# (28)');
+  expect(html).not.toContain('hidden (1)');
+  expect(html).toContain(
+    'href="/fixes?' +
+      new URLSearchParams({ ...params, page: '2' }).toString().replaceAll('&', '&amp;') +
+      '"',
+  );
+  const last = await queue({ ...params, page: '50' });
+  expect(last.match(/Check \w+/g)).toEqual(['Check a50', 'Check a52']);
+  expect(last).toContain('href="/fixes?eventId=source"');
+  data.issues = [];
+  const cleared = await queue(params);
+  expect(cleared).toContain('東京:token &amp; a+b?# (0)');
+  expect(cleared).toContain('No issues match these filters.');
+});
+
+it('rejects ambiguous asset queries and keeps stale choices from broadening the review', async () => {
+  data.issues = [
+    { ...problem('line'), asset: 'a\nb' },
+    { ...problem('literal'), asset: 'a\\nb' },
+  ];
+  expect((await queue({ asset: 'id:a\\nb' })).match(/Check \w+/g)).toEqual(['Check line']);
+  expect((await queue({ asset: 'id:a\\\\nb' })).match(/Check \w+/g)).toEqual(['Check literal']);
+  expect(await queue({ asset: 'id:unknown' })).toContain('No issues match these filters.');
+  expect((await queue({ asset: '' })).match(/Check \w+/g)).toHaveLength(2);
+  listOverrides.mockClear();
+  for (const asset of [['none', 'id:BTC'], 'id:', 'id:a\nb', 'invalid']) {
+    await expect(queue({ asset })).rejects.toThrow(/404/);
+  }
+  expect(listOverrides).not.toHaveBeenCalled();
 });
