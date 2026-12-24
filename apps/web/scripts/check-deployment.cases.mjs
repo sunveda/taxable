@@ -106,3 +106,40 @@ test('missing, unreadable and malformed configuration cannot authorize an upload
     message: 'Invalid Lambda configuration response.',
   });
 });
+
+const publicPage = page().replace('<body ', '<body data-svdt-access="read-only" ');
+const serve =
+  (markup, path = '/import') =>
+  async ({ pathname }) =>
+    html(pathname === path ? publicPage.replace('</body>', markup + '</body>') : publicPage);
+
+for (const [path, markup] of [
+  ['/', '<input type="file" name="private-sample">'],
+  ['/import', '<form><input hidden TYPE = FiLe disabled></form>'],
+  ['/report', "<input data-note='>' type='f&#105;le'>"],
+]) {
+  test(`rejects a file picker on ${path} despite read-only markers`, async () => {
+    await assert.rejects(checkDeployment(url, 'public-demo', serve(markup, path)), {
+      message: path + ' contains a file input in public demo mode',
+    });
+  });
+}
+
+test('allows local uploads and ignores inert markup in public page text', async () => {
+  await checkDeployment(url, 'demo', serve('<input type=file>'));
+  await checkDeployment(
+    url,
+    'public-demo',
+    serve(
+      '<!-- <input type=file> --><script>const text = "<input type=file>"</script>' +
+        '<p>&lt;input type=file&gt;</p><input data-type="file" type="text">',
+    ),
+  );
+});
+
+test('requires real body markers and a rendered heading, not examples inside scripts', async () => {
+  const fake = '<script>const sample = `' + publicPage + '`;</script>';
+  for (const incomplete of ['<body><h1>Title</h1>', publicPage.replace('<h1>Overview</h1>', '')]) {
+    await assert.rejects(checkDeployment(url, 'public-demo', async () => html(fake + incomplete)));
+  }
+});

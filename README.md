@@ -84,7 +84,11 @@ settings above limited to private testing. Enabling API mode requires separate a
 
 Run `node apps/web/scripts/check-deployment.mjs http://localhost:3000 demo` against a running
 web server. The workflow tests the packaged server in demo mode before upload and then checks
-the deployed site in `public-demo` mode. This requires the demo backend and a read-only marker on each page. Each check requires HTTP 200, a rendered heading
+the deployed site in `public-demo` mode. This requires the demo backend and a read-only marker on each page.
+The public check parses the returned HTML and stops if it finds a file input, even when disabled
+or hidden. This catches upload forms left in a read-only build without sending a file.
+Run the checker from an installed workspace. It uses a development dependency to inspect
+the page without running client scripts. It cannot check controls added later by JavaScript. Each check requires HTTP 200, a rendered heading
 and a successful calculation on the overview, import and report pages. Before uploading, the workflow checks the web function’s environment variable names. It stops
 if any private API setting is present, even when empty, or if it cannot verify the configuration.
 The upload requires that same Lambda revision. If it changed, review the current settings before
