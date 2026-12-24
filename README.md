@@ -211,7 +211,14 @@ delete actions and whether foreign key triggers run for ordinary writes. It also
 unique or exclusion indexes. Constraint names may differ. If capture fails after copying data,
 check that the restore finished creating and validating its keys and re-enabled its triggers.
 Do this before accepting writes. These checks do not compare ordinary indexes, check constraints,
-defaults, collations or operator classes.
+collations or operator classes.
+
+Database capture also checks column defaults on the 12 mapped tables, including empty ones.
+A restore can preserve every existing import while losing the default that supplies the next
+import ID. Correction timestamps use `clock_timestamp()` to record the time of each edit
+within a transaction. Capture compares the stored expressions with the typed schema without
+running them. An equivalent rewrite can fail this strict check. Compare the restored column
+definitions with the release migrations before retrying.
 
 Full database capture and deployment readiness check effective permissions as `svdt_app`.
 The role must be able to read all 12 mapped tables and insert into all except `tenants`.

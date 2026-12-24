@@ -74,6 +74,20 @@ pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
   'ALTER TABLE svdt.users DROP COLUMN untracked_field'
 echo 'Rejected a reset correction counter and an untracked column in the restored database.'
 
+# Existing imports still match even when a new import would have no ID.
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.imports ALTER COLUMN id DROP DEFAULT'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.imports ALTER COLUMN id SET DEFAULT gen_random_uuid();
+   ALTER TABLE svdt.overrides ALTER COLUMN created_at SET DEFAULT now()'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.overrides ALTER COLUMN created_at SET DEFAULT clock_timestamp()'
+capture_details restored repaired-defaults
+compare_details repaired-defaults > "$work/repaired-defaults-match.json"
+echo 'Rejected missing import IDs and changed correction timestamps. Verified the repaired defaults.'
+
 # Matching rows do not prove that the post-data part of a restore ran.
 pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
   'ALTER TABLE svdt.users DROP CONSTRAINT users_tenant_id_external_ref_key'

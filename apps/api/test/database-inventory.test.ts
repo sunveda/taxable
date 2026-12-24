@@ -267,6 +267,39 @@ it('refuses to certify unrepresented tables, columns and empty-table schema drif
   }
 }, 30000);
 
+it('checks defaults on empty tables without evaluating them or returning their SQL', async () => {
+  const db = await createDatabase();
+  try {
+    await migrate(db);
+    const [tenant] = await db.db.select({ id: schema.tenants.id }).from(schema.tenants);
+    const ids = [tenant!.id];
+    const original = await databaseInventory(db, ids, true);
+    await db.exec(`CREATE SEQUENCE svdt.unused;
+      CREATE FUNCTION svdt.now() RETURNS timestamptz LANGUAGE sql AS
+        $$ SELECT to_timestamp(nextval('svdt.unused')) $$`);
+    for (const [column, changed, correct] of [
+      ['imports ALTER COLUMN id', 'DROP DEFAULT', 'SET DEFAULT gen_random_uuid()'],
+      ['overrides ALTER COLUMN created_at', 'SET DEFAULT now()', 'SET DEFAULT clock_timestamp()'],
+      ['events ALTER COLUMN updated_at', 'SET DEFAULT svdt.now()', 'SET DEFAULT now()'],
+      ['accounts ALTER COLUMN name', "SET DEFAULT 'private'", 'DROP DEFAULT'],
+    ]) {
+      await db.exec(`ALTER TABLE svdt.${column} ${changed}`);
+      for (const detail of [false, true]) {
+        await expect(databaseInventory(db, ids, detail)).rejects.toThrow(
+          /^Database inventory unavailable$/,
+        );
+      }
+      await db.exec(`ALTER TABLE svdt.${column} ${correct}`);
+      expect(await databaseInventory(db, ids, true)).toEqual(original);
+    }
+    await db.exec(`DO $$ BEGIN
+      IF (SELECT is_called FROM svdt.unused) THEN RAISE EXCEPTION 'default evaluated'; END IF;
+    END $$`);
+  } finally {
+    await db.close();
+  }
+}, 30000);
+
 it('matches the deployment migration bundle exactly without applying or exposing versions', async () => {
   const db = await createDatabase();
   const dir = mkdtempSync(join(tmpdir(), 'svdt-inventory-bundle-'));

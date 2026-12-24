@@ -1,4 +1,5 @@
 import type { BrokerStatementLine, OpeningPosition, PriceQuote } from '@svdt/domain';
+import { sql } from 'drizzle-orm';
 import {
   bigint,
   customType,
@@ -124,7 +125,9 @@ export const overrides = svdt.table(
     author: text('author').notNull(),
     note: text('note'),
     action: jsonb('action').notNull(),
-    createdAt: ts('created_at').notNull().defaultNow(),
+    createdAt: ts('created_at')
+      .notNull()
+      .default(sql`clock_timestamp()`),
     seq: bigint('seq', { mode: 'number' }).generatedAlwaysAsIdentity(),
   },
   (t) => [
