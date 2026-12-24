@@ -66,6 +66,8 @@ export type MappingResult =
   | {
       kind: 'ready';
       csv: Blob;
+      lineGuide: Blob;
+      generatedFees: number;
       recipe: Blob | null;
       imported: number;
       skipped: number;
@@ -204,8 +206,39 @@ export async function mapCsv(input: MappingInput): Promise<MappingResult> {
     }
     if (!result.events.length || result.stats.rows !== rows.length)
       return { kind: 'error', reason: 'empty' };
+    // The canonical importer emits candidates in file order, with an optional
+    // fee immediately after its withdrawal. Only return line numbers and counts.
+    const guide = ['source_line,mapped_line,candidate_events,generated_fees'];
+    let cursor = 0;
+    let skipped = 0;
+    let generatedFees = 0;
+    for (const [mapped, source] of sourceLines) {
+      const ref = 'line ' + mapped;
+      const start = cursor;
+      while (result.events[cursor]?.sourceRef === ref) cursor++;
+      const count = cursor - start;
+      if (count === 0) skipped++;
+      if (count > 1) {
+        if (
+          count !== 2 ||
+          result.events[start]?.kind !== 'external_withdrawal' ||
+          result.events[start + 1]?.kind !== 'fee'
+        )
+          return { kind: 'error', reason: 'failed' };
+        generatedFees++;
+      }
+      guide.push([source, mapped, count, count === 2 ? 1 : 0].join(','));
+    }
+    if (
+      cursor !== result.events.length ||
+      skipped !== result.stats.skipped ||
+      cursor - generatedFees !== result.stats.imported
+    )
+      return { kind: 'error', reason: 'failed' };
     return {
       kind: 'ready',
+      generatedFees,
+      lineGuide: new Blob([guide.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' }),
       csv,
       recipe: digest
         ? new Blob([JSON.stringify({ format, header: digest, choices })], {

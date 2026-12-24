@@ -57,6 +57,8 @@ Exact template headings start selected. Assign each other column a destination o
 
 **Download mapped CSV** creates a private local file using the template columns and the reversible `text_encoding` marker for spreadsheet prefixes. Keep the original. Select the converted CSV in the normal import form, choose the account and check it before importing. Saved checksums and source lines refer to that converted file. The mapper never uploads either file or compares against existing ledger rows.
 
+**Download line guide (CSV)** links each original data row (`source_line`) to the corresponding start line in the converted file (`mapped_line`). Use the converted line number on a receipt to find the original row. Blank lines and multiline cells can shift these numbers. The guide lists `candidate_events` before ledger checks. A skipped row has zero candidates. A withdrawal with a separate fee has two candidates, one of which is counted under `generated_fees`. An explicit fee row has one candidate and zero generated fees. The guide contains only line numbers and counts. Keep it with the exact pair of files.
+
 **Save mapping (JSON)** saves a version, an ordered heading checksum and the choices for each position. It excludes original headings, file names and sample rows. To reuse it, select the next original file, load the JSON, review the choices and check again. Changed heading names or order require a new mapping. Saving and loading mappings require browser support for Web Crypto.
 
 ## Meaning of each type

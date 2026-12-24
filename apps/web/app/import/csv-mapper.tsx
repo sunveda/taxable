@@ -52,6 +52,10 @@ const copy = {
     noRecipe: 'Mapping downloads need a browser with Web Crypto.',
     close: 'Clear and close mapper',
     summary: 'Mapping checked',
+    lineGuide: 'Download line guide (CSV)',
+    guideHint:
+      'Match each original row to its line in the mapped CSV. A zero count means the row was skipped. Separate withdrawal fees are included in candidate totals.',
+    fees: (n: number) => 'Separate withdrawal fees included: ' + n,
     sourceLine: 'Original CSV',
     size: 'Choose a nonempty CSV up to 4 MB.',
     encoding: 'Use valid UTF-8 or Shift_JIS.',
@@ -107,6 +111,10 @@ const copy = {
     noRecipe: '列の対応を保存するには Web Crypto が使えるブラウザが必要です。',
     close: '消去して閉じる',
     summary: '対応付けた行の確認結果',
+    lineGuide: '行番号の対応表をダウンロード（CSV）',
+    guideHint:
+      '元の各行と変換後のCSVの行番号を照合できます。取引候補が0件の行はスキップされています。別取引として生成された出庫手数料も取引候補数に含まれます。',
+    fees: (n: number) => 'うち別取引として生成された出庫手数料 ' + n + '件',
     sourceLine: '元のCSV',
     size: '空ではない4MB以下のCSVを選んでください。',
     encoding: 'UTF-8 または Shift_JIS のファイルを選んでください。',
@@ -392,6 +400,15 @@ function Mapper({ lang, close }: { lang: Lang; close: () => void }) {
           <p className="small">{tr.privacy}</p>
           <button type="button" onClick={() => download('svdt-mapped.csv', result.csv)}>
             {tr.download}
+          </button>
+          <p className="small">{tr.guideHint}</p>
+          <p className="small">{tr.fees(result.generatedFees)}</p>
+          <button
+            className="secondary"
+            type="button"
+            onClick={() => download('svdt-line-guide.csv', result.lineGuide)}
+          >
+            {tr.lineGuide}
           </button>
           <p className="small">{result.recipe ? tr.reuse : tr.noRecipe}</p>
           {result.recipe && (
