@@ -9,6 +9,7 @@ import {
   type ImportResult,
   type WarningCode,
 } from '@svdt/importers';
+import { parseInstant } from '@svdt/domain';
 import { canonicalJson } from '@svdt/tax-engine/report-provenance';
 import { importAccount, maxImportBytes } from './upload-limits';
 
@@ -353,6 +354,36 @@ export function locateImportIssues(
 
 type ComparisonStatus = 'unchanged' | 'changed' | 'current_only' | 'earlier_only';
 
+// Derive bounds before removing shared IDs from the comparison index. A later
+// repeat must not widen the other file's observed time span.
+function observedRange(entries: ReadonlyMap<string, Candidate>) {
+  if (!entries.size) return null;
+  let start = Infinity;
+  let end = -Infinity;
+  try {
+    for (const event of entries.values()) {
+      const time = parseInstant(event.timestamp);
+      start = Math.min(start, time);
+      end = Math.max(end, time);
+    }
+    return { start, end };
+  } catch {
+    return null;
+  }
+}
+
+function relativeTime(event: Candidate, range: ReturnType<typeof observedRange>) {
+  if (!range) return 'unknown';
+  try {
+    const time = parseInstant(event.timestamp);
+    if (time < range.start) return 'before';
+    if (time > range.end) return 'after';
+    return 'within';
+  } catch {
+    return 'unknown';
+  }
+}
+
 // Keep the first candidate and first differing repeat in the worker only.
 // An identical repeat must not mask a later disagreement for the same ID.
 function indexForComparison(events: Candidate[], issueRows?: string[]) {
@@ -480,6 +511,13 @@ async function compareExports(
     const { first: remaining, conflicts: earlierConflicts } = prior;
     const earlierRepeats = earlier.events.length - remaining.size;
     const { first, conflicts: currentConflicts } = now;
+    const currentRange = observedRange(first);
+    const earlierRange = observedRange(remaining);
+    const timing = {
+      current_only: { before: 0, within: 0, after: 0, unknown: 0 },
+      earlier_only: { before: 0, within: 0, after: 0, unknown: 0 },
+    };
+    const timingRows = ['comparison,source_line,relative_to_other_file'];
     const conflictRows = [
       'comparison,affected_file,current_line,current_conflict_line,earlier_line,earlier_conflict_line',
     ];
@@ -498,6 +536,14 @@ async function compareExports(
       counts[status]++;
       const currentLine = startLine(after?.sourceRef);
       const earlierLine = startLine(before?.sourceRef);
+      if (status === 'current_only' || status === 'earlier_only') {
+        const position = relativeTime(
+          (after ?? before)!,
+          status === 'current_only' ? earlierRange : currentRange,
+        );
+        timing[status][position]++;
+        timingRows.push([status, currentLine ?? earlierLine, position].join(','));
+      }
       const currentConflict = after && currentConflicts.get(after.id);
       const earlierConflict = before && earlierConflicts.get(before.id);
       if (currentConflict || earlierConflict) {
@@ -552,6 +598,7 @@ async function compareExports(
         }),
       counts,
       examples,
+      timing: timingRows.length > 1 ? { counts: timing, file: csvFile(timingRows) } : null,
       byField: Array.from(byField, ([field, group]) => ({
         field,
         count: group.lines.length - 1,

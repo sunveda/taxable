@@ -176,6 +176,16 @@ const ja = {
       '件 · スキップ ' +
       skipped +
       '行',
+    timingTitle: '片方のファイルだけにある取引の時期',
+    timingHint:
+      'もう一方のファイルで各IDの最初の取引を使い、最も早い日時から最も遅い日時までを集計範囲とします。両端を含みます。範囲内でも取引の欠落があるとは限りません。',
+    timingLabels: {
+      before: '範囲より前',
+      within: '範囲内',
+      after: '範囲より後',
+      unknown: '判定不可',
+    },
+    timingDownload: '片方だけにある取引の行番号と時期をダウンロード',
     differentIds: (n: number) => 'IDが異なり内容が一致する取引（' + n + '組）',
     differentIdsHint:
       '手数料を含む取引内容が一致します。別々の取引か確認してください。各ファイルの最初の行番号と行数を最大5組まで表示します。行の統合は行いません。',
@@ -931,6 +941,16 @@ const en: Dict = {
       repeats +
       ' · Skipped rows ' +
       skipped,
+    timingTitle: 'When do transactions found in only one file occur?',
+    timingHint:
+      'Compare each transaction with the earliest and latest first candidates in the other file. The range includes both endpoints. A transaction within that range does not prove an omission.',
+    timingLabels: {
+      before: 'Before range',
+      within: 'Within range',
+      after: 'After range',
+      unknown: 'Unavailable',
+    },
+    timingDownload: 'Download line numbers and timing for IDs in only one file',
     differentIds: (n: number) => 'Same details under different IDs (' + n + ')',
     differentIdsHint:
       'The details match across files, including fees. These may be separate transactions. Review the first line and row count for each file in up to five groups. No rows have been merged.',

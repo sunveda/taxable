@@ -258,7 +258,7 @@ function ExportComparison({
   const tr = t(lang).importPage;
   if ('error' in comparison)
     return <p className="notice error">{tr.earlierErrors[comparison.error]}</p>;
-  const { counts, examples, earlierWarnings, earlierRepeats, earlierSkipped } = comparison;
+  const { counts, examples, earlierWarnings, earlierRepeats, earlierSkipped, timing } = comparison;
   return (
     <section className="notice">
       <h3>{tr.comparisonTitle}</h3>
@@ -285,6 +285,38 @@ function ExportComparison({
         ))}
       </p>
       <p>{tr.earlierIssues(earlierWarnings, earlierRepeats, earlierSkipped)}</p>
+      {timing && (
+        <details className="explain import-guide">
+          <summary>{tr.timingTitle}</summary>
+          <p className="small">{tr.timingHint}</p>
+          {(['current_only', 'earlier_only'] as const).map((side) => {
+            const group = timing.counts[side];
+            if (!counts[side]) return null;
+            return (
+              <div key={side}>
+                <strong>
+                  {tr.comparisonStatus[side]} ({counts[side]})
+                </strong>
+                <p className="row">
+                  {(['before', 'within', 'after', 'unknown'] as const).map((position) =>
+                    position === 'unknown' && !group.unknown ? null : (
+                      <span key={position} className="badge">
+                        {tr.timingLabels[position]} ({group[position]})
+                      </span>
+                    ),
+                  )}
+                </p>
+              </div>
+            );
+          })}
+          <IssueDownload
+            lang={lang}
+            file={timing.file}
+            filename="svdt-comparison-timing.csv"
+            label={tr.timingDownload}
+          />
+        </details>
+      )}
       {comparison.differentIds && (
         <div className="notice warn">
           <strong>{tr.differentIds(comparison.differentIds.count)}</strong>

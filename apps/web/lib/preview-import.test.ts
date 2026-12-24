@@ -113,6 +113,71 @@ it('flags conflicting IDs once even for identical first candidates and IDs in ju
   expect(JSON.stringify(result) + render(result, 'en')).not.toMatch(/private|ETH/);
 });
 
+it('locates one-sided IDs against the other first candidates using offsets and inclusive bounds', async () => {
+  const header = 'timestamp,type,received_asset,received_quantity,id';
+  const row = (id: string, time: string) => '2025-01-01T' + time + ',deposit,ETH,1,private-' + id;
+  const shared = row('shared', '11:00:00Z');
+  const current = [
+    header,
+    shared,
+    row('after', '11:00:00.001Z'),
+    row('before', '09:59:59.999Z'),
+    row('edge', '19:00:00+09:00'),
+    row('after', '23:00:00Z'),
+  ];
+  const earlier = [
+    header,
+    row('start', '10:00:00Z'),
+    shared,
+    row('other', '10:30:00Z'),
+    row('start', '00:00:00Z'),
+  ];
+  const result = await compare(current.join('\n'), file(earlier.join('\n')));
+  if (!result.ok || !result.comparison || 'error' in result.comparison)
+    throw Error('missing comparison');
+  expect(result.comparison.timing?.counts).toEqual({
+    current_only: { before: 1, within: 1, after: 1, unknown: 0 },
+    earlier_only: { before: 0, within: 2, after: 0, unknown: 0 },
+  });
+  const download = await result.comparison.timing?.file.text();
+  expect(download).toBe(
+    'comparison,source_line,relative_to_other_file\r\ncurrent_only,3,after\r\ncurrent_only,4,before\r\ncurrent_only,5,within\r\nearlier_only,2,within\r\nearlier_only,4,within\r\n',
+  );
+  expect(render(result, 'en')).toContain('Within range (2)');
+  expect(render(result, 'ja')).toContain('範囲より後 (1)');
+  expect(JSON.stringify(result) + render(result, 'en') + download).not.toMatch(
+    /private-|2025-01-01|09:59|ETH/,
+  );
+});
+
+it('marks unavailable ranges and distinguishes a single instant from an empty comparison', async () => {
+  const header = 'timestamp,type,received_asset,received_quantity,id';
+  const row = '2025-01-01T00:00:00Z,deposit,ETH,1,private-';
+  const a = header + '\n' + row + 'a';
+  const invalid = header + '\n' + row.replace('deposit', 'bad-type') + 'ignored';
+  for (const [now, prior, side] of [
+    [a, invalid, 'current_only'],
+    [invalid, a, 'earlier_only'],
+  ] as const) {
+    const result = await compare(now, file(prior));
+    if (!result.ok || !result.comparison || 'error' in result.comparison)
+      throw Error('missing comparison');
+    expect(await result.comparison.timing?.file.text()).toBe(
+      'comparison,source_line,relative_to_other_file\r\n' + side + ',2,unknown\r\n',
+    );
+    expect(render(result, 'en')).toContain('Unavailable (1)');
+  }
+  const sameTime = await compare(a, file(header + '\n' + row + 'b'));
+  expect(sameTime).toMatchObject({
+    comparison: {
+      timing: { counts: { current_only: { within: 1 }, earlier_only: { within: 1 } } },
+    },
+  });
+  const same = await compare(a, file(a));
+  expect(same).toMatchObject({ comparison: { timing: null } });
+  expect(render(same, 'en')).not.toContain('Download line numbers and timing');
+});
+
 it('offers the earlier issue file for identical repeats without a conflict warning', async () => {
   const item = '2025-01-01T00:00:00Z,deposit,ETH,1,private-a';
   const header = 'timestamp,type,received_asset,received_quantity,id';
