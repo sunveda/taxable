@@ -2,12 +2,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, expect, it, vi } from 'vitest';
 import SavedFigures from './page';
 
-const { downloadSavedCalculation, savedSource } = vi.hoisted(() => ({
+const { downloadSavedCalculation, savedSource, explainFigure } = vi.hoisted(() => ({
   downloadSavedCalculation: vi.fn(),
   savedSource: vi.fn(),
+  explainFigure: vi.fn(),
 }));
 vi.mock('../../../../../lib/backend', () => ({
-  getBackend: () => ({ mode: 'api', downloadSavedCalculation, savedSource }),
+  getBackend: () => ({ mode: 'api', downloadSavedCalculation, savedSource, explainFigure }),
 }));
 vi.mock('../../../../../lib/session', () => ({
   getSession: async () => ({ userId: 'owner', lang: 'en', jurisdiction: 'us', taxYear: 2026 }),
@@ -315,6 +316,7 @@ it('keeps absolute lot indices and only links recorded closing amounts, includin
 });
 
 type HistoryQuery = {
+  historySource?: string | string[];
   history?: string | string[];
   historyPage?: string | string[];
   correction?: string;
@@ -458,4 +460,87 @@ it('rejects ambiguous correction filters and invalid pages before reading an arc
   }
   expect(downloadSavedCalculation).not.toHaveBeenCalled();
   expect(savedSource).not.toHaveBeenCalled();
+});
+
+it('links only positive saved correction counts from the selected figure without another read', async () => {
+  const path = '/lots/27/quantity';
+  explainFigure.mockResolvedValueOnce({
+    reportId: id,
+    path,
+    row: {},
+    value: '1',
+    unit: 'BTC',
+    rules: [],
+    lotHistory: { status: 'not_applicable', lots: [] },
+    sourceTransactions: [
+      { eventId: event, archivedSourceHref: null, correctionCount: 3 },
+      { eventId: 'older', archivedSourceHref: '/csv' },
+      { eventId: 'zero', correctionCount: 0 },
+      { eventId: 'wrong', correctionCount: 1.5 },
+    ],
+  });
+  const html = renderToStaticMarkup(
+    await SavedFigures({
+      params: Promise.resolve({ id }),
+      searchParams: Promise.resolve({ path }),
+    }),
+  );
+  expect(html).toContain('Saved corrections (3)');
+  expect(html).toContain(
+    'section=lots&amp;offset=25&amp;history=all&amp;historySource=canonical%3Avault%3Arx%261#saved-corrections',
+  );
+  expect(html.match(/historySource=/g)).toHaveLength(1);
+  expect(downloadSavedCalculation).not.toHaveBeenCalled();
+  expect(savedSource).not.toHaveBeenCalled();
+});
+
+it('keeps the selected source and transfer but excludes the opposite leg, including without CSVs', async () => {
+  const calc = { ...matchedCalculation(), correctionSourceEventIds: [] };
+  downloadSavedCalculation.mockResolvedValueOnce(Response.json(calc));
+  const html = await historyPage({ history: 'all', historySource: event });
+  expect(html).toContain('All corrections (3)');
+  for (const id of ['deposit-fix', 'transfer-fix', 'undo'])
+    expect(html).toContain('correction=' + id + '#correction-sources');
+  expect(html).not.toContain('withdrawal-fix');
+  expect(html).not.toContain('unrelated-fix');
+  expect(html).not.toContain('transfer-fix note');
+  expect(html).toContain('historySource=canonical%3Avault%3Arx%261&amp;history=excluded');
+  expect(html).toContain('Clear transaction filter');
+  downloadSavedCalculation.mockResolvedValueOnce(Response.json(calc));
+  const detail = await historyPage({
+    history: 'all',
+    historySource: event,
+    correction: 'transfer-fix',
+  });
+  expect(detail).toContain('transfer-fix note');
+  expect(detail).toContain(
+    'historySource=canonical%3Avault%3Arx%261&amp;correction=undo#linked-corrections',
+  );
+  expect(savedSource).not.toHaveBeenCalled();
+});
+
+it('filters before paging and rejects ambiguous source parameters before reading a report', async () => {
+  for (const query of [
+    { historySource: event },
+    { history: 'all', historySource: ' ' },
+    { history: 'all', historySource: [event, send] },
+  ]) {
+    expect(await historyPage(query)).toContain('role="alert"');
+  }
+  expect(downloadSavedCalculation).not.toHaveBeenCalled();
+  const calc = matchedCalculation();
+  const extra = Array.from({ length: 18 }, (_, index) => ({
+    ...calc.correctionHistory[0]!,
+    id: 'extra-' + index,
+  }));
+  downloadSavedCalculation.mockResolvedValueOnce(
+    Response.json({ ...calc, correctionHistory: [...calc.correctionHistory, ...extra] }),
+  );
+  const next = await historyPage({ history: 'all', historyPage: '2', historySource: event });
+  expect(next).toContain('All corrections (21)');
+  expect(next).toContain(
+    'historySource=canonical%3Avault%3Arx%261&amp;history=all&amp;historyPage=1',
+  );
+  expect(next).toContain('correction=deposit-fix');
+  expect(next).not.toContain('correction=extra-');
 });

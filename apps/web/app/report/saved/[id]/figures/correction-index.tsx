@@ -1,3 +1,4 @@
+import { correctionsBySource } from '@svdt/tax-engine/report-provenance';
 import Link from 'next/link';
 import type { Calculation, OverrideAction } from '../../../../../lib/api-types';
 import { dateTime } from '../../../../../lib/format';
@@ -6,7 +7,19 @@ import { t, type Lang } from '../../../../../lib/i18n';
 const filters = ['all', 'unrecorded', 'excluded'] as const;
 const pageSize = 20;
 
-export function historySelection(filter?: string | string[], page?: string | string[]) {
+type Selection = {
+  history?: (typeof filters)[number];
+  historyPage?: string;
+  historySource?: string;
+};
+
+export function historySelection(
+  filter?: string | string[],
+  page?: string | string[],
+  source?: string | string[],
+): Selection | null {
+  if (source !== undefined && (typeof source !== 'string' || !source.trim() || !filter))
+    return null;
   if (filter === undefined && page === undefined) return {};
   const history = filters.find((key) => key === filter);
   if (
@@ -14,10 +27,8 @@ export function historySelection(filter?: string | string[], page?: string | str
     (page !== undefined && (typeof page !== 'string' || !/^[1-9]\d{0,7}$/.test(page)))
   )
     return null;
-  return { history, historyPage: page ?? '1' };
+  return { history, historyPage: page ?? '1', ...(source && { historySource: source }) };
 }
-
-type Selection = NonNullable<ReturnType<typeof historySelection>>;
 
 function missingCurrency(action: OverrideAction) {
   return (
@@ -47,9 +58,13 @@ export function CorrectionIndex({
 }) {
   if (!report.correctionHistory?.length) return null;
   const { report: tr, fixes } = t(lang);
-  const { history, historyPage } = selection;
+  const { history, historyPage, historySource } = selection;
+  const entries = historySource
+    ? (correctionsBySource(report.correctionHistory, report.transferMatches).get(historySource) ??
+      [])
+    : report.correctionHistory;
   const outcomes = new Map(report.overrides.map((o) => [o.overrideId, o]));
-  const all = report.correctionHistory
+  const all = entries
     .map((entry) => {
       const candidate = outcomes.get(entry.id);
       const outcome = candidate?.eventId === entry.eventId ? candidate : undefined;
@@ -71,7 +86,13 @@ export function CorrectionIndex({
   const results = groups[history ?? 'all'];
   const browse = (filter: (typeof filters)[number], page = 1) => ({
     pathname,
-    query: { section, offset, history: filter, historyPage: String(page) },
+    query: {
+      section,
+      offset,
+      ...(historySource && { historySource }),
+      history: filter,
+      historyPage: String(page),
+    },
     hash: 'saved-corrections',
   });
   return (
@@ -81,6 +102,22 @@ export function CorrectionIndex({
         {tr.title(report.taxYear)} · {report.reportingCurrency} · {report.timeZone}
       </p>
       <p className="small muted">{tr.correctionScope}</p>
+      {historySource && (
+        <div className="notice">
+          {tr.sourceTransaction} <code className="figure-id">{historySource}</code>
+          <p>{tr.correctionsForSource}</p>
+          <Link
+            prefetch={false}
+            href={{
+              pathname,
+              query: { section, offset, history: 'all', historyPage: '1' },
+              hash: 'saved-corrections',
+            }}
+          >
+            {tr.clearCorrectionSource}
+          </Link>
+        </div>
+      )}
       <nav className="figure-sections" aria-label={tr.savedCorrections}>
         <ul>
           {filters.map((key) => (

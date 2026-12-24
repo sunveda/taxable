@@ -3773,6 +3773,68 @@ describe('saved calculation history', () => {
     });
   });
 
+  it('counts saved decisions for each source of a figure without revealing notes or later edits', async () => {
+    const owner = await newUser();
+    const root = '/v1/users/' + owner;
+    const send = 'canonical:first:send';
+    const receive = 'canonical:second:receive';
+    const transfer = 'transfer:' + send + '>' + receive;
+    await importCsv(
+      owner,
+      `timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,id
+2024-01-01T12:00:00Z,trade,USD,100,BTC,1,buy
+2025-01-02T12:00:00Z,withdrawal,BTC,1,,,send`,
+      'first',
+    );
+    const correct = async (eventId: string) => {
+      const r = await call('POST', root + '/overrides', {
+        json: {
+          eventId,
+          note: 'Private reviewer note',
+          action: { type: 'set_unit_price', asset: 'BTC', unitPrice: '100' },
+        },
+      });
+      return OverrideSchema.parse(await r.json());
+    };
+    await correct(send);
+    await importCsv(
+      owner,
+      `timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,id
+2025-01-02T13:00:00Z,deposit,,,BTC,1,receive
+2025-01-03T12:00:00Z,trade,BTC,0.25,USD,45,sale`,
+      'second',
+    );
+    const edit = await correct(transfer);
+    const undo = await call('POST', root + '/overrides', {
+      json: { eventId: transfer, action: { type: 'revoke', overrideId: edit.id } },
+    });
+    OverrideSchema.parse(await undo.json());
+    const path = root + '/calculations';
+    const settings = { jurisdiction: 'us', taxYear: 2025 };
+    const result = await (await call('POST', path, { json: settings })).json();
+    const reportId = verifyReport(result).provenance.reportId;
+    expect(
+      (await call('POST', path, { json: { ...settings, archiveReportId: reportId } })).status,
+    ).toBe(200);
+    await correct('canonical:second:sale');
+    const url = path + '/' + reportId + '/explain?path=/summary/form8949/0/proceeds';
+    expect((await call('GET', url, { key: keyB })).status).toBe(404);
+    const response = await call('GET', url);
+    expect(response.status).toBe(200);
+    const raw = await response.text();
+    expect(raw).not.toContain('Private reviewer note');
+    expect(raw).not.toContain(edit.id);
+    const { sourceTransactions } = FigureExplanation.parse(JSON.parse(raw));
+    expect(
+      Object.fromEntries(sourceTransactions.map((row) => [row.eventId, row.correctionCount])),
+    ).toStrictEqual({
+      [send]: 3,
+      [receive]: 2,
+      'canonical:first:buy': undefined,
+      'canonical:second:sale': undefined,
+    });
+  });
+
   it('explains archived form amounts with the original disposal, lot chain, ledger rows and rules', async () => {
     const owner = await newUser();
     await importCsv(

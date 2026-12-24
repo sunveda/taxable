@@ -266,7 +266,11 @@ export interface SavedFigure {
   disposal: Disposal | null;
   transferMatches?: Calculation['transferMatches'];
   lotHistory: { status: 'recorded' | 'incomplete' | 'not_applicable'; lots: Lot[] };
-  sourceTransactions: { eventId: string; archivedSourceHref: string | null }[];
+  sourceTransactions: {
+    eventId: string;
+    archivedSourceHref: string | null;
+    correctionCount?: number;
+  }[];
   rulePack: Calculation['rulePack'];
   rules: {
     id: string;

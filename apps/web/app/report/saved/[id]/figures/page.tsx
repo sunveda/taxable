@@ -36,6 +36,7 @@ export default async function SavedFigures({
     correction?: string | string[];
     history?: string | string[];
     historyPage?: string | string[];
+    historySource?: string | string[];
   }>;
 }) {
   const { id } = await params;
@@ -47,6 +48,7 @@ export default async function SavedFigures({
     correction,
     history,
     historyPage,
+    historySource,
   } = await searchParams;
   const { userId, lang, jurisdiction, taxYear } = await getSession();
   const backend = getBackend();
@@ -77,7 +79,7 @@ export default async function SavedFigures({
       : null;
   }
   if (path === undefined) {
-    const selection = historySelection(history, historyPage);
+    const selection = historySelection(history, historyPage, historySource);
     if (
       !selection ||
       typeof offset !== 'string' ||
@@ -166,6 +168,9 @@ export default async function SavedFigures({
                 <>
                   <input type="hidden" name="history" value={selection.history} />
                   <input type="hidden" name="historyPage" value={selection.historyPage} />
+                  {selection.historySource && (
+                    <input type="hidden" name="historySource" value={selection.historySource} />
+                  )}
                 </>
               )}
               <label>
@@ -465,6 +470,28 @@ export default async function SavedFigures({
                     {' · '}
                   </>
                 )}
+                {row.correctionCount !== undefined &&
+                  Number.isSafeInteger(row.correctionCount) &&
+                  row.correctionCount > 0 && (
+                    <>
+                      <Link
+                        prefetch={false}
+                        href={{
+                          pathname,
+                          query: {
+                            section: selected.collection,
+                            offset: Math.floor(selected.index / figurePageSize) * figurePageSize,
+                            history: 'all',
+                            historySource: row.eventId,
+                          },
+                          hash: 'saved-corrections',
+                        }}
+                      >
+                        {tr.savedCorrections} ({row.correctionCount})
+                      </Link>
+                      {' · '}
+                    </>
+                  )}
                 <Link
                   prefetch={false}
                   href={{ pathname: '/transactions', query: { eventId: row.eventId } }}

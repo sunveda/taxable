@@ -1,3 +1,4 @@
+import { correctionsBySource } from '@svdt/tax-engine/report-provenance';
 import Link from 'next/link';
 import type { Calculation } from '../../../../../lib/api-types';
 import { correctionLinks } from '../../../../../lib/correction-links';
@@ -16,22 +17,20 @@ export function SourceCorrections({
   sourceId?: string;
   correctionId: string;
   pathname: string;
-  query: { section: string | undefined; offset: string; history?: string; historyPage?: string };
+  query: {
+    section: string | undefined;
+    offset: string;
+    history?: string;
+    historyPage?: string;
+    historySource?: string;
+  };
   lang: Lang;
 }) {
   if (!report.correctionHistory?.length || (!sourceId && !correctionId)) return null;
-  const transfer =
-    sourceId === undefined
-      ? undefined
-      : report.transferMatches.find(
-          (match) => match.withdrawalId === sourceId || match.depositId === sourceId,
-        );
   const related =
     sourceId === undefined
       ? report.correctionHistory
-      : report.correctionHistory.filter(
-          (entry) => entry.eventId === sourceId || entry.eventId === transfer?.transferId,
-        );
+      : (correctionsBySource(report.correctionHistory, report.transferMatches).get(sourceId) ?? []);
   const entries = correctionId ? related.filter((entry) => entry.id === correctionId) : related;
   if (!entries.length) return null;
   const outcomes = new Map(report.overrides.map((outcome) => [outcome.overrideId, outcome]));

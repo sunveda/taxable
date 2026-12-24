@@ -676,6 +676,9 @@ const ja = {
     currentEvent: '現在の取引',
     withdrawalRecord: '取り消しの記録',
     savedCorrections: '保存した修正履歴',
+    correctionsForSource:
+      'この取引と対応する振替の修正履歴です。取り消しや計算に反映されなかった修正も含みます。',
+    clearCorrectionSource: '取引の絞り込みを解除',
     correctionScope:
       '対象年の取引に対する修正を保存時点の状態で表示します。修正を選ぶと、メモと保存済みのCSV行を確認できます。',
     correctionGroups: {
@@ -1529,6 +1532,9 @@ const en: Dict = {
     currentEvent: 'Current transaction',
     withdrawalRecord: 'Withdrawal record',
     savedCorrections: 'Saved corrections',
+    correctionsForSource:
+      'This list covers the transaction and its matched transfer, including undos and corrections that did not affect the calculation.',
+    clearCorrectionSource: 'Clear transaction filter',
     correctionScope:
       'These corrections cover transactions in the report year as they stood when saved. Choose a correction to see its note and any archived CSV rows.',
     correctionGroups: {
