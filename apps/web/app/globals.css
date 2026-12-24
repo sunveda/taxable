@@ -780,3 +780,19 @@ details.lot-balances summary {
     grid-column: 1/-1;
   }
 }
+
+.column-mapper .mapping-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.8rem;
+}
+.column-mapper :is(label, select, input) {
+  min-width: 0;
+  width: 100%;
+  display: block;
+}
+.column-mapper button {
+  margin: 0.75rem 0.5rem 0 0;
+  max-width: 100%;
+  white-space: normal;
+}

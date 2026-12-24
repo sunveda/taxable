@@ -8,6 +8,7 @@ import { t, type Lang } from '../../lib/i18n';
 import { WarningRows, WARNINGS_PER_PAGE } from './warning-rows';
 import { UploadFileInput } from '../upload-file-input';
 import { SubmitButton } from '../submit-button';
+import { CsvMapper } from './csv-mapper';
 import { PreviewCheck, type PreviewHistory } from './preview-check';
 
 const tradeExample = {
@@ -108,6 +109,7 @@ export function ImportForm({
         </p>
       ) : null}
 
+      <CsvMapper lang={lang} />
       <details
         ref={guide}
         className="explain import-guide"

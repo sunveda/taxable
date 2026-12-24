@@ -17,7 +17,7 @@ _Status: Draft v0.2 · Last updated: 2026-10-12 · Architecture: [ADR-0017](../a
 |---|---|---|
 | Exchange API | Read-only API key or OAuth | Incremental sync with cursors; rate-limit aware; nightly refresh |
 | Exchange CSV | Upload | Auto-detect exchange and format version by header fingerprint |
-| Generic CSV | Upload of the [svdt canonical CSV](./canonical-csv.md) (later: column-mapping UI) | Fallback for the long tail; saved mappings are reusable |
+| Generic CSV | Upload of the [svdt canonical CSV](./canonical-csv.md) with a local column mapper | Fallback for the long tail; saved mappings are reusable |
 | Wallet address | Chain indexer (provider abstraction) | BTC (xpub/address), EVM chains, Solana in MVP |
 | Broker tax forms | 1099-DA CSV/PDF | Stored as the **reported-figures** layer, not as ledger events |
 | B2B push | Tax API batch import | Partner-provided events in the canonical schema |
