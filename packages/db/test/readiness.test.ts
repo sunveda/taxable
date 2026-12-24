@@ -54,7 +54,61 @@ it('reports a missing earlier version even when later migrations are recorded', 
   }
 });
 
+it('accepts a renamed tenant policy with the original behavior', async () => {
+  await db.exec('alter policy tenant_isolation on svdt.users rename to restored');
+  try {
+    expect(await databaseReadiness(db)).toEqual({ ready: true });
+  } finally {
+    await db.exec('alter policy restored on svdt.users rename to tenant_isolation');
+  }
+});
+
 it.each([
+  [
+    'drop policy tenant_isolation on svdt.accounts; create policy only_read on svdt.accounts for select using (tenant_id = svdt.current_tenant())',
+    'drop policy only_read on svdt.accounts; create policy tenant_isolation on svdt.accounts using (tenant_id = svdt.current_tenant()) with check (tenant_id = svdt.current_tenant())',
+  ],
+  [
+    'drop policy tenant_isolation on svdt.tenants; create policy deny on svdt.tenants as restrictive using (id = svdt.current_tenant())',
+    'drop policy deny on svdt.tenants; create policy tenant_isolation on svdt.tenants using (id = svdt.current_tenant())',
+  ],
+  [
+    'drop policy tenant_isolation on svdt.price_snapshots',
+    'create policy tenant_isolation on svdt.price_snapshots using (tenant_id = svdt.current_tenant()) with check (tenant_id = svdt.current_tenant())',
+  ],
+  [
+    'alter policy tenant_isolation on svdt.tenants using (true)',
+    'alter policy tenant_isolation on svdt.tenants using (id = svdt.current_tenant())',
+  ],
+  [
+    'alter policy tenant_isolation on svdt.events with check (true)',
+    'alter policy tenant_isolation on svdt.events with check (tenant_id = svdt.current_tenant())',
+  ],
+  [
+    'alter policy tenant_isolation on svdt.users to current_user',
+    'alter policy tenant_isolation on svdt.users to public',
+  ],
+  [
+    'create policy extra on svdt.accounts for select using (true)',
+    'drop policy extra on svdt.accounts',
+  ],
+  [
+    'alter table svdt.api_keys disable row level security',
+    'alter table svdt.api_keys enable row level security',
+  ],
+  ['create policy extra on svdt.api_keys using (true)', 'drop policy extra on svdt.api_keys'],
+  [
+    'revoke execute on function svdt.current_tenant() from svdt_app',
+    'grant execute on function svdt.current_tenant() to svdt_app',
+  ],
+  [
+    'alter function svdt.current_tenant() security definer',
+    'alter function svdt.current_tenant() security invoker',
+  ],
+  [
+    'create or replace function svdt.current_tenant() returns uuid language sql stable as $$ select null::uuid $$',
+    "create or replace function svdt.current_tenant() returns uuid language sql stable as $$ SELECT nullif(current_setting('svdt.tenant_id', true), '')::uuid $$",
+  ],
   [
     'alter table svdt.events disable row level security',
     'alter table svdt.events enable row level security',

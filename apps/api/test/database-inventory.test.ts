@@ -309,7 +309,7 @@ it('matches the deployment migration bundle exactly without applying or exposing
   }
 }, 30000);
 
-it('rejects a readable restore with missing or excessive application grants', async () => {
+it('rejects a readable restore with changed tenant policies or application grants', async () => {
   const db = await createDatabase();
   try {
     await migrate(db);
@@ -317,6 +317,18 @@ it('rejects a readable restore with missing or excessive application grants', as
     const ids = [tenant!.id];
     const original = await databaseInventory(db, ids);
     for (const [change, repair] of [
+      [
+        'ALTER POLICY tenant_isolation ON svdt.tenants USING (true)',
+        'ALTER POLICY tenant_isolation ON svdt.tenants USING (id = svdt.current_tenant())',
+      ],
+      [
+        'ALTER POLICY tenant_isolation ON svdt.imports WITH CHECK (true)',
+        'ALTER POLICY tenant_isolation ON svdt.imports WITH CHECK (tenant_id = svdt.current_tenant())',
+      ],
+      [
+        'CREATE POLICY additional ON svdt.saved_calculations FOR SELECT USING (true)',
+        'DROP POLICY additional ON svdt.saved_calculations',
+      ],
       ['REVOKE INSERT ON svdt.imports FROM svdt_app', 'GRANT INSERT ON svdt.imports TO svdt_app'],
       [
         'GRANT UPDATE (content) ON svdt.raw_blobs TO PUBLIC',

@@ -211,7 +211,7 @@ delete actions and whether foreign key triggers run for ordinary writes. It also
 unique or exclusion indexes. Constraint names may differ. If capture fails after copying data,
 check that the restore finished creating and validating its keys and re-enabled its triggers.
 Do this before accepting writes. These checks do not compare ordinary indexes, check constraints,
-defaults, collations, operator classes or policy definitions.
+defaults, collations or operator classes.
 
 Full database capture and deployment readiness check effective permissions as `svdt_app`.
 The role must be able to read all 12 mapped tables and insert into all except `tenants`.
@@ -219,9 +219,18 @@ Only `users`, `accounts` and `events` allow updates. Neither the API key table n
 migration ledger allows direct reads or writes. The checks reject schema creation, direct
 deletion, truncation, triggers, references and delegation of the checked table or column
 permissions. Even a single forbidden column grant through `PUBLIC` stops verification.
-Compare the effective grants against the reviewed migrations before retrying. These are
-read-only permission checks. They do not exercise writes, check function bodies or certify
-other roles. The single-tenant digest remains a content check.
+Both checks also inspect the tenant policies on all 12 tables, including empty ones. Each
+table must have one permissive policy for all commands and roles. The read condition must
+match the current tenant. On writable tables the write condition must match it too. A
+renamed policy is fine. An extra policy or a different condition stops verification even
+when all row counts match. The API key table requires active row security with no policies.
+
+The checks compare the stored SQL of `svdt.current_tenant()` and its execution settings
+with the migration, without calling the helper in the readiness probe. They compare policy
+expressions as rendered by PostgreSQL with a fixed search path. Equivalent rewrites can
+fail this strict comparison. Review the original migrations and restore logs before
+retrying. The checks do not trial writes, verify other function bodies or certify other
+roles. The single-tenant digest remains a content check.
 
 Corrections replay in insertion order. A copied database can contain matching rows and still
 reuse a position on the next edit. Capture checks for duplicate positions and verifies that the
@@ -336,7 +345,7 @@ and temporary files on exit.
   Use `readiness` only on a function version that includes this action. Earlier handlers can
   run migrations for unknown actions. The new probe uses a read-only transaction and returns
   `{"ready":true}` when all bundled migrations are recorded and the application role has schema
-  access, the expected table permissions and active row-level security on the mapped tables. Failure categories
+  access, the expected table permissions and the tenant policies described above. Failure categories
   are `migration_bundle`, `database`, `pending_migrations` and `tenant_access`. Check both the
   Lambda invocation status and the JSON result. This probe neither reads ledger rows nor
   establishes that historical data was copied or a complete signed-in upload works.

@@ -116,6 +116,21 @@ capture_details restored repaired-access
 compare_details repaired-access > "$work/repaired-access-match.json"
 echo 'Rejected missing import access and an unexpected column grant. Verified the repaired permissions.'
 
+# The inventory uses explicit tenant filters. A wider policy could otherwise
+# leave both tenant digests unchanged. A write-only mismatch is invisible too.
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'CREATE POLICY additional ON svdt.users FOR SELECT USING (true)'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'DROP POLICY additional ON svdt.users;
+   ALTER POLICY tenant_isolation ON svdt.imports WITH CHECK (true)'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER POLICY tenant_isolation ON svdt.imports WITH CHECK (tenant_id = svdt.current_tenant())'
+capture_details restored repaired-policies
+compare_details repaired-policies > "$work/repaired-policies-match.json"
+echo 'Rejected broader read and write policies. Verified the repaired tenant policies.'
+
 # Change only the parsed broker line. Both original byte strings and all counts still match.
 pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c "UPDATE svdt.broker_statements SET lines = '[{}]'"
 DATABASE_URL="$base/restored" api tenant-inventory "$tenant" > "$work/changed.json"
