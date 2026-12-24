@@ -22,6 +22,108 @@ const check = (text: string, importerId = '') =>
 const render = (result: CsvPreview, lang: 'en' | 'ja') =>
   renderToStaticMarkup(createElement(PreviewResult, { result, lang }));
 
+it('flags repeated content without IDs separately from repeated IDs and exports only positions', async () => {
+  const item = '2025-01-01T00:00:00Z,deposit,ETH,0.00001,"private\naccount"';
+  const result = await check(
+    [
+      'timestamp,type,received_asset,received_quantity,account',
+      item,
+      '',
+      ...Array(6).fill(item),
+    ].join('\n'),
+  );
+  if (!result.ok || !result.generatedIds) throw Error('missing generated ID report');
+  expect(result.repeats).toBe(0);
+  expect(result.events).toBe(7);
+  expect(result.generatedIds).toMatchObject({ count: 7, repeated: 6 });
+  expect(result.generatedIds.examples).toHaveLength(5);
+  expect(await result.generatedIds.file.text()).toBe(
+    'source_line,first_matching_line\r\n2,\r\n5,2\r\n7,2\r\n9,2\r\n11,2\r\n13,2\r\n15,2\r\n',
+  );
+  expect(render(result, 'en')).toContain('7 rows use generated IDs');
+  expect(render(result, 'ja')).toContain('IDが自動生成される行は7件');
+  expect(render(result, 'en')).not.toMatch(/private|ETH|0\.00001/);
+  expect(JSON.stringify(result)).not.toContain('private');
+});
+
+it('compares whole withdrawals to identified rows in either order, including fees and exact quantities', async () => {
+  const item = '2025-01-01T00:00:00Z,withdrawal,BTC,1,BTC,0.000000000000000001,';
+  const result = await check(
+    [
+      'timestamp,type,sent_asset,sent_quantity,fee_asset,fee_quantity,id',
+      item,
+      item.replace('0001,', '0002,') + 'different-fee',
+      item.replace(',1,', ',1.000,') + 'private-withdrawal',
+      item,
+      item + 'another-id',
+      item.replace('0001,', '0003,'),
+      item.replace('BTC,1,BTC,0.000000000000000001,', 'BTC,1,,,'),
+      item.replace('BTC,1,BTC,0.000000000000000001,', 'BTC,1,,,') + 'private-no-fee',
+    ].join('\n'),
+  );
+  if (!result.ok || !result.generatedIds?.identified) throw Error('expected overlap');
+  const { identified } = result.generatedIds;
+  expect(identified.count).toBe(3);
+  expect(await identified.file.text()).toBe(
+    'generated_id_line,first_supplied_id_line\r\n2,4\r\n5,4\r\n8,9\r\n',
+  );
+  expect(result.repeats).toBe(0);
+  expect(result.generatedIds.repeated).toBe(1);
+  expect(render(result, 'en')).toContain('3 rows match transactions with supplied IDs');
+  expect(render(result, 'ja')).toContain('入力済みのIDがある取引と一致する行は3件');
+  expect(JSON.stringify(result)).not.toMatch(/private|different-fee|BTC/);
+});
+
+it('separates equivalent parsed withdrawals from identical cells and ID matches', async () => {
+  const item = '2025-01-01T00:00:00Z,withdrawal,BTC,1,BTC,0.000000000000000001,private-wallet,';
+  const variant = item.replace(',1,', ',1.00,');
+  const result = await check(
+    [
+      'timestamp,type,sent_asset,sent_quantity,fee_asset,fee_quantity,account,id',
+      item,
+      item.replace('0001,', '0002,'),
+      item.replace('private-wallet', 'another-wallet'),
+      variant,
+      variant,
+      item + 'private-id',
+      item.replace(',1,', ',1.00000000000000000001,'),
+      item.replace('BTC,0.000000000000000001,', ',,'),
+    ].join('\n'),
+  );
+  if (!result.ok || !result.generatedIds?.normalized) throw Error('expected normalized matches');
+  const { normalized, identified, examples } = result.generatedIds;
+  expect(normalized.examples).toEqual([{ line: 5, firstLine: 2 }]);
+  expect(await normalized.file.text()).toBe('source_line,first_equivalent_line\r\n5,2\r\n');
+  expect(examples).toEqual([{ line: 6, firstLine: 5 }]);
+  expect(identified?.count).toBe(3);
+  expect(result.events).toBe(15);
+  expect(result.repeats).toBe(0);
+  expect(render(result, 'en')).toContain('1 row has different cells');
+  expect(render(result, 'ja')).toContain('セルの内容は異なりますが、取引内容が一致する行は1件');
+  expect(JSON.stringify(result) + render(result, 'en')).not.toMatch(/private|another-wallet|BTC/);
+});
+
+it('shows only five equivalent pairs but exports every pair even without supplied IDs', async () => {
+  const result = await check(
+    [
+      'timestamp,type,received_asset,received_quantity',
+      ...Array.from(
+        { length: 7 },
+        (_, i) => '2025-01-01T00:00:00Z,deposit,ETH,1.' + '0'.repeat(i + 1),
+      ),
+    ].join('\n'),
+  );
+  if (!result.ok || !result.generatedIds?.normalized) throw Error('expected normalized matches');
+  const { normalized, identified, repeated } = result.generatedIds;
+  expect(normalized.count).toBe(6);
+  expect(normalized.examples).toHaveLength(5);
+  expect(await normalized.file.text()).toBe(
+    'source_line,first_equivalent_line\r\n3,2\r\n4,2\r\n5,2\r\n6,2\r\n7,2\r\n8,2\r\n',
+  );
+  expect(identified).toBeUndefined();
+  expect(repeated).toBe(0);
+});
+
 it('counts source rows separately from generated fees and repeated event IDs', async () => {
   const result = await check(csv);
   expect(result).toEqual({

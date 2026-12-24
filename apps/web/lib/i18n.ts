@@ -182,6 +182,25 @@ const ja = {
     },
     previewEvents: (n: number) => `取引候補 ${n}件`,
     repeatedIds: (n: number) => `同じファイル内で取引IDが重複している候補が${n}件あります。`,
+    generatedIds: (n: number) => 'IDが自動生成される行は' + n + '件です。',
+    normalizedRows: (n: number) =>
+      'セルの内容は異なりますが、取引内容が一致する行は' + n + '件です。',
+    normalizedHint:
+      'IDがない行どうしを手数料も含めて比較しました。数量の表記などが異なる場合があります。別々の取引か確認してください。先頭5組まで表示します。',
+    normalizedDownload: '表記が異なる一致行をダウンロード（CSV）',
+    identifiedRows: (n: number) => '入力済みのIDがある取引と一致する行は' + n + '件です。',
+    identifiedHint:
+      '手数料を含む取引内容が一致します。別々の取引か確認してください。先頭5組まで表示します。',
+    identifiedPair: (line: number, supplied: number) =>
+      '自動IDの行 ' + line + ' ・ 入力済みIDの行 ' + supplied,
+    identifiedDownload: 'IDの有無が異なる一致行をダウンロード（CSV）',
+    generatedHint:
+      '行の内容を変更すると、別の取引として取り込まれる場合があります。訂正には元の取引と同じ固定IDを使ってください。',
+    generatedRepeats: (n: number) =>
+      '同じ内容の先行行がある行は' +
+      n +
+      '件です。それぞれ別の取引候補です。先頭5組まで表示します。',
+    generatedDownload: 'IDが自動生成される行番号をダウンロード（CSV）',
     checkedClean: '読み取り時の警告はありません。',
     repeatHint:
       '同じIDでは最初の取引候補だけが取り込み対象です。各グループの先頭5件まで表示します。複数行の取引は最初の参照行を示します。',
@@ -831,6 +850,30 @@ const en: Dict = {
       duplicateColumn: 'Fix the duplicate column name and check the file again.',
       ambiguousFormat: 'Several formats match. Choose one and check the file again.',
     },
+    generatedIds: (n: number) =>
+      n === 1 ? '1 row uses a generated ID' : n + ' rows use generated IDs',
+    normalizedRows: (n: number) =>
+      n === 1
+        ? '1 row has different cells but matches an earlier transaction.'
+        : n + ' rows have different cells but match earlier transactions.',
+    normalizedHint:
+      'These rows have no supplied ID. The transaction details match, including fees, even when quantities are written differently. Check whether they are separate transactions. Up to five pairs are shown.',
+    normalizedDownload: 'Download matches with different cells (CSV)',
+    identifiedRows: (n: number) =>
+      n === 1
+        ? '1 row matches a transaction with a supplied ID'
+        : n + ' rows match transactions with supplied IDs',
+    identifiedHint:
+      'The parsed details match, including fees. Check whether these are separate transactions. Up to five pairs are shown.',
+    identifiedPair: (line: number, supplied: number) =>
+      'Generated ID on line ' + line + ' · Supplied ID on line ' + supplied,
+    identifiedDownload: 'Download matches with supplied IDs (CSV)',
+    generatedHint:
+      'Changing a row can create another transaction. Use a stable ID from the first import if you expect to make corrections.',
+    generatedRepeats: (n: number) =>
+      (n === 1 ? '1 row matches an earlier row.' : n + ' rows match earlier rows.') +
+      ' Each is a separate candidate. Up to five pairs are shown.',
+    generatedDownload: 'Download line numbers for generated IDs (CSV)',
     previewEvents: (n: number) => `${n} candidate transaction${n === 1 ? '' : 's'}`,
     repeatedIds: (n: number) =>
       `${n} candidate transaction${n === 1 ? ' repeats' : 's repeat'} an earlier ID in this file.`,

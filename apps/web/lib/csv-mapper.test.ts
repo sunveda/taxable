@@ -82,6 +82,57 @@ describe('mapping an external CSV on the device', () => {
       received: { asset: 'BTC', quantity: '0.1234567890123456789' },
     });
   });
+  it('compares mapped values after omissions and reports both original line numbers', async () => {
+    const missing = row.replace('private-id', '  ');
+    const built = await convert(
+      [headings, missing.replace('secret, ignored', 'first\nsecond'), '', missing, row].join('\n'),
+    );
+    if (built.kind !== 'ready' || !built.generatedIds) throw Error('missing mapped ID report');
+    expect(built.generatedIds).toMatchObject({
+      count: 2,
+      repeated: 1,
+      examples: [{ line: 5, firstLine: 2 }],
+    });
+    expect(await built.generatedIds.file.text()).toBe(
+      'source_line,first_matching_line\r\n2,\r\n5,2\r\n',
+    );
+  });
+
+  it('maps equivalent transactions to original source lines and preserves both rows', async () => {
+    const missing = row.replace('private-id', '');
+    const result = await convert(
+      [
+        headings,
+        missing.replace('secret, ignored', 'one\ntwo'),
+        '',
+        missing.replace('6789,', '67890,'),
+      ].join('\n'),
+    );
+    if (result.kind !== 'ready' || !result.generatedIds?.normalized)
+      throw Error('no equivalent transactions');
+    expect(result.events).toBe(2);
+    expect(result.generatedIds.repeated).toBe(0);
+    expect(await result.generatedIds.normalized.file.text()).toBe(
+      'source_line,first_equivalent_line\r\n5,2\r\n',
+    );
+  });
+
+  it('matches supplied IDs on original lines without conflating the default wallet with a named one', async () => {
+    const missing = row.replace('private-id', '').replace('secret, ignored', 'one\ntwo');
+    const mixed = await convert([headings, missing, '', row].join('\n'));
+    if (mixed.kind !== 'ready' || !mixed.generatedIds?.identified) throw Error('expected overlap');
+    expect(await mixed.generatedIds.identified.file.text()).toBe(
+      'generated_id_line,first_supplied_id_line\r\n2,5\r\n',
+    );
+    const separate = await mapCsv({
+      action: 'convert',
+      choices: [...choices, 'account'],
+      file: file([headings + ',Wallet', missing + ',', row + ',preview'].join('\n')),
+    });
+    if (separate.kind !== 'ready') throw Error('expected success');
+    expect(separate.generatedIds?.identified).toBeUndefined();
+  });
+
   it('traces original and converted lines through skipped rows, multiline cells and fees', async () => {
     const built = await mapCsv({
       action: 'convert',

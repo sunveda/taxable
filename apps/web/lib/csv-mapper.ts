@@ -68,6 +68,7 @@ export type MappingResult =
       csv: Blob;
       lineGuide: Blob;
       generatedFees: number;
+      generatedIds?: ReturnType<typeof summarizeImportIssues>['generatedIds'];
       recipe: Blob | null;
       imported: number;
       skipped: number;
@@ -184,7 +185,13 @@ export async function mapCsv(input: MappingInput): Promise<MappingResult> {
     const converted = lines.join('\r\n') + '\r\n';
     const csv = new Blob([converted], { type: 'text/csv;charset=utf-8' });
     if (csv.size > maxImportBytes) return { kind: 'error', reason: 'output' };
-    const result = importCsv(converted, { accountId: 'preview', importerId: 'svdt.canonical.v1' });
+    const result = importCsv(converted, {
+      // No wallet is selected here. Input files cannot contain a NUL, so an
+      // explicitly named account can never match this placeholder by accident.
+      accountId: '\0preview',
+      trackGeneratedIds: true,
+      importerId: 'svdt.canonical.v1',
+    });
     const issues = summarizeImportIssues(result, sourceLines);
     const first = result.warnings[0];
     if (first) {
@@ -238,6 +245,7 @@ export async function mapCsv(input: MappingInput): Promise<MappingResult> {
     return {
       kind: 'ready',
       generatedFees,
+      ...(issues.generatedIds && { generatedIds: issues.generatedIds }),
       lineGuide: new Blob([guide.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' }),
       csv,
       recipe: digest

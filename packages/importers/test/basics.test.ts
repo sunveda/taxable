@@ -9,6 +9,30 @@ import {
 } from '../src';
 import { parseAmount, parseTimestamp } from '../src/values';
 
+it('reports only accepted canonical rows with derived IDs when requested, without changing events', () => {
+  const withdrawal = '2026-01-01T00:00:00Z,withdrawal,BTC,1,BTC,0.01,';
+  const text = [
+    'timestamp,type,sent_asset,sent_quantity,fee_asset,fee_quantity,id',
+    withdrawal,
+    withdrawal + 'explicit',
+    withdrawal.replace(',1,', ',invalid,'),
+    '2026-01-02T00:00:00Z,ignore,,,,,',
+    '',
+    withdrawal,
+    withdrawal.replace(',1,', ',2,'),
+  ].join('\n');
+  const original = importCsv(text, { accountId: 'test' });
+  expect(original).not.toHaveProperty('generatedIdRows');
+  const { generatedIdRows, ...checked } = importCsv(text, {
+    accountId: 'test',
+    trackGeneratedIds: true,
+  });
+  expect(checked).toEqual(original);
+  expect(generatedIdRows).toEqual([{ line: 2 }, { line: 7, firstLine: 2 }, { line: 8 }]);
+  expect(checked.events).toHaveLength(8);
+  expect(checked.warnings).toHaveLength(1);
+});
+
 describe('CSV parsing', () => {
   it('handles quotes, embedded commas and newlines, CRLF, BOM and blank lines', () => {
     const text = '﻿a,b,c\r\n"x, y","multi\nline","say ""hi"""\r\n\r\n1,2,3';

@@ -26,9 +26,13 @@ export interface ImportWarning {
 export interface ImportContext {
   /** The user's name for this account, e.g. `coinbase` or `bitflyer-main`. */
   accountId: AccountId;
+  /** Opt in to canonical source line diagnostics for local previews only. */
+  trackGeneratedIds?: boolean;
 }
 
 export interface ImportResult {
+  /** Accepted canonical rows without an ID, once per source row even for withdrawal fees. */
+  generatedIdRows?: { line: number; firstLine?: number }[];
   /** Accepted canonical source rows with explicit IDs. Ledger exports represent individual events. */
   canonicalSourceRows?: { id: string; line: number; generatesFeeEvent: boolean }[];
   events: LedgerEvent[];

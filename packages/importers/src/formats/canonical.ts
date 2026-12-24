@@ -50,6 +50,8 @@ export const canonicalCsv = {
     const warnings: ImportWarning[] = [];
     const canonicalSourceRows: NonNullable<ImportResult['canonicalSourceRows']> = [];
     const ids = new RowIds(`canonical:${ctx.accountId}`);
+    const generatedIdRows: NonNullable<ImportResult['generatedIdRows']> = [];
+    const firstByContent = ctx.trackGeneratedIds ? new Map<string, number>() : null;
     let skipped = 0;
 
     for (const { line, cells: raw, hasExtraValues } of table.rows) {
@@ -342,6 +344,14 @@ export const canonicalCsv = {
           warn('unknown_type', `Unknown type "${cells['type'] ?? ''}".`);
           continue;
       }
+      if (!suppliedId && firstByContent) {
+        // The columns are fixed for this table. Compare decoded cell values directly,
+        // before the occurrence suffix would distinguish two identical records.
+        const key = JSON.stringify(cells);
+        const firstLine = firstByContent.get(key);
+        if (firstLine === undefined) firstByContent.set(key, line);
+        generatedIdRows.push(firstLine === undefined ? { line } : { line, firstLine });
+      }
       if (!exported && suppliedId) {
         canonicalSourceRows.push({
           id,
@@ -352,6 +362,7 @@ export const canonicalCsv = {
     }
     return {
       events,
+      ...(generatedIdRows.length ? { generatedIdRows } : {}),
       ...(canonicalSourceRows.length ? { canonicalSourceRows } : {}),
       warnings,
       stats: {
