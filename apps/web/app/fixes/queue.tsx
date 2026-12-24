@@ -3,6 +3,7 @@ import type { ComponentProps } from 'react';
 import { swing } from '../../lib/format';
 import { t } from '../../lib/i18n';
 import { IssueList } from '../issues';
+import { categoryOf, isCategory, issueTypes } from './issue-types';
 
 export type QueueParams = Record<string, string | string[] | undefined>;
 const pageSize = 25;
@@ -15,8 +16,10 @@ export function FixQueue({
   const { fixes: copy, tx } = t(props.lang);
   const impact = ['amount', 'unknown', 'review'].find((value) => value === params.impact);
   const suggestion = ['yes', 'no'].find((value) => value === params.suggestion);
-  const filtered = !!(impact || suggestion);
+  const kind = isCategory(params.kind) ? params.kind : undefined;
+  const filtered = !!(kind || impact || suggestion);
   const matches = issues.filter((issue) => {
+    if (kind && categoryOf(issue) !== kind) return false;
     if (suggestion && Boolean(issue.suggestedResolution) !== (suggestion === 'yes')) return false;
     if (!impact) return true;
     if (!issue.impactKnown) return impact === 'unknown';
@@ -33,16 +36,30 @@ export function FixQueue({
   const shown = matches.slice(start, start + pageSize);
   function href(target: number) {
     const query = new URLSearchParams();
+    if (kind) query.set('kind', kind);
     if (impact) query.set('impact', impact);
     if (suggestion) query.set('suggestion', suggestion);
     if (target > 1) query.set('page', String(target));
     return query.size ? '/fixes?' + query : '/fixes';
   }
 
-  if (!issues.length) return <p className="empty">{copy.empty}</p>;
+  if (!issues.length && !filtered) return <p className="empty">{copy.empty}</p>;
   return (
     <>
-      <form className="row" method="get" action="/fixes" key={href(page)}>
+      <form className="row fix-filters" method="get" action="/fixes" key={href(page)}>
+        <label>
+          {copy.issueType}
+          <select name="kind" defaultValue={kind ?? ''}>
+            <option value="">
+              {copy.allTypes} ({issues.length})
+            </option>
+            {issueTypes(issues, props.lang, kind).map(({ kind: value, label, count }) => (
+              <option key={value} value={value}>
+                {label} ({count})
+              </option>
+            ))}
+          </select>
+        </label>
         <label>
           {copy.impact}
           <select name="impact" defaultValue={impact ?? ''}>
@@ -65,6 +82,7 @@ export function FixQueue({
         </button>
         {filtered && <Link href="/fixes">{tx.clearFilters}</Link>}
       </form>
+      <p className="small muted">{copy.typeCounts}</p>
       {shown.length === 0 ? (
         <p className="empty">{copy.noMatches}</p>
       ) : (

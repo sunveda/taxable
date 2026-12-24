@@ -541,6 +541,9 @@ const ja = {
     intro:
       '税額への影響が大きい順に並んでいます。上から解決すると、数字の確からしさが早く上がります。',
     impact: '影響額',
+    issueType: '確認項目の種類',
+    allTypes: 'すべての種類',
+    typeCounts: '種類別の件数は、絞り込み前の全項目を対象にしています。',
     allImpacts: 'すべての影響額',
     amountImpact: '影響額あり',
     reviewOnly: '確認のみ',
@@ -838,6 +841,10 @@ const ja = {
         return `修正の対象だった取引（${p['eventId']}）が見つからないため、修正は適用されていません。`;
       case 'invalid_override':
         return `修正を取引（${p['eventId']}）に適用できませんでした。${correctionReason('ja', p['reason'])}`;
+      case 'opening_position_order':
+        return `${i.asset} の期首残高より前に取引があります。取得価額をまとめて計算するため、期首残高は既存の残高に加算しています。`;
+      case 'basis_currency_mismatch':
+        return `取得価額の通貨（${p['currency']}）がレポートの通貨と異なるため、取得価額は不明として扱っています。`;
       case 'opening_position_mismatch':
         return `申告した期首残高（${p['declared']}）が履歴上の保有量（${p['held']}）と一致しません。`;
       default:
@@ -1344,6 +1351,9 @@ const en: Dict = {
     intro:
       'Ordered by how much each item could change your tax. Fixing from the top makes your number trustworthy fastest.',
     impact: 'Impact',
+    issueType: 'Issue type',
+    allTypes: 'All types',
+    typeCounts: 'Type counts include the full queue before filters.',
     allImpacts: 'All impacts',
     amountImpact: 'Nonzero estimate',
     reviewOnly: 'Review only',

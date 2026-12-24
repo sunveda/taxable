@@ -1,3 +1,5 @@
+import { createElement } from 'react';
+import { IssueTypeLinks } from './issue-types';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Issue } from '../../lib/api-types';
@@ -207,4 +209,102 @@ it('falls back to the ranked list for invalid and repeated filter values', async
   const html = await queue({ impact: ['amount', 'review'], suggestion: 'unexpected', page: '2.5' });
   expect(html.match(/Check \w+/g)).toEqual(['Check a', 'Check b']);
   expect(html).not.toContain('unexpected');
+});
+
+function overviewLinks() {
+  return renderToStaticMarkup(
+    createElement(IssueTypeLinks, { issues: data.issues, lang: data.lang === 'ja' ? 'ja' : 'en' }),
+  );
+}
+
+it('links every type in rank order beyond the overview limit, grouping unknown kinds under a fixed key', async () => {
+  expect(overviewLinks()).toBe('');
+  data.issues = [
+    'missing_basis',
+    'missing_basis',
+    'missing_basis',
+    'missing_price',
+    'private/123',
+    'constructor',
+    '__proto__',
+  ].map((kind, i) => ({ ...problem('row' + i), kind }));
+  const links = overviewLinks();
+  expect(Array.from(links.matchAll(/href="([^"]+)"/g), (m) => m[1])).toEqual([
+    '/fixes?kind=missing_basis',
+    '/fixes?kind=missing_price',
+    '/fixes?kind=other',
+  ]);
+  expect(links).toContain('Missing cost basis <strong>3</strong>');
+  expect(links).toContain('Other issues <strong>3</strong>');
+  expect(links).not.toContain('private');
+  const html = await queue({ kind: 'other' });
+  expect(html.match(/Check row\d+/g)).toEqual(['Check row4', 'Check row5', 'Check row6']);
+  expect(html).not.toContain('private');
+});
+
+it('counts the full queue and combines type, amount and suggestion before paging', async () => {
+  data.readOnly = true;
+  data.issues = Array.from({ length: 105 }, (_, i) => ({
+    ...problem('row' + i, i !== 0, '-3', i % 4 === 0),
+    kind: i % 2 === 0 ? 'missing_price' : 'missing_basis',
+  }));
+  data.issues.push({ ...problem('wrongType', true, '-3', true), kind: 'missing_basis' });
+  const filters = { kind: 'missing_price', impact: 'amount', suggestion: 'yes' };
+  const html = await queue(filters);
+  expect(html).toContain('All types (106)');
+  expect(html).toContain('Missing price (53)');
+  expect(html).toContain('Missing cost basis (53)');
+  expect(html.match(/Check row\d+/g)).toEqual(
+    Array.from({ length: 25 }, (_, i) => 'Check row' + (i + 1) * 4),
+  );
+  const prefix = '/fixes?kind=missing_price&amp;impact=amount&amp;suggestion=yes';
+  expect(html).toContain('href="' + prefix + '&amp;page=2"');
+  const last = await queue({ ...filters, page: '5' });
+  expect(last).toContain('href="' + prefix + '"');
+  expect(last.match(/Check \w+/g)).toEqual(['Check row104']);
+  expect(last).not.toContain('name="eventId"');
+});
+
+it('retains a zero-count selected type and a way back when corrections clear matches', async () => {
+  data.lang = 'ja';
+  for (const issues of [[{ ...problem('a'), kind: 'negative_balance' }], []]) {
+    data.issues = issues;
+    const html = await queue({ kind: 'missing_price', page: '3' });
+    expect(html).toMatch(/<option value="missing_price" selected="">時価不明 \(0\)<\/option>/);
+    expect(html).toContain('条件に一致する項目はありません。');
+    expect(html).toContain('href="/fixes"');
+    expect(html).not.toContain('page=2');
+  }
+  expect(await queue({})).not.toContain('name="kind"');
+});
+
+it('ignores repeated, inherited or unrecognized kind filters and keeps the impact filter', async () => {
+  data.issues = [
+    { ...problem('a'), kind: 'missing_price' },
+    { ...problem('b', false), kind: 'negative_balance' },
+  ];
+  for (const kind of [
+    ['missing_price', 'negative_balance'],
+    'constructor',
+    '__proto__',
+    'arbitrary',
+  ]) {
+    const html = await queue({ kind, impact: 'amount' });
+    expect(html.match(/Check \w+/g)).toEqual(['Check a']);
+    expect(html).not.toContain('arbitrary');
+  }
+});
+
+it('identifies two opening and currency problems in Japanese with no English fallback', async () => {
+  data.lang = 'ja';
+  data.issues = [
+    { ...problem('first'), kind: 'opening_position_order', asset: 'BTC' },
+    { ...problem('second'), kind: 'basis_currency_mismatch', params: { currency: 'USD' } },
+  ];
+  expect(overviewLinks()).toContain('期首残高の日付');
+  const html = await queue({});
+  expect(html).toContain('BTC の期首残高より前に取引があります。');
+  expect(html).toContain('取得価額の通貨（USD）');
+  expect(html).not.toContain('Check first');
+  expect(html).not.toContain('Check second');
 });

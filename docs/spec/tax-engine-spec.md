@@ -189,7 +189,9 @@ type Issue = {
   - None for `missing_basis`, `negative_balance` and the rest: only the user knows what they paid or what history is missing, and a guess could understate tax.
 - Dust-level issues are auto-resolved with the default resolution and logged. _(Not built yet.)_
 
-The web Fix queue keeps the engine ranking when filtering by potential impact or availability of a suggested fix. A known range with either endpoint away from zero counts as a nonzero estimate. Both endpoints must be zero for review only. Unknown impact remains separate even when the displayed range is zero. The queue shows up to 25 matches per page. Corrections and changes of year recalculate the list and move an out-of-range page to the last available page. These filters leave correction history, calculations and exports unchanged.
+The overview links each issue type to the ranked Fix queue. Type counts include all issues for the calculation, even those beyond the three shown on the overview. Types appear in the order of their first ranked issue. The queue keeps these counts independent of its filters. A selected type with no remaining issues stays visible with a zero count. Unrecognized API types appear together under Other issues.
+
+The web Fix queue keeps the engine ranking when filtering by issue type, potential impact or availability of a suggested fix. A known range with either endpoint away from zero counts as a nonzero estimate. Both endpoints must be zero for review only. Unknown impact remains separate even when the displayed range is zero. The queue shows up to 25 matches per page. Corrections and changes of year recalculate the list and move an out-of-range page to the last available page. These filters leave correction history, calculations and exports unchanged.
 
 ### 8.1 Overrides (ADR-0009)
 
