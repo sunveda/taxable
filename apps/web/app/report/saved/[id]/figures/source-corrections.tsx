@@ -9,25 +9,29 @@ export function SourceCorrections({
   sourceId,
   correctionId,
   pathname,
-  section,
-  offset,
+  query,
   lang,
 }: {
   report: Calculation;
-  sourceId: string;
+  sourceId?: string;
   correctionId: string;
   pathname: string;
-  section: string | undefined;
-  offset: string;
+  query: { section: string | undefined; offset: string; history?: string; historyPage?: string };
   lang: Lang;
 }) {
-  if (!report.correctionHistory?.length) return null;
-  const transfer = report.transferMatches.find(
-    (match) => match.withdrawalId === sourceId || match.depositId === sourceId,
-  );
-  const related = report.correctionHistory.filter(
-    (entry) => entry.eventId === sourceId || entry.eventId === transfer?.transferId,
-  );
+  if (!report.correctionHistory?.length || (!sourceId && !correctionId)) return null;
+  const transfer =
+    sourceId === undefined
+      ? undefined
+      : report.transferMatches.find(
+          (match) => match.withdrawalId === sourceId || match.depositId === sourceId,
+        );
+  const related =
+    sourceId === undefined
+      ? report.correctionHistory
+      : report.correctionHistory.filter(
+          (entry) => entry.eventId === sourceId || entry.eventId === transfer?.transferId,
+        );
   const entries = correctionId ? related.filter((entry) => entry.id === correctionId) : related;
   if (!entries.length) return null;
   const outcomes = new Map(report.overrides.map((outcome) => [outcome.overrideId, outcome]));
@@ -37,7 +41,7 @@ export function SourceCorrections({
       prefetch={false}
       href={{
         pathname,
-        query: { section, offset, correction: id, event: sourceId },
+        query: { ...query, correction: id, ...(sourceId !== undefined && { event: sourceId }) },
         hash: 'linked-corrections',
       }}
     >
@@ -47,14 +51,19 @@ export function SourceCorrections({
   const { report: labels, fixes } = t(lang);
   return (
     <section id="linked-corrections" className="card">
-      <h2>{labels.linkedCorrections}</h2>
+      <h2>{sourceId === undefined ? labels.correctionDetails : labels.linkedCorrections}</h2>
+      <p className="small muted figure-id">
+        {labels.title(report.taxYear)} · {report.reportingCurrency} · {report.timeZone}
+      </p>
+      {query.history && <a href="#saved-corrections">{labels.savedCorrections}</a>}
       <ol>
         {entries.map((entry) => {
-          const outcome = outcomes.get(entry.id);
+          const candidate = outcomes.get(entry.id);
+          const outcome = candidate?.eventId === entry.eventId ? candidate : undefined;
           const original = originals.get(entry.id);
           const matchedSource = outcome?.reason === 'matched_transfer_source';
           return (
-            <li key={entry.id}>
+            <li key={entry.id} className="figure-id">
               <strong>
                 {fixes.action(entry.action, report.reportingCurrency, report.timeZone)}
               </strong>
@@ -74,6 +83,7 @@ export function SourceCorrections({
                   {labels.withdrawalRecord} {recordLink(id)}
                 </div>
               ))}
+              {!outcome && <div>{fixes.statusUnavailable}</div>}
               {outcome && (
                 <div>
                   {matchedSource

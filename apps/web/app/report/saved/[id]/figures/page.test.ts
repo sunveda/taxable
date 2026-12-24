@@ -122,6 +122,7 @@ function matchedCalculation() {
   return {
     ...report,
     correctionSourceEventIds: [event, send],
+    taxYear: 2025,
     reportingCurrency: 'USD',
     timeZone: 'America/New_York',
     transferMatches: [{ transferId: pair, depositId: event, withdrawalId: send }],
@@ -219,7 +220,7 @@ it('finds archived rows by the exact in-year correction ID and scopes the row pr
   expect(pair).toContain('correction=transfer-fix&amp;event=sender');
   expect(pair).toContain('correction=transfer-fix&amp;event=canonical%3Avault');
   expect(pair).toContain('section=lots&amp;offset=25&amp;correction=#correction-sources');
-  const sourceList = pair.split('<ul>')[1]!.split('</ul>')[0]!;
+  const sourceList = pair.split('id="correction-sources"')[1]!.split('<ul>')[1]!.split('</ul>')[0]!;
   const items = sourceList.split('</li>');
   expect(items.find((item) => item.includes('event=sender'))).toContain('Transfer withdrawal');
   expect(items.find((item) => item.includes('event=canonical%3Avault'))).toContain(
@@ -311,4 +312,150 @@ it('keeps absolute lot indices and only links recorded closing amounts, includin
     Response.json({ ...report, reportingCurrency: 'USD', lots: lots.slice(0, 26) }),
   );
   expect(await page()).not.toContain('Year-end quantity');
+});
+
+type HistoryQuery = {
+  history?: string | string[];
+  historyPage?: string | string[];
+  correction?: string;
+  event?: string;
+};
+
+const historyPage = async (query: HistoryQuery) =>
+  renderToStaticMarkup(
+    await SavedFigures({
+      params: Promise.resolve({ id }),
+      searchParams: Promise.resolve({ section: 'lots', offset: '25', ...query }),
+    }),
+  );
+
+it('browses only saved corrections, keeping notes private until a specific correction is chosen', async () => {
+  const calc = matchedCalculation();
+  calc.correctionSourceEventIds = [];
+  calc.overrides.push({ ...calc.overrides[0]!, overrideId: 'earlier-year' });
+  downloadSavedCalculation.mockImplementation(async () => Response.json(calc));
+  const initial = await historyPage({});
+  expect(initial).toContain('All corrections (5)');
+  expect(initial).toContain('2025 report · USD · America/New_York');
+  expect(initial).not.toContain('transfer-fix note');
+  expect(initial).not.toContain('correction=transfer-fix');
+  const all = await historyPage({ history: 'all' });
+  expect(all).toContain(
+    'section=lots&amp;offset=25&amp;history=all&amp;historyPage=1&amp;correction=transfer-fix#correction-sources',
+  );
+  expect(all).not.toContain('earlier-year');
+  expect(all).not.toContain('transfer-fix note');
+  expect(all).not.toContain('reviewer');
+  expect(all.indexOf('correction=undo')).toBeLessThan(all.indexOf('correction=transfer-fix'));
+  const detail = await historyPage({ history: 'all', correction: 'transfer-fix' });
+  expect(detail).toContain('transfer-fix note');
+  expect(detail).toContain('reviewer');
+  expect(detail).toContain('history=all&amp;historyPage=1&amp;correction=undo#linked-corrections');
+  expect(detail).toContain('No archived CSV rows');
+  expect(detail).not.toContain('undo note');
+  expect(detail).not.toContain('check-correction-source');
+  expect(detail).not.toContain('source-evidence?');
+  const undo = await historyPage({ history: 'all', correction: 'undo' });
+  expect(undo).toContain('correction=transfer-fix#linked-corrections');
+  expect(undo).not.toContain('transfer-fix note');
+  expect(savedSource).not.toHaveBeenCalled();
+  expect(downloadSavedCalculation).toHaveBeenCalledTimes(4);
+  expect(downloadSavedCalculation).toHaveBeenCalledWith('owner', id, true);
+});
+
+it('limits currency checks to matching saved outcomes and distinguishes zero from unspecified proceeds', async () => {
+  const base = matchedCalculation();
+  const actions = [
+    { type: 'set_unit_price', asset: 'SOL', unitPrice: '9' },
+    { type: 'classify_withdrawal', as: 'spent', proceeds: '0' },
+    { type: 'classify_withdrawal', as: 'spent' },
+    { type: 'classify_withdrawal', as: 'own_wallet' },
+    { type: 'set_cost_basis', costBasis: '200', currency: 'USD' },
+    { type: 'set_cost_basis', costBasis: '210', currency: 'JPY' },
+    { type: 'set_cost_basis', costBasis: '35' },
+    { type: 'set_cost_basis', costBasis: '45' },
+    { type: 'set_cost_basis', costBasis: '50' },
+    { type: 'set_cost_basis', costBasis: '52' },
+  ];
+  const correctionHistory = actions.map((action, i) => ({
+    ...base.correctionHistory[0],
+    id: 'record-' + i,
+    eventId: event,
+    action,
+  }));
+  const overrides = correctionHistory.slice(0, -1).map((entry, i) => ({
+    overrideId: entry.id,
+    eventId: i === 8 ? 'elsewhere' : event,
+    status: i === 5 ? 'not_applicable' : i === 6 ? 'revoked' : i === 7 ? 'superseded' : 'applied',
+    ...(i === 5 && { reason: 'currency_mismatch' }),
+  }));
+  downloadSavedCalculation.mockImplementation(async () =>
+    Response.json({ ...base, correctionHistory, overrides }),
+  );
+  const legacy = await historyPage({ history: 'unrecorded' });
+  expect(legacy).toContain('Applied without a recorded currency (2)');
+  expect(legacy).toContain('Check them against the original transactions.');
+  expect(legacy).toContain('0 USD (original currency not recorded)');
+  expect(legacy).toContain('9 USD (original currency not recorded)');
+  expect(legacy.match(/correction=record-\d/g)).toEqual([
+    'correction=record-1',
+    'correction=record-0',
+  ]);
+  const excluded = await historyPage({ history: 'excluded' });
+  expect(excluded).toContain('Excluded for a different currency (1)');
+  expect(excluded.match(/correction=record-\d/g)).toEqual(['correction=record-5']);
+  expect(excluded).toContain('210 JPY');
+  const details = await historyPage({ history: 'excluded', correction: 'record-5' });
+  expect(details).toContain('excluded without conversion');
+  expect(details).toContain(
+    'history=excluded&amp;historyPage=1&amp;correction=record-5&amp;event=canonical',
+  );
+  const mismatch = await historyPage({ history: 'all', correction: 'record-8' });
+  expect(mismatch.split('id="linked-corrections"')[1]).toContain('Status unavailable');
+  expect(mismatch).toContain('href="#saved-corrections"');
+  expect(mismatch).toContain('aria-current="location"');
+  expect(mismatch.split('id="linked-corrections"')[1]).not.toContain('>Applied<');
+  expect(savedSource).not.toHaveBeenCalled();
+});
+
+it('paginates the saved correction list independently of the figure table and escapes identifiers', async () => {
+  const base = matchedCalculation();
+  const correctionHistory = Array.from({ length: 21 }, (_, i) => ({
+    ...base.correctionHistory[0]!,
+    id: i === 0 ? 'id & ?#<x>' : 'row-' + i,
+  }));
+  downloadSavedCalculation.mockImplementation(async () =>
+    Response.json({ ...base, correctionHistory, overrides: [] }),
+  );
+  const first = await historyPage({ history: 'all' });
+  expect(first.match(/correction=row-/g)).toHaveLength(20);
+  expect(first).toContain(
+    'section=lots&amp;offset=25&amp;history=all&amp;historyPage=2#saved-corrections',
+  );
+  const next = await historyPage({ history: 'all', historyPage: '2' });
+  expect(next).toContain('id &amp; ?#&lt;x&gt;');
+  expect(next).toContain('historyPage=2&amp;correction=id+%26+%3F%23%3Cx%3E#correction-sources');
+  expect(next).not.toContain('correction=row-');
+  expect(next).toContain('historyPage=1#saved-corrections');
+  expect(next).not.toContain('historyPage=3');
+  const stale = await historyPage({ history: 'all', historyPage: '88' });
+  expect(stale).toContain('historyPage=2#saved-corrections');
+  expect(stale).not.toContain('correction=row-');
+  expect(savedSource).not.toHaveBeenCalled();
+});
+
+it('rejects ambiguous correction filters and invalid pages before reading an archive', async () => {
+  for (const query of [
+    { history: ['all', 'excluded'] },
+    { history: 'constructor' },
+    { historyPage: '2' },
+    ...['0', '01', '1.5', '-1', '123456789', ['1', '2']].map((historyPage) => ({
+      history: 'all',
+      historyPage,
+    })),
+  ]) {
+    expect(await historyPage(query)).toContain('role="alert"');
+  }
+  expect(downloadSavedCalculation).not.toHaveBeenCalled();
+  expect(savedSource).not.toHaveBeenCalled();
 });

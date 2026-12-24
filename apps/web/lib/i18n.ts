@@ -675,6 +675,19 @@ const ja = {
       'このファイルには、選択した取引のCSV行と、この金額の根拠となる取引の一覧が含まれます。',
     currentEvent: '現在の取引',
     withdrawalRecord: '取り消しの記録',
+    savedCorrections: '保存した修正履歴',
+    correctionScope:
+      '対象年の取引に対する修正を保存時点の状態で表示します。修正を選ぶと、メモと保存済みのCSV行を確認できます。',
+    correctionGroups: {
+      all: 'すべての修正',
+      unrecorded: '元の通貨が未記録の適用額',
+      excluded: '通貨の違いで除外',
+    },
+    checkCorrectionCurrency:
+      '元の通貨が記録されていない金額をレポートの通貨として扱いました。取引記録と照合してください。',
+    correctionPages: '修正履歴のページ',
+    correctionDetails: '修正の詳細',
+    hideCorrections: '修正一覧を閉じる',
     linkedCorrections: 'このCSV行に関連する修正',
     correctionId: '修正ID',
     lookupCorrection: 'overrides.csv の修正ID',
@@ -1515,6 +1528,19 @@ const en: Dict = {
       'The file includes CSV rows for the selected transaction and lists the transactions behind this figure.',
     currentEvent: 'Current transaction',
     withdrawalRecord: 'Withdrawal record',
+    savedCorrections: 'Saved corrections',
+    correctionScope:
+      'These corrections cover transactions in the report year as they stood when saved. Choose a correction to see its note and any archived CSV rows.',
+    correctionGroups: {
+      all: 'All corrections',
+      unrecorded: 'Applied without a recorded currency',
+      excluded: 'Excluded for a different currency',
+    },
+    checkCorrectionCurrency:
+      'Some amounts used the report currency because their original currency was not recorded. Check them against the original transactions.',
+    correctionPages: 'Correction pages',
+    correctionDetails: 'Correction details',
+    hideCorrections: 'Hide correction list',
     linkedCorrections: 'Corrections linked to these CSV rows',
     correctionId: 'Correction ID',
     lookupCorrection: 'Correction ID from overrides.csv',
