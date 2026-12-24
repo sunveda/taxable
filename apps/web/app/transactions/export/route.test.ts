@@ -126,3 +126,42 @@ it('never broadens an incomplete or ignored cutoff to an all-years export', asyn
     'ledger-export/selection?format=json&asset=BTC&' + period,
   );
 });
+
+it('requires one valid receipt and an explicit API acknowledgement on pages and downloads', async () => {
+  vi.stubEnv('SVDT_API_URL', 'http://ledger-api.test');
+  vi.stubEnv('SVDT_API_KEY', 'test');
+  const request = vi.fn<typeof fetch>();
+  vi.stubGlobal('fetch', request);
+  const importId = '6b81c2e4-58a8-4b82-8ec9-006660ed90d5';
+  const path = 'http://web.test/transactions/export?format=json&importId=';
+  for (const invalid of [
+    '',
+    '%20',
+    'demo-import',
+    'imp-' + importId,
+    importId + '&importId=' + importId,
+  ]) {
+    expect((await GET(new Request(path + invalid))).status).toBe(400);
+  }
+  expect(request).not.toHaveBeenCalled();
+  const list = () => getBackend().listEvents('owner', { limit: 1, importId });
+  request.mockResolvedValueOnce(Response.json({ data: [], total: 5, nextCursor: null }));
+  await expect(list()).rejects.toMatchObject({ code: 'unsupported_filter' });
+  request.mockResolvedValueOnce(new Response('entire ledger'));
+  const refused = await GET(new Request(path + importId));
+  expect(refused.status).toBe(502);
+  expect(refused.headers.has('Content-Disposition')).toBe(false);
+  expect(await refused.text()).not.toContain('entire ledger');
+  const headers = { 'X-Svdt-Import-Filter': 'applied' };
+  request.mockResolvedValueOnce(
+    Response.json({ data: [{ importId }, { importId: 'other' }], nextCursor: null }, { headers }),
+  );
+  expect((await list()).data).toEqual([{ importId }]);
+  expect(String(request.mock.calls.at(-1)?.[0])).toContain('/events?limit=1&importId=' + importId);
+  request.mockResolvedValueOnce(new Response('selection', { headers }));
+  const file = await GET(new Request(path + importId.toUpperCase()));
+  expect(await file.text()).toBe('selection');
+  expect(String(request.mock.calls.at(-1)?.[0])).toContain(
+    '/ledger-export/selection?format=json&importId=' + importId,
+  );
+});

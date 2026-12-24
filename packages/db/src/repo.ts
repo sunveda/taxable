@@ -355,6 +355,7 @@ function activeEventScope(tenantId: string, userId: string, filters: EventFilter
     filters.throughYear === undefined
       ? undefined
       : lt(events.occurredAt, afterLedgerYear(filters.throughYear, filters.timeZone)),
+    filters.importId === undefined ? undefined : eq(events.importId, filters.importId),
     filters.account === undefined ? undefined : eq(events.accountName, filters.account),
     filters.wallet === undefined
       ? undefined

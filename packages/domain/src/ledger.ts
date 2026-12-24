@@ -126,6 +126,7 @@ export const ledgerEventKinds = [
 ] as const satisfies readonly LedgerEvent['kind'][];
 
 export interface LedgerEventFilters {
+  importId?: string;
   throughYear?: string;
   timeZone?: string;
   asset?: AssetId;
@@ -137,6 +138,7 @@ export interface LedgerEventFilters {
 export function matchesLedgerFilters(
   row: {
     accountName: string;
+    importId: string;
     event: LedgerEvent;
   },
   filters: LedgerEventFilters,
@@ -145,6 +147,7 @@ export function matchesLedgerFilters(
     (filters.throughYear === undefined ||
       (!!filters.timeZone &&
         localDate(row.event.timestamp, filters.timeZone).year <= Number(filters.throughYear))) &&
+    (filters.importId === undefined || row.importId === filters.importId) &&
     (!filters.account || row.accountName === filters.account) &&
     (!filters.wallet ||
       (row.event.kind === 'transfer'

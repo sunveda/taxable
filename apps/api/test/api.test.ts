@@ -3437,6 +3437,59 @@ describe('saved calculation history', () => {
     }
   });
 
+  it('tracks current receipt ownership through corrections, pages, source reads and exports', async () => {
+    const owner = await newUser();
+    const other = await newUser();
+    const base = '/v1/users/' + owner;
+    const { importId } = ImportSchema.parse(await (await importCsv(owner)).json());
+    await importCsv(other);
+    const correction = CSV.split('\n').slice(0, 2).join('\n').replace('1000', '1001');
+    const revised = ImportSchema.parse(await (await importCsv(owner, correction)).json());
+    const query = '?importId=' + importId;
+    const page = async (suffix = '') => {
+      const res = await call('GET', base + '/events' + query + '&includeTotal=true' + suffix);
+      expect(res.headers.get('X-Svdt-Import-Filter')).toBe('applied');
+      return EventPageSchema.parse(await res.json());
+    };
+    const first = await page('&limit=1');
+    expect(first.total).toBe(2);
+    expect(first.data.map((row) => row.id)).toEqual(['canonical:coinbase:t2']);
+    const next = await page('&cursor=' + encodeURIComponent(first.nextCursor!));
+    expect(next.total).toBe(2);
+    expect(next.data.map((row) => row.id)).toEqual(['canonical:coinbase:t3']);
+    expect(next.nextCursor).toBeNull();
+    expect((await page('&eventId=canonical:coinbase:t1&includeSourceRows=true')).data).toEqual([]);
+    expect((await page('&account=coinbase&kind=trade&asset=BTC')).total).toBe(1);
+    const selection = '/ledger-export/selection';
+    const json = await call('GET', base + selection + '?importId=' + importId.toUpperCase());
+    expect(json.headers.get('X-Svdt-Import-Filter')).toBe('applied');
+    expect(await json.json()).toMatchObject({
+      filters: { importId },
+      events: [
+        { id: 'canonical:coinbase:t2', importId },
+        { id: 'canonical:coinbase:t3', importId },
+      ],
+    });
+    const csv = await call(
+      'GET',
+      base + selection + '?importId=' + revised.importId + '&format=csv',
+    );
+    expect(csv.headers.get('X-Svdt-Import-Filter')).toBe('applied');
+    const text = await csv.text();
+    expect(parseCsvRecords(text)).toHaveLength(2);
+    expect(text).toContain('canonical:coinbase:t1');
+    expect((await call('GET', base + '/ledger-export' + query)).status).toBe(400);
+    for (const path of [selection, '/events']) {
+      const foreign = await call('GET', '/v1/users/' + other + path + query);
+      expect(await foreign.json()).toMatchObject(
+        path === selection ? { events: [] } : { data: [] },
+      );
+      expect((await call('GET', base + path + query, { key: keyB })).status).toBe(404);
+      for (const invalid of ['', 'bad', importId + '&importId=' + revised.importId])
+        expect((await call('GET', base + path + '?importId=' + invalid)).status).toBe(400);
+    }
+  });
+
   it('matches an exact asset across legs and fees once, before pagination and export', async () => {
     const owner = await newUser();
     const base = '/v1/users/' + owner;

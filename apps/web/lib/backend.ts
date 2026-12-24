@@ -220,6 +220,10 @@ function httpBackend(base: string, key: string): Backend {
         'GET',
         `${u(userId)}/ledger-export${filters ? '/selection' : ''}?${q}`,
       );
+      if (filters?.importId && file.headers.get('X-Svdt-Import-Filter') !== 'applied') {
+        void file.body?.cancel().catch(() => {});
+        throw new ApiError(502, 'unsupported_filter', 'This API cannot export one import.');
+      }
       if (filters?.throughYear && file.headers.get('X-Svdt-Through-Year-Filter') !== 'applied') {
         void file.body?.cancel().catch(() => {});
         throw new ApiError(
@@ -269,10 +273,23 @@ function httpBackend(base: string, key: string): Backend {
       (await call<{ data: ImportSummary[] }>('GET', `${u(userId)}/imports`)).data,
     listEvents: async (
       userId,
-      { limit, cursor, eventId, account, wallet, asset, kind, throughYear, timeZone, includeTotal },
+      {
+        limit,
+        cursor,
+        eventId,
+        importId,
+        account,
+        wallet,
+        asset,
+        kind,
+        throughYear,
+        timeZone,
+        includeTotal,
+      },
     ) => {
       const q = new URLSearchParams({ limit: String(limit) });
       if (includeTotal) q.set('includeTotal', 'true');
+      if (importId) q.set('importId', importId);
       if (account) q.set('account', account);
       if (wallet) q.set('wallet', wallet);
       if (asset) q.set('asset', asset);
@@ -285,6 +302,10 @@ function httpBackend(base: string, key: string): Backend {
         q.set('includeSourceRows', 'true');
       }
       const response = await request('GET', `${u(userId)}/events?${q}`);
+      if (importId && response.headers.get('X-Svdt-Import-Filter') !== 'applied') {
+        void response.body?.cancel().catch(() => {});
+        throw new ApiError(502, 'unsupported_filter', 'This API cannot list one import.');
+      }
       if (throughYear && response.headers.get('X-Svdt-Through-Year-Filter') !== 'applied') {
         void response.body?.cancel().catch(() => {});
         throw new ApiError(
@@ -301,8 +322,10 @@ function httpBackend(base: string, key: string): Backend {
       if (wallet && response.headers.get('X-Svdt-Wallet-Filter') !== 'applied') delete page.total;
       // Older servers ignore unknown query parameters. Keep their page cursor usable,
       // but never show a different account, kind, or event as a match.
-      if (!eventId && !account && !wallet && !asset && !kind && !throughYear) return page;
+      if (!eventId && !importId && !account && !wallet && !asset && !kind && !throughYear)
+        return page;
       const filters = {
+        ...(importId && { importId }),
         ...(account && { account }),
         ...(wallet && { wallet }),
         ...(asset && { asset }),

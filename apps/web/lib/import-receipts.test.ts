@@ -17,6 +17,15 @@ it('keeps earlier demo receipts distinct when modules reload during the same clo
     const backend = (await import('./demo-backend')).demoBackend;
     const second = await backend.importCsv(user, input);
     expect(first.importId).not.toBe(second.importId);
+    const rows = (importId: string) =>
+      backend.listEvents(user, { importId, limit: 1, includeTotal: true });
+    expect(await rows(first.importId)).toMatchObject({ total: 0, data: [] });
+    expect(await rows(second.importId)).toMatchObject({
+      total: 1,
+      data: [{ importId: second.importId }],
+    });
+    const file = await backend.exportLedger(user, 'json', { importId: first.importId });
+    expect(await file.json()).toMatchObject({ filters: { importId: first.importId }, events: [] });
     expect((await backend.listImports(user)).slice(0, 2).map((row) => row.id)).toEqual([
       second.importId,
       first.importId,
