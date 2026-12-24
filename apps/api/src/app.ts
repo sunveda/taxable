@@ -42,6 +42,7 @@ import {
   getUser,
   getLedgerSummary,
   countLedgerEvents,
+  getImportWarningLines,
   getImportWarnings,
   listEvents,
   listEarlierSourceEvents,
@@ -65,6 +66,7 @@ import {
   decodeText,
   generatedWithdrawalFees,
   importCsv,
+  savedWarningCsv,
   linkEarlierImportEntries,
   canLinkImportWarning,
   matchTransfers,
@@ -622,6 +624,41 @@ export function createApp(database: Database) {
       if (!summary) return c.json(noUser, 404);
       c.header('Cache-Control', 'private, no-store');
       return c.json(summary, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/v1/users/{userId}/imports/{importId}/warnings.csv',
+      security,
+      description: 'Download all matching warning codes and source lines in source order.',
+      request: { params: ImportIdParams, query: WarningPageQuery.pick({ code: true }).strict() },
+      responses: {
+        200: {
+          description: 'Saved warning locations across all pages',
+          headers: { 'X-Svdt-Warning-Code': { schema: { type: 'string' } } },
+          content: { 'text/csv': { schema: { type: 'string' } } },
+        },
+        400: err('Invalid request'),
+        401: err('Missing or invalid API key'),
+        404: err('Import not found'),
+      },
+    }),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      const { userId, importId } = c.req.valid('param');
+      const { code } = c.req.valid('query');
+      const lines = await tenant(c, (tx) =>
+        getImportWarningLines(tx, c.var.caller.tenantId, userId, importId),
+      );
+      if (!lines) return c.json(errorBody('not_found', 'Import not found'), 404);
+      return c.body(savedWarningCsv(lines, code), 200, {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="svdt-import-warnings.csv"',
+        'X-Content-Type-Options': 'nosniff',
+        'X-Svdt-Warning-Code': code ?? 'all',
+      });
     },
   );
 

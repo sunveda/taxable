@@ -7,6 +7,7 @@ import { cryptoComCsv } from './formats/cryptocom';
 import { gmoCoinCsv } from './formats/gmo-coin';
 import { bitflyerCsv, jpIndustryStandardCsv } from './formats/japan';
 import { krakenLedgersCsv } from './formats/kraken';
+import { warningCodes, type WarningCode } from './types';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from './types';
 
 export * from './types';
@@ -81,6 +82,23 @@ export function compareWarningLines(
   b: Pick<ImportWarning, 'line'>,
 ): number {
   return (a.line ?? Number.MAX_SAFE_INTEGER) - (b.line ?? Number.MAX_SAFE_INTEGER);
+}
+
+// Saved receipts can include private messages and ledger IDs. Only emit known
+// codes and source positions, including for receipts created by older parsers.
+export function savedWarningCsv(
+  warnings: readonly { code: string; line: number | null }[],
+  code?: WarningCode,
+): string {
+  const allowed: ReadonlySet<string> = new Set(warningCodes);
+  const rows = ['issue,source_line'];
+  for (const warning of [...warnings].sort(compareWarningLines)) {
+    const { line } = warning;
+    if (!allowed.has(warning.code) || (line !== null && (!Number.isSafeInteger(line) || line < 1)))
+      throw new Error('Invalid saved warning');
+    if (!code || warning.code === code) rows.push(`${warning.code},${line ?? ''}`);
+  }
+  return rows.join('\r\n') + '\r\n';
 }
 
 /**
