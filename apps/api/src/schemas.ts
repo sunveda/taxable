@@ -131,11 +131,20 @@ export const ImportSchema = z
   })
   .openapi('Import');
 
+export const ImportListQuery = z.object({
+  includeChecksums: z.enum(['true', 'false']).optional().openapi({
+    description: 'Include original file SHA-256 checksums for local comparison.',
+  }),
+});
 export const ImportListSchema = z
   .object({
     data: z.array(
       z.object({
         id: z.uuid(),
+        sha256: z
+          .string()
+          .regex(/^[0-9a-f]{64}$/)
+          .optional(),
         accountName: z.string(),
         filename: z.string().nullable(),
         importerId: z.string(),

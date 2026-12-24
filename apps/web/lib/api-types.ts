@@ -74,6 +74,7 @@ export interface ImportResult {
 }
 
 export interface ImportSummary {
+  sha256?: string;
   id: string;
   accountName: string;
   filename: string | null;

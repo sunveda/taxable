@@ -312,6 +312,7 @@ export const demoBackend: Backend = {
     }
     s.imports.unshift({
       id: importId,
+      sha256: hash('sha256', source),
       accountName: account,
       filename,
       importerId: parsed.importer.id,
@@ -397,9 +398,12 @@ export const demoBackend: Backend = {
     };
   },
 
-  async listImports(userId) {
+  async listImports(userId, includeChecksums = false) {
     return store(userId).imports.map(
-      ({ warnings: _warnings, earlierEntries: _earlierEntries, ...summary }) => summary,
+      ({ warnings: _warnings, earlierEntries: _earlierEntries, sha256, ...summary }) => ({
+        ...summary,
+        ...(includeChecksums && sha256 && { sha256 }),
+      }),
     );
   },
 
@@ -469,7 +473,7 @@ export const demoBackend: Backend = {
             format: ledgerExportFormat,
             events: ledgerExportEvents(events),
             imports: (await demoBackend.listImports(userId)).map(
-              ({ upserted: _upserted, ...archiveReceipt }) => archiveReceipt,
+              ({ upserted: _upserted, sha256: _sha256, ...archiveReceipt }) => archiveReceipt,
             ),
             overrides: s.overrides,
           });

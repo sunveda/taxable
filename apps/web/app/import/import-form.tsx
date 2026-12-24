@@ -8,7 +8,7 @@ import { t, type Lang } from '../../lib/i18n';
 import { WarningRows, WARNINGS_PER_PAGE } from './warning-rows';
 import { UploadFileInput } from '../upload-file-input';
 import { SubmitButton } from '../submit-button';
-import { PreviewCheck } from './preview-check';
+import { PreviewCheck, type PreviewHistory } from './preview-check';
 
 const tradeExample = {
   timestamp: '2025-01-02T10:00:00Z',
@@ -25,10 +25,12 @@ export function ImportForm({
   lang,
   formats,
   accounts,
+  history = null,
 }: {
   lang: Lang;
   formats: { id: string; name: string; requiredColumns: readonly string[]; verified: boolean }[];
   accounts: string[];
+  history?: PreviewHistory;
 }) {
   const tr = t(lang).importPage;
   const [revision, setRevision] = useState(0);
@@ -85,6 +87,7 @@ export function ImportForm({
         </label>
         <PreviewCheck
           key={revision}
+          history={history}
           lang={lang}
           onUnrecognized={() => {
             if (guide.current) guide.current.open = true;

@@ -3437,6 +3437,30 @@ describe('saved calculation history', () => {
     }
   });
 
+  it('exposes original file checksums only in an explicit, private receipt lookup', async () => {
+    const owner = await newUser();
+    const base = '/v1/users/' + owner;
+    const bytes = '\uFEFF' + CSV.replaceAll('\n', '\r\n');
+    const saved = ImportSchema.parse(await (await importCsv(owner, bytes)).json());
+    const other = await newUser();
+    await importCsv(other);
+    const query = '/imports?includeChecksums=true';
+    const result = await call('GET', base + query);
+    expect(result.headers.get('Cache-Control')).toBe('private, no-store');
+    const digest = createHash('sha256').update(bytes).digest('hex');
+    expect(await result.json()).toMatchObject({ data: [{ id: saved.importId, sha256: digest }] });
+    for (const suffix of ['/imports', '/imports?includeChecksums=false', '/ledger-export']) {
+      const response = await call('GET', base + suffix);
+      expect(response.status).toBe(200);
+      expect(await response.text()).not.toContain(digest);
+    }
+    const foreign = await call('GET', '/v1/users/' + other + query);
+    expect(await foreign.text()).not.toContain(digest);
+    expect((await call('GET', base + query, { key: keyB })).status).toBe(404);
+    for (const flag of ['1', 'true&includeChecksums=false'])
+      expect((await call('GET', base + '/imports?includeChecksums=' + flag)).status).toBe(400);
+  });
+
   it('tracks current receipt ownership through corrections, pages, source reads and exports', async () => {
     const owner = await newUser();
     const other = await newUser();

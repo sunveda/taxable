@@ -127,6 +127,7 @@ import {
   WarningPageQuery,
   WarningPageSchema,
   ImportListSchema,
+  ImportListQuery,
   ImportSchema,
   LedgerSummarySchema,
   OkSchema,
@@ -581,9 +582,10 @@ export function createApp(database: Database) {
       path: '/v1/users/{userId}/imports',
       security,
       description: 'Every file imported for the user, newest first.',
-      request: { params: UserIdParams },
+      request: { params: UserIdParams, query: ImportListQuery },
       responses: {
         200: ok(ImportListSchema, 'Imports'),
+        400: err('Invalid request'),
         401: err('Missing or invalid API key'),
         404: err('No such user'),
       },
@@ -593,9 +595,10 @@ export function createApp(database: Database) {
       const { tenantId } = c.var.caller;
       const rows = await tenant(c, async (tx) => {
         if (!(await getUser(tx, tenantId, userId))) return null;
-        return listImports(tx, tenantId, userId);
+        return listImports(tx, tenantId, userId, c.req.valid('query').includeChecksums === 'true');
       });
       if (!rows) return c.json(noUser, 404);
+      c.header('Cache-Control', 'private, no-store');
       return c.json({ data: rows }, 200);
     },
   );
