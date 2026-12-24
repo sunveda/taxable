@@ -34,6 +34,10 @@ export async function checkAppAccess(tx: Tx) {
       ${sql.join(tables, sql`, `)},
       ('svdt.api_keys'::regclass, 'none'),
       ('svdt.schema_migrations'::regclass, 'none')
+    ), helpers(signature, language_name, volatility, result_type) as (values
+      ('svdt.current_tenant()'::regprocedure, 'sql', 's', 'uuid'),
+      ('svdt.authenticate(text)'::regprocedure, 'sql', 's', 'TABLE(key_id uuid, tenant_id uuid, key_name text)'),
+      ('svdt.purge_user(uuid)'::regprocedure, 'plpgsql', 'v', 'boolean')
     ), policies as (
       select rel, mode,
         case when rel = 'svdt.tenants'::regclass then '(id = svdt.current_tenant())'
@@ -43,14 +47,28 @@ export async function checkAppAccess(tx: Tx) {
     select current_user = 'svdt_app'
       and pg_catalog.has_schema_privilege('svdt', 'USAGE')
       and not pg_catalog.has_schema_privilege('svdt', 'CREATE')
-      and exists (
-        select 1 from pg_proc f join pg_language l on l.oid = f.prolang
-        where f.oid = 'svdt.current_tenant()'::regprocedure
+      -- Check the three migration grants without calling any helper. In
+      -- particular, PUBLIC access must not mask a missing application grant.
+      and (
+        select count(*) = 3 and bool_and((
+          f.prokind = 'f' and l.lanname = h.language_name
+          and f.provolatile::text = h.volatility
+          and pg_get_function_result(f.oid) = h.result_type
           and has_function_privilege(f.oid, 'EXECUTE')
-          and l.lanname = 'sql' and f.prokind = 'f' and f.provolatile = 's'
-          and not f.prosecdef and not f.proretset and f.proconfig is null
-          and f.prorettype = 'uuid'::regtype
-          and btrim(f.prosrc) = $$SELECT nullif(current_setting('svdt.tenant_id', true), '')::uuid$$
+          and not has_function_privilege(f.oid, 'EXECUTE WITH GRANT OPTION')
+          and not exists (
+            select 1 from aclexplode(coalesce(f.proacl, acldefault('f', f.proowner)))
+            where grantee not in (f.proowner, 'svdt_app'::regrole)
+          )
+          and case when h.signature = 'svdt.current_tenant()'::regprocedure then
+            not f.prosecdef and f.proconfig is null
+            and btrim(f.prosrc) = $$SELECT nullif(current_setting('svdt.tenant_id', true), '')::uuid$$
+          else
+            f.prosecdef and f.proconfig = array['search_path=svdt']
+          end
+        ) is true)
+        from helpers h join pg_proc f on f.oid = h.signature
+        join pg_language l on l.oid = f.prolang
       )
       and bool_and((
         (mode = 'none' or pg_catalog.row_security_active(rel))

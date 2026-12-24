@@ -98,6 +98,46 @@ it.each([
   ],
   ['create policy extra on svdt.api_keys using (true)', 'drop policy extra on svdt.api_keys'],
   [
+    'revoke execute on function svdt.authenticate(text) from svdt_app',
+    'grant execute on function svdt.authenticate(text) to svdt_app',
+  ],
+  [
+    'revoke execute on function svdt.purge_user(uuid) from svdt_app',
+    'grant execute on function svdt.purge_user(uuid) to svdt_app',
+  ],
+  [
+    'grant execute on function svdt.current_tenant() to public',
+    'revoke execute on function svdt.current_tenant() from public',
+  ],
+  [
+    'grant execute on function svdt.purge_user(uuid) to public',
+    'revoke execute on function svdt.purge_user(uuid) from public',
+  ],
+  [
+    'create role restored_reader; grant execute on function svdt.authenticate(text) to restored_reader',
+    'revoke execute on function svdt.authenticate(text) from restored_reader; drop role restored_reader',
+  ],
+  [
+    'grant execute on function svdt.authenticate(text) to svdt_app with grant option',
+    'revoke grant option for execute on function svdt.authenticate(text) from svdt_app',
+  ],
+  [
+    'alter function svdt.authenticate(text) security invoker',
+    'alter function svdt.authenticate(text) security definer',
+  ],
+  [
+    'alter function svdt.purge_user(uuid) reset search_path',
+    'alter function svdt.purge_user(uuid) set search_path = svdt',
+  ],
+  [
+    'alter function svdt.authenticate(text) set search_path = public, svdt',
+    'alter function svdt.authenticate(text) set search_path = svdt',
+  ],
+  [
+    'alter function svdt.purge_user(uuid) rename to absent',
+    'alter function svdt.absent(uuid) rename to purge_user',
+  ],
+  [
     'revoke execute on function svdt.current_tenant() from svdt_app',
     'grant execute on function svdt.current_tenant() to svdt_app',
   ],

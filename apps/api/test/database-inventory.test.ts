@@ -335,6 +335,14 @@ it('rejects a readable restore with changed tenant policies or application grant
         'REVOKE UPDATE (content) ON svdt.raw_blobs FROM PUBLIC',
       ],
       ['GRANT SELECT ON svdt.api_keys TO svdt_app', 'REVOKE SELECT ON svdt.api_keys FROM svdt_app'],
+      [
+        'REVOKE EXECUTE ON FUNCTION svdt.authenticate(text) FROM svdt_app',
+        'GRANT EXECUTE ON FUNCTION svdt.authenticate(text) TO svdt_app',
+      ],
+      [
+        'GRANT EXECUTE ON FUNCTION svdt.purge_user(uuid) TO PUBLIC',
+        'REVOKE EXECUTE ON FUNCTION svdt.purge_user(uuid) FROM PUBLIC',
+      ],
     ] as const) {
       await db.exec(change);
       for (const detail of [false, true]) {

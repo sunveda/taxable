@@ -131,6 +131,21 @@ capture_details restored repaired-policies
 compare_details repaired-policies > "$work/repaired-policies-match.json"
 echo 'Rejected broader read and write policies. Verified the repaired tenant policies.'
 
+# Keep the data unchanged. Neither authentication nor deletion should be
+# attempted just to find out whether their grants survived the restore.
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'REVOKE EXECUTE ON FUNCTION svdt.authenticate(text) FROM svdt_app'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'GRANT EXECUTE ON FUNCTION svdt.authenticate(text) TO svdt_app;
+   GRANT EXECUTE ON FUNCTION svdt.purge_user(uuid) TO PUBLIC'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'REVOKE EXECUTE ON FUNCTION svdt.purge_user(uuid) FROM PUBLIC'
+capture_details restored repaired-functions
+compare_details repaired-functions > "$work/repaired-functions-match.json"
+echo 'Rejected missing authentication access and public deletion access. Verified the repaired grants.'
+
 # Change only the parsed broker line. Both original byte strings and all counts still match.
 pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c "UPDATE svdt.broker_statements SET lines = '[{}]'"
 DATABASE_URL="$base/restored" api tenant-inventory "$tenant" > "$work/changed.json"

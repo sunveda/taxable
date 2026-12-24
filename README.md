@@ -225,8 +225,15 @@ match the current tenant. On writable tables the write condition must match it t
 renamed policy is fine. An extra policy or a different condition stops verification even
 when all row counts match. The API key table requires active row security with no policies.
 
+The checks require `svdt_app` to be able to execute `svdt.current_tenant()`,
+`svdt.authenticate(text)` and `svdt.purge_user(uuid)` without permission to grant that
+access to others. Only the function owner and application role may have direct grants.
+The checks verify the expected return types, languages and volatility settings.
+Authentication and deletion must run with the owner's rights and a fixed `svdt` search
+path. The readiness probe never calls these functions.
+
 The checks compare the stored SQL of `svdt.current_tenant()` and its execution settings
-with the migration, without calling the helper in the readiness probe. They compare policy
+with the migration. They compare policy
 expressions as rendered by PostgreSQL with a fixed search path. Equivalent rewrites can
 fail this strict comparison. Review the original migrations and restore logs before
 retrying. The checks do not trial writes, verify other function bodies or certify other
