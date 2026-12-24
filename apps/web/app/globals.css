@@ -508,6 +508,55 @@ td.gain-neg {
   resize: vertical;
 }
 
+.correction-history {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.correction-history > li {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding: 16px 0;
+  overflow-wrap: anywhere;
+}
+
+.correction-history > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.correction-history > li > div {
+  flex: 1 1 24rem;
+  min-width: 0;
+}
+
+.correction-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-bottom: 4px;
+}
+
+.correction-meta .badge {
+  white-space: normal;
+}
+
+.correction-history form {
+  flex: 0 1 18rem;
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.correction-history .correction-note {
+  width: 100%;
+  min-width: 0;
+}
+
 .correction-history-note {
   margin-top: 0.5rem;
   white-space: pre-wrap;
@@ -669,13 +718,13 @@ button.link {
 
 li[id^='warning-'],
 tr[id^='disposal-'],
-tr[id^='correction-'] {
+.correction-history > li {
   scroll-margin-top: 7rem;
 }
 
 li[id^='warning-']:target,
 tr[id^='disposal-']:target,
-tr[id^='correction-']:target {
+.correction-history > li:target {
   background: var(--accent-soft);
 }
 

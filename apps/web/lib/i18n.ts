@@ -588,6 +588,7 @@ const ja = {
     event: '対象の取引',
     resolved: '修正履歴',
     originalCorrection: '取り消し前の修正',
+    statusUnavailable: '適用状況を確認できません',
     matchedSourceCorrection: (id: string) =>
       `${id} は振替の一部として計算されるため、この取引単独に対する修正は適用されていません。`,
     status: {
@@ -1415,6 +1416,7 @@ const en: Dict = {
     event: 'Transaction',
     resolved: 'Your corrections',
     originalCorrection: 'Original correction',
+    statusUnavailable: 'Status unavailable',
     matchedSourceCorrection: (id: string) =>
       `${id} is part of a matched transfer. The correction on this individual transaction was not applied.`,
     status: {

@@ -123,88 +123,82 @@ export default async function Fixes({ searchParams }: { searchParams: Promise<Qu
         ) : history.length === 0 ? (
           <p className="empty">{eventId ? tr.fixes.noSourceOverrides : tr.fixes.noOverrides}</p>
         ) : (
-          <div className="table-wrap">
-            <table>
-              <tbody>
-                {[...history].reverse().map((o) => {
-                  const outcome = status.get(o.id);
-                  const s = outcome?.eventId === o.eventId ? outcome : undefined;
-                  const original = originals.get(o.id);
-                  const undos = withdrawals.get(o.id);
-                  const sourceMatch =
-                    s?.status === 'event_not_found' ? matches.bySource.get(o.eventId) : undefined;
-                  const statusKey = sourceMatch ? 'not_applicable' : s?.status;
-                  const label = statusKey ? (tr.fixes.status[statusKey] ?? statusKey) : '—';
-                  const canUndo =
-                    !backend.readOnly &&
-                    o.action.type !== 'revoke' &&
-                    s?.status === 'applied' &&
-                    !revoked.has(o.id);
-                  return (
-                    <tr key={o.id} id={correctionAnchor(o.id)} tabIndex={-1}>
-                      <td style={{ whiteSpace: 'nowrap' }}>
+          <ol className="correction-history" role="list" aria-label={tr.fixes.resolved}>
+            {[...history].reverse().map((o) => {
+              const outcome = status.get(o.id);
+              const s = outcome?.eventId === o.eventId ? outcome : undefined;
+              const original = originals.get(o.id);
+              const undos = withdrawals.get(o.id);
+              const sourceMatch =
+                s?.status === 'event_not_found' ? matches.bySource.get(o.eventId) : undefined;
+              const statusKey = sourceMatch ? 'not_applicable' : s?.status;
+              const label = statusKey
+                ? (tr.fixes.status[statusKey] ?? statusKey)
+                : tr.fixes.statusUnavailable;
+              const canUndo =
+                !backend.readOnly &&
+                o.action.type !== 'revoke' &&
+                s?.status === 'applied' &&
+                !revoked.has(o.id);
+              return (
+                <li key={o.id} id={correctionAnchor(o.id)} tabIndex={-1}>
+                  <div>
+                    <div className="correction-meta">
+                      <time className="small muted" dateTime={o.createdAt}>
                         {dateTime(o.createdAt, session.lang, tz)}
-                      </td>
-                      <td>
-                        {tr.fixes.action(o.action, calc?.reportingCurrency ?? '', tz)}
-                        <div className="small muted">
-                          {sourceMatch || (s && s.status !== 'event_not_found') ? (
-                            <SourceLinks
-                              id={o.eventId}
-                              match={sourceMatch ?? matches.byTransfer.get(o.eventId)}
-                            />
-                          ) : (
-                            <code>{o.eventId}</code>
-                          )}
-                        </div>
-                        {original && (
-                          <div className="small">
-                            <a href={'#' + correctionAnchor(original)}>
-                              {tr.fixes.originalCorrection}
-                            </a>
-                          </div>
-                        )}
-                        {undos?.map((id, index) => (
-                          <div key={id} className="small">
-                            <a href={'#' + correctionAnchor(id)}>
-                              {tr.report.withdrawalRecord}
-                              {undos.length > 1 ? ' ' + (index + 1) : ''}
-                            </a>
-                          </div>
-                        ))}
-                        {o.note && (
-                          <div className="correction-history-note">
-                            <strong>{tr.fixes.note}</strong>
-                            <div>{o.note}</div>
-                          </div>
-                        )}
-                      </td>
-                      <td>
-                        <span className={`badge ${s?.status === 'applied' ? 'good' : ''}`}>
-                          {label}
-                        </span>
-                        {sourceMatch && (
-                          <div className="small">{tr.fixes.matchedSourceCorrection(o.eventId)}</div>
-                        )}
-                        {s?.status === 'not_applicable' && (
-                          <div className="small">{correctionReason(session.lang, s.reason)}</div>
-                        )}
-                      </td>
-                      <td className="num">
-                        {canUndo ? (
-                          <CorrectionForm lang={session.lang} submitLabel={tr.fixes.undo} secondary>
-                            <input type="hidden" name="eventId" value={o.eventId} />
-                            <input type="hidden" name="type" value="revoke" />
-                            <input type="hidden" name="overrideId" value={o.id} />
-                          </CorrectionForm>
-                        ) : null}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                      </time>
+                      <span className={`badge ${s?.status === 'applied' ? 'good' : ''}`}>
+                        {label}
+                      </span>
+                    </div>
+                    <strong>{tr.fixes.action(o.action, calc?.reportingCurrency ?? '', tz)}</strong>
+                    <div className="small muted">
+                      {sourceMatch || (s && s.status !== 'event_not_found') ? (
+                        <SourceLinks
+                          id={o.eventId}
+                          match={sourceMatch ?? matches.byTransfer.get(o.eventId)}
+                        />
+                      ) : (
+                        <code>{o.eventId}</code>
+                      )}
+                    </div>
+                    {sourceMatch && (
+                      <div className="small">{tr.fixes.matchedSourceCorrection(o.eventId)}</div>
+                    )}
+                    {s?.status === 'not_applicable' && (
+                      <div className="small">{correctionReason(session.lang, s.reason)}</div>
+                    )}
+                    {original && (
+                      <div className="small">
+                        <a href={'#' + correctionAnchor(original)}>{tr.fixes.originalCorrection}</a>
+                      </div>
+                    )}
+                    {undos?.map((id, index) => (
+                      <div key={id} className="small">
+                        <a href={'#' + correctionAnchor(id)}>
+                          {tr.report.withdrawalRecord}
+                          {undos.length > 1 ? ' ' + (index + 1) : ''}
+                        </a>
+                      </div>
+                    ))}
+                    {o.note && (
+                      <div className="correction-history-note">
+                        <strong>{tr.fixes.note}</strong>
+                        <div>{o.note}</div>
+                      </div>
+                    )}
+                  </div>
+                  {canUndo ? (
+                    <CorrectionForm lang={session.lang} submitLabel={tr.fixes.undo} secondary>
+                      <input type="hidden" name="eventId" value={o.eventId} />
+                      <input type="hidden" name="type" value="revoke" />
+                      <input type="hidden" name="overrideId" value={o.id} />
+                    </CorrectionForm>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ol>
         )}
       </section>
     </>

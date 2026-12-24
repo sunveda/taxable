@@ -111,6 +111,8 @@ it('links available sources and keeps missing or uncalculated targets as text', 
   expect(links).toEqual(['wallet:send', 'vault:receive', 'deposit-a']);
   expect(html).toContain('<code>removed</code>');
   expect(html).toContain('<code>pending</code>');
+  expect(html).toContain('Status unavailable');
+  expect(html).toContain('aria-label="Your corrections"');
 });
 
 it('explains a rejected undo alongside its correction history entry', async () => {
@@ -591,7 +593,7 @@ it('links only verified undos in both directions within a matched pair and prese
     }));
   const params = { eventId: 'vault:receive', kind: 'missing_price', asset: 'id:ETH' };
   const html = await queue(params);
-  const rows = [...html.matchAll(/<tr id="([^"]+)"[^>]*>(.*?)<\/tr>/gs)].map(([, id, row]) => ({
+  const rows = [...html.matchAll(/<li id="([^"]+)"[^>]*>(.*?)<\/li>/gs)].map(([, id, row]) => ({
     id,
     row: row!,
   }));
@@ -626,4 +628,33 @@ it('withholds links and undo controls when the calculation assigns the correctio
   expect(html).not.toContain('>Applied<');
   expect(html).not.toContain('name="overrideId"');
   expect(html).not.toContain('href="#correction-');
+});
+
+it('keeps the exact saved time, note, status and undo with each entry in newest-first order', async () => {
+  const at = '2025-05-09T12:34:56.000Z';
+  const eventId = 'deposit-a';
+  const note = 'source ' + 'x'.repeat(1800);
+  const action = { type: 'set_cost_basis', costBasis: '800' };
+  listOverrides.mockResolvedValue([
+    { id: 'unconfirmed', eventId, action, note: 'Older note', createdAt: '2025-05-01T11:00:00Z' },
+    { id: 'basis', eventId, action, note, createdAt: at },
+  ]);
+  const html = await queue({ eventId });
+  const records = Array.from(
+    html.matchAll(/<li id="correction-[^"]+"[^>]*>(.*?)<\/li>/gs),
+    (m) => m[1],
+  );
+  expect(records).toHaveLength(2);
+  expect(records[0]).toContain('dateTime="' + at + '"');
+  expect(records[0]).toContain(note);
+  expect(records[0]).toContain('>Applied<');
+  expect(records[0]).toContain('name="overrideId" value="basis"');
+  expect(records[1]).toContain('Older note');
+  expect(records[1]).toContain('Status unavailable');
+  expect(records[1]).not.toContain('name="overrideId"');
+  data.lang = 'ja';
+  data.readOnly = true;
+  const ja = await queue({ eventId });
+  expect(ja).toContain('適用状況を確認できません');
+  expect(ja).not.toContain('name="overrideId"');
 });
