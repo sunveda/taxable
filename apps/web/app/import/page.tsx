@@ -52,12 +52,17 @@ export default async function ImportPage() {
             history={
               imports
                 ?.filter(({ id }) => backend.mode !== 'demo' || id !== 'demo-import')
-                .map(({ id, accountName, importerId, sha256 }) => ({
-                  id,
-                  accountName,
-                  importerId,
-                  ...(sha256 && { sha256 }),
-                })) ?? null
+                .map(
+                  ({ id, accountName, importerId, sha256, createdAt, warningCount, upserted }) => ({
+                    id,
+                    accountName,
+                    importerId,
+                    displayDate: dateTime(createdAt, session.lang, tz),
+                    warningCount,
+                    ...(upserted !== undefined && { upserted }),
+                    ...(sha256 && { sha256 }),
+                  }),
+                ) ?? null
             }
           />
         </section>

@@ -352,23 +352,43 @@ it('checks exact original bytes against history without returning private fields
   const result = await previewImport({ ...options, file: new File([original], 'renamed.csv') });
   expect(result).toMatchObject({
     ok: true,
-    fileMatches: { same: 2, other: 2, unchecked: 2, newestIndex: 2 },
+    fileMatches: { same: [2, 5], other: [0, 1], unchecked: 2 },
   });
   const text = JSON.stringify(result);
   expect(text).not.toContain(sha256);
   expect(text).not.toContain('private-');
   const html = renderToStaticMarkup(
-    createElement(PreviewResult, { result, lang: 'en', latestReceipt: 'match-2' }),
+    createElement(PreviewResult, {
+      result,
+      lang: 'en',
+      snapshot: history.map((r, i) => ({
+        ...r,
+        id: 'match-' + i,
+        displayDate: '2026-01-01',
+        warningCount: i === 5 ? 1 : 0,
+        ...(i === 2 && { upserted: 0 }),
+      })),
+    }),
   );
   expect(html).toContain('2 with this account and format');
   expect(html).toContain('receipts that could not be checked');
   expect(html).toContain('/transactions?importId=match-2');
+  expect(html).toContain('Receipts for this account and format (2)');
+  expect(html).toContain('Receipts for another account or format (2)');
+  expect(html).toContain('Ledger transactions saved · 0');
+  expect(html).toContain('Ledger transactions saved · Not recorded');
+  expect(html).toContain('/transactions?importId=match-5');
+  expect(html).toContain('/import/warnings/match-5');
+  expect(html).toContain('/transactions?importId=match-0');
+  expect(html).not.toContain('match-3');
+  expect(html).not.toContain('match-4');
+  expect(html).not.toContain('match-6');
   expect(html).not.toContain(sha256);
   expect(render(result, 'ja')).toContain('同じ口座・形式で2件');
   const changed = await previewImport({ ...options, file: file(csv) });
   expect(changed).toMatchObject({
     ok: true,
-    fileMatches: { same: 0, other: 0, unchecked: 2, newestIndex: null },
+    fileMatches: { same: [], other: [], unchecked: 2 },
   });
   expect(render(changed, 'en')).not.toContain('No identical file');
   for (const bytes of [original.slice(1), '\uFEFF' + csv]) {
@@ -380,7 +400,7 @@ it('checks exact original bytes against history without returning private fields
     file: file(original),
     history: [{ ...receipt, accountName: 'other' }],
   });
-  expect(other).toMatchObject({ ok: true, fileMatches: { same: 0, other: 1, newestIndex: null } });
+  expect(other).toMatchObject({ ok: true, fileMatches: { same: [], other: [0], unchecked: 0 } });
   expect(render(other, 'en')).not.toContain('/transactions?');
 });
 
