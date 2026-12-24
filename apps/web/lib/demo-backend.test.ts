@@ -291,6 +291,14 @@ it.each([
         content: new TextEncoder().encode([header, ...rows].join('\n')),
       });
     await upload('venue', row);
+    const unsupported = row.replace(/,(買|buy),/, ',?,');
+    const rejected = await upload('venue', unsupported);
+    expect(rejected.upserted).toBe(0);
+    expect(rejected.warnings).toMatchObject([
+      { code: 'unsupported_type', previousEventIds: [`bitbank:${kind}:venue:700`] },
+    ]);
+    const saved = () => demoBackend.getImportWarnings(user, rejected.importId, 0, 1);
+    expect((await saved()).data).toEqual(rejected.warnings);
     const bad = row.replace(',20,', ',invalid,');
     expect((await upload('other', bad)).warnings[0]).not.toHaveProperty('previousEventIds');
     const receipt = await upload('venue', row.replace('700', '701'), bad);
@@ -303,6 +311,7 @@ it.each([
     });
     expect((await read()).data).toEqual(receipt.warnings);
     await upload('venue', row);
+    expect((await saved()).data[0]).not.toHaveProperty('previousEventIds');
     expect((await read()).data.find((w) => w.line === 3)).not.toHaveProperty('previousEventIds');
   },
 );
