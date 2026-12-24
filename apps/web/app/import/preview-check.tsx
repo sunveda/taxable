@@ -204,6 +204,39 @@ export function PreviewResult({
   );
 }
 
+export function GeneratedIdDetails({
+  report,
+  lang,
+}: {
+  report: ReturnType<typeof summarizeImportIssues>['generatedIds'];
+  lang: Lang;
+}) {
+  if (!report) return null;
+  const tr = t(lang).importPage;
+  return (
+    <div className="notice warn">
+      <strong>{tr.generatedIds(report.count)}</strong>
+      <p>{tr.generatedHint}</p>
+      {report.repeated > 0 && (
+        <>
+          <p>{tr.generatedRepeats(report.repeated)}</p>
+          <ul>
+            {report.examples.map(({ line, firstLine }) => (
+              <li key={line}>{tr.repeatPair(line, firstLine)}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      <IssueDownload
+        lang={lang}
+        file={report.file}
+        filename="svdt-generated-ids.csv"
+        label={tr.generatedDownload}
+      />
+    </div>
+  );
+}
+
 export function IssueDetails({
   result,
   lang,
@@ -216,6 +249,7 @@ export function IssueDetails({
   const tr = t(lang).importPage;
   return (
     <>
+      <GeneratedIdDetails report={result.generatedIds} lang={lang} />
       {result.repeats > 0 && (
         <div className="notice warn">
           <strong>{tr.repeatedIds(result.repeats)}</strong>

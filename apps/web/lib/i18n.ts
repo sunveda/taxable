@@ -182,6 +182,14 @@ const ja = {
     },
     previewEvents: (n: number) => `取引候補 ${n}件`,
     repeatedIds: (n: number) => `同じファイル内で取引IDが重複している候補が${n}件あります。`,
+    generatedIds: (n: number) => 'IDが自動生成される行は' + n + '件です。',
+    generatedHint:
+      '行の内容を変更すると、別の取引として取り込まれる場合があります。訂正には元の取引と同じ固定IDを使ってください。',
+    generatedRepeats: (n: number) =>
+      '同じ内容の先行行がある行は' +
+      n +
+      '件です。それぞれ別の取引候補です。先頭5組まで表示します。',
+    generatedDownload: 'IDが自動生成される行番号をダウンロード（CSV）',
     checkedClean: '読み取り時の警告はありません。',
     repeatHint:
       '同じIDでは最初の取引候補だけが取り込み対象です。各グループの先頭5件まで表示します。複数行の取引は最初の参照行を示します。',
@@ -831,6 +839,14 @@ const en: Dict = {
       duplicateColumn: 'Fix the duplicate column name and check the file again.',
       ambiguousFormat: 'Several formats match. Choose one and check the file again.',
     },
+    generatedIds: (n: number) =>
+      n === 1 ? '1 row uses a generated ID' : n + ' rows use generated IDs',
+    generatedHint:
+      'Changing a row can create another transaction. Use a stable ID from the first import if you expect to make corrections.',
+    generatedRepeats: (n: number) =>
+      (n === 1 ? '1 row matches an earlier row.' : n + ' rows match earlier rows.') +
+      ' Each is a separate candidate. Up to five pairs are shown.',
+    generatedDownload: 'Download line numbers for generated IDs (CSV)',
     previewEvents: (n: number) => `${n} candidate transaction${n === 1 ? '' : 's'}`,
     repeatedIds: (n: number) =>
       `${n} candidate transaction${n === 1 ? ' repeats' : 's repeat'} an earlier ID in this file.`,

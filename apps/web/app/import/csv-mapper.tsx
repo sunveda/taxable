@@ -11,7 +11,7 @@ import { suggestColumns } from '../../lib/csv-column-suggestions';
 import { t, type Lang } from '../../lib/i18n';
 import { downloadFile } from '../../lib/download-json';
 
-import { IssueDetails, IssueDownload } from './preview-check';
+import { GeneratedIdDetails, IssueDetails, IssueDownload } from './preview-check';
 
 const copy = {
   en: {
@@ -397,6 +397,7 @@ function Mapper({ lang, close }: { lang: Lang; close: () => void }) {
             <strong>{tr.summary}</strong> · {imp.parsedRows(result.imported)} ·{' '}
             {imp.skipped(result.skipped)} · {imp.previewEvents(result.events)}
           </p>
+          <GeneratedIdDetails report={result.generatedIds} lang={lang} />
           <p className="small">{tr.privacy}</p>
           <button type="button" onClick={() => download('svdt-mapped.csv', result.csv)}>
             {tr.download}

@@ -172,7 +172,33 @@ function startLine(ref?: string) {
   return Number.isSafeInteger(line) ? line : null;
 }
 
-type ParsedRows = Pick<ImportResult, 'events' | 'warnings'>;
+type ParsedRows = Pick<ImportResult, 'events' | 'warnings' | 'generatedIdRows'>;
+
+function generatedIdReport(
+  rows: NonNullable<ImportResult['generatedIdRows']>,
+  original: (line: number) => number | null,
+) {
+  const examples: RepeatLocation[] = [];
+  const lines = ['source_line,first_matching_line'];
+  let repeated = 0;
+  for (const row of rows) {
+    const line = original(row.line);
+    const firstLine = row.firstLine === undefined ? null : original(row.firstLine);
+    if (line === null || (row.firstLine !== undefined && firstLine === null))
+      throw new Error('Missing original CSV line');
+    if (firstLine !== null) {
+      repeated++;
+      if (examples.length < 5) examples.push({ line, firstLine });
+    }
+    lines.push(line + ',' + (firstLine ?? ''));
+  }
+  return {
+    count: rows.length,
+    repeated,
+    examples,
+    file: new Blob([lines.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' }),
+  };
+}
 
 export function summarizeImportIssues(
   parsed: ParsedRows,
@@ -185,6 +211,9 @@ export function summarizeImportIssues(
     ? parsed.warnings.map(({ code, line }) => ({ code, line: original(line), message: '' }))
     : parsed.warnings;
   return {
+    ...(parsed.generatedIdRows?.length
+      ? { generatedIds: generatedIdReport(parsed.generatedIdRows, original) }
+      : {}),
     ...locateImportIssues({ events: parsed.events, warnings }, original),
     warnings: previewWarningGroups(warnings),
   };
@@ -284,7 +313,11 @@ export async function previewImport({
   try {
     const bytes = await file.arrayBuffer();
     const { text, encoding } = decodeText(new Uint8Array(bytes));
-    const parsed = importCsv(text, { accountId, ...(importerId ? { importerId } : {}) });
+    const parsed = importCsv(text, {
+      accountId,
+      trackGeneratedIds: true,
+      ...(importerId ? { importerId } : {}),
+    });
     return {
       ok: true,
       ...(history !== undefined && {

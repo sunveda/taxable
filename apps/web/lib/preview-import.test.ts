@@ -22,6 +22,30 @@ const check = (text: string, importerId = '') =>
 const render = (result: CsvPreview, lang: 'en' | 'ja') =>
   renderToStaticMarkup(createElement(PreviewResult, { result, lang }));
 
+it('flags repeated content without IDs separately from repeated IDs and exports only positions', async () => {
+  const item = '2025-01-01T00:00:00Z,deposit,ETH,0.00001,"private\naccount"';
+  const result = await check(
+    [
+      'timestamp,type,received_asset,received_quantity,account',
+      item,
+      '',
+      ...Array(6).fill(item),
+    ].join('\n'),
+  );
+  if (!result.ok || !result.generatedIds) throw Error('missing generated ID report');
+  expect(result.repeats).toBe(0);
+  expect(result.events).toBe(7);
+  expect(result.generatedIds).toMatchObject({ count: 7, repeated: 6 });
+  expect(result.generatedIds.examples).toHaveLength(5);
+  expect(await result.generatedIds.file.text()).toBe(
+    'source_line,first_matching_line\r\n2,\r\n5,2\r\n7,2\r\n9,2\r\n11,2\r\n13,2\r\n15,2\r\n',
+  );
+  expect(render(result, 'en')).toContain('7 rows use generated IDs');
+  expect(render(result, 'ja')).toContain('IDが自動生成される行は7件');
+  expect(render(result, 'en')).not.toMatch(/private|ETH|0\.00001/);
+  expect(JSON.stringify(result)).not.toContain('private');
+});
+
 it('counts source rows separately from generated fees and repeated event IDs', async () => {
   const result = await check(csv);
   expect(result).toEqual({

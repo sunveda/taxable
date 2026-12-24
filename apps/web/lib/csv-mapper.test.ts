@@ -82,6 +82,22 @@ describe('mapping an external CSV on the device', () => {
       received: { asset: 'BTC', quantity: '0.1234567890123456789' },
     });
   });
+  it('compares mapped values after omissions and reports both original line numbers', async () => {
+    const missing = row.replace('private-id', '  ');
+    const built = await convert(
+      [headings, missing.replace('secret, ignored', 'first\nsecond'), '', missing, row].join('\n'),
+    );
+    if (built.kind !== 'ready' || !built.generatedIds) throw Error('missing mapped ID report');
+    expect(built.generatedIds).toMatchObject({
+      count: 2,
+      repeated: 1,
+      examples: [{ line: 5, firstLine: 2 }],
+    });
+    expect(await built.generatedIds.file.text()).toBe(
+      'source_line,first_matching_line\r\n2,\r\n5,2\r\n',
+    );
+  });
+
   it('traces original and converted lines through skipped rows, multiline cells and fees', async () => {
     const built = await mapCsv({
       action: 'convert',
