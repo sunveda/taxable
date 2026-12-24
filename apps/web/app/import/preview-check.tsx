@@ -275,7 +275,8 @@ function ExportComparison({
         )}
       </p>
     );
-  const { counts, examples, earlierWarnings, earlierRepeats, earlierSkipped, timing } = comparison;
+  const { counts, examples, earlierWarnings, earlierRepeats, earlierSkipped, timing, feeChanges } =
+    comparison;
   return (
     <section className="notice">
       <h3>{tr.comparisonTitle}</h3>
@@ -302,6 +303,32 @@ function ExportComparison({
         ))}
       </p>
       <p>{tr.earlierIssues(earlierWarnings, earlierRepeats, earlierSkipped)}</p>
+      {feeChanges && (
+        <div className="notice warn">
+          <strong>{tr.feeChangesTitle}</strong>
+          <p className="small">{tr.feeChangesHint}</p>
+          <p className="row">
+            {(['added', 'removed', 'changed'] as const).map((change) => (
+              <span className="badge" key={change}>
+                {tr.feeChangesLabels[change]} ({feeChanges.counts[change]})
+              </span>
+            ))}
+          </p>
+          <ul>
+            {feeChanges.examples.map(({ change, current, earlier }) => (
+              <li key={current}>
+                {tr.feeChangesLabels[change]} · {tr.comparisonPair(current, earlier)}
+              </li>
+            ))}
+          </ul>
+          <IssueDownload
+            lang={lang}
+            file={feeChanges.file}
+            filename="svdt-withdrawal-fee-changes.csv"
+            label={tr.feeChangesDownload}
+          />
+        </div>
+      )}
       {timing && (
         <details className="explain import-guide">
           <summary>{tr.timingTitle}</summary>

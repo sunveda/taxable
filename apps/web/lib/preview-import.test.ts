@@ -298,8 +298,72 @@ it('compares a removed withdrawal fee separately and treats row moves as unchang
     comparison: {
       byField: [],
       counts: { unchanged: 1, earlier_only: 1, current_only: 0, changed: 0 },
+      feeChanges: {
+        counts: { added: 0, removed: 1, changed: 0 },
+        examples: [{ change: 'removed', current: 3, earlier: 2 }],
+      },
     },
   });
+});
+
+it('reports every verified withdrawal fee change by both source lines without disclosing values', async () => {
+  const header = 'timestamp,type,sent_asset,sent_quantity,fee_asset,fee_quantity,id';
+  const item = (i: number, fee: string) =>
+    '2025-01-02T00:00:00Z,withdrawal,BTC,1,' + fee + ',private-' + i;
+  const entries = Array.from({ length: 8 }, (_, i) => item(i, 'BTC,0.0003'));
+  const current = entries.map((_, i) => item(i, 'BTC,0.000300000000000001'));
+  entries[0] = item(0, ',');
+  current[1] = item(1, 'BTC,0');
+  current[2] = item(2, 'ETH,0.0003');
+  current[6] = item(6, 'BTC,0.0003000');
+  current[7] = entries[7]!.replace('01-02', '01-03');
+  const result = await compare(
+    [header, ...current].join('\n'),
+    file([header, ...entries.reverse()].join('\n')),
+  );
+  if (!result.ok || !result.comparison || 'error' in result.comparison)
+    throw Error('missing comparison');
+  const { feeChanges } = result.comparison;
+  expect(feeChanges?.counts).toEqual({ added: 1, removed: 1, changed: 4 });
+  expect(feeChanges?.examples).toHaveLength(5);
+  expect(await feeChanges?.file.text()).toEqual(
+    'fee_change,current_line,earlier_line\r\nadded,2,9\r\nremoved,3,8\r\nchanged,4,7\r\nchanged,5,6\r\nchanged,6,5\r\nchanged,7,4\r\n',
+  );
+  expect(render(result, 'en')).toContain('Removed · Current line 3 · Earlier line 8');
+  expect(render(result, 'ja')).toContain('出庫手数料の変更');
+  expect(render(result, 'ja') + render(result, 'en') + JSON.stringify(feeChanges)).not.toMatch(
+    /private-|BTC|ETH|0\.0003/,
+  );
+});
+
+it('never infers a withdrawal fee change from a suffix, restore, conflicting row or missing parent', async () => {
+  const header = 'timestamp,type,sent_asset,sent_quantity,fee_asset,fee_quantity,id,ledger_format';
+  const parent = '2025-01-01T00:00:00Z,withdrawal,BTC,1,,,private-a,';
+  const fee = '2025-01-01T00:00:00Z,fee,,,BTC,0.001,private-a:fee,';
+  const included = parent.replace('1,,,', '1,BTC,0.004,');
+  for (const [a, b] of [
+    [parent + '\n' + fee, included],
+    [parent, included + '\n' + fee],
+    [parent + '\n' + parent, included],
+    [parent, included + '\n' + parent],
+    [parent + 'svdt-ledger-v1', included],
+    [parent, included + 'svdt-ledger-v1'],
+    [parent.replace('private-a', 'private-other'), included],
+    [parent, fee],
+    [parent.replace('private-a', ''), included.replace('private-a', '')],
+    [included, included],
+  ] as const) {
+    for (const [now, prior] of [
+      [a, b],
+      [b, a],
+    ] as const) {
+      const result = await compare(header + '\n' + now, file(header + '\n' + prior));
+      if (!result.ok || !result.comparison || 'error' in result.comparison)
+        throw Error('missing comparison');
+      expect(result.comparison.feeChanges).toBeUndefined();
+      expect(render(result, 'en')).not.toContain('Withdrawal fee changes');
+    }
+  }
 });
 
 it('indexes each changed field across all pairs without exporting private IDs or values', async () => {

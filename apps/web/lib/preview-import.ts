@@ -408,6 +408,65 @@ function indexForComparison(events: Candidate[], issueRows?: string[]) {
 
 type ExportIndex = ReturnType<typeof indexForComparison>;
 type RowOrigin = 'generated' | 'supplied';
+type SuppliedRow = NonNullable<ParsedRows['canonicalSourceRows']>[number];
+
+// Require evidence on both sides. A standalone transaction can have the same
+// suffix as a generated fee, and ledger exports contain no source-row ownership.
+function withdrawalFee(row: SuppliedRow, index: ExportIndex) {
+  const parent = index.first.get(row.id);
+  if (
+    parent?.kind !== 'external_withdrawal' ||
+    index.repeated.has(row.id) ||
+    startLine(parent.sourceRef) !== row.line
+  )
+    return;
+  const feeId = row.id + ':fee';
+  const event = index.first.get(feeId);
+  if (!row.generatesFeeEvent) return event ? undefined : null;
+  if (event?.kind !== 'fee' || index.repeated.has(feeId) || startLine(event.sourceRef) !== row.line)
+    return;
+  return event.fee;
+}
+
+function withdrawalFeeChanges(
+  current: ParsedRows,
+  earlier: ParsedRows,
+  now: ExportIndex,
+  prior: ExportIndex,
+) {
+  if (!current.canonicalSourceRows?.length || !earlier.canonicalSourceRows?.length) return;
+  if (
+    !current.canonicalSourceRows.some((row) => row.generatesFeeEvent) &&
+    !earlier.canonicalSourceRows.some((row) => row.generatesFeeEvent)
+  )
+    return;
+  const previous = new Map(earlier.canonicalSourceRows.map((row) => [row.id, row]));
+  const counts = { added: 0, removed: 0, changed: 0 };
+  const examples: { change: keyof typeof counts; current: number; earlier: number }[] = [];
+  const lines = ['fee_change,current_line,earlier_line'];
+  for (const row of current.canonicalSourceRows) {
+    const other = previous.get(row.id);
+    if (!other || !(row.generatesFeeEvent || other.generatesFeeEvent)) continue;
+    const after = withdrawalFee(row, now);
+    const before = withdrawalFee(other, prior);
+    if (
+      after === undefined ||
+      before === undefined ||
+      canonicalJson(after) === canonicalJson(before)
+    )
+      continue;
+    const change = after === null ? 'removed' : before === null ? 'added' : 'changed';
+    counts[change]++;
+    if (examples.length < 5) examples.push({ change, current: row.line, earlier: other.line });
+    lines.push([change, row.line, other.line].join(','));
+  }
+  if (!examples.length) return;
+  return {
+    counts,
+    examples,
+    file: new Blob([lines.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' }),
+  };
+}
 
 function unmatchedRows(parsed: ParsedRows, own: ExportIndex, other: ExportIndex) {
   const origins = new Map<number, RowOrigin>();
@@ -528,6 +587,7 @@ async function compareExports(
     const prior = indexForComparison(earlier.events, earlierIssues);
     const now = indexForComparison(current.events);
     const differentIds = differentIdMatches(current, earlier, now, prior);
+    const feeChanges = withdrawalFeeChanges(current, earlier, now, prior);
     const { first: remaining, conflicts: earlierConflicts } = prior;
     const earlierRepeats = earlier.events.length - remaining.size;
     const { first, conflicts: currentConflicts } = now;
@@ -626,6 +686,7 @@ async function compareExports(
         file: csvFile(group.lines),
       })),
       earlierRepeats,
+      feeChanges,
       differentIds,
       earlierIssueFile: earlierIssues.length > 1 ? csvFile(earlierIssues) : null,
       conflicts:

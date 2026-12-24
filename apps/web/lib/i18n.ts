@@ -176,6 +176,11 @@ const ja = {
       '件 · スキップ ' +
       skipped +
       '行',
+    feeChangesTitle: '出庫手数料の変更',
+    feeChangesHint:
+      '同じIDを指定した出庫について、以前のCSVから今回のCSVへの手数料の変更を示します。出庫自体が同じでも手数料が異なる場合があります。手数料と出庫の対応が不明な行は除きます。台帳への反映状況は確認していません。',
+    feeChangesLabels: { added: '追加', removed: '削除', changed: '変更' },
+    feeChangesDownload: '出庫手数料の変更と行番号をダウンロード',
     timingTitle: '片方のファイルだけにある取引の時期',
     timingHint:
       'もう一方のファイルで各IDの最初の取引を使い、最も早い日時から最も遅い日時までを集計範囲とします。両端を含みます。範囲内でも取引の欠落があるとは限りません。',
@@ -958,6 +963,11 @@ const en: Dict = {
       repeats +
       ' · Skipped rows ' +
       skipped,
+    feeChangesTitle: 'Withdrawal fee changes',
+    feeChangesHint:
+      'Fees can change even when the withdrawal itself stays the same. These changes run from the earlier CSV to the current one. Only withdrawals with matching supplied IDs and clear fee ownership are included. Check the ledger separately.',
+    feeChangesLabels: { added: 'Added', removed: 'Removed', changed: 'Changed' },
+    feeChangesDownload: 'Download withdrawal fee changes and line numbers',
     timingTitle: 'When do transactions found in only one file occur?',
     timingHint:
       'Compare each transaction with the earliest and latest first candidates in the other file. The range includes both endpoints. A transaction within that range does not prove an omission.',
