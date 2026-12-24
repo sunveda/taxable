@@ -84,6 +84,8 @@ export default async function SavedWarnings({
   const href = (n: number) =>
     path + '?' + new URLSearchParams({ page: String(n), ...(code ? { code } : {}) });
   const confirmed = result.code === code;
+  const counts = confirmed ? result.countsByCode : undefined;
+  const total = counts && Object.values(counts).reduce((sum, n) => sum + n, 0);
   const last = Math.max(1, Math.ceil(result.total / WARNINGS_PER_PAGE));
   if (confirmed && page > last) redirect(href(last));
   return (
@@ -94,10 +96,16 @@ export default async function SavedWarnings({
           <label>
             {tr.warningType}
             <select name="code" defaultValue={code ?? ''}>
-              <option value="">{tr.allWarningTypes}</option>
+              <option value="">
+                {total === undefined
+                  ? tr.allWarningTypes
+                  : tr.warningTypeCount(tr.allWarningTypes, total)}
+              </option>
               {warningCodes.map((value) => (
                 <option key={value} value={value}>
-                  {tr.warningTypeNames[value]}
+                  {counts
+                    ? tr.warningTypeCount(tr.warningTypeNames[value], counts[value] ?? 0)
+                    : tr.warningTypeNames[value]}
                 </option>
               ))}
             </select>
@@ -137,6 +145,25 @@ export default async function SavedWarnings({
               <span>{tr.warningRange(offset + 1, offset + result.data.length, result.total)}</span>
               {page < last && <Link href={href(page + 1)}>{tr.nextWarnings}</Link>}
             </div>
+            {last > 1 && (
+              <Form key={href(page)} action={path} className="row" style={{ marginTop: 12 }}>
+                {code && <input type="hidden" name="code" value={code} />}
+                <label>
+                  {tr.warningPage(last)}
+                  <input
+                    type="number"
+                    min={1}
+                    max={last}
+                    required
+                    name="page"
+                    defaultValue={page}
+                  />
+                </label>
+                <button type="submit" className="secondary">
+                  {tr.goToWarningPage}
+                </button>
+              </Form>
+            )}
             <WarningRows
               offset={offset}
               warnings={result.data}

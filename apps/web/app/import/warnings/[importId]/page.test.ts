@@ -64,9 +64,11 @@ it('offers a download only after the backend confirms the requested warning filt
   const unconfirmed = renderToStaticMarkup(await read());
   expect(unconfirmed).not.toContain('Download this warning page');
   expect(unconfirmed).not.toContain('/export');
+  expect(unconfirmed).not.toContain('Go to page');
   getImportWarnings.mockResolvedValueOnce({ ...result, code: 'invalid_timestamp' });
   const confirmed = renderToStaticMarkup(await read());
   expect(confirmed).toContain('Download this warning page (JSON)');
+  expect(confirmed).toContain('>Invalid timestamp</option>');
   expect(confirmed).toContain('href="/import/warnings/receipt/export?code=invalid_timestamp"');
 });
 
@@ -82,4 +84,43 @@ it('gives warnings on the same source line distinct fragment targets across save
   const html = renderToStaticMarkup(await read());
   expect(html).toContain('id="warning-51"');
   expect(html).toContain('id="warning-52"');
+});
+
+it('keeps receipt-wide counts and jumps within the filtered page range', async () => {
+  getImportWarnings.mockResolvedValueOnce({
+    accountName: 'wallet',
+    filename: null,
+    code: 'invalid_timestamp',
+    total: 101,
+    countsByCode: { invalid_timestamp: 101, assumption: 65 },
+    data: [{ line: 78, code: 'invalid_timestamp', message: 'Fixture' }],
+  });
+  const html = renderToStaticMarkup(await read());
+  expect(html).toContain('All warning types (166)');
+  expect(html).toContain('Invalid timestamp (101)');
+  expect(html).toContain('Assumption (65)');
+  expect(html).toContain('Unknown transaction type (0)');
+  expect(html).toContain('Go to page');
+  expect(html).toMatch(/<input[^>]*type="hidden"[^>]*name="code"[^>]*value="invalid_timestamp"/);
+  expect(html).toMatch(/<input[^>]*min="1"[^>]*max="3"[^>]*name="page"[^>]*value="2"/);
+});
+
+it('shows available types even on an empty selection without a page jump', async () => {
+  getImportWarnings.mockResolvedValueOnce({
+    accountName: 'wallet',
+    filename: null,
+    code: 'assumption',
+    total: 0,
+    countsByCode: { invalid_timestamp: 101 },
+    data: [],
+  });
+  const html = renderToStaticMarkup(
+    await SavedWarnings({
+      params: Promise.resolve({ importId: 'receipt' }),
+      searchParams: Promise.resolve({ code: 'assumption' }),
+    }),
+  );
+  expect(html).toContain('Invalid timestamp (101)');
+  expect(html).toContain('Assumption (0)');
+  expect(html).not.toContain('Go to page');
 });

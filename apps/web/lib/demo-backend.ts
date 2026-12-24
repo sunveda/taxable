@@ -361,6 +361,8 @@ export const demoBackend: Backend = {
     const s = store(userId);
     const record = warningReceipt(s, importId);
     const all = record.warnings ?? [];
+    const counts = new Map<string, number>();
+    for (const warning of all) counts.set(warning.code, (counts.get(warning.code) ?? 0) + 1);
     const warnings = (code ? all.filter((warning) => warning.code === code) : [...all]).sort(
       compareWarningLines,
     );
@@ -390,6 +392,7 @@ export const demoBackend: Backend = {
       accountName: record.accountName,
       filename: record.filename,
       total: warnings.length,
+      countsByCode: Object.fromEntries(counts),
       data,
     };
   },

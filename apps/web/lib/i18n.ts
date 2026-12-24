@@ -233,6 +233,8 @@ const ja = {
     allWarningTypes: 'すべての種類',
     warningTypeCount: (label: string, count: number) => `${label}（${count}件）`,
     applyWarningFilter: '適用',
+    warningPage: (last: number) => `ページ（1～${last}）`,
+    goToWarningPage: '移動',
     noMatchingWarnings: 'この種類の注意事項はありません。',
     unsupportedWarningFilter:
       'このAPIでは種類別の注意事項を確認できません。すべての種類を選んでください。',
@@ -864,6 +866,8 @@ const en: Dict = {
     allWarningTypes: 'All warning types',
     warningTypeCount: (label: string, count: number) => `${label} (${count})`,
     applyWarningFilter: 'Apply filter',
+    warningPage: (last: number) => `Page (1–${last})`,
+    goToWarningPage: 'Go to page',
     noMatchingWarnings: 'No warnings of this type.',
     unsupportedWarningFilter:
       'This API could not confirm the warning filter. Select all warning types to view the receipt.',

@@ -728,6 +728,13 @@ describe('saved import warnings', () => {
     expect(await saved.json()).toMatchObject({ total: 3, data: [warnings[1]] });
   });
 
+  it('returns an empty breakdown for a clean receipt', async () => {
+    const owner = await newUser();
+    const { importId } = (await (await importCsv(owner, CSV)).json()) as { importId: string };
+    const res = await call('GET', `/v1/users/${owner}/imports/${importId}/warnings`);
+    expect(await res.json()).toMatchObject({ total: 0, countsByCode: {}, data: [] });
+  });
+
   it('filters the complete receipt by code before counting or paging', async () => {
     const userId = await newUser();
     const other = await newUser();
@@ -742,6 +749,7 @@ describe('saved import warnings', () => {
     };
     const path = (owner: string) => `/v1/users/${owner}/imports/${importId}/warnings`;
     const expected = warnings.filter((row) => row.code === 'unknown_type');
+    const countsByCode = { invalid_timestamp: 55, unknown_type: 2 };
     expect(expected).toHaveLength(2);
     expect(expected[1]!.line).toBeGreaterThan(50);
     const read = async (query: string) => {
@@ -750,21 +758,25 @@ describe('saved import warnings', () => {
       return await res.json();
     };
     expect(await read('?code=unknown_type&offset=1&limit=1')).toMatchObject({
+      countsByCode,
       code: 'unknown_type',
       total: 2,
       data: [expected[1]],
     });
     expect(await read('?code=unknown_type&offset=2')).toMatchObject({
+      countsByCode,
       code: 'unknown_type',
       total: 2,
       data: [],
     });
     expect(await read('?code=assumption')).toMatchObject({
+      countsByCode,
       code: 'assumption',
       total: 0,
       data: [],
     });
     expect(await read('')).not.toHaveProperty('code');
+    expect(await read('')).toMatchObject({ total: 57, countsByCode });
     expect((await call('GET', path(userId) + '?code=unknown')).status).toBe(400);
     expect((await call('GET', path(other) + '?code=unknown_type')).status).toBe(404);
     expect((await call('GET', path(userId) + '?code=unknown_type', { key: keyB })).status).toBe(
@@ -829,6 +841,7 @@ describe('saved import warnings', () => {
       accountName: 'coinbase',
       filename: 'history.csv',
       total: 53,
+      countsByCode: { invalid_timestamp: 53 },
       data: warnings.slice(0, 50),
     });
     expect(await (await call('GET', path(userId) + '?offset=50&limit=2')).json()).toMatchObject({
@@ -2784,6 +2797,7 @@ describe('saved calculation history', () => {
     expect(await response.json()).toEqual({
       accountName: 'wallet',
       filename: 'legacy.csv',
+      countsByCode: { unsupported_type: 1 },
       total: 1,
       data: [warning],
     });
@@ -2863,7 +2877,12 @@ describe('saved calculation history', () => {
     );
     const sourceRead = vi.spyOn(db, 'getImportSource');
     try {
-      const expected = { accountName: 'wallet', total: 2, data: [receipt.warnings[1]] };
+      const expected = {
+        accountName: 'wallet',
+        countsByCode: { unsupported_type: 2 },
+        total: 2,
+        data: [receipt.warnings[1]],
+      };
       const current = await (await call('GET', pagePath + '&offset=1', { key })).json();
       expect(current).toEqual({ ...expected, filename: 'history.csv' });
       expect(sourceRead).not.toHaveBeenCalled();
