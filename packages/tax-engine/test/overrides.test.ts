@@ -365,3 +365,27 @@ it('keeps a withdrawal undo effective in both reports and preserves untagged his
     expect(after.overrides.map((o) => o.status)).toEqual(['applied', 'revoked', 'applied']);
   }
 });
+
+it.each(['own_wallet', 'spent'] as const)(
+  'keeps the %s classification across reports when a client supplies currency without proceeds',
+  (as) => {
+    const entry = override(withdrawal.id, { type: 'classify_withdrawal', as, currency: 'JPY' });
+    for (const rulePack of [us, jp]) {
+      const result = run({ rulePack, events: [withdrawal], overrides: [entry] });
+      expect(result.overrides[0]?.status).toBe('applied');
+      expect(result.issues.map((issue) => issue.kind)).not.toContain('unmatched_withdrawal');
+    }
+  },
+);
+
+it('treats explicit zero proceeds as an amount limited to the recorded currency', () => {
+  const entry = override(withdrawal.id, {
+    type: 'classify_withdrawal',
+    as: 'spent',
+    currency: 'JPY',
+    proceeds: '0',
+  });
+  const input = { events: [withdrawal], overrides: [entry] };
+  expect(run({ ...input, rulePack: us }).overrides[0]?.reason).toBe('currency_mismatch');
+  expect(run({ ...input, rulePack: jp }).overrides[0]?.status).toBe('applied');
+});

@@ -91,6 +91,7 @@ export function resolveOverrides(
     const action = o.action;
     if (
       action.type !== 'revoke' &&
+      (action.type !== 'classify_withdrawal' || action.proceeds !== undefined) &&
       action.currency !== undefined &&
       action.currency !== reportingCurrency
     ) {
