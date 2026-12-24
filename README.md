@@ -210,8 +210,14 @@ unique and foreign keys against the migrations, including ordered columns, refer
 delete actions and whether foreign key triggers run for ordinary writes. It also rejects extra
 unique or exclusion indexes. Constraint names may differ. If capture fails after copying data,
 check that the restore finished creating and validating its keys and re-enabled its triggers.
-Do this before accepting writes. These checks do not compare ordinary indexes, check constraints,
-collations or operator classes.
+Do this before accepting writes. These checks do not compare ordinary indexes, collations or
+operator classes.
+
+Full capture verifies all nine mapped `CHECK` constraints for statement sizes, snapshot IDs,
+quote and position counts, opening currencies, calculation jurisdictions and import counts.
+The expressions must match the migrations and the database must have validated each rule
+against existing rows and enforce it on new writes. A renamed rule is fine. An extra or
+missing rule stops capture, even on an empty table.
 
 Database capture also checks column defaults on the 12 mapped tables, including empty ones.
 A restore can preserve every existing import while losing the default that supplies the next

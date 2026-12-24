@@ -88,6 +88,21 @@ capture_details restored repaired-defaults
 compare_details repaired-defaults > "$work/repaired-defaults-match.json"
 echo 'Rejected missing import IDs and changed correction timestamps. Verified the repaired defaults.'
 
+# A restored rule must cover existing rows and still apply to future writes.
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.broker_statements DROP CONSTRAINT broker_statements_line_count_check,
+     ADD CONSTRAINT restored_limit CHECK (line_count BETWEEN 1 AND 1001)'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.broker_statements DROP CONSTRAINT restored_limit,
+     ADD CONSTRAINT restored_limit CHECK (line_count BETWEEN 1 AND 1000) NOT VALID'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.broker_statements VALIDATE CONSTRAINT restored_limit'
+capture_details restored repaired-checks
+compare_details repaired-checks > "$work/repaired-checks-match.json"
+echo 'Rejected a wider and an unvalidated statement limit. Verified the renamed and validated rule.'
+
 # Matching rows do not prove that the post-data part of a restore ran.
 pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
   'ALTER TABLE svdt.users DROP CONSTRAINT users_tenant_id_external_ref_key'

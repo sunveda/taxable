@@ -168,6 +168,45 @@ async function checkInventoryLayout(tx: Tx) {
   if (expected.size) throw new Error();
 }
 
+// Match the deparsed expressions from migrations 0003–0006 and 0010. Unlike
+// names, both the relation and the bounds matter for the next write.
+async function checkInventoryValueChecks(tx: Tx) {
+  const digest = "(id ~ '^[0-9a-f]{64}$'::text)";
+  const checks: Partial<Record<Table, string[]>> = {
+    brokerStatements: ['((line_count >= 1) AND (line_count <= 1000))'],
+    priceSnapshots: [
+      digest,
+      '((jsonb_array_length(quotes) >= 1) AND (jsonb_array_length(quotes) <= 10000))',
+    ],
+    openingBalances: [
+      digest,
+      "(currency = ANY (ARRAY['USD'::text, 'JPY'::text]))",
+      '((jsonb_array_length(positions) >= 1) AND (jsonb_array_length(positions) <= 1000))',
+    ],
+    savedCalculations: [digest, "(jurisdiction = ANY (ARRAY['us'::text, 'jp'::text]))"],
+    importWriteCounts: ['(upserted >= 0)'],
+  };
+  const expected = new Set<string>();
+  for (const table of inventoryTables)
+    for (const expression of checks[table] ?? [])
+      expected.add(JSON.stringify([getTableName(schema[table]), expression]));
+
+  const result = (await tx.execute(sql`
+    select c.relname as relation, pg_get_expr(k.conbin, k.conrelid) as expression,
+           k.convalidated and not k.connoinherit
+             and coalesce((to_jsonb(k)->>'conenforced')::boolean, true) as ready
+    from pg_catalog.pg_constraint k
+    join pg_catalog.pg_class c on c.oid = k.conrelid
+    where c.relnamespace = 'svdt'::regnamespace and k.contype = 'c'
+      and c.relname not in ('schema_migrations', 'api_keys')
+  `)) as unknown as { rows: { relation: string; expression: string; ready: boolean }[] };
+  for (const row of result.rows) {
+    if (row.ready !== true || !expected.delete(JSON.stringify([row.relation, row.expression])))
+      throw new Error();
+  }
+  if (expected.size) throw new Error();
+}
+
 // A data-only restore may omit post-data constraints. Compare logical keys from
 // the migrations, not generated names or database-local object identifiers.
 async function checkInventoryKeys(tx: Tx) {
@@ -339,6 +378,7 @@ export async function databaseInventory(
         await checkInventoryLayout(tx);
         await checkMigrationHistory(tx, versions);
         await checkInventoryKeys(tx);
+        await checkInventoryValueChecks(tx);
         // Never certify a partial roster or a table hidden by restrictive policies.
         const counts = new Map<Table, number>();
         for (const name of inventoryTables) {

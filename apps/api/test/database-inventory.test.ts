@@ -391,6 +391,47 @@ it('rejects a readable restore with changed tenant policies or application grant
   }
 }, 30000);
 
+it('requires the migrated value checks even on empty tables and accepts renamed checks', async () => {
+  const db = await createDatabase();
+  try {
+    await migrate(db);
+    const [tenant] = await db.db.select({ id: schema.tenants.id }).from(schema.tenants);
+    const ids = [tenant!.id];
+    const original = await databaseInventory(db, ids, true);
+    const reject = async (change: string) => {
+      await db.exec(change);
+      for (const detail of [false, true]) {
+        await expect(databaseInventory(db, ids, detail)).rejects.toThrow(
+          /^Database inventory unavailable$/,
+        );
+      }
+    };
+    const balances = 'ALTER TABLE svdt.opening_balances';
+    await reject(`${balances} DROP CONSTRAINT opening_balances_currency_check`);
+    await reject(`${balances} ADD CONSTRAINT widened CHECK (currency IN ('USD', 'JPY', 'EUR'))`);
+    await reject(`${balances} DROP CONSTRAINT widened,
+      ADD CONSTRAINT renamed CHECK (currency IN ('USD', 'JPY')) NOT VALID`);
+    await db.exec(`${balances} VALIDATE CONSTRAINT renamed`);
+    expect(await databaseInventory(db, ids, true)).toEqual(original);
+    await reject(`${balances} ADD CONSTRAINT duplicate CHECK (currency IN ('USD', 'JPY'))`);
+    await db.exec(`${balances} DROP CONSTRAINT duplicate`);
+    await reject("ALTER TABLE svdt.accounts ADD CONSTRAINT private_rule CHECK (name <> 'private')");
+    await db.exec('ALTER TABLE svdt.accounts DROP CONSTRAINT private_rule');
+    await reject(
+      'ALTER TABLE svdt.import_write_counts DROP CONSTRAINT import_write_counts_upserted_check, ADD CHECK (upserted >= 0) NOT ENFORCED',
+    );
+    await db.exec(
+      'ALTER TABLE svdt.import_write_counts DROP CONSTRAINT import_write_counts_upserted_check, ADD CHECK (upserted >= 0)',
+    );
+    expect(await databaseInventory(db, ids, true)).toEqual(original);
+    await reject(
+      'ALTER TABLE svdt.price_snapshots DROP CONSTRAINT price_snapshots_quotes_check, ADD CHECK (jsonb_array_length(quotes) BETWEEN 1 AND 10001)',
+    );
+  } finally {
+    await db.close();
+  }
+}, 30000);
+
 it('checks restored primary, unique and foreign keys even on empty tables', async () => {
   const db = await createDatabase();
   try {
