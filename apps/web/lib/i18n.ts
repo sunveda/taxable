@@ -176,6 +176,28 @@ const ja = {
       '件 · スキップ ' +
       skipped +
       '行',
+    earlierIssueDownload: '以前のCSVの警告と重複をダウンロード',
+    comparisonConflicts: (count: number) =>
+      '同じファイル内で内容が異なる重複IDは' + count + '件です。',
+    comparisonSides: ({
+      current,
+      earlier,
+      both,
+    }: {
+      current: number;
+      earlier: number;
+      both: number;
+    }) =>
+      '今回のファイル内のみ（' +
+      current +
+      '件）・以前のファイル内のみ（' +
+      earlier +
+      '件）・両方（' +
+      both +
+      '件）',
+    comparisonConflictHint:
+      '同じIDの最初の行と後の行で内容が異なります。ファイル間で最初の行が一致する場合もあります。取り込む前に両方のCSVで行番号を確認してください。',
+    comparisonConflictDownload: '比較で見つかった重複IDの相違をダウンロード',
     comparisonExamples: '内容が異なる行（最大5組）',
     comparisonPair: (current: number | null, earlier: number | null) =>
       '今回の行 ' + (current ?? '不明') + ' ・ 以前の行 ' + (earlier ?? '不明'),
@@ -877,6 +899,28 @@ const en: Dict = {
       repeats +
       ' · Skipped rows ' +
       skipped,
+    earlierIssueDownload: 'Download earlier warnings and repeats',
+    comparisonConflicts: (count: number) =>
+      count === 1 ? '1 ID has conflicting repeats' : count + ' IDs have conflicting repeats',
+    comparisonSides: ({
+      current,
+      earlier,
+      both,
+    }: {
+      current: number;
+      earlier: number;
+      both: number;
+    }) =>
+      'Conflict in current file only (' +
+      current +
+      ') · Earlier file only (' +
+      earlier +
+      ') · Both files (' +
+      both +
+      ')',
+    comparisonConflictHint:
+      'A later row differs from the first row with that ID. This can happen even when the first rows match across files. Check the line numbers in both exports before importing.',
+    comparisonConflictDownload: 'Download comparison conflicts',
     comparisonExamples: 'Changed details (up to five pairs)',
     comparisonPair: (current: number | null, earlier: number | null) =>
       'Current line ' + (current ?? 'unknown') + ' · Earlier line ' + (earlier ?? 'unknown'),

@@ -235,6 +235,27 @@ function ExportComparison({
         ))}
       </p>
       <p>{tr.earlierIssues(earlierWarnings, earlierRepeats, earlierSkipped)}</p>
+      {comparison.earlierIssueFile && (
+        <IssueDownload
+          lang={lang}
+          file={comparison.earlierIssueFile}
+          filename="svdt-earlier-csv-issues.csv"
+          label={tr.earlierIssueDownload}
+        />
+      )}
+      {comparison.conflicts && (
+        <div className="notice warn">
+          <strong>{tr.comparisonConflicts(comparison.conflicts.count)}</strong>
+          <p>{tr.comparisonSides(comparison.conflicts.affected)}</p>
+          <p className="small">{tr.comparisonConflictHint}</p>
+          <IssueDownload
+            lang={lang}
+            file={comparison.conflicts.file}
+            filename="svdt-comparison-conflicts.csv"
+            label={tr.comparisonConflictDownload}
+          />
+        </div>
+      )}
       {examples.length > 0 && (
         <>
           <strong>{tr.comparisonExamples}</strong>

@@ -55,6 +55,14 @@ it('compares the first candidate for each ID across two files without exposing v
     counts: { changed: 1, current_only: 1, unchanged: 1, earlier_only: 1 },
     examples: [{ current: 2, earlier: 4, fields: ['receivedQuantity'] }],
   });
+  expect(result.comparison.conflicts).toMatchObject({
+    count: 1,
+    affected: { current: 0, earlier: 0, both: 1 },
+  });
+  expect(await result.comparison.conflicts?.file.text()).toContain('changed,both,2,3,4,5\r\n');
+  expect(await result.comparison.earlierIssueFile?.text()).toBe(
+    'issue,source_line,first_id_line\r\nunknown_type,8,\r\nrepeated_id,5,4\r\n',
+  );
   const download = await result.comparison.file.text();
   expect(download).toBe(
     'comparison,current_line,earlier_line,changed_fields\r\nchanged,2,4,receivedQuantity\r\ncurrent_only,4,,\r\nunchanged,5,2,\r\nearlier_only,,6,\r\n',
@@ -64,6 +72,60 @@ it('compares the first candidate for each ID across two files without exposing v
   expect(
     render(result, 'en') + render(result, 'ja') + JSON.stringify(result) + download,
   ).not.toMatch(/private|ETH|1\.000000000000000001/);
+});
+
+it('flags conflicting IDs once even for identical first candidates and IDs in just one file', async () => {
+  const header = 'timestamp,type,received_asset,received_quantity,id';
+  const row = (id: string, quantity = '1') =>
+    '2025-01-01T00:00:00Z,deposit,ETH,' + quantity + ',private-' + id;
+  const result = await compare(
+    [
+      header,
+      row('a'),
+      row('a'),
+      row('a', '2'),
+      row('a', '3'),
+      row('b'),
+      row('b', '2'),
+      row('d'),
+    ].join('\n'),
+    file([header, row('c'), row('c', '2'), row('a'), row('d'), row('d', '1.0')].join('\n')),
+  );
+  if (!result.ok || !result.comparison || 'error' in result.comparison)
+    throw Error('missing comparison');
+  expect(result.comparison.counts).toEqual({
+    unchanged: 2,
+    changed: 0,
+    current_only: 1,
+    earlier_only: 1,
+  });
+  const { conflicts, earlierIssueFile } = result.comparison;
+  expect(conflicts).toMatchObject({ count: 3, affected: { current: 2, earlier: 1, both: 0 } });
+  expect(await conflicts?.file.text()).toBe(
+    'comparison,affected_file,current_line,current_conflict_line,earlier_line,earlier_conflict_line\r\nunchanged,current,2,4,4,\r\ncurrent_only,current,6,7,,\r\nearlier_only,earlier,,,2,3\r\n',
+  );
+  expect(await earlierIssueFile?.text()).toBe(
+    'issue,source_line,first_id_line\r\nrepeated_id,3,2\r\nrepeated_id,6,5\r\n',
+  );
+  expect(render(result, 'en')).toContain('3 IDs have conflicting repeats');
+  expect(render(result, 'ja')).toContain('同じファイル内で内容が異なる重複IDは3件');
+  expect(JSON.stringify(result) + render(result, 'en')).not.toMatch(/private|ETH/);
+});
+
+it('offers the earlier issue file for identical repeats without a conflict warning', async () => {
+  const item = '2025-01-01T00:00:00Z,deposit,ETH,1,private-a';
+  const header = 'timestamp,type,received_asset,received_quantity,id';
+  const single = [header, item].join('\n');
+  const result = await compare(single, file([header, item, item].join('\n')));
+  expect(result).toMatchObject({
+    ok: true,
+    comparison: { conflicts: null, earlierIssueFile: expect.any(Blob) },
+  });
+  expect(render(result, 'en')).not.toContain('Download comparison conflicts');
+  expect(await compare(single, file(single))).toMatchObject({
+    ok: true,
+    comparison: { conflicts: null, earlierIssueFile: null },
+  });
 });
 
 it('compares a removed withdrawal fee separately and treats row moves as unchanged', async () => {

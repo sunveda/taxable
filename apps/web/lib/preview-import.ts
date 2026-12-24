@@ -348,6 +348,26 @@ export function locateImportIssues(
 
 type ComparisonStatus = 'unchanged' | 'changed' | 'current_only' | 'earlier_only';
 
+// Keep the first candidate and first differing repeat in the worker only.
+// An identical repeat must not mask a later disagreement for the same ID.
+function indexForComparison(events: Candidate[], issueRows?: string[]) {
+  const first = new Map<string, Candidate>();
+  const conflicts = new Map<string, Candidate>();
+  for (const event of events) {
+    const original = first.get(event.id);
+    if (!original) {
+      first.set(event.id, event);
+      continue;
+    }
+    issueRows?.push(
+      ['repeated_id', startLine(event.sourceRef), startLine(original.sourceRef)].join(','),
+    );
+    if (!conflicts.has(event.id) && changedFields(original, event).size)
+      conflicts.set(event.id, event);
+  }
+  return { first, conflicts };
+}
+
 async function compareExports(
   current: ReturnType<typeof importCsv>,
   file: File,
@@ -362,12 +382,20 @@ async function compareExports(
     if (earlier.importer.id !== current.importer.id) return { error: 'format' } as const;
 
     // Match the importer's first-candidate rule independently in each file.
-    const remaining = new Map<string, Candidate>();
-    for (const event of earlier.events) {
-      if (!remaining.has(event.id)) remaining.set(event.id, event);
-    }
+    const earlierIssues = [
+      'issue,source_line,first_id_line',
+      ...earlier.warnings.map(({ code, line }) => [code, line, ''].join(',')),
+    ];
+    const { first: remaining, conflicts: earlierConflicts } = indexForComparison(
+      earlier.events,
+      earlierIssues,
+    );
     const earlierRepeats = earlier.events.length - remaining.size;
-    const seen = new Set<string>();
+    const { first, conflicts: currentConflicts } = indexForComparison(current.events);
+    const conflictRows = [
+      'comparison,affected_file,current_line,current_conflict_line,earlier_line,earlier_conflict_line',
+    ];
+    const affected = { current: 0, earlier: 0, both: 0 };
     const counts = { unchanged: 0, changed: 0, current_only: 0, earlier_only: 0 };
     const rows = ['comparison,current_line,earlier_line,changed_fields'];
     const examples: {
@@ -384,14 +412,29 @@ async function compareExports(
       counts[status]++;
       const currentLine = startLine(after?.sourceRef);
       const earlierLine = startLine(before?.sourceRef);
+      const currentConflict = after && currentConflicts.get(after.id);
+      const earlierConflict = before && earlierConflicts.get(before.id);
+      if (currentConflict || earlierConflict) {
+        const side =
+          currentConflict && earlierConflict ? 'both' : currentConflict ? 'current' : 'earlier';
+        affected[side]++;
+        conflictRows.push(
+          [
+            status,
+            side,
+            currentLine,
+            startLine(currentConflict?.sourceRef),
+            earlierLine,
+            startLine(earlierConflict?.sourceRef),
+          ].join(','),
+        );
+      }
       if (status === 'changed' && examples.length < 5) {
         examples.push({ current: currentLine, earlier: earlierLine, fields });
       }
       rows.push([status, currentLine, earlierLine, fields.join('|')].join(','));
     }
-    for (const event of current.events) {
-      if (seen.has(event.id)) continue;
-      seen.add(event.id);
+    for (const event of first.values()) {
       const previous = remaining.get(event.id);
       if (!previous) record('current_only', event);
       else {
@@ -401,13 +444,24 @@ async function compareExports(
       }
     }
     for (const event of remaining.values()) record('earlier_only', undefined, event);
+    const csvFile = (lines: string[]) =>
+      new Blob([lines.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' });
     return {
       counts,
       examples,
       earlierRepeats,
+      earlierIssueFile: earlierIssues.length > 1 ? csvFile(earlierIssues) : null,
+      conflicts:
+        conflictRows.length > 1
+          ? {
+              affected,
+              count: conflictRows.length - 1,
+              file: csvFile(conflictRows),
+            }
+          : null,
       earlierWarnings: earlier.warnings.length,
       earlierSkipped: earlier.stats.skipped,
-      file: new Blob([rows.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' }),
+      file: csvFile(rows),
     };
   } catch (error) {
     if (error instanceof UnknownFormatError || error instanceof AmbiguousFormatError)
