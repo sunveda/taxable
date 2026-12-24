@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useRef, useState } from 'react';
+import { matchImportHistory } from '../../lib/import-history';
 import { downloadJson } from '../../lib/download-json';
 import type { ImportSummary } from '../../lib/api-types';
 import { t, type Lang } from '../../lib/i18n';
@@ -20,15 +21,16 @@ export function ImportHistory({
   const tr = t(lang).importPage;
   const accountSelect = useRef<HTMLSelectElement>(null);
   const [account, setAccount] = useState('');
+  const [search, setSearch] = useState('');
   const [warningsOnly, setWarningsOnly] = useState(false);
   const [noWritesOnly, setNoWritesOnly] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
-  const filtered = imports.filter(
-    ({ receipt }) =>
-      (!account || receipt.accountName === account) &&
-      (!warningsOnly || receipt.warningCount > 0) &&
-      (!noWritesOnly || receipt.upserted === 0),
-  );
+  const { filtered, filters } = matchImportHistory(imports, {
+    account,
+    search,
+    warningsOnly,
+    noWritesOnly,
+  });
 
   // A refreshed history can have fewer matching rows than the previous one.
   const pageCount = Math.ceil(filtered.length / pageSize);
@@ -39,11 +41,7 @@ export function ImportHistory({
   function downloadReceipts() {
     const report = {
       format: 'svdt.import-history.v1',
-      filters: {
-        accountName: account || null,
-        warningsOnly,
-        ...(noWritesOnly && { noWritesOnly }),
-      },
+      filters,
       imports: filtered.map(({ receipt }) => receipt),
     };
     downloadJson('svdt-import-history.json', report);
@@ -69,6 +67,19 @@ export function ImportHistory({
               ))}
             </select>
           </label>
+          <label className="history-search">
+            {tr.historySearch}
+            <input
+              type="search"
+              autoComplete="off"
+              spellCheck={false}
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPageIndex(0);
+              }}
+            />
+          </label>
           <label className="history-checkbox">
             <input
               type="checkbox"
@@ -91,12 +102,13 @@ export function ImportHistory({
             />
             {tr.noWritesFilter}
           </label>
-          {(account || warningsOnly || noWritesOnly) && (
+          {(account || search || warningsOnly || noWritesOnly) && (
             <button
               type="button"
               onClick={() => {
                 setPageIndex(0);
                 setAccount('');
+                setSearch('');
                 setWarningsOnly(false);
                 setNoWritesOnly(false);
                 accountSelect.current?.focus();
@@ -169,6 +181,10 @@ export function ImportHistory({
                       {receipt.accountName}
                     </Link>
                     <div className="small muted">{receipt.filename ?? '—'}</div>
+                    <details className="small">
+                      <summary>{tr.historyId}</summary>
+                      <code>{receipt.id}</code>
+                    </details>
                   </td>
                   <td>
                     <code>{receipt.importerId}</code>
