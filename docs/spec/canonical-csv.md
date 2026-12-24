@@ -43,6 +43,18 @@ The **Used by** column identifies which transaction types can record a field. Fo
 
 To record a fee paid on a deposit or income receipt, use a separate `fee` row with its own ID, `fee_asset`, and `fee_quantity`. Put the fee’s optional market value in that row’s `value` and `value_currency`. An incoming row with a positive attached fee produces an `unrecognized_row` warning and is excluded. A zero fee quantity means no fee. If an older import already recorded the incoming transaction correctly, add only the missing fee so the receipt is counted once.
 
+## Map a CSV with different headings
+
+Choose **Map columns from another CSV** on the writable import page. Select a comma-separated UTF-8 or Shift_JIS file with headings in its first record. Files may be up to 4 MB. The tool displays the headings and row count locally. Use up to 64 unique nonblank headings, each at most 120 characters. Each record needs the same number of fields. Use the normal importer for a ledger export or a file already marked with `text_encoding`.
+
+Exact template headings start selected. Assign each other column a destination or explicitly choose **Leave out**. Each destination can appear once. Both `timestamp` and `type` are required. The mapper trims surrounding whitespace and preserves values. It cannot translate exchange-specific type names, units, signs, dates or currencies. Map a stable transaction ID whenever possible. Without an ID, changing the mapping can change generated IDs.
+
+**Check mapped rows** parses the converted data with the canonical importer. A malformed record, unsupported value, parser warning or repeated transaction ID blocks the CSV download. The first reported location refers to the original file, including blank lines and quoted multiline fields. Explicit `ignore` rows count as skipped. A file needs at least one candidate transaction. Verify the totals and choices yourself, especially omitted fields.
+
+**Download mapped CSV** creates a private local file using the template columns and the reversible `text_encoding` marker for spreadsheet prefixes. Keep the original. Select the converted CSV in the normal import form, choose the account and check it before importing. Saved checksums and source lines refer to that converted file. The mapper never uploads either file or compares against existing ledger rows.
+
+**Save mapping (JSON)** saves a version, an ordered heading checksum and the choices for each position. It excludes original headings, file names and sample rows. To reuse it, select the next original file, load the JSON, review the choices and check again. Changed heading names or order require a new mapping. Saving and loading mappings require browser support for Web Crypto.
+
 ## Meaning of each type
 
 | `type` | Engine event | Taxable? |

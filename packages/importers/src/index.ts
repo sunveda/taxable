@@ -145,6 +145,7 @@ export {
 export {
   ledgerExportEvents,
   ledgerExportFormat,
+  ledgerTextEncoding,
   ledgerSelectionFormat,
   writeLedgerSelection,
   writeLedgerCsv,

@@ -1,0 +1,189 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
+import { importCsv, parseCsvRecords } from '@svdt/importers';
+import { mapCsv, targets, validChoices } from './csv-mapper';
+import { maxImportBytes } from './upload-limits';
+
+const headings = 'When,Action,Symbol,Units,Key,Private note';
+const row = '2026-01-02T00:00:00Z,deposit,BTC,0.1234567890123456789,private-id,"secret, ignored"';
+const choices = ['timestamp', 'type', 'received_asset', 'received_quantity', 'id', 'skip'];
+const file = (text: string) => new File([text], 'private-filename.csv');
+const convert = (text: string) => mapCsv({ action: 'convert', file: file(text), choices });
+const sample = headings + '\r\n' + row;
+
+describe('mapping an external CSV on the device', () => {
+  it('matches the template and keeps unrecognized headings unresolved', async () => {
+    const template = readFileSync(
+      new URL('../public/templates/svdt-canonical-v1.csv', import.meta.url),
+      'utf8',
+    );
+    expect(targets.join(',')).toEqual(template.trim());
+    const result = await mapCsv({
+      action: 'inspect',
+      file: file('\uFEFFtimestamp,type,My note\nprivate-date,private-action,private-note'),
+    });
+    expect(result).toEqual({
+      kind: 'columns',
+      headings: ['timestamp', 'type', 'My note'],
+      choices: ['timestamp', 'type', ''],
+      rows: 1,
+      encoding: 'utf-8',
+    });
+    expect(JSON.stringify(result)).not.toContain('private-');
+  });
+  it('recognizes Shift_JIS headings and rejects corrupt encodings', async () => {
+    const sjis = new File(
+      [new Uint8Array([0x93, 0xfa, 0x95, 0x74]), ',type\n2026-01-02,deposit'],
+      'jp.csv',
+    );
+    expect(await mapCsv({ file: sjis, action: 'inspect' })).toMatchObject({
+      kind: 'columns',
+      headings: ['日付', 'type'],
+      encoding: 'shift_jis',
+    });
+    expect(
+      await mapCsv({ file: new File([new Uint8Array([0x81])], 'bad.csv'), action: 'inspect' }),
+    ).toEqual({ kind: 'error', reason: 'encoding' });
+  });
+  it('round trips exact decimals, quotes and spreadsheet prefixes while omitting skipped data', async () => {
+    const built = await convert(sample.replace('private-id', '"=private,""id"""'));
+    expect(built).toMatchObject({ kind: 'ready', imported: 1, events: 1, skipped: 0 });
+    if (built.kind !== 'ready') throw Error('missing CSV');
+    const csv = await built.csv.text();
+    expect(csv).not.toMatch(/secret|Private note|private-filename|ledger_format/);
+    expect(parseCsvRecords(csv, { strictQuotes: true })[1]?.fields[18]).toBe('\'=private,"id"');
+    const parsed = importCsv(csv, { accountId: 'wallet' });
+    expect(parsed.warnings).toEqual([]);
+    expect(parsed.events[0]).toMatchObject({
+      id: 'canonical:wallet:=private,"id"',
+      received: { asset: 'BTC', quantity: '0.1234567890123456789' },
+    });
+  });
+  it('resolves later source errors after multiline cells and does not echo raw values', async () => {
+    const multiline = sample.replace('secret, ignored', 'first\nsecond');
+    const invalid = await convert(
+      multiline + '\n\n' + row.replace('0.1234567890123456789', 'private-number'),
+    );
+    expect(invalid).toMatchObject({
+      kind: 'error',
+      reason: 'invalid',
+      line: 5,
+      warning: 'invalid_number',
+    });
+    expect(JSON.stringify(invalid)).not.toMatch(/private|secret/);
+    expect(await convert(multiline + '\n' + row)).toEqual({
+      kind: 'error',
+      reason: 'repeat',
+      line: 4,
+    });
+  });
+  it('returns only a checksum, choices and version in a reusable mapping', async () => {
+    const built = await convert(sample);
+    if (built.kind !== 'ready' || !built.recipe) throw Error('missing recipe');
+    const text = await built.recipe.text();
+    expect(text).not.toMatch(/private|When|BTC|secret|Units/i);
+    const saved = JSON.parse(text);
+    expect(saved).toEqual({
+      format: 'svdt.csv-mapping.v1',
+      header: expect.stringMatching(/^[0-9a-f]{64}$/),
+      choices,
+    });
+    const load = (text: string, recipe: string) =>
+      mapCsv({ file: file(text), action: 'load', recipe: file(recipe) });
+    expect(await load(sample.replace('BTC', 'ETH'), text)).toMatchObject({
+      kind: 'columns',
+      choices,
+    });
+    expect(await load(sample.replace('Symbol,Units', 'Units,Symbol'), text)).toEqual({
+      kind: 'error',
+      reason: 'recipe',
+    });
+    for (const unsafe of [
+      text.replace('timestamp', 'ledger_format'),
+      text.replace('skip', 'type'),
+      text.replace('v1', 'v2'),
+      'null',
+      'secret',
+      ' '.repeat(9000),
+    ])
+      expect(await load(sample, unsafe)).toEqual({ kind: 'error', reason: 'recipe' });
+  });
+  it('never trusts incomplete mappings, duplicate targets or archive metadata', async () => {
+    for (const set of [
+      [],
+      ['timestamp', 'type'],
+      ['type', 'timestamp', 'skip', 'skip', 'skip', ''],
+      ['skip', ...choices.slice(1)],
+      ...[
+        'timestamp',
+        '__proto__',
+        'constructor',
+        'ledger_format',
+        'text_encoding',
+        'source_ref',
+        0,
+        null,
+      ].map((k) => [...choices.slice(0, -1), k]),
+    ]) {
+      expect(validChoices(set, 6)).toBe(false);
+    }
+    expect(await mapCsv({ file: file(sample), action: 'convert', choices: [] })).toEqual({
+      kind: 'error',
+      reason: 'choices',
+    });
+  });
+  it.each([
+    [headings, 'empty'],
+    [sample.replace('Units', 'symbol'), 'header'],
+    [sample.replace('Units', ''), 'header'],
+    [sample.replace('Units', 'text_encoding'), 'header'],
+    [sample.replace('Units', 'ledger_format'), 'header'],
+    [sample.replace('Units', 'a'.repeat(121)), 'header'],
+    [sample + ',extra', 'width'],
+    [sample.slice(0, -1), 'quotes'],
+    [sample.replace('private-id', 'priv"ate'), 'quotes'],
+    [sample.replace(',BTC,', ','), 'width'],
+    [sample.replace('deposit', 'ignore'), 'empty'],
+    [sample.replace('deposit', 'private-kind'), 'invalid'],
+    ['', 'size'],
+    ['a'.repeat(maxImportBytes + 1), 'size'],
+  ] as const)('rejects bad input, case %#', async (text, reason) => {
+    expect(await convert(text)).toMatchObject({ kind: 'error', reason });
+  });
+  it('counts fee events separately from imported and deliberately ignored rows', async () => {
+    const choices = [
+      'timestamp',
+      'type',
+      'sent_asset',
+      'sent_quantity',
+      'fee_asset',
+      'fee_quantity',
+      'id',
+    ];
+    const first = '2026-01-02T00:00:00Z,withdrawal,BTC,0.02,BTC,0.001,tx1';
+    const lines = [choices.join(','), first, '2026-01-02T00:00:00Z,ignore,,,,,'];
+    const run = () => mapCsv({ file: file(lines.join('\n')), action: 'convert', choices });
+    expect(await run()).toMatchObject({ kind: 'ready', imported: 1, skipped: 1, events: 2 });
+    lines.push(first.replace('tx1', 'tx1:fee'));
+    expect(await run()).toEqual({ kind: 'error', reason: 'repeat', line: 4 });
+  });
+
+  it('rejects excessive column lists and stops when the mapped output exceeds the upload limit', async () => {
+    const heading = Array.from({ length: 65 }, (_, i) => 'heading' + i).join(',');
+    expect(await convert(heading + '\n' + heading)).toMatchObject({
+      kind: 'error',
+      reason: 'header',
+    });
+    const text = sample.replace('private-id', 'x'.repeat(maxImportBytes - sample.length));
+    expect(await convert(text)).toEqual({ kind: 'error', reason: 'output' });
+  });
+
+  it('can still prepare a CSV without a local checksum provider', async () => {
+    vi.stubGlobal('crypto', undefined);
+    try {
+      expect(await convert(sample)).toMatchObject({ kind: 'ready', recipe: null });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

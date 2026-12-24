@@ -1,0 +1,183 @@
+import {
+  CsvInputError,
+  InvalidCsvQuoteError,
+  decodeText,
+  importCsv,
+  ledgerTextEncoding,
+  parseCsvRecords,
+  type WarningCode,
+} from '@svdt/importers';
+import { csvCell } from '@svdt/importers/csv-cell';
+import { maxImportBytes } from './upload-limits';
+
+// Keep archive-only identifiers and markers out of user mappings.
+export const targets = [
+  'timestamp',
+  'type',
+  'account',
+  'sent_asset',
+  'sent_quantity',
+  'received_asset',
+  'received_quantity',
+  'fee_asset',
+  'fee_quantity',
+  'value',
+  'value_currency',
+  'fee_value',
+  'fee_value_currency',
+  'to_account',
+  'income_type',
+  'cost_basis',
+  'cost_basis_currency',
+  'acquired_at',
+  'id',
+] as const;
+const format = 'svdt.csv-mapping.v1';
+const known = new Set<string>(targets);
+
+export type MappingInput =
+  | { file: File; action: 'inspect' }
+  | { file: File; action: 'load'; recipe: File }
+  | { file: File; action: 'convert'; choices: string[] };
+type Failure =
+  | 'size'
+  | 'encoding'
+  | 'header'
+  | 'empty'
+  | 'width'
+  | 'quotes'
+  | 'choices'
+  | 'recipe'
+  | 'invalid'
+  | 'repeat'
+  | 'output'
+  | 'failed';
+export type MappingResult =
+  | { kind: 'error'; reason: Failure; line?: number; warning?: WarningCode }
+  | { kind: 'columns'; headings: string[]; choices: string[]; rows: number; encoding: string }
+  | {
+      kind: 'ready';
+      csv: Blob;
+      recipe: Blob | null;
+      imported: number;
+      skipped: number;
+      events: number;
+    };
+
+export function validChoices(choices: unknown, width: number): choices is string[] {
+  if (!Array.isArray(choices) || choices.length !== width) return false;
+  const selected = new Set<string>();
+  for (const name of choices) {
+    if (name === 'skip') continue;
+    if (!known.has(name) || selected.has(name)) return false;
+    selected.add(name);
+  }
+  return selected.has('timestamp') && selected.has('type');
+}
+
+// Bind a recipe to the ordered headings without storing headings, file names or samples.
+async function signature(headings: string[]) {
+  if (!globalThis.crypto?.subtle) return null;
+  const data = new TextEncoder().encode(JSON.stringify(headings));
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+  return Array.from(hash, (n) => n.toString(16).padStart(2, '0')).join('');
+}
+
+export async function mapCsv(input: MappingInput): Promise<MappingResult> {
+  try {
+    if (!input.file.size || input.file.size > maxImportBytes)
+      return { kind: 'error', reason: 'size' };
+    const { text, encoding } = decodeText(new Uint8Array(await input.file.arrayBuffer()));
+    if (text.includes('\0') || text.includes('\uFFFD'))
+      return { kind: 'error', reason: 'encoding' };
+    const [header, ...rows] = parseCsvRecords(text, { strictQuotes: true });
+    if (!header || !rows.length) return { kind: 'error', reason: 'empty' };
+    const headings = header.fields.map((name) => name.trim());
+    const keys = headings.map((name) => name.normalize('NFKC').toLowerCase());
+    if (
+      keys.length > 64 ||
+      keys.some((key) => !key || key.length > 120 || /[\p{Cc}\p{Cf}]/u.test(key)) ||
+      new Set(keys).size !== keys.length ||
+      keys.includes('ledger_format') ||
+      keys.includes('text_encoding')
+    )
+      return { kind: 'error', reason: 'header', line: header.line };
+    for (const row of rows)
+      if (row.fields.length !== headings.length)
+        return { kind: 'error', reason: 'width', line: row.line };
+    const info = { kind: 'columns' as const, headings, rows: rows.length, encoding };
+    if (input.action === 'inspect') {
+      return { ...info, choices: headings.map((h) => (known.has(h) ? h : '')) };
+    }
+    const digest = await signature(headings).catch(() => null);
+    if (input.action === 'load') {
+      try {
+        if (digest && input.recipe.size <= 8192) {
+          const saved = JSON.parse(await input.recipe.text());
+          if (
+            saved?.format === format &&
+            saved.header === digest &&
+            validChoices(saved.choices, headings.length)
+          ) {
+            return { ...info, choices: saved.choices };
+          }
+        }
+      } catch {
+        /* Do not expose file contents or parser messages. */
+      }
+      return { kind: 'error', reason: 'recipe' };
+    }
+    const { choices } = input;
+    if (!validChoices(choices, headings.length)) return { kind: 'error', reason: 'choices' };
+    const indices = targets.map((name) => choices.indexOf(name));
+    const lines = [[...targets, 'text_encoding'].join(',')];
+    const sourceLines = new Map<number, number>();
+    // Abort expansion before constructing an oversized table of sparse rows.
+    let characters = lines[0]!.length + 2;
+    let nextLine = 2;
+    for (const row of rows) {
+      // Quote spreadsheet prefixes reversibly using the canonical reader's text marker.
+      const cells = indices.map((i) => (i < 0 ? '' : csvCell(row.fields[i]!.trim())));
+      const record = [...cells, ledgerTextEncoding].join(',');
+      characters += record.length + 2;
+      if (characters > maxImportBytes) return { kind: 'error', reason: 'output' };
+      sourceLines.set(nextLine, row.line);
+      nextLine += 1 + (record.match(/\r\n|[\r\n]/g)?.length ?? 0);
+      lines.push(record);
+    }
+    const converted = lines.join('\r\n') + '\r\n';
+    const csv = new Blob([converted], { type: 'text/csv;charset=utf-8' });
+    if (csv.size > maxImportBytes) return { kind: 'error', reason: 'output' };
+    const result = importCsv(converted, { accountId: 'preview', importerId: 'svdt.canonical.v1' });
+    const first = result.warnings[0];
+    if (first) {
+      const line = first.line === null ? undefined : sourceLines.get(first.line);
+      return { kind: 'error', reason: 'invalid', warning: first.code, ...(line && { line }) };
+    }
+    const seen = new Set<string>();
+    for (const event of result.events) {
+      if (seen.has(event.id)) {
+        const line = sourceLines.get(Number(event.sourceRef?.split(' ')[1]));
+        return { kind: 'error', reason: 'repeat', ...(line && { line }) };
+      }
+      seen.add(event.id);
+    }
+    if (!seen.size || result.stats.rows !== rows.length) return { kind: 'error', reason: 'empty' };
+    return {
+      kind: 'ready',
+      csv,
+      recipe: digest
+        ? new Blob([JSON.stringify({ format, header: digest, choices })], {
+            type: 'application/json',
+          })
+        : null,
+      imported: result.stats.imported,
+      skipped: result.stats.skipped,
+      events: seen.size,
+    };
+  } catch (error) {
+    if (error instanceof CsvInputError || error instanceof InvalidCsvQuoteError)
+      return { kind: 'error', reason: 'quotes', line: error.line };
+    return { kind: 'error', reason: 'failed' };
+  }
+}
