@@ -446,19 +446,27 @@ function differentIdMatches(
 
 async function compareExports(
   current: ReturnType<typeof importCsv>,
+  currentBytes: ArrayBuffer,
   file: File,
   accountId: string,
   importerId: string,
+  history: PreviewInput['history'],
 ) {
   if (!file.size) return { error: 'empty' } as const;
   if (file.size > maxImportBytes) return { error: 'tooLarge' } as const;
   try {
-    const { text } = decodeText(new Uint8Array(await file.arrayBuffer()));
-    const earlier = importCsv(text, {
-      accountId,
-      trackGeneratedIds: true,
-      ...(importerId ? { importerId } : {}),
-    });
+    const bytes = await file.arrayBuffer();
+    const original = new Uint8Array(currentBytes);
+    const input = new Uint8Array(bytes);
+    const identical =
+      input.length === original.length && input.every((value, i) => value === original[i]);
+    const earlier = identical
+      ? current
+      : importCsv(decodeText(input).text, {
+          accountId,
+          trackGeneratedIds: true,
+          ...(importerId ? { importerId } : {}),
+        });
     if (earlier.importer.id !== current.importer.id) return { error: 'format' } as const;
 
     // Match the importer's first-candidate rule independently in each file.
@@ -537,6 +545,11 @@ async function compareExports(
     const csvFile = (lines: string[]) =>
       new Blob([lines.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' });
     return {
+      identical,
+      ...(!identical &&
+        history !== undefined && {
+          fileMatches: await compareFile(bytes, history, accountId, earlier.importer.id),
+        }),
       counts,
       examples,
       byField: Array.from(byField, ([field, group]) => ({
@@ -617,7 +630,14 @@ export async function previewImport({
     return {
       ok: true,
       ...(earlierFile && {
-        comparison: await compareExports(parsed, earlierFile, accountId, importerId),
+        comparison: await compareExports(
+          parsed,
+          bytes,
+          earlierFile,
+          accountId,
+          importerId,
+          history,
+        ),
       }),
       ...(history !== undefined && {
         fileMatches: await compareFile(bytes, history, accountId, parsed.importer.id),

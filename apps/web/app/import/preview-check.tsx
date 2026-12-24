@@ -137,61 +137,19 @@ export function PreviewResult({
         {result.matches?.join(' / ')}
       </p>
     );
-  const matches = result.fileMatches;
-  const newest = matches?.same[0];
-  const latestReceipt = newest !== undefined ? snapshot?.[newest]?.id : undefined;
+  const identical =
+    result.comparison && 'identical' in result.comparison && result.comparison.identical;
   return (
     <section className="card">
       <h2>{tr.checkTitle}</h2>
-      {matches === null ? (
-        <p className="notice warn small">{tr.fileCheckUnavailable}</p>
-      ) : (
-        matches && (
-          <div
-            className={
-              matches.same.length || matches.other.length || matches.unchecked
-                ? 'notice warn'
-                : 'muted small'
-            }
-          >
-            {matches.same.length || matches.other.length ? (
-              <>
-                <strong>{tr.previousFile(matches.same.length, matches.other.length)}</strong>
-                <p>{tr.reimportNote}</p>
-                {latestReceipt && (
-                  <Link
-                    prefetch={false}
-                    target="_blank"
-                    rel="noopener"
-                    href={{ pathname: '/transactions', query: { importId: latestReceipt } }}
-                  >
-                    {tr.previousFileLink}
-                  </Link>
-                )}
-                {snapshot && (
-                  <>
-                    <ReceiptMatches
-                      title={tr.sameReceipts}
-                      indices={matches.same}
-                      snapshot={snapshot}
-                      lang={lang}
-                    />
-                    <ReceiptMatches
-                      title={tr.otherReceipts}
-                      indices={matches.other}
-                      snapshot={snapshot}
-                      lang={lang}
-                    />
-                  </>
-                )}
-              </>
-            ) : (
-              matches.unchecked === 0 && tr.noFileMatch
-            )}
-            {matches.unchecked > 0 && <p>{tr.uncheckedFiles(matches.unchecked)}</p>}
-          </div>
-        )
-      )}
+      <FileHistory
+        matches={result.fileMatches}
+        snapshot={snapshot}
+        lang={lang}
+        title={
+          identical ? tr.bothFileHistory : result.comparison ? tr.currentFileHistory : undefined
+        }
+      />
       <p>
         <strong>{result.name}</strong> · {result.encoding === 'utf-8' ? 'UTF-8' : 'Shift_JIS'}
       </p>
@@ -202,17 +160,98 @@ export function PreviewResult({
         <span className="badge">{tr.skipped(result.stats.skipped)}</span>
         <span className="badge">{tr.previewEvents(result.events)}</span>
       </p>
-      {result.comparison && <ExportComparison comparison={result.comparison} lang={lang} />}
+      {result.comparison && (
+        <ExportComparison comparison={result.comparison} lang={lang} snapshot={snapshot} />
+      )}
       <IssueDetails result={result} lang={lang} />
       <p className="small">{tr.checkLimit}</p>
     </section>
   );
 }
 
+function FileHistory({
+  matches,
+  snapshot,
+  lang,
+  title,
+  earlier = false,
+}: {
+  matches: Extract<CsvPreview, { ok: true }>['fileMatches'];
+  snapshot: PreviewHistory | undefined;
+  lang: Lang;
+  title: string | undefined;
+  earlier?: boolean;
+}) {
+  if (matches === undefined) return null;
+  const tr = t(lang).importPage;
+  const newest = matches?.same[0];
+  const latestReceipt = newest !== undefined ? snapshot?.[newest]?.id : undefined;
+  return (
+    <div role={title ? 'group' : undefined} aria-label={title}>
+      {title && <strong>{title}</strong>}
+      {matches === null ? (
+        <p className="notice warn small">{tr.fileCheckUnavailable}</p>
+      ) : (
+        <div
+          className={
+            matches.same.length || matches.other.length || matches.unchecked
+              ? 'notice warn'
+              : 'muted small'
+          }
+        >
+          {matches.same.length || matches.other.length ? (
+            <>
+              <strong>{tr.previousFile(matches.same.length, matches.other.length)}</strong>
+              <p>
+                {earlier
+                  ? !matches.same.length
+                    ? tr.earlierOtherOnly
+                    : tr.earlierMatchNote
+                  : tr.reimportNote}
+              </p>
+              {latestReceipt && (
+                <Link
+                  prefetch={false}
+                  target="_blank"
+                  rel="noopener"
+                  href={{ pathname: '/transactions', query: { importId: latestReceipt } }}
+                >
+                  {tr.previousFileLink}
+                </Link>
+              )}
+              {snapshot && (
+                <>
+                  <ReceiptMatches
+                    title={tr.sameReceipts}
+                    indices={matches.same}
+                    snapshot={snapshot}
+                    lang={lang}
+                  />
+                  <ReceiptMatches
+                    title={tr.otherReceipts}
+                    indices={matches.other}
+                    snapshot={snapshot}
+                    lang={lang}
+                  />
+                </>
+              )}
+            </>
+          ) : (
+            matches.unchecked === 0 && tr.noFileMatch
+          )}
+          {matches.unchecked > 0 && <p>{tr.uncheckedFiles(matches.unchecked)}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ExportComparison({
   comparison,
+  snapshot,
   lang,
 }: {
+  snapshot: PreviewHistory | undefined;
   comparison: NonNullable<Extract<CsvPreview, { ok: true }>['comparison']>;
   lang: Lang;
 }) {
@@ -224,6 +263,17 @@ function ExportComparison({
     <section className="notice">
       <h3>{tr.comparisonTitle}</h3>
       <p className="small">{tr.comparisonHint}</p>
+      {comparison.identical ? (
+        <p className="notice warn">{tr.identicalExports}</p>
+      ) : (
+        <FileHistory
+          matches={comparison.fileMatches}
+          snapshot={snapshot}
+          lang={lang}
+          title={tr.earlierFileHistory}
+          earlier
+        />
+      )}
       <p className="row">
         {(['current_only', 'changed', 'unchanged', 'earlier_only'] as const).map((status) => (
           <span

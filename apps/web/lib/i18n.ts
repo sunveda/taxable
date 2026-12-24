@@ -237,6 +237,15 @@ const ja = {
     clearCheck: '確認結果を閉じる',
     localCheck: '確認はこのブラウザ内で行います。「取り込む」を押すまでファイルは送信されません。',
     checkTitle: 'ファイルの確認結果（未保存）',
+    currentFileHistory: '今回のCSVの取り込み履歴',
+    earlierFileHistory: '以前のCSVの取り込み履歴',
+    bothFileHistory: '両方のCSVに共通する取り込み履歴',
+    identicalExports:
+      '2つのファイルはバイト単位で同一です。異なるファイルを比較する場合は、以前のCSVを選び直してください。',
+    earlierOtherOnly:
+      '以前のCSVは別の口座または形式の履歴にのみ一致しました。両方のファイルが同じ口座のものか確認してください。',
+    earlierMatchNote:
+      '以前のCSVを取り込んだときの履歴です。現在も台帳に残っている取引を確認してください。',
     previousFile: (same: number, other: number) =>
       '同じ内容のファイルを取り込んだ履歴があります。同じ口座・形式で' +
       same +
@@ -984,6 +993,15 @@ const en: Dict = {
     clearCheck: 'Dismiss check',
     localCheck: 'This check runs in your browser. Only Import sends the file to the server.',
     checkTitle: 'File check · nothing saved',
+    currentFileHistory: 'Current CSV · Import history',
+    earlierFileHistory: 'Earlier CSV · Import history',
+    bothFileHistory: 'Both CSVs · Import history',
+    identicalExports:
+      'These files are byte-for-byte identical. Choose another earlier CSV if you meant to compare different exports.',
+    earlierOtherOnly:
+      'The earlier CSV matched only receipts for a different account or format. Check that both files belong to the same account.',
+    earlierMatchNote:
+      'These receipts show past imports of the earlier CSV. Check which transactions are still in the ledger.',
     previousFile: (same: number, other: number) =>
       'Identical file in loaded history · ' +
       same +
