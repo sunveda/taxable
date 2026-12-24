@@ -263,6 +263,8 @@ const ja = {
     historyRange: (start: number, end: number, matches: number, total: number) =>
       `全${total}件のうち該当${matches}件中、${start}〜${end}件目を表示`,
     historyAccount: '履歴の口座',
+    historySearch: 'ファイル名・取り込みID・形式で検索',
+    historyId: '取り込みID',
     allAccounts: 'すべての口座',
     noWritesFilter: '台帳に保存した取引が0件の取り込みのみ',
     warningFilter: '警告のある取り込みのみ',
@@ -897,6 +899,8 @@ const en: Dict = {
     historyRange: (start: number, end: number, matches: number, total: number) =>
       `Showing ${start}–${end} of ${matches} matching imports (${total} total)`,
     historyAccount: 'History account',
+    historySearch: 'Find by filename, import ID or format',
+    historyId: 'Import ID',
     allAccounts: 'All accounts',
     noWritesFilter: 'Only imports with zero transactions saved',
     warningFilter: 'Only imports with warnings',

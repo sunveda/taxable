@@ -705,6 +705,12 @@ code {
   overflow-wrap: anywhere;
 }
 
+.history-search {
+  flex: 1 1 16rem;
+  min-width: 0;
+  max-width: 26rem;
+}
+
 .history-checkbox {
   display: inline-flex;
   align-items: center;
