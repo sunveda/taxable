@@ -135,7 +135,12 @@ export function PreviewResult({ result, lang }: { result: CsvPreview; lang: Lang
                   </div>
                 ))}
               </details>
-              <IssueDownload file={result.conflictFile} lang={lang} conflictsOnly />
+              <IssueDownload
+                file={result.conflictFile}
+                lang={lang}
+                filename="svdt-csv-differing-repeats.csv"
+                label={tr.downloadConflicts}
+              />
             </>
           )}
           {result.repeatExamples.length > 0 && (
@@ -159,6 +164,12 @@ export function PreviewResult({ result, lang }: { result: CsvPreview; lang: Lang
               <li key={group.code}>
                 {tr.warningTypeCount(tr.warningTypeNames[group.code], group.count)} ·{' '}
                 {group.examples.map((line) => tr.line(line)).join(' · ')}
+                <IssueDownload
+                  file={group.file}
+                  lang={lang}
+                  filename={`svdt-preview-${group.code}.csv`}
+                  label={tr.downloadPreviewType(tr.warningTypeNames[group.code])}
+                />
               </li>
             ))}
           </ul>
@@ -166,7 +177,17 @@ export function PreviewResult({ result, lang }: { result: CsvPreview; lang: Lang
       ) : !result.repeats ? (
         <p>{tr.checkedClean}</p>
       ) : null}
-      {result.issueFile && <IssueDownload file={result.issueFile} lang={lang} />}
+      {result.issueFile && (
+        <>
+          <IssueDownload
+            file={result.issueFile}
+            lang={lang}
+            filename="svdt-csv-issues.csv"
+            label={tr.downloadIssues}
+          />
+          <p className="small muted">{tr.issueContents}</p>
+        </>
+      )}
       <p className="small">{tr.checkLimit}</p>
     </section>
   );
@@ -175,11 +196,13 @@ export function PreviewResult({ result, lang }: { result: CsvPreview; lang: Lang
 function IssueDownload({
   file,
   lang,
-  conflictsOnly = false,
+  filename,
+  label,
 }: {
   file: Blob;
   lang: Lang;
-  conflictsOnly?: boolean;
+  filename: string;
+  label: string;
 }) {
   const tr = t(lang).importPage;
   const [failed, setFailed] = useState(false);
@@ -190,19 +213,15 @@ function IssueDownload({
         className="secondary receipt-download"
         onClick={() => {
           try {
-            downloadFile(
-              conflictsOnly ? 'svdt-csv-differing-repeats.csv' : 'svdt-csv-issues.csv',
-              file,
-            );
+            downloadFile(filename, file);
             setFailed(false);
           } catch {
             setFailed(true);
           }
         }}
       >
-        {conflictsOnly ? tr.downloadConflicts : tr.downloadIssues}
+        {label}
       </button>
-      {!conflictsOnly && <p className="small muted">{tr.issueContents}</p>}
       {failed && <p className="notice error">{tr.issueDownloadError}</p>}
     </div>
   );

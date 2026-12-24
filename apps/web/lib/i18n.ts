@@ -198,6 +198,7 @@ const ja = {
       other: 'その他の項目',
     },
     downloadConflicts: '内容が異なる行の番号を保存（CSV）',
+    downloadPreviewType: (label: string) => `「${label}」の全件をダウンロード（CSV）`,
     downloadIssues: '警告と重複の全件をダウンロード（CSV）',
     issueContents: '種類と行番号だけを保存します。口座名、取引ID、元の値は含まれません。',
     issueDownloadError: 'ダウンロードを開始できませんでした。もう一度お試しください。',
@@ -827,6 +828,7 @@ const en: Dict = {
       other: 'Other details',
     },
     downloadConflicts: 'Download differing repeats (line numbers only, CSV)',
+    downloadPreviewType: (label: string) => `Download lines for “${label}” (CSV)`,
     downloadIssues: 'Download all warnings and repeats (CSV)',
     issueContents:
       'Only issue codes and line numbers are included. Account names, transaction IDs and source values stay out of the file.',
