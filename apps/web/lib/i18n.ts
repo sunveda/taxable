@@ -493,6 +493,7 @@ const ja = {
     type: '種類',
     detail: '内容',
     source: '取込元',
+    relatedFixes: (year: number) => `この取引の${year}年分の確認項目と修正履歴を見る`,
     all: 'すべての取引',
     missing: '取込元の取引が見つかりませんでした。',
     sourceLines: (lines: string) => `${lines} 行目`,
@@ -541,6 +542,15 @@ const ja = {
     intro:
       '税額への影響が大きい順に並んでいます。上から解決すると、数字の確からしさが早く上がります。',
     impact: '影響額',
+    sourceOnly: '振替の照合情報を取得できないため、この取引の修正履歴のみを表示します。',
+    sourceScope: 'この取引の確認項目と修正履歴',
+    transferScope: 'この振替の確認項目と修正履歴',
+    scopeHint: (year: number) =>
+      `確認項目は${year}年分の計算結果です。修正履歴には関連する取引のすべての修正が含まれます。`,
+    wholeQueue: 'すべての確認項目と修正履歴を表示',
+    noSourceIssues: '今回の計算結果に、選択した取引に関連する確認項目はありません。',
+    noSourceOverrides: '選択した取引に関連する修正はありません。',
+    sourceTypeCounts: '種類別の件数は、選択した取引に関連する絞り込み前の項目数です。',
     issueType: '確認項目の種類',
     allTypes: 'すべての種類',
     typeCounts: '種類別の件数は、絞り込み前の全項目を対象にしています。',
@@ -551,7 +561,7 @@ const ja = {
     withSuggestion: '提案あり',
     withoutSuggestion: '提案なし',
     noMatches: '条件に一致する項目はありません。',
-    range: (first: number, last: number, count: number, total: number) =>
+    range: (first: number, last: number, count: number, total: number, _scoped = false) =>
       `全${total}件中、該当${count}件のうち${first}〜${last}件を表示`,
     previous: '前の項目',
     next: '次の項目',
@@ -1303,6 +1313,7 @@ const en: Dict = {
     type: 'Type',
     detail: 'Details',
     source: 'Source',
+    relatedFixes: (year: number) => `Review ${year} issues and corrections for this transaction`,
     all: 'All transactions',
     missing: 'This source transaction could not be found.',
     sourceLines: (lines: string) => `Line${lines.includes(',') ? 's' : ''} ${lines}`,
@@ -1351,6 +1362,16 @@ const en: Dict = {
     intro:
       'Ordered by how much each item could change your tax. Fixing from the top makes your number trustworthy fastest.',
     impact: 'Impact',
+    sourceOnly:
+      'Transfer matches are unavailable. Only corrections for this transaction are shown.',
+    sourceScope: 'Issues and corrections for this transaction',
+    transferScope: 'Issues and corrections for this matched transfer',
+    scopeHint: (year: number) =>
+      `Issues use the ${year} calculation. Corrections include the full history of the linked transactions.`,
+    wholeQueue: 'Show all issues and corrections',
+    noSourceIssues: 'No issues are linked to this selection in the current calculation.',
+    noSourceOverrides: 'No corrections are linked to this selection.',
+    sourceTypeCounts: 'Type counts cover the linked issues before filters.',
     issueType: 'Issue type',
     allTypes: 'All types',
     typeCounts: 'Type counts include the full queue before filters.',
@@ -1361,10 +1382,10 @@ const en: Dict = {
     withSuggestion: 'With a suggestion',
     withoutSuggestion: 'Without a suggestion',
     noMatches: 'No issues match these filters.',
-    range: (first: number, last: number, count: number, total: number) =>
+    range: (first: number, last: number, count: number, total: number, scoped = false) =>
       count === total
         ? `Showing ${first}–${last} of ${total}`
-        : `Showing ${first}–${last} of ${count} matches · ${total} in the full queue`,
+        : `Showing ${first}–${last} of ${count} matches · ${total} ${scoped ? 'linked issues' : 'in the full queue'}`,
     previous: 'Previous issues',
     next: 'Next issues',
     unknown: 'Impact unknown',

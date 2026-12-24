@@ -193,3 +193,27 @@ it('keeps the receipt in the filter form, page links and both downloads', async 
   expect(unsupported).toContain('cannot yet filter transactions by import');
   expect(unsupported).not.toContain('/transactions/export');
 });
+
+it('offers a related review for one exact detail without carrying the account, receipt or cursor into the queue', async () => {
+  const eventId = 'a+b&c?#';
+  const row = {
+    id: eventId,
+    accountName: 'personal',
+    occurredAt: '2025-01-01T00:00:00Z',
+    event: { kind: 'external_deposit', received: { asset: 'BTC', quantity: '1' } },
+  };
+  const render = async (data: (typeof row)[], requested?: string) => {
+    listEvents.mockResolvedValueOnce({ data, nextCursor: null });
+    return renderToStaticMarkup(
+      await Transactions({
+        searchParams: Promise.resolve({ eventId: requested, account: 'personal', cursor: 'c' }),
+      }),
+    );
+  };
+  const html = await render([row], eventId);
+  expect(html).toContain('href="/fixes?eventId=a%2Bb%26c%3F%23"');
+  expect(html).toContain('Review 2025 issues and corrections for this transaction');
+  expect(await render([], eventId)).not.toContain('/fixes?');
+  expect(await render([row], 'different')).not.toContain('/fixes?');
+  expect(await render([row])).not.toContain('/fixes?');
+});

@@ -7,12 +7,13 @@ import Fixes from './page';
 
 const { listOverrides, data } = vi.hoisted(() => ({
   listOverrides: vi.fn(),
-  data: { issues: [] as Issue[], lang: 'en', readOnly: false },
+  data: { issues: [] as Issue[], lang: 'en', readOnly: false, unavailable: false },
 }));
 beforeEach(() => {
   data.issues = [];
   data.lang = 'en';
   data.readOnly = false;
+  data.unavailable = false;
   listOverrides.mockResolvedValue([]);
 });
 vi.mock('../../lib/backend', () => ({
@@ -41,6 +42,7 @@ vi.mock('../../lib/data', () => ({
         },
       ],
     },
+    ...(data.unavailable && { calc: null, error: 'Calculation unavailable' }),
   }),
 }));
 vi.mock('../year-switcher', () => ({ YearSwitcher: () => null }));
@@ -307,4 +309,106 @@ it('identifies two opening and currency problems in Japanese with no English fal
   expect(html).toContain('取得価額の通貨（USD）');
   expect(html).not.toContain('Check first');
   expect(html).not.toContain('Check second');
+});
+
+it('reviews either transfer source with its matched pair and only their correction history', async () => {
+  data.issues = [
+    { ...problem('direct'), eventIds: ['wallet:send'] },
+    { ...problem('derived'), eventIds: ['match', 'vault:receive', 'wallet:send'] },
+    { ...problem('opposite'), eventIds: ['vault:receive'] },
+    problem('wallet:send:fee'),
+    { ...problem('global'), eventIds: [] },
+  ];
+  listOverrides.mockResolvedValue(
+    [
+      ['price', 'match'],
+      ['source-price', 'vault:receive'],
+      ['basis', 'deposit-a'],
+    ].map(([id, eventId]) => ({
+      id,
+      eventId,
+      createdAt: '2025-01-01T00:00:00Z',
+      action: { type: 'set_unit_price', asset: 'BTC', unitPrice: '120' },
+      note: 'review-' + id,
+    })),
+  );
+  for (const eventId of ['wallet:send', 'vault:receive']) {
+    const html = await queue({ eventId });
+    expect(html).toContain('Issues and corrections for this matched transfer');
+    expect(html.match(/Check \w+/g)).toEqual(['Check direct', 'Check derived', 'Check opposite']);
+    expect(html).toContain('All types (3)');
+    expect(html).toContain('review-price');
+    expect(html).toContain('review-source-price');
+    expect(html).not.toContain('review-basis');
+    expect(html).toContain('href="/transactions?eventId=wallet%3Asend"');
+    expect(html).toContain('href="/transactions?eventId=vault%3Areceive"');
+    expect(html).toContain('href="/fixes"');
+    const empty = await queue({ eventId, kind: 'missing_price' });
+    expect(empty).toContain('No issues match these filters.');
+    expect(empty).toContain('review-price');
+    expect(empty).not.toContain('review-basis');
+  }
+});
+
+it('preserves an exact source through filtering and paging without using unrelated issues or notes', async () => {
+  const eventId = '東京 & a+b?x#1';
+  data.readOnly = true;
+  data.issues = Array.from({ length: 53 }, (_, i) => ({
+    ...problem('item' + i, i !== 0),
+    eventIds: [i % 2 === 0 ? eventId : eventId + '1'],
+  }));
+  const html = await queue({ eventId, impact: 'amount' });
+  expect(html).toContain('All types (27)');
+  expect(html).toContain('27 linked issues');
+  expect(html).toContain('name="eventId" value="東京 &amp; a+b?x#1"');
+  const encoded = new URLSearchParams({ eventId }).toString();
+  expect(html).toContain('href="/fixes?' + encoded + '&amp;impact=amount&amp;page=2"');
+  const last = await queue({ eventId, impact: 'amount', page: '2' });
+  expect(last.match(/Check item\d+/g)).toEqual(['Check item52']);
+  expect(last).toContain('href="/fixes?' + encoded + '&amp;impact=amount"');
+  expect(last).not.toContain('name="type"');
+});
+
+it('shows scoped empty states and distinguishes an unavailable correction history', async () => {
+  data.issues = [problem('different')];
+  data.lang = 'ja';
+  const html = await queue({ eventId: 'missing' });
+  expect(html).toContain('今回の計算結果に、選択した取引に関連する確認項目はありません。');
+  expect(html).toContain('選択した取引に関連する修正はありません。');
+  expect(html).toContain('すべての確認項目と修正履歴を表示');
+  listOverrides.mockRejectedValueOnce(new Error('unavailable'));
+  data.lang = 'en';
+  const failure = await queue({ eventId: 'missing' });
+  expect(failure).not.toContain('No corrections are linked');
+  expect(failure).not.toContain('Check different');
+  expect(failure).toContain('notice error');
+});
+
+it('rejects ambiguous or non-round-tripping source selections before reading correction history', async () => {
+  listOverrides.mockClear();
+  for (const eventId of [['wallet:send', 'vault:receive'], '', 'x\ny', 'x\ry', 'x\0y']) {
+    await expect(queue({ eventId })).rejects.toThrow(/404/);
+  }
+  expect(listOverrides).not.toHaveBeenCalled();
+});
+
+it('limits history to the exact source and offers no undo when transfer matching is unavailable', async () => {
+  data.unavailable = true;
+  listOverrides.mockResolvedValue(
+    ['vault:receive', 'wallet:send', 'match'].map((eventId, index) => ({
+      id: 'correction' + index,
+      eventId,
+      createdAt: '2025-01-01T00:00:00Z',
+      action: { type: 'set_unit_price', asset: 'ETH', unitPrice: '3' },
+      note: 'prior-' + index,
+    })),
+  );
+  const html = await queue({ eventId: 'vault:receive' });
+  expect(html).toContain('Transfer matches are unavailable.');
+  expect(html).toContain('Calculation unavailable');
+  expect(html).toContain('prior-0');
+  expect(html).not.toContain('prior-1');
+  expect(html).not.toContain('prior-2');
+  expect(html).not.toContain('name="overrideId"');
+  expect(html).not.toContain('No issues are linked');
 });

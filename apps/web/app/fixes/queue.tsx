@@ -10,9 +10,13 @@ const pageSize = 25;
 
 export function FixQueue({
   params,
+  eventId,
   issues,
   ...props
-}: Omit<ComponentProps<typeof IssueList>, 'limit'> & { params: QueueParams }) {
+}: Omit<ComponentProps<typeof IssueList>, 'limit'> & {
+  params: QueueParams;
+  eventId: string | undefined;
+}) {
   const { fixes: copy, tx } = t(props.lang);
   const impact = ['amount', 'unknown', 'review'].find((value) => value === params.impact);
   const suggestion = ['yes', 'no'].find((value) => value === params.suggestion);
@@ -36,6 +40,7 @@ export function FixQueue({
   const shown = matches.slice(start, start + pageSize);
   function href(target: number) {
     const query = new URLSearchParams();
+    if (eventId) query.set('eventId', eventId);
     if (kind) query.set('kind', kind);
     if (impact) query.set('impact', impact);
     if (suggestion) query.set('suggestion', suggestion);
@@ -43,10 +48,12 @@ export function FixQueue({
     return query.size ? '/fixes?' + query : '/fixes';
   }
 
-  if (!issues.length && !filtered) return <p className="empty">{copy.empty}</p>;
+  if (!issues.length && !filtered)
+    return <p className="empty">{eventId ? copy.noSourceIssues : copy.empty}</p>;
   return (
     <>
       <form className="row fix-filters" method="get" action="/fixes" key={href(page)}>
+        {eventId && <input type="hidden" name="eventId" value={eventId} />}
         <label>
           {copy.issueType}
           <select name="kind" defaultValue={kind ?? ''}>
@@ -80,15 +87,22 @@ export function FixQueue({
         <button className="button" type="submit">
           {tx.filter}
         </button>
-        {filtered && <Link href="/fixes">{tx.clearFilters}</Link>}
+        {filtered && (
+          <Link
+            href={eventId ? { pathname: '/fixes', query: { eventId } } : '/fixes'}
+            prefetch={false}
+          >
+            {tx.clearFilters}
+          </Link>
+        )}
       </form>
-      <p className="small muted">{copy.typeCounts}</p>
+      <p className="small muted">{eventId ? copy.sourceTypeCounts : copy.typeCounts}</p>
       {shown.length === 0 ? (
         <p className="empty">{copy.noMatches}</p>
       ) : (
         <>
           <p className="small muted">
-            {copy.range(start + 1, start + shown.length, matches.length, issues.length)}
+            {copy.range(start + 1, start + shown.length, matches.length, issues.length, !!eventId)}
           </p>
           <IssueList {...props} issues={shown} />
           {matches.length > pageSize && (

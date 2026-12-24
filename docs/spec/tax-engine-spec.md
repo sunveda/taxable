@@ -193,6 +193,8 @@ The overview links each issue type to the ranked Fix queue. Type counts include 
 
 The web Fix queue keeps the engine ranking when filtering by issue type, potential impact or availability of a suggested fix. A known range with either endpoint away from zero counts as a nonzero estimate. Both endpoints must be zero for review only. Unknown impact remains separate even when the displayed range is zero. The queue shows up to 25 matches per page. Corrections and changes of year recalculate the list and move an out-of-range page to the last available page. These filters leave correction history, calculations and exports unchanged.
 
+A transaction detail links to its issues in the selected calculation year and its correction history across years. When the current calculation matches a withdrawal and deposit, either source opens the same review for both sources and their derived transfer. One issue counts once even if it cites several of these IDs. No association is inferred from amounts, accounts, timestamps or ID prefixes. A missing calculation allows only exact-ID history. An unavailable history remains distinct from an empty history. The ordinary queue filters and pagination stay inside the selection. Clearing them preserves the transaction, while **Show all issues and corrections** returns to the full queue.
+
 ### 8.1 Overrides (ADR-0009)
 
 `CalculationInput.overrides` is the override layer: `{ id, eventId, createdAt, author, note?, action }`, append-only. Amounts are in the report currency.

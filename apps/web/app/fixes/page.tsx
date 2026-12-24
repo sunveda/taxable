@@ -1,5 +1,6 @@
 import { getRulePack, resolveTimeZone } from '@svdt/rule-packs';
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import { priceCopy } from '../../lib/price-snapshots';
 import type { Metadata } from 'next';
 import { getBackend } from '../../lib/backend';
@@ -8,18 +9,29 @@ import { dateTime } from '../../lib/format';
 import { correctionReason, t } from '../../lib/i18n';
 import { CorrectionForm } from '../correction-form';
 import { FixQueue, type QueueParams } from './queue';
-import { indexTransferMatches, SourceLinks } from '../source-links';
+import { canFilterFixes, indexTransferMatches, SourceLinks } from '../source-links';
 import { YearSwitcher } from '../year-switcher';
 
 export const metadata: Metadata = { title: 'Fix queue' };
 
 export default async function Fixes({ searchParams }: { searchParams: Promise<QueueParams> }) {
+  const params = await searchParams;
+  const { eventId } = params;
+  // An ambiguous source link must never silently open another transaction's forms.
+  if (eventId !== undefined && !canFilterFixes(eventId)) notFound();
   const { session, calc, error } = await getCalculation();
   const tr = t(session.lang);
   const backend = getBackend();
   const overrides = await backend.listOverrides(session.userId).catch(() => null);
   const status = new Map(calc?.overrides.map((o) => [o.overrideId, o]) ?? []);
   const matches = indexTransferMatches(calc?.transferMatches ?? []);
+  const pair = eventId ? matches.bySource.get(eventId) : undefined;
+  const ids = new Set(pair ? [pair.withdrawalId, pair.depositId, pair.transferId] : [eventId]);
+  const issues = eventId
+    ? calc?.issues.filter((issue) => issue.eventIds.some((id) => ids.has(id)))
+    : calc?.issues;
+  const history =
+    eventId && overrides ? overrides.filter((entry) => ids.has(entry.eventId)) : overrides;
   // History can contain a newer undo than the calculation. Only its own transaction counts.
   const revoked = new Set(
     (overrides ?? []).flatMap((o) =>
@@ -39,39 +51,49 @@ export default async function Fixes({ searchParams }: { searchParams: Promise<Qu
         </div>
         <YearSwitcher session={session} />
       </div>
+      {eventId && (
+        <section className="card" style={{ overflowWrap: 'anywhere' }}>
+          <h2>{pair ? tr.fixes.transferScope : tr.fixes.sourceScope}</h2>
+          <SourceLinks id={eventId} match={pair} />
+          <p className="small muted">
+            {calc ? tr.fixes.scopeHint(session.taxYear) : tr.fixes.sourceOnly}
+          </p>
+          <Link href="/fixes">{tr.fixes.wholeQueue}</Link>
+        </section>
+      )}
       <section className="card">
-        {error || !calc ? (
+        {error || !calc || !issues ? (
           <div className="notice error">{error}</div>
         ) : (
           <FixQueue
-            params={await searchParams}
+            params={params}
+            eventId={eventId}
             readOnly={backend.readOnly}
-            issues={calc.issues}
+            issues={issues}
             transferMatches={calc.transferMatches}
             timeZone={calc.timeZone}
             currency={calc.reportingCurrency}
             lang={session.lang}
           />
         )}
-        {calc?.issues.some((issue) => issue.kind === 'missing_price') &&
-          getBackend().mode === 'api' && (
-            <p>
-              <Link href="/price-snapshots">{priceCopy(session.lang).title}</Link>
-            </p>
-          )}
+        {issues?.some((issue) => issue.kind === 'missing_price') && getBackend().mode === 'api' && (
+          <p>
+            <Link href="/price-snapshots">{priceCopy(session.lang).title}</Link>
+          </p>
+        )}
       </section>
 
       <section className="card">
         <h2>{tr.fixes.resolved}</h2>
-        {overrides === null ? (
+        {history === null ? (
           <p className="notice error">{tr.fixes.historyUnavailable}</p>
-        ) : overrides.length === 0 ? (
-          <p className="empty">{tr.fixes.noOverrides}</p>
+        ) : history.length === 0 ? (
+          <p className="empty">{eventId ? tr.fixes.noSourceOverrides : tr.fixes.noOverrides}</p>
         ) : (
           <div className="table-wrap">
             <table>
               <tbody>
-                {[...overrides].reverse().map((o) => {
+                {[...history].reverse().map((o) => {
                   const s = status.get(o.id);
                   const sourceMatch =
                     s?.status === 'event_not_found' ? matches.bySource.get(o.eventId) : undefined;
