@@ -86,6 +86,7 @@ export interface Backend {
       cursor?: string;
       includeTotal?: boolean;
       eventId?: string;
+      includeSourceRows?: boolean;
     } & LedgerEventFilters,
   ): Promise<EventPage>;
   listOverrides(userId: string): Promise<OverrideRow[]>;
@@ -279,6 +280,7 @@ function httpBackend(base: string, key: string): Backend {
         limit,
         cursor,
         eventId,
+        includeSourceRows,
         importId,
         account,
         wallet,
@@ -301,7 +303,7 @@ function httpBackend(base: string, key: string): Backend {
       if (cursor) q.set('cursor', cursor);
       if (eventId) {
         q.set('eventId', eventId);
-        q.set('includeSourceRows', 'true');
+        if (includeSourceRows) q.set('includeSourceRows', 'true');
       }
       const response = await request('GET', `${u(userId)}/events?${q}`);
       if (importId && response.headers.get('X-Svdt-Import-Filter') !== 'applied') {

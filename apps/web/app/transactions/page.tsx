@@ -66,7 +66,7 @@ export default async function Transactions({
       limit: PAGE,
       includeTotal: filtered && !eventId,
       ...filters,
-      ...(eventId ? { eventId } : cursor ? { cursor } : {}),
+      ...(eventId ? { eventId, includeSourceRows: true } : cursor ? { cursor } : {}),
     })
     .catch((error: unknown) => {
       if (

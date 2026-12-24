@@ -363,3 +363,21 @@ it('exports lines across saved demo pages and excludes private details', async (
     status: 404,
   });
 });
+
+it('keeps the original CSV available only when the transaction detail asks for it', async () => {
+  const user = 'deposit-source';
+  const account = 'deposit-wallet';
+  const csv =
+    'timestamp,type,id,received_asset,received_quantity\n2025-02-01T00:00:00Z,deposit,arrival,ETH,1';
+  await demoBackend.importCsv(user, {
+    account,
+    filename: 'ledger.csv',
+    content: new TextEncoder().encode(csv),
+  });
+  const query = { eventId: 'canonical:deposit-wallet:arrival', limit: 1 };
+  const detail = await demoBackend.listEvents(user, { ...query, includeSourceRows: true });
+  expect(detail.data[0]?.sourceRows?.rows[0]?.fields).toContain('arrival');
+  const lookup = await demoBackend.listEvents(user, query);
+  expect(lookup.data[0]?.event.timestamp).toBe('2025-02-01T00:00:00Z');
+  expect(lookup.data[0]).not.toHaveProperty('sourceRows');
+});

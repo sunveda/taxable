@@ -3,7 +3,7 @@ import { getRulePack, resolveTimeZone } from '@svdt/rule-packs';
 import { importAccount, maxImportBytes } from '../lib/upload-limits';
 
 import { csvImporters } from '@svdt/importers';
-import { formatLocalDate, localDate, overrideNoteMaxLength } from '@svdt/domain';
+import { formatLocalDate, localDate, overrideNoteMaxLength, parseInstant } from '@svdt/domain';
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { ApiError, type ImportResult, type OverrideAction } from '../lib/api-types';
@@ -132,7 +132,13 @@ export async function importFile(_prev: ImportState, form: FormData): Promise<Im
 
 /** Applies a suggested resolution or a correction typed in the fix queue. */
 type CorrectionError =
-  'readOnly' | 'invalidCorrection' | 'invalidAmount' | 'invalidNote' | 'targetUnavailable';
+  | 'readOnly'
+  | 'invalidCorrection'
+  | 'invalidAmount'
+  | 'invalidNote'
+  | 'targetUnavailable'
+  | 'acquiredAfterReceipt'
+  | 'receiptUnavailable';
 
 export async function addOverride(
   _previous: CorrectionError | null,
@@ -142,15 +148,44 @@ export async function addOverride(
   const backend = getBackend();
   if (backend.readOnly) return 'readOnly';
   const eventId = String(form.get('eventId') ?? '');
-  // The zone calendar dates are read in: the rule pack's (Japan) or the user's (US).
-  const zone = resolveTimeZone(getRulePack(session.jurisdiction), session.timeZone);
-  const action = parseAction(form, session.jurisdiction, zone);
+  const action = parseAction(form);
   if (!eventId || !action) return 'invalidCorrection';
   if (action === 'invalidAmount') return action;
   const rawNote = form.get('note');
   if (rawNote !== null && typeof rawNote !== 'string') return 'invalidNote';
   const note = rawNote?.replace(/\r\n?/g, '\n').trim();
   if (note && note.length > overrideNoteMaxLength) return 'invalidNote';
+  if (action.type === 'set_cost_basis') {
+    const day = form.get('acquiredAt');
+    if (day !== null && typeof day !== 'string') return 'invalidCorrection';
+    if (day) {
+      // Use the original event in this ledger. A form may be stale or carry a different receipt.
+      const page = await backend
+        .listEvents(session.userId, { eventId, limit: 1 })
+        .catch(() => null);
+      if (!page) return 'receiptUnavailable';
+      const row = page.data[0];
+      if (
+        page.nextCursor ||
+        page.data.length !== 1 ||
+        row?.id !== eventId ||
+        row.event.id !== eventId ||
+        row.event.kind !== 'external_deposit'
+      )
+        return 'targetUnavailable';
+      let receipt: number;
+      try {
+        receipt = parseInstant(row.event.timestamp);
+      } catch {
+        return 'targetUnavailable';
+      }
+      const zone = resolveTimeZone(getRulePack(session.jurisdiction), session.timeZone);
+      const acquiredAt = acquisitionInstant(day, session.jurisdiction, zone, receipt);
+      if (!acquiredAt) return 'invalidCorrection';
+      if (parseInstant(acquiredAt) > receipt) return 'acquiredAfterReceipt';
+      action.acquiredAt = acquiredAt;
+    }
+  }
   try {
     await backend.addOverride(session.userId, { eventId, action, ...(note && { note }) });
   } catch (error) {
@@ -166,7 +201,7 @@ function acquisitionInstant(
   day: string,
   jurisdiction: 'jp' | 'us',
   zone: string,
-  receivedAt: string,
+  receivedMs: number,
 ) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
   const midnight = day + 'T00:00:00Z';
@@ -178,8 +213,7 @@ function acquisitionInstant(
   // Keep the existing anchor when it falls on this day. Noon UTC is already tomorrow in UTC+12 to +14.
   const anchor = day + (jurisdiction === 'jp' ? 'T00:00:00+09:00' : 'T12:00:00Z');
   const instant = [anchor, midnight].find(onSelectedDay);
-  const receivedMs = Date.parse(receivedAt);
-  if (Number.isFinite(receivedMs) && (!instant || receivedMs < Date.parse(instant))) {
+  if (!instant || receivedMs < Date.parse(instant)) {
     const receipt = new Date(receivedMs).toISOString();
     if (onSelectedDay(receipt)) return receipt;
   }
@@ -197,11 +231,7 @@ function correctionAmount(value: FormDataEntryValue | null): string | null | und
   return GROUPED_DECIMAL.test(grouped) ? grouped.replaceAll(',', '') : null;
 }
 
-function parseAction(
-  form: FormData,
-  jurisdiction: 'jp' | 'us',
-  zone: string,
-): OverrideAction | 'invalidAmount' | null {
+function parseAction(form: FormData): OverrideAction | 'invalidAmount' | null {
   const type = form.get('type');
   switch (type) {
     case 'set_unit_price': {
@@ -213,15 +243,7 @@ function parseAction(
     case 'set_cost_basis': {
       const costBasis = correctionAmount(form.get('costBasis'));
       if (!costBasis) return 'invalidAmount';
-      const day = String(form.get('acquiredAt') ?? '');
-      if (!day) return { type, costBasis };
-      const acquiredAt = acquisitionInstant(
-        day,
-        jurisdiction,
-        zone,
-        String(form.get('receivedAt') ?? ''),
-      );
-      return acquiredAt ? { type, costBasis, acquiredAt } : null;
+      return { type, costBasis };
     }
     case 'classify_withdrawal': {
       const as = form.get('as');

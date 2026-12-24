@@ -86,6 +86,7 @@ it('returns from an event to the selected transaction wallet', async () => {
   const html = renderToStaticMarkup(
     await Transactions({ searchParams: Promise.resolve({ eventId: 'sale', wallet: 'A & B' }) }),
   );
+  expect(listEvents.mock.lastCall?.[1]).toMatchObject({ eventId: 'sale', includeSourceRows: true });
   expect(html).toMatch(
     /href="\/transactions\?wallet=A\+%26\+B"[^>]*>Back to filtered transactions</,
   );
