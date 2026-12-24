@@ -278,6 +278,21 @@ p {
   font-size: 36px;
 }
 
+.transfer-evidence {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
+  gap: 12px;
+}
+
+.transfer-evidence dt {
+  font-weight: 600;
+}
+
+.transfer-evidence dd {
+  margin: 4px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
 .breakdown {
   display: grid;
   grid-template-columns: 1fr auto;

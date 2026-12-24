@@ -2,15 +2,22 @@ import { createElement } from 'react';
 import { IssueTypeLinks } from './issue-types';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, expect, it, vi } from 'vitest';
-import type { Issue } from '../../lib/api-types';
+import type { Calculation, Issue } from '../../lib/api-types';
 import Fixes from './page';
 
 const { listOverrides, data } = vi.hoisted(() => ({
   listOverrides: vi.fn(),
-  data: { issues: [] as Issue[], lang: 'en', readOnly: false, unavailable: false },
+  data: {
+    evidence: undefined as Calculation['transferMatches'][number]['evidence'],
+    issues: [] as Issue[],
+    lang: 'en',
+    readOnly: false,
+    unavailable: false,
+  },
 }));
 beforeEach(() => {
   data.issues = [];
+  data.evidence = undefined;
   data.lang = 'en';
   data.readOnly = false;
   data.unavailable = false;
@@ -25,7 +32,12 @@ vi.mock('../../lib/data', () => ({
     calc: {
       issues: data.issues,
       transferMatches: [
-        { transferId: 'match', withdrawalId: 'wallet:send', depositId: 'vault:receive' },
+        {
+          transferId: 'match',
+          withdrawalId: 'wallet:send',
+          depositId: 'vault:receive',
+          evidence: data.evidence,
+        },
       ],
       reportingCurrency: 'USD',
       timeZone: 'UTC',
@@ -411,4 +423,42 @@ it('limits history to the exact source and offers no undo when transfer matching
   expect(html).not.toContain('prior-2');
   expect(html).not.toContain('name="overrideId"');
   expect(html).not.toContain('No issues are linked');
+});
+
+it('keeps precise withdrawal, deposit and inferred fee evidence together from either leg', async () => {
+  data.evidence = {
+    asset: 'BTC',
+    fromAccountId: 'exchange',
+    toAccountId: 'cold-wallet',
+    withdrawnAt: '2024-12-31T23:50:00Z',
+    depositedAt: '2025-01-01T00:15:00Z',
+    sentQuantity: '1.000000000000000001',
+    receivedQuantity: '1',
+    feeQuantity: '0.000000000000000001',
+  };
+  for (const eventId of ['wallet:send', 'vault:receive']) {
+    const html = await queue({ eventId });
+    expect(html).toMatch(
+      /Withdrawal.*1\.000000000000000001 BTC · exchange.*2024-12-31T23:50:00Z.*wallet:send.*Deposit.*1 BTC · cold-wallet.*2025-01-01T00:15:00Z.*vault:receive/,
+    );
+    expect(html).toMatch(/Fee inferred from the difference.*0\.000000000000000001 BTC/);
+  }
+  data.lang = 'ja';
+  data.evidence = { ...data.evidence, sentQuantity: '1', feeQuantity: '0' };
+  expect(await queue({ eventId: 'vault:receive' })).toMatch(
+    /出金.*入金.*差額から推定した手数料.*>0 BTC</,
+  );
+  expect(await queue({ eventId: 'unrelated' })).not.toContain('exchange');
+  expect(await queue({})).not.toContain('cold-wallet');
+});
+
+it('distinguishes an out-of-year transfer from a legacy pair without inventing a fee', async () => {
+  const params = { eventId: 'wallet:send' };
+  expect(await queue(params)).toContain('This report contains only the source transaction IDs.');
+  data.evidence = null;
+  const html = await queue(params);
+  expect(html).toContain('Both transactions fall outside the report year.');
+  expect(html).not.toContain('only the source transaction IDs');
+  expect(html).not.toContain('<time');
+  expect(html).toContain('href="/transactions?eventId=vault%3Areceive"');
 });

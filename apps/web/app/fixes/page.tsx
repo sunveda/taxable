@@ -1,3 +1,4 @@
+import { TransferLeg, TransferFee } from '../transfer-evidence';
 import { getRulePack, resolveTimeZone } from '@svdt/rule-packs';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -54,7 +55,30 @@ export default async function Fixes({ searchParams }: { searchParams: Promise<Qu
       {eventId && (
         <section className="card" style={{ overflowWrap: 'anywhere' }}>
           <h2>{pair ? tr.fixes.transferScope : tr.fixes.sourceScope}</h2>
-          <SourceLinks id={eventId} match={pair} />
+          {pair ? (
+            <dl className="transfer-evidence">
+              <div>
+                <dt>{tr.report.withdrawal}</dt>
+                <dd>
+                  <TransferLeg match={pair} leg="withdrawal" />
+                </dd>
+              </div>
+              <div>
+                <dt>{tr.report.deposit}</dt>
+                <dd>
+                  <TransferLeg match={pair} leg="deposit" />
+                </dd>
+              </div>
+              <div>
+                <dt>{tr.report.inferredFee}</dt>
+                <dd>
+                  <TransferFee match={pair} lang={session.lang} />
+                </dd>
+              </div>
+            </dl>
+          ) : (
+            <SourceLinks id={eventId} />
+          )}
           <p className="small muted">
             {calc ? tr.fixes.scopeHint(session.taxYear) : tr.fixes.sourceOnly}
           </p>

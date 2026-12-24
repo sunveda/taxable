@@ -1,3 +1,4 @@
+import { TransferLeg, TransferFee } from '../transfer-evidence';
 import { copy as identificationCopy } from './identify/copy';
 import { Holdings } from './holdings';
 import { AverageBasisEvidence } from './average-basis';
@@ -143,45 +144,19 @@ function MatchedTransfers({
               </tr>
             </thead>
             <tbody>
-              {matches
-                .slice(start, start + pageSize)
-                .map(({ transferId, withdrawalId, depositId, evidence }) => (
-                  <tr key={transferId}>
-                    <td>
-                      {evidence && (
-                        <>
-                          <div>
-                            {qty(evidence.sentQuantity)} {asset(evidence.asset)} ·{' '}
-                            {evidence.fromAccountId}
-                          </div>
-                          <time dateTime={evidence.withdrawnAt}>{evidence.withdrawnAt}</time>
-                          <br />
-                        </>
-                      )}
-                      <SourceLinks id={withdrawalId} />
-                    </td>
-                    <td>
-                      {evidence && (
-                        <>
-                          <div>
-                            {qty(evidence.receivedQuantity)} {asset(evidence.asset)} ·{' '}
-                            {evidence.toAccountId}
-                          </div>
-                          <time dateTime={evidence.depositedAt}>{evidence.depositedAt}</time>
-                          <br />
-                        </>
-                      )}
-                      <SourceLinks id={depositId} />
-                    </td>
-                    <td>
-                      {evidence
-                        ? qty(evidence.feeQuantity) + ' ' + asset(evidence.asset)
-                        : evidence === null
-                          ? tr.outsideMatchYear
-                          : tr.missingMatchEvidence}
-                    </td>
-                  </tr>
-                ))}
+              {matches.slice(start, start + pageSize).map((match) => (
+                <tr key={match.transferId}>
+                  <td>
+                    <TransferLeg match={match} leg="withdrawal" />
+                  </td>
+                  <td>
+                    <TransferLeg match={match} leg="deposit" />
+                  </td>
+                  <td>
+                    <TransferFee match={match} lang={lang} />
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
