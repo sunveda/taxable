@@ -235,6 +235,27 @@ function ExportComparison({
         ))}
       </p>
       <p>{tr.earlierIssues(earlierWarnings, earlierRepeats, earlierSkipped)}</p>
+      {comparison.differentIds && (
+        <div className="notice warn">
+          <strong>{tr.differentIds(comparison.differentIds.count)}</strong>
+          <p>{tr.differentIdsHint}</p>
+          <ul>
+            {comparison.differentIds.examples.map(
+              ({ current, earlier, currentCount, earlierCount }) => (
+                <li key={current}>
+                  {tr.differentIdsLines(current, currentCount, earlier, earlierCount)}
+                </li>
+              ),
+            )}
+          </ul>
+          <IssueDownload
+            lang={lang}
+            file={comparison.differentIds.file}
+            filename="svdt-different-id-matches.csv"
+            label={tr.differentIdsDownload}
+          />
+        </div>
+      )}
       {comparison.earlierIssueFile && (
         <IssueDownload
           lang={lang}

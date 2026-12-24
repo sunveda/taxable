@@ -176,6 +176,25 @@ const ja = {
       '件 · スキップ ' +
       skipped +
       '行',
+    differentIds: (n: number) => 'IDが異なり内容が一致する取引（' + n + '組）',
+    differentIdsHint:
+      '手数料を含む取引内容が一致します。別々の取引か確認してください。各ファイルの最初の行番号と行数を最大5組まで表示します。行の統合は行いません。',
+    differentIdsLines: (
+      current: number,
+      currentCount: number,
+      earlier: number,
+      earlierCount: number,
+    ) =>
+      '今回の行 ' +
+      current +
+      '（' +
+      currentCount +
+      '件）・以前の行 ' +
+      earlier +
+      '（' +
+      earlierCount +
+      '件）',
+    differentIdsDownload: '一致する組をダウンロード',
     earlierIssueDownload: '以前のCSVの警告と重複をダウンロード',
     comparisonConflicts: (count: number) =>
       '同じファイル内で内容が異なる重複IDは' + count + '件です。',
@@ -899,6 +918,26 @@ const en: Dict = {
       repeats +
       ' · Skipped rows ' +
       skipped,
+    differentIds: (n: number) => 'Same details under different IDs (' + n + ')',
+    differentIdsHint:
+      'The details match across files, including fees. These may be separate transactions. Review the first line and row count for each file in up to five groups. No rows have been merged.',
+    differentIdsLines: (
+      current: number,
+      currentCount: number,
+      earlier: number,
+      earlierCount: number,
+    ) =>
+      'Current line ' +
+      current +
+      ' (' +
+      currentCount +
+      (currentCount === 1 ? ' row)' : ' rows)') +
+      ' · Earlier line ' +
+      earlier +
+      ' (' +
+      earlierCount +
+      (earlierCount === 1 ? ' row)' : ' rows)'),
+    differentIdsDownload: 'Download matching groups',
     earlierIssueDownload: 'Download earlier warnings and repeats',
     comparisonConflicts: (count: number) =>
       count === 1 ? '1 ID has conflicting repeats' : count + ' IDs have conflicting repeats',

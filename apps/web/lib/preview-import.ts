@@ -178,19 +178,24 @@ type ParsedRows = Pick<
   'events' | 'warnings' | 'generatedIdRows' | 'canonicalSourceRows'
 >;
 
-function matchGeneratedRows(parsed: ParsedRows, original: (line: number) => number | null) {
-  if (!parsed.generatedIdRows?.length) return {};
-  if (!parsed.canonicalSourceRows?.length && parsed.generatedIdRows.length === 1) return {};
+function canonicalRowContents(events: Candidate[], include?: ReadonlyMap<number, unknown>) {
   // Compare whole source rows. A withdrawal and its generated fee are one unit.
   const byLine = new Map<number, object[]>();
-  for (const event of parsed.events) {
-    const { id: _id, sourceRef, ...details } = event;
-    const line = startLine(sourceRef);
-    if (line === null) continue;
+  for (const event of events) {
+    const line = startLine(event.sourceRef);
+    if (line === null || (include && !include.has(line))) continue;
+    const { id: _id, sourceRef: _sourceRef, ...details } = event;
     const group = byLine.get(line);
     if (group) group.push(details);
     else byLine.set(line, [details]);
   }
+  return byLine;
+}
+
+function matchGeneratedRows(parsed: ParsedRows, original: (line: number) => number | null) {
+  if (!parsed.generatedIdRows?.length) return {};
+  if (!parsed.canonicalSourceRows?.length && parsed.generatedIdRows.length === 1) return {};
+  const byLine = canonicalRowContents(parsed.events);
   const first = new Map<string, number>();
   for (const { line } of parsed.canonicalSourceRows ?? []) {
     const group = byLine.get(line);
@@ -353,19 +358,90 @@ type ComparisonStatus = 'unchanged' | 'changed' | 'current_only' | 'earlier_only
 function indexForComparison(events: Candidate[], issueRows?: string[]) {
   const first = new Map<string, Candidate>();
   const conflicts = new Map<string, Candidate>();
+  const repeated = new Set<string>();
   for (const event of events) {
     const original = first.get(event.id);
     if (!original) {
       first.set(event.id, event);
       continue;
     }
+    repeated.add(event.id);
     issueRows?.push(
       ['repeated_id', startLine(event.sourceRef), startLine(original.sourceRef)].join(','),
     );
     if (!conflicts.has(event.id) && changedFields(original, event).size)
       conflicts.set(event.id, event);
   }
-  return { first, conflicts };
+  return { first, conflicts, repeated };
+}
+
+type ExportIndex = ReturnType<typeof indexForComparison>;
+type RowOrigin = 'generated' | 'supplied';
+
+function unmatchedRows(parsed: ParsedRows, own: ExportIndex, other: ExportIndex) {
+  const origins = new Map<number, RowOrigin>();
+  for (const { line } of parsed.canonicalSourceRows ?? []) origins.set(line, 'supplied');
+  for (const { line } of parsed.generatedIdRows ?? []) origins.set(line, 'generated');
+  // Exclude the entire row if even one event (including a fee) has a shared or repeated ID.
+  for (const event of parsed.events) {
+    if (!own.repeated.has(event.id) && !other.first.has(event.id)) continue;
+    const line = startLine(event.sourceRef);
+    if (line !== null) origins.delete(line);
+  }
+  return origins;
+}
+
+function differentIdMatches(
+  current: ParsedRows,
+  earlier: ParsedRows,
+  now: ExportIndex,
+  prior: ExportIndex,
+) {
+  if (!current.canonicalSourceRows?.length && !current.generatedIdRows?.length) return;
+  const currentRows = unmatchedRows(current, now, prior);
+  if (!currentRows.size) return;
+  const earlierRows = unmatchedRows(earlier, prior, now);
+  if (!earlierRows.size) return;
+  const groups = new Map<string, { current: number[]; earlier: number[] }>();
+  for (const [line, details] of canonicalRowContents(current.events, currentRows)) {
+    const key = canonicalJson(details);
+    const group = groups.get(key);
+    if (group) group.current.push(line);
+    else groups.set(key, { current: [line], earlier: [] });
+  }
+  for (const [line, details] of canonicalRowContents(earlier.events, earlierRows)) {
+    groups.get(canonicalJson(details))?.earlier.push(line);
+  }
+  // One row per source position, never a cross product of possible matches.
+  const lines = ['group,file,source_line,id_source'];
+  const examples: {
+    current: number;
+    earlier: number;
+    currentCount: number;
+    earlierCount: number;
+  }[] = [];
+  let count = 0;
+  for (const group of groups.values()) {
+    if (!group.earlier.length) continue;
+    count++;
+    if (examples.length < 5)
+      examples.push({
+        current: group.current[0]!,
+        earlier: group.earlier[0]!,
+        currentCount: group.current.length,
+        earlierCount: group.earlier.length,
+      });
+    for (const line of group.current)
+      lines.push([count, 'current', line, currentRows.get(line)].join(','));
+    for (const line of group.earlier)
+      lines.push([count, 'earlier', line, earlierRows.get(line)].join(','));
+  }
+  if (!count) return;
+  return {
+    count,
+    examples,
+    file: new Blob([lines.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' }),
+  };
 }
 
 async function compareExports(
@@ -378,7 +454,11 @@ async function compareExports(
   if (file.size > maxImportBytes) return { error: 'tooLarge' } as const;
   try {
     const { text } = decodeText(new Uint8Array(await file.arrayBuffer()));
-    const earlier = importCsv(text, { accountId, ...(importerId ? { importerId } : {}) });
+    const earlier = importCsv(text, {
+      accountId,
+      trackGeneratedIds: true,
+      ...(importerId ? { importerId } : {}),
+    });
     if (earlier.importer.id !== current.importer.id) return { error: 'format' } as const;
 
     // Match the importer's first-candidate rule independently in each file.
@@ -386,12 +466,12 @@ async function compareExports(
       'issue,source_line,first_id_line',
       ...earlier.warnings.map(({ code, line }) => [code, line, ''].join(',')),
     ];
-    const { first: remaining, conflicts: earlierConflicts } = indexForComparison(
-      earlier.events,
-      earlierIssues,
-    );
+    const prior = indexForComparison(earlier.events, earlierIssues);
+    const now = indexForComparison(current.events);
+    const differentIds = differentIdMatches(current, earlier, now, prior);
+    const { first: remaining, conflicts: earlierConflicts } = prior;
     const earlierRepeats = earlier.events.length - remaining.size;
-    const { first, conflicts: currentConflicts } = indexForComparison(current.events);
+    const { first, conflicts: currentConflicts } = now;
     const conflictRows = [
       'comparison,affected_file,current_line,current_conflict_line,earlier_line,earlier_conflict_line',
     ];
@@ -450,6 +530,7 @@ async function compareExports(
       counts,
       examples,
       earlierRepeats,
+      differentIds,
       earlierIssueFile: earlierIssues.length > 1 ? csvFile(earlierIssues) : null,
       conflicts:
         conflictRows.length > 1

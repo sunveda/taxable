@@ -128,6 +128,97 @@ it('offers the earlier issue file for identical repeats without a conflict warni
   });
 });
 
+it('groups one-sided canonical rows with the same details and different IDs without guessing pairs', async () => {
+  const header = 'timestamp,type,received_asset,received_quantity,id,account,note';
+  const item = '2025-01-01T00:00:00Z,deposit,ETH,1,';
+  const current = [
+    header,
+    item + 'private-a,private-wallet,"a\nb"',
+    item.replace(',1,', ',1.000,') + ',private-wallet,',
+    item + 'shared,private-wallet,',
+    item + 'different,other-wallet,',
+  ].join('\n');
+  const earlier = [
+    header,
+    item + 'old-a,private-wallet,',
+    item + 'old-b,private-wallet,',
+    item + 'shared,private-wallet,',
+    item.replace(',1,', ',1.000000000000000001,') + 'old-c,other-wallet,',
+  ].join('\n');
+  const result = await compare(current, file(earlier));
+  if (!result.ok || !result.comparison || 'error' in result.comparison)
+    throw Error('missing comparison');
+  expect(result.comparison.counts).toEqual({
+    unchanged: 1,
+    changed: 0,
+    earlier_only: 3,
+    current_only: 3,
+  });
+  const matches = result.comparison.differentIds;
+  expect(matches?.examples).toEqual([{ current: 2, earlier: 2, currentCount: 2, earlierCount: 2 }]);
+  expect(await matches?.file.text()).toBe(
+    'group,file,source_line,id_source\r\n1,current,2,supplied\r\n1,current,4,generated\r\n1,earlier,2,supplied\r\n1,earlier,3,supplied\r\n',
+  );
+  expect(render(result, 'en')).toContain('Current line 2 (2 rows) · Earlier line 2 (2 rows)');
+  expect(render(result, 'ja')).toContain('IDが異なり内容が一致する取引（1組）');
+  expect(JSON.stringify(result) + render(result, 'en')).not.toMatch(
+    /private|other-wallet|ETH|old-b/,
+  );
+});
+
+it('compares withdrawals as whole rows and excludes repeated, shared and restored IDs', async () => {
+  const header =
+    'timestamp,type,sent_asset,sent_quantity,fee_asset,fee_quantity,id,account,ledger_format';
+  const row = '2025-01-01T00:00:00Z,withdrawal,BTC,1,BTC,0.001,';
+  const current = [header, row + 'private-new,w,'].join('\n');
+  const prior = row + 'private-old,w,';
+  for (const ignored of [
+    prior.replace('0.001', '0.001000000000000001'),
+    prior.replace('BTC,0.001,', ',,'),
+    prior.replace(',w,', ',wallet,'),
+    prior + '\n' + prior,
+    prior.replace('private-old', 'private-new'),
+    prior + 'svdt-ledger-v1',
+    prior + '\n' + row + 'private-old:fee,w,',
+  ]) {
+    const result = await compare(current, file(header + '\n' + ignored));
+    if (!result.ok || !result.comparison || 'error' in result.comparison)
+      throw Error('missing comparison');
+    expect(result.comparison.differentIds).toBeUndefined();
+  }
+  const matching = await compare(current, file(header + '\n' + row + ',w,'));
+  if (!matching.ok || !matching.comparison || 'error' in matching.comparison)
+    throw Error('missing comparison');
+  expect(matching.comparison.counts).toEqual({
+    unchanged: 0,
+    changed: 0,
+    current_only: 2,
+    earlier_only: 2,
+  });
+  expect(await matching.comparison.differentIds?.file.text()).toBe(
+    'group,file,source_line,id_source\r\n1,current,2,supplied\r\n1,earlier,2,generated\r\n',
+  );
+});
+
+it('exports all groups in current row order and bounds the example list for changed generated IDs', async () => {
+  const header = 'timestamp,type,received_asset,received_quantity,id';
+  const list = Array.from({ length: 7 }, (_, i) => '2025-01-01T00:00:00Z,deposit,ETH,' + (i + 1));
+  const result = await compare(
+    [header, ...list.map((row) => row + ',')].join('\n'),
+    file([header, ...list.reverse().map((row) => row + '.00,')].join('\n')),
+  );
+  if (!result.ok || !result.comparison || 'error' in result.comparison)
+    throw Error('missing comparison');
+  const matches = result.comparison.differentIds;
+  expect(matches?.count).toBe(7);
+  expect(matches?.examples).toHaveLength(5);
+  expect((await matches?.file.text())?.split('\r\n').slice(-3)).toEqual([
+    '7,current,8,generated',
+    '7,earlier,2,generated',
+    '',
+  ]);
+});
+
 it('compares a removed withdrawal fee separately and treats row moves as unchanged', async () => {
   const item = '2025-01-01T00:00:00Z,withdrawal,BTC,1,BTC,0.001,private-a';
   const header = 'timestamp,type,sent_asset,sent_quantity,fee_asset,fee_quantity,id';
