@@ -72,6 +72,20 @@ export type MappingResult =
       events: number;
     };
 
+const required = ['timestamp', 'type'] as const;
+
+export function mappingProgress(choices: readonly string[]) {
+  const pending = choices.filter((choice) => !choice).length;
+  const omitted = choices.filter((choice) => choice === 'skip').length;
+  return {
+    pending,
+    omitted,
+    mapped: choices.length - pending - omitted,
+    firstPending: choices.indexOf(''),
+    missing: required.filter((name) => !choices.includes(name)),
+  };
+}
+
 export function validChoices(choices: unknown, width: number): choices is string[] {
   if (!Array.isArray(choices) || choices.length !== width) return false;
   const selected = new Set<string>();
@@ -80,7 +94,7 @@ export function validChoices(choices: unknown, width: number): choices is string
     if (!known.has(name) || selected.has(name)) return false;
     selected.add(name);
   }
-  return selected.has('timestamp') && selected.has('type');
+  return required.every((name) => selected.has(name));
 }
 
 // Bind a recipe to the ordered headings without storing headings, file names or samples.

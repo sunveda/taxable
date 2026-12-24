@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { importCsv, parseCsvRecords } from '@svdt/importers';
-import { mapCsv, targets, validChoices } from './csv-mapper';
+import { mapCsv, mappingProgress, targets, validChoices } from './csv-mapper';
 import { maxImportBytes } from './upload-limits';
 
 const headings = 'When,Action,Symbol,Units,Key,Private note';
@@ -12,6 +12,29 @@ const convert = (text: string) => mapCsv({ action: 'convert', file: file(text), 
 const sample = headings + '\r\n' + row;
 
 describe('mapping an external CSV on the device', () => {
+  it('separates unfinished columns from intentional omissions and missing required fields', () => {
+    expect(mappingProgress(['skip', '', 'type', '', 'id'])).toEqual({
+      mapped: 2,
+      omitted: 1,
+      pending: 2,
+      firstPending: 1,
+      missing: ['timestamp'],
+    });
+    expect(mappingProgress(['skip', 'skip'])).toEqual({
+      mapped: 0,
+      omitted: 2,
+      pending: 0,
+      firstPending: -1,
+      missing: ['timestamp', 'type'],
+    });
+    expect(mappingProgress(choices)).toEqual({
+      mapped: 5,
+      omitted: 1,
+      pending: 0,
+      firstPending: -1,
+      missing: [],
+    });
+  });
   it('matches the template and keeps unrecognized headings unresolved', async () => {
     const template = readFileSync(
       new URL('../public/templates/svdt-canonical-v1.csv', import.meta.url),
