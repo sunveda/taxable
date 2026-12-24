@@ -5,6 +5,7 @@ import {
   csvImporters,
   decodeText,
   importCsv,
+  savedWarningCsv,
   type ImportResult,
   type WarningCode,
 } from '@svdt/importers';
@@ -21,6 +22,31 @@ interface WarningGroup {
   code: WarningCode;
   count: number;
   examples: (number | null)[];
+  file: Blob;
+}
+
+// Partition once in the worker. Only bounded examples and the redacted CSV cross
+// the worker boundary, even when a group contains thousands of warnings.
+export function previewWarningGroups(warnings: ImportResult['warnings']): WarningGroup[] {
+  const groups = new Map<WarningCode, ImportResult['warnings']>();
+  for (const warning of warnings) {
+    const group = groups.get(warning.code);
+    if (group) group.push(warning);
+    else groups.set(warning.code, [warning]);
+  }
+  return Array.from(groups, ([code, items]) => {
+    const examples: WarningGroup['examples'] = [];
+    for (const { line } of items) {
+      if (!examples.includes(line)) examples.push(line);
+      if (examples.length === 5) break;
+    }
+    return {
+      code,
+      count: items.length,
+      examples,
+      file: new Blob([savedWarningCsv(items)], { type: 'text/csv;charset=utf-8' }),
+    };
+  });
 }
 
 interface RepeatLocation {
@@ -203,13 +229,6 @@ export async function previewImport({
   try {
     const { text, encoding } = decodeText(new Uint8Array(await file.arrayBuffer()));
     const parsed = importCsv(text, { accountId, ...(importerId ? { importerId } : {}) });
-    const groups = new Map<WarningCode, WarningGroup>();
-    for (const { code, line } of parsed.warnings) {
-      const group: WarningGroup = groups.get(code) ?? { code, count: 0, examples: [] };
-      group.count++;
-      if (group.examples.length < 5 && !group.examples.includes(line)) group.examples.push(line);
-      groups.set(code, group);
-    }
     return {
       ok: true,
       name: parsed.importer.name,
@@ -218,7 +237,7 @@ export async function previewImport({
       stats: parsed.stats,
       events: parsed.events.length,
       ...locateImportIssues(parsed),
-      warnings: [...groups.values()],
+      warnings: previewWarningGroups(parsed.warnings),
     };
   } catch (cause) {
     if (cause instanceof CsvInputError)

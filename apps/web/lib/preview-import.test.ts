@@ -3,7 +3,12 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import { PreviewResult } from '../app/import/preview-check';
 import { importCsv } from '@svdt/importers';
-import { locateImportIssues, previewImport, type CsvPreview } from './preview-import';
+import {
+  locateImportIssues,
+  previewImport,
+  previewWarningGroups,
+  type CsvPreview,
+} from './preview-import';
 import { maxImportBytes } from './upload-limits';
 
 const csv = `timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,fee_asset,fee_quantity,value,value_currency,to_account,income_type,id
@@ -33,7 +38,7 @@ it('counts source rows separately from generated fees and repeated event IDs', a
     conflictExamples: [{ line: 3, firstLine: 2 }],
     conflictFile: expect.any(Blob),
     issueFile: expect.any(Blob),
-    warnings: [{ code: 'unknown_type', count: 1, examples: [5] }],
+    warnings: [{ code: 'unknown_type', count: 1, examples: [5], file: expect.any(Blob) }],
   });
   expect(JSON.stringify(result)).not.toContain('private-');
   expect(render(result, 'ja')).toContain('5行目');
@@ -45,6 +50,34 @@ it('counts source rows separately from generated fees and repeated event IDs', a
     'issue,source_line,first_id_line\r\nunknown_type,5,\r\nrepeated_id,3,2\r\n',
   );
   expect(await check(csv, 'svdt.canonical.v1')).toEqual(result);
+});
+
+it('offers a localized, private CSV per warning type without including repeated IDs', async () => {
+  const result = await check(csv);
+  if (!result.ok) throw Error('expected preview');
+  expect(await result.warnings[0]!.file.text()).toBe('issue,source_line\r\nunknown_type,5\r\n');
+  expect(render(result, 'en')).toContain('Download lines for “Unknown transaction type” (CSV)');
+  expect(render(result, 'ja')).toContain('「不明な取引種別」の全件をダウンロード（CSV）');
+});
+
+it('keeps separate warnings on one line and places file warnings last without leaking context', async () => {
+  const privateDetails = { message: '=private-message', previousEventIds: ['private-id'] };
+  const groups = previewWarningGroups([
+    { ...privateDetails, code: 'assumption', line: null },
+    { ...privateDetails, code: 'invalid_timestamp', line: 3 },
+    { ...privateDetails, code: 'assumption', line: 7 },
+    { ...privateDetails, code: 'assumption', line: 3 },
+    { ...privateDetails, code: 'assumption', line: 3 },
+  ]);
+  expect(groups.map((g) => [g.code, g.count])).toEqual([
+    ['assumption', 4],
+    ['invalid_timestamp', 1],
+  ]);
+  expect(JSON.stringify(groups)).not.toContain('private-');
+  expect(await Promise.all(groups.map((g) => g.file.text()))).toEqual([
+    'issue,source_line\r\nassumption,3\r\nassumption,3\r\nassumption,7\r\nassumption,\r\n',
+    'issue,source_line\r\ninvalid_timestamp,3\r\n',
+  ]);
 });
 
 it('caps examples while counting every warning with physical line numbers', async () => {
@@ -60,6 +93,10 @@ it('caps examples while counting every warning with physical line numbers', asyn
   const lines = (await result.issueFile?.text())?.trimEnd().split('\r\n');
   expect(lines).toHaveLength(10);
   expect(lines?.at(-1)).toBe('unknown_type,11,');
+  expect((await result.warnings[0]!.file.text()).trimEnd().split('\r\n')).toEqual([
+    'issue,source_line',
+    ...Array.from({ length: 9 }, (_, i) => `unknown_type,${i + 3}`),
+  ]);
 });
 
 it('points every repeat back to the original candidate across a multiline CSV record', async () => {
