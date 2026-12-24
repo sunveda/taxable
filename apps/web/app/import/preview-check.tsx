@@ -257,7 +257,24 @@ function ExportComparison({
 }) {
   const tr = t(lang).importPage;
   if ('error' in comparison)
-    return <p className="notice error">{tr.earlierErrors[comparison.error]}</p>;
+    return (
+      <p className="notice error">
+        {'line' in comparison ? (
+          <>
+            <strong>{tr.earlierLine(tr.line(comparison.line))}</strong>{' '}
+            {tr.checkErrors[comparison.error]}
+          </>
+        ) : comparison.error === 'format' ? (
+          tr.earlierMismatch(comparison.detected, comparison.expected)
+        ) : comparison.error === 'ambiguousFormat' ? (
+          tr.earlierAmbiguous(comparison.matches.join(' / '), comparison.expected)
+        ) : comparison.error === 'unknownFormat' ? (
+          tr.earlierHeader(comparison.expected, comparison.requiredColumns.join(', '))
+        ) : (
+          tr.earlierErrors[comparison.error]
+        )}
+      </p>
+    );
   const { counts, examples, earlierWarnings, earlierRepeats, earlierSkipped, timing } = comparison;
   return (
     <section className="notice">

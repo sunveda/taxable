@@ -238,9 +238,26 @@ const ja = {
     earlierErrors: {
       empty: '以前のCSVが空のため比較できません。',
       tooLarge: '以前のCSVが4MBを超えているため比較できません。',
-      format: '比較できません。今回と同じ形式のCSVを選んでください。',
       unreadable: '比較できません。以前のCSVの書式を確認してください。',
     },
+    earlierLine: (line: string) => '比較できません。以前のCSVの' + line + 'を確認してください。',
+    earlierMismatch: (detected: string, expected: string) =>
+      '比較できません。以前のCSVは「' +
+      detected +
+      '」形式です。今回と同じ「' +
+      expected +
+      '」形式のファイルを選んでください。',
+    earlierAmbiguous: (matches: string, expected: string) =>
+      '比較できません。以前のCSVには複数の形式が一致します（' +
+      matches +
+      '）。両方とも「' +
+      expected +
+      '」形式の場合のみ、その形式を指定して再確認してください。',
+    earlierHeader: (expected: string, columns: string) =>
+      '比較できません。以前のCSVの見出しを確認してください。「' +
+      expected +
+      '」形式では同じ行に次の列が必要です。' +
+      columns,
     checkFile: '送信前にCSVを確認',
     checking: 'この端末でCSVを確認しています…',
     cancelCheck: '確認を中止',
@@ -1004,9 +1021,26 @@ const en: Dict = {
     earlierErrors: {
       empty: 'Comparison unavailable. The earlier CSV is empty.',
       tooLarge: 'Comparison unavailable. The earlier CSV exceeds 4 MB.',
-      format: 'Comparison unavailable. Choose an earlier CSV in the same format.',
       unreadable: 'Comparison unavailable. Check the earlier CSV for formatting errors.',
     },
+    earlierLine: (line: string) => 'Comparison unavailable. Earlier CSV · ' + line + '.',
+    earlierMismatch: (detected: string, expected: string) =>
+      'Comparison unavailable. The earlier CSV uses ' +
+      detected +
+      '. Choose an earlier export in the current format (' +
+      expected +
+      ').',
+    earlierAmbiguous: (matches: string, expected: string) =>
+      'Comparison unavailable. The earlier CSV matches multiple formats (' +
+      matches +
+      '). Choose an earlier export in the current format (' +
+      expected +
+      ').',
+    earlierHeader: (expected: string, columns: string) =>
+      'Comparison unavailable. Check the earlier CSV header. For ' +
+      expected +
+      ', include these columns in one row. ' +
+      columns,
     checkFile: 'Check CSV before upload',
     checking: 'Checking this CSV on your device…',
     cancelCheck: 'Cancel check',

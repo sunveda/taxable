@@ -364,8 +364,8 @@ it('keeps the main preview available if the earlier file cannot be compared', as
   const cases = [
     [large, 'tooLarge'],
     [file(''), 'empty'],
-    [file('private-header'), 'format'],
-    [file('timestamp,type\n"private'), 'unreadable'],
+    [file('private-header'), 'unknownFormat'],
+    [file('timestamp,type\n"private'), 'unclosedQuote'],
     [
       file(
         '取引日時,取引種別,増加通貨名,増加数量,減少通貨名,減少数量\n2025/01/01 12:00:00,受取,BTC,1,,',
@@ -381,6 +381,62 @@ it('keeps the main preview available if the earlier file cannot be compared', as
     expect(render(result, 'en')).not.toContain('private');
   }
   expect(read).not.toHaveBeenCalled();
+});
+
+it('locates errors in the earlier file without copying a private column or breaking the main preview', async () => {
+  for (const [contents, line, error] of [
+    ['private-label\ntimestamp,type,id,id', 2, 'duplicateColumn'],
+    [csv + '\n"private-value', 6, 'unclosedQuote'],
+  ] as const) {
+    const result = await compare(csv, file(contents));
+    expect(result).toMatchObject({ ok: true, events: 4, comparison: { line, error } });
+    expect(render(result, 'en')).toContain('Earlier CSV · Line ' + line);
+    expect(render(result, 'ja')).toContain('以前のCSVの' + line + '行目');
+    expect(JSON.stringify(result)).not.toContain('private');
+    expect(render(result, 'en')).not.toContain('Download CSV comparison');
+  }
+  const broken = file('private');
+  vi.spyOn(broken, 'arrayBuffer').mockRejectedValueOnce(new Error('private-read-failure'));
+  const unavailable = await compare(csv, broken);
+  expect(unavailable).toMatchObject({ ok: true, comparison: { error: 'unreadable' } });
+  expect(render(unavailable, 'en')).not.toContain('private');
+});
+
+it('uses only known format metadata to explain failed earlier header checks', async () => {
+  const expected = 'svdt canonical CSV (v1)';
+  const header = '取引日時,取引種別,増加通貨名,増加数量,減少通貨名,減少数量';
+  const industry = await compare(csv, file(header + '\n2025/01/01 12:00:00,受取,BTC,1,,'));
+  expect(industry).toMatchObject({
+    ok: true,
+    comparison: { error: 'format', expected, detected: expect.any(String) },
+  });
+  expect(render(industry, 'en')).toContain('The earlier CSV uses');
+  const ambiguous = await compare(
+    csv,
+    file(
+      header +
+        ',通貨1,通貨1数量,通貨2,通貨2数量,timestamp,type,private-heading\n2025/01/01 12:00:00,受取,BTC,1,,,ETH,2,,,2025-01-01T00:00:00Z,deposit,',
+    ),
+  );
+  expect(ambiguous).toMatchObject({
+    ok: true,
+    comparison: {
+      error: 'ambiguousFormat',
+      matches: [expect.any(String), expect.any(String)],
+      expected,
+    },
+  });
+  expect(render(ambiguous, 'ja')).toContain('複数の形式');
+  expect(JSON.stringify(ambiguous)).not.toContain('private');
+  for (const format of ['', 'svdt.canonical.v1']) {
+    const unknown = await compare(csv, file('private-heading'), format);
+    expect(unknown).toMatchObject({
+      ok: true,
+      comparison: { error: 'unknownFormat', expected, requiredColumns: ['timestamp', 'type'] },
+    });
+    expect(render(unknown, 'en')).toContain('timestamp, type');
+    expect(render(unknown, 'ja')).not.toContain('private');
+  }
 });
 
 it('flags repeated content without IDs separately from repeated IDs and exports only positions', async () => {

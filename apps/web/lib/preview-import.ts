@@ -475,6 +475,21 @@ function differentIdMatches(
   };
 }
 
+// Only public format metadata and line positions may cross the worker boundary.
+// A parser exception can contain a column name from the uploaded file.
+function syntaxIssue(cause: CsvInputError) {
+  return {
+    error: cause.code === 'duplicate_csv_column' ? 'duplicateColumn' : 'unclosedQuote',
+    line: cause.line,
+  } as const;
+}
+
+function matchingFormats(cause: AmbiguousFormatError) {
+  return csvImporters
+    .filter((format) => cause.matchingImporterIds.includes(format.id))
+    .map((format) => format.name);
+}
+
 async function compareExports(
   current: ReturnType<typeof importCsv>,
   currentBytes: ArrayBuffer,
@@ -498,7 +513,12 @@ async function compareExports(
           trackGeneratedIds: true,
           ...(importerId ? { importerId } : {}),
         });
-    if (earlier.importer.id !== current.importer.id) return { error: 'format' } as const;
+    if (earlier.importer.id !== current.importer.id)
+      return {
+        error: 'format',
+        detected: earlier.importer.name,
+        expected: current.importer.name,
+      } as const;
 
     // Match the importer's first-candidate rule independently in each file.
     const earlierIssues = [
@@ -621,8 +641,20 @@ async function compareExports(
       file: csvFile(rows),
     };
   } catch (error) {
-    if (error instanceof UnknownFormatError || error instanceof AmbiguousFormatError)
-      return { error: 'format' } as const;
+    if (error instanceof CsvInputError) return syntaxIssue(error);
+    if (error instanceof AmbiguousFormatError)
+      return {
+        error: 'ambiguousFormat',
+        matches: matchingFormats(error),
+        expected: current.importer.name,
+      } as const;
+    if (error instanceof UnknownFormatError)
+      return {
+        error: 'unknownFormat',
+        expected: current.importer.name,
+        requiredColumns: csvImporters.find((format) => format.id === current.importer.id)!
+          .requiredColumns,
+      } as const;
     return { error: 'unreadable' } as const;
   }
 }
@@ -697,12 +729,7 @@ export async function previewImport({
       ...summarizeImportIssues(parsed),
     };
   } catch (cause) {
-    if (cause instanceof CsvInputError)
-      return {
-        ok: false,
-        line: cause.line,
-        error: cause.code === 'duplicate_csv_column' ? 'duplicateColumn' : 'unclosedQuote',
-      };
+    if (cause instanceof CsvInputError) return { ok: false, ...syntaxIssue(cause) };
     if (cause instanceof UnknownFormatError) {
       const selected = csvImporters.find((format) => format.id === importerId);
       return {
@@ -717,9 +744,7 @@ export async function previewImport({
       return {
         ok: false,
         error: 'ambiguousFormat',
-        matches: csvImporters
-          .filter((i) => cause.matchingImporterIds.includes(i.id))
-          .map((i) => i.name),
+        matches: matchingFormats(cause),
       };
     return { ok: false, error: 'checkFailed' };
   }
