@@ -22,6 +22,106 @@ const check = (text: string, importerId = '') =>
 const render = (result: CsvPreview, lang: 'en' | 'ja') =>
   renderToStaticMarkup(createElement(PreviewResult, { result, lang }));
 
+const compare = (current: string, earlierFile: File, importerId = '') =>
+  previewImport({ file: file(current), earlierFile, account: 'private-wallet', importerId });
+
+it('compares the first candidate for each ID across two files without exposing values', async () => {
+  const header = 'timestamp,type,received_asset,received_quantity,id,note';
+  const item = '2025-01-01T00:00:00Z,deposit,ETH,1,private-';
+  const previous = [
+    header,
+    item + 'a,"one\ntwo"',
+    item + 'b,',
+    item.replace(',1,', ',2,') + 'b,',
+    item + 'c,',
+    item.replace('deposit', 'ignore') + 'd,',
+    item.replace('deposit', 'private-bad') + 'e,',
+  ].join('\n');
+  const current = [
+    header,
+    item.replace(',1,', ',1.000000000000000001,') + 'b,',
+    item + 'b,',
+    item + 'f,',
+    item.replace(',1,', ',1.0,') + 'a,',
+  ].join('\n');
+  const result = await compare(current, file(previous));
+  if (!result.ok || !result.comparison || 'error' in result.comparison)
+    throw Error('missing comparison');
+  expect(result.repeats).toBe(1);
+  expect(result.comparison).toMatchObject({
+    earlierWarnings: 1,
+    earlierRepeats: 1,
+    earlierSkipped: 1,
+    counts: { changed: 1, current_only: 1, unchanged: 1, earlier_only: 1 },
+    examples: [{ current: 2, earlier: 4, fields: ['receivedQuantity'] }],
+  });
+  const download = await result.comparison.file.text();
+  expect(download).toBe(
+    'comparison,current_line,earlier_line,changed_fields\r\nchanged,2,4,receivedQuantity\r\ncurrent_only,4,,\r\nunchanged,5,2,\r\nearlier_only,,6,\r\n',
+  );
+  expect(render(result, 'en')).toContain('Current line 2 · Earlier line 4');
+  expect(render(result, 'ja')).toContain('今回の行 2 ・ 以前の行 4');
+  expect(
+    render(result, 'en') + render(result, 'ja') + JSON.stringify(result) + download,
+  ).not.toMatch(/private|ETH|1\.000000000000000001/);
+});
+
+it('compares a removed withdrawal fee separately and treats row moves as unchanged', async () => {
+  const item = '2025-01-01T00:00:00Z,withdrawal,BTC,1,BTC,0.001,private-a';
+  const header = 'timestamp,type,sent_asset,sent_quantity,fee_asset,fee_quantity,id';
+  const result = await compare(
+    [header, '', item.replace('BTC,0.001,', ',,')].join('\n'),
+    file([header, item].join('\n')),
+    'svdt.canonical.v1',
+  );
+  expect(result).toMatchObject({
+    ok: true,
+    comparison: { counts: { unchanged: 1, earlier_only: 1, current_only: 0, changed: 0 } },
+  });
+});
+
+it('bounds changed examples and includes every change in the download', async () => {
+  const sample = (quantity: string) =>
+    [
+      'timestamp,type,received_asset,received_quantity,id',
+      ...Array.from(
+        { length: 7 },
+        (_, i) => '2025-01-01T00:00:00Z,deposit,ETH,' + quantity + ',private-' + i,
+      ),
+    ].join('\n');
+  const result = await compare(sample('2'), file(sample('1')));
+  if (!result.ok || !result.comparison || 'error' in result.comparison)
+    throw Error('missing comparison');
+  expect(result.comparison.counts.changed).toBe(7);
+  expect(result.comparison.examples).toHaveLength(5);
+  expect((await result.comparison.file.text()).trimEnd().split('\r\n')).toHaveLength(8);
+});
+
+it('keeps the main preview available if the earlier file cannot be compared', async () => {
+  const large = file('x'.repeat(maxImportBytes + 1));
+  const read = vi.spyOn(large, 'arrayBuffer');
+  const cases = [
+    [large, 'tooLarge'],
+    [file(''), 'empty'],
+    [file('private-header'), 'format'],
+    [file('timestamp,type\n"private'), 'unreadable'],
+    [
+      file(
+        '取引日時,取引種別,増加通貨名,増加数量,減少通貨名,減少数量\n2025/01/01 12:00:00,受取,BTC,1,,',
+      ),
+      'format',
+    ],
+  ] as const;
+  for (const [earlier, error] of cases) {
+    const result = await compare(csv, earlier);
+    expect(result).toMatchObject({ ok: true, events: 4, comparison: { error } });
+    expect(render(result, 'en')).toContain('Comparison unavailable');
+    expect(render(result, 'ja')).toContain('比較できません');
+    expect(render(result, 'en')).not.toContain('private');
+  }
+  expect(read).not.toHaveBeenCalled();
+});
+
 it('flags repeated content without IDs separately from repeated IDs and exports only positions', async () => {
   const item = '2025-01-01T00:00:00Z,deposit,ETH,0.00001,"private\naccount"';
   const result = await check(

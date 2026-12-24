@@ -153,6 +153,39 @@ const ja = {
     },
     account: '口座名',
     accountHint: '例: bitflyer, coincheck, wallet',
+    earlierSelected: '比較用のCSVを選択済み',
+    compareEarlier: '以前のCSVと比較',
+    earlierFile: '比較専用の以前のCSV',
+    earlierHint:
+      '同じ口座、同じ形式のファイルを選んでください。送信されるのは今回のファイルだけです。「送信前にCSVを確認」を押すと、この端末内で比較します。',
+    removeEarlier: '以前のCSVを外す',
+    comparisonTitle: '2つのファイルの取引IDを比較',
+    comparisonHint:
+      '各IDの最初の候補を比較します。別のIDが付く手数料は別件です。自動IDの行を編集すると、両方に別々の取引として表示されることがあります。台帳との照合は行いません。',
+    comparisonStatus: {
+      unchanged: '内容が一致',
+      changed: '内容が異なる',
+      current_only: '今回のみ',
+      earlier_only: '以前のみ',
+    },
+    earlierIssues: (warnings: number, repeats: number, skipped: number) =>
+      '以前のファイル · 警告 ' +
+      warnings +
+      '件 · 重複ID ' +
+      repeats +
+      '件 · スキップ ' +
+      skipped +
+      '行',
+    comparisonExamples: '内容が異なる行（最大5組）',
+    comparisonPair: (current: number | null, earlier: number | null) =>
+      '今回の行 ' + (current ?? '不明') + ' ・ 以前の行 ' + (earlier ?? '不明'),
+    comparisonDownload: '比較結果をCSVでダウンロード',
+    earlierErrors: {
+      empty: '以前のCSVが空のため比較できません。',
+      tooLarge: '以前のCSVが4MBを超えているため比較できません。',
+      format: '比較できません。今回と同じ形式のCSVを選んでください。',
+      unreadable: '比較できません。以前のCSVの書式を確認してください。',
+    },
     checkFile: '送信前にCSVを確認',
     checking: 'この端末でCSVを確認しています…',
     cancelCheck: '確認を中止',
@@ -822,6 +855,38 @@ const en: Dict = {
     },
     account: 'Account name',
     accountHint: 'e.g. bitflyer, coincheck, wallet',
+    earlierSelected: 'Earlier CSV selected for comparison',
+    compareEarlier: 'Compare with an earlier CSV',
+    earlierFile: 'Earlier CSV for comparison only',
+    earlierHint:
+      'Choose an export from the same account in the same format. Only the current file can be uploaded. Select Check CSV before upload to compare on this device.',
+    removeEarlier: 'Remove earlier CSV',
+    comparisonTitle: 'Transaction IDs across both files',
+    comparisonHint:
+      'Only the first candidate for each ID is compared. Separate fee IDs count separately. An edited row with a generated ID may appear once on each side. This comparison does not check the ledger.',
+    comparisonStatus: {
+      unchanged: 'Same details',
+      changed: 'Changed details',
+      current_only: 'Current file only',
+      earlier_only: 'Earlier file only',
+    },
+    earlierIssues: (warnings: number, repeats: number, skipped: number) =>
+      'Earlier file · Warnings ' +
+      warnings +
+      ' · Repeated IDs ' +
+      repeats +
+      ' · Skipped rows ' +
+      skipped,
+    comparisonExamples: 'Changed details (up to five pairs)',
+    comparisonPair: (current: number | null, earlier: number | null) =>
+      'Current line ' + (current ?? 'unknown') + ' · Earlier line ' + (earlier ?? 'unknown'),
+    comparisonDownload: 'Download CSV comparison',
+    earlierErrors: {
+      empty: 'Comparison unavailable. The earlier CSV is empty.',
+      tooLarge: 'Comparison unavailable. The earlier CSV exceeds 4 MB.',
+      format: 'Comparison unavailable. Choose an earlier CSV in the same format.',
+      unreadable: 'Comparison unavailable. Check the earlier CSV for formatting errors.',
+    },
     checkFile: 'Check CSV before upload',
     checking: 'Checking this CSV on your device…',
     cancelCheck: 'Cancel check',

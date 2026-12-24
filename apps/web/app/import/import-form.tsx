@@ -36,6 +36,8 @@ export function ImportForm({
   const tr = t(lang).importPage;
   const [revision, setRevision] = useState(0);
   const guide = useRef<HTMLDetailsElement>(null);
+  const earlier = useRef<HTMLInputElement>(null);
+  const [hasEarlier, setHasEarlier] = useState(false);
   const clearPreview = () => setRevision((n) => n + 1);
   const [state, action] = useActionState<ImportState, FormData>(importFile, { status: 'idle' });
   const retry = state.status === 'error' ? state : undefined;
@@ -47,7 +49,10 @@ export function ImportForm({
         className="stack"
         onChange={clearPreview}
         onSubmit={clearPreview}
-        onReset={clearPreview}
+        onReset={() => {
+          setHasEarlier(false);
+          clearPreview();
+        }}
       >
         <label>
           {tr.file}
@@ -86,7 +91,38 @@ export function ImportForm({
             ))}
           </select>
         </label>
+        <details className="explain import-guide">
+          <summary>{hasEarlier ? tr.earlierSelected : tr.compareEarlier}</summary>
+          <p className="small">{tr.earlierHint}</p>
+          <label>
+            {tr.earlierFile}
+            {/* Deliberately unnamed. Only the local preview worker receives this file. */}
+            <input
+              ref={earlier}
+              type="file"
+              accept=".csv,text/csv"
+              onChange={(event) => setHasEarlier(!!event.currentTarget.files?.length)}
+            />
+          </label>
+          {hasEarlier && (
+            <button
+              className="secondary"
+              type="button"
+              onClick={() => {
+                if (earlier.current) {
+                  earlier.current.value = '';
+                  earlier.current.focus();
+                }
+                setHasEarlier(false);
+                clearPreview();
+              }}
+            >
+              {tr.removeEarlier}
+            </button>
+          )}
+        </details>
         <PreviewCheck
+          getEarlierFile={() => earlier.current?.files?.[0]}
           key={revision}
           history={history}
           lang={lang}

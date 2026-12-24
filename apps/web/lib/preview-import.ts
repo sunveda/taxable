@@ -55,6 +55,7 @@ async function compareFile(
 }
 
 export interface PreviewInput {
+  earlierFile?: File;
   history?: readonly PreviousFile[] | null;
   file: File | null;
   account: string;
@@ -345,6 +346,76 @@ export function locateImportIssues(
   };
 }
 
+type ComparisonStatus = 'unchanged' | 'changed' | 'current_only' | 'earlier_only';
+
+async function compareExports(
+  current: ReturnType<typeof importCsv>,
+  file: File,
+  accountId: string,
+  importerId: string,
+) {
+  if (!file.size) return { error: 'empty' } as const;
+  if (file.size > maxImportBytes) return { error: 'tooLarge' } as const;
+  try {
+    const { text } = decodeText(new Uint8Array(await file.arrayBuffer()));
+    const earlier = importCsv(text, { accountId, ...(importerId ? { importerId } : {}) });
+    if (earlier.importer.id !== current.importer.id) return { error: 'format' } as const;
+
+    // Match the importer's first-candidate rule independently in each file.
+    const remaining = new Map<string, Candidate>();
+    for (const event of earlier.events) {
+      if (!remaining.has(event.id)) remaining.set(event.id, event);
+    }
+    const earlierRepeats = earlier.events.length - remaining.size;
+    const seen = new Set<string>();
+    const counts = { unchanged: 0, changed: 0, current_only: 0, earlier_only: 0 };
+    const rows = ['comparison,current_line,earlier_line,changed_fields'];
+    const examples: {
+      current: number | null;
+      earlier: number | null;
+      fields: DifferenceField[];
+    }[] = [];
+    function record(
+      status: ComparisonStatus,
+      after?: Candidate,
+      before?: Candidate,
+      fields: DifferenceField[] = [],
+    ) {
+      counts[status]++;
+      const currentLine = startLine(after?.sourceRef);
+      const earlierLine = startLine(before?.sourceRef);
+      if (status === 'changed' && examples.length < 5) {
+        examples.push({ current: currentLine, earlier: earlierLine, fields });
+      }
+      rows.push([status, currentLine, earlierLine, fields.join('|')].join(','));
+    }
+    for (const event of current.events) {
+      if (seen.has(event.id)) continue;
+      seen.add(event.id);
+      const previous = remaining.get(event.id);
+      if (!previous) record('current_only', event);
+      else {
+        remaining.delete(event.id);
+        const fields = [...changedFields(previous, event)];
+        record(fields.length ? 'changed' : 'unchanged', event, previous, fields);
+      }
+    }
+    for (const event of remaining.values()) record('earlier_only', undefined, event);
+    return {
+      counts,
+      examples,
+      earlierRepeats,
+      earlierWarnings: earlier.warnings.length,
+      earlierSkipped: earlier.stats.skipped,
+      file: new Blob([rows.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' }),
+    };
+  } catch (error) {
+    if (error instanceof UnknownFormatError || error instanceof AmbiguousFormatError)
+      return { error: 'format' } as const;
+    return { error: 'unreadable' } as const;
+  }
+}
+
 export type CsvPreview =
   | {
       ok: false;
@@ -364,6 +435,7 @@ export type CsvPreview =
   | ({
       ok: true;
       fileMatches?: FileMatches | null;
+      comparison?: Awaited<ReturnType<typeof compareExports>>;
       name: string;
       verified: boolean;
       encoding: string;
@@ -374,6 +446,7 @@ export type CsvPreview =
 // Keep the visible summary bounded and prepare the optional file in the worker.
 export async function previewImport({
   file,
+  earlierFile,
   account,
   importerId,
   history,
@@ -392,6 +465,9 @@ export async function previewImport({
     });
     return {
       ok: true,
+      ...(earlierFile && {
+        comparison: await compareExports(parsed, earlierFile, accountId, importerId),
+      }),
       ...(history !== undefined && {
         fileMatches: await compareFile(bytes, history, accountId, parsed.importer.id),
       }),

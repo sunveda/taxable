@@ -44,6 +44,14 @@ The preview reports incomplete history when an earlier receipt lacks a usable ch
 
 The authenticated imports endpoint returns original byte checksums only with `includeChecksums=true`. These values stay out of the history download, ledger archive and warning files. The public demo does not request them.
 
+### Compare overlapping CSV exports
+
+On the writable import page, choose the current file, its account and format. Expand **Compare with an earlier CSV** and choose an earlier export from the same account. Select **Check CSV before upload**. Each file has a 4 MB limit. The browser uses the same account and format setting for both files. With automatic detection, both files must resolve to the same importer. The earlier file stays on the device and is excluded from the upload form data. Remove it to return to a single-file check.
+
+The comparison uses the first accepted transaction for each ID in each file. It counts unchanged IDs, IDs with changed transaction details, and IDs found in only one file. Source line changes alone do not change transaction details. Withdrawal fees with their own IDs count separately. A changed generated ID can appear as two one-sided entries. Review warnings and repeated IDs separately. The comparison is between files only and cannot establish which transactions are currently saved.
+
+The page shows up to five changed pairs. **Download CSV comparison** saves all compared IDs as rows in current-file processing order, followed by earlier-only rows. The columns are `comparison`, `current_line`, `earlier_line` and `changed_fields`. The file contains only fixed labels and line numbers. A grouped transaction uses the first referenced line. A blank position means the transaction is absent from that file or its location is unavailable. The comparison never removes, corrects or submits rows.
+
 ### Downloading import history
 
 The upload receipt shows how many source rows the importer parsed and how many ledger transactions it inserted or updated. A conflicting ID can reduce the saved count. A withdrawal with a separate fee can create two transactions from one row. Past imports shows both counts. Receipts from before saved counts were collected show “Not recorded” for ledger writes.

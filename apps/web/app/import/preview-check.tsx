@@ -21,11 +21,13 @@ export type PreviewHistory =
   | null;
 
 export function PreviewCheck({
+  getEarlierFile,
   lang,
   onUnrecognized,
   history,
 }: {
   lang: Lang;
+  getEarlierFile: () => File | undefined;
   onUnrecognized: () => void;
   history: PreviewHistory;
 }) {
@@ -45,7 +47,9 @@ export function PreviewCheck({
   function check(form: HTMLFormElement) {
     const data = new FormData(form);
     const file = data.get('file');
+    const earlierFile = getEarlierFile();
     const input: PreviewInput = {
+      ...(earlierFile && { earlierFile }),
       file: file instanceof File ? file : null,
       history:
         history?.map(({ accountName, importerId, sha256 }) => ({
@@ -198,8 +202,58 @@ export function PreviewResult({
         <span className="badge">{tr.skipped(result.stats.skipped)}</span>
         <span className="badge">{tr.previewEvents(result.events)}</span>
       </p>
+      {result.comparison && <ExportComparison comparison={result.comparison} lang={lang} />}
       <IssueDetails result={result} lang={lang} />
       <p className="small">{tr.checkLimit}</p>
+    </section>
+  );
+}
+
+function ExportComparison({
+  comparison,
+  lang,
+}: {
+  comparison: NonNullable<Extract<CsvPreview, { ok: true }>['comparison']>;
+  lang: Lang;
+}) {
+  const tr = t(lang).importPage;
+  if ('error' in comparison)
+    return <p className="notice error">{tr.earlierErrors[comparison.error]}</p>;
+  const { counts, examples, earlierWarnings, earlierRepeats, earlierSkipped } = comparison;
+  return (
+    <section className="notice">
+      <h3>{tr.comparisonTitle}</h3>
+      <p className="small">{tr.comparisonHint}</p>
+      <p className="row">
+        {(['current_only', 'changed', 'unchanged', 'earlier_only'] as const).map((status) => (
+          <span
+            className={status === 'changed' && counts.changed ? 'badge warn' : 'badge'}
+            key={status}
+          >
+            {tr.comparisonStatus[status]} ({counts[status]})
+          </span>
+        ))}
+      </p>
+      <p>{tr.earlierIssues(earlierWarnings, earlierRepeats, earlierSkipped)}</p>
+      {examples.length > 0 && (
+        <>
+          <strong>{tr.comparisonExamples}</strong>
+          <ul>
+            {examples.map(({ current, earlier, fields }, index) => (
+              <li key={index}>
+                {tr.comparisonPair(current, earlier)} ·{' '}
+                {fields.map((field) => tr.differenceNames[field]).join(', ')}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <IssueDownload
+        lang={lang}
+        file={comparison.file}
+        filename="svdt-csv-comparison.csv"
+        label={tr.comparisonDownload}
+      />
     </section>
   );
 }
