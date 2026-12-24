@@ -752,6 +752,7 @@ export function createApp(database: Database) {
         cursor,
         eventId,
         includeSourceRows,
+        importId,
         includeTotal,
         throughYear,
         timeZone,
@@ -770,6 +771,7 @@ export function createApp(database: Database) {
       if (cursor && !after) return c.json(errorBody('invalid_request', 'Bad cursor'), 400);
       const { tenantId } = c.var.caller;
       const filters = {
+        ...(importId && { importId: importId.toLowerCase() }),
         ...(account && { account }),
         ...(wallet && { wallet }),
         ...(asset && { asset }),
@@ -801,6 +803,7 @@ export function createApp(database: Database) {
         { isolationLevel: 'repeatable read', accessMode: 'read only' },
       );
       if (!result) return c.json(noUser, 404);
+      if (importId) c.header('X-Svdt-Import-Filter', 'applied');
       if (wallet) c.header('X-Svdt-Wallet-Filter', 'applied');
       if (asset) c.header('X-Svdt-Asset-Filter', 'applied');
       if (throughYear) c.header('X-Svdt-Through-Year-Filter', 'applied');
@@ -888,6 +891,7 @@ export function createApp(database: Database) {
   app.openapi(ledgerExportRoute, async (c) => {
     c.header('Cache-Control', 'private, no-store');
     if (
+      c.req.query('importId') !== undefined ||
       c.req.query('account') !== undefined ||
       c.req.query('kind') !== undefined ||
       c.req.query('wallet') !== undefined ||
@@ -911,9 +915,11 @@ export function createApp(database: Database) {
 
   app.openapi(selectionExportRoute, async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    const { format, account, wallet, asset, kind, throughYear, timeZone } = c.req.valid('query');
+    const { format, importId, account, wallet, asset, kind, throughYear, timeZone } =
+      c.req.valid('query');
     const { userId } = c.req.valid('param');
     const body = await exportLedger(database, c.var.caller.tenantId, userId, format, {
+      ...(importId && { importId: importId.toLowerCase() }),
       ...(account && { account }),
       ...(wallet && { wallet }),
       ...(asset && { asset }),
@@ -921,6 +927,7 @@ export function createApp(database: Database) {
       ...(kind && { kind }),
     });
     if (body === null) return c.json(noUser, 404);
+    if (importId) c.header('X-Svdt-Import-Filter', 'applied');
     if (wallet) c.header('X-Svdt-Wallet-Filter', 'applied');
     if (asset) c.header('X-Svdt-Asset-Filter', 'applied');
     if (throughYear) c.header('X-Svdt-Through-Year-Filter', 'applied');

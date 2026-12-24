@@ -171,3 +171,25 @@ it('withholds downloads when the API ignores the reporting period', async () => 
   expect(html).toContain('does not yet support a year-end cutoff');
   expect(html).not.toContain('/transactions/export');
 });
+
+it('keeps the receipt in the filter form, page links and both downloads', async () => {
+  const importId = '6b81c2e4-58a8-4b82-8ec9-006660ed90d5';
+  const render = () => Transactions({ searchParams: Promise.resolve({ importId, wallet: 'hot' }) });
+  listEvents.mockResolvedValueOnce({ data: [], total: 3, nextCursor: 'after' });
+  const html = renderToStaticMarkup(await render());
+  expect(listEvents).toHaveBeenLastCalledWith(
+    'owner',
+    expect.objectContaining({ importId, wallet: 'hot', includeTotal: true }),
+  );
+  expect(html).toContain('name="importId" value="' + importId + '"');
+  const filter = 'importId=' + importId + '&amp;wallet=hot';
+  for (const format of ['json', 'csv'])
+    expect(html).toContain('format=' + format + '&amp;' + filter);
+  expect(html).toContain(filter + '&amp;cursor=after');
+  expect(html).toContain(filter + '&amp;throughYear=2025');
+  expect(html).toContain('Later uploads may have replaced some rows.');
+  listEvents.mockRejectedValueOnce(new ApiError(502, 'unsupported_filter', 'older server'));
+  const unsupported = renderToStaticMarkup(await render());
+  expect(unsupported).toContain('cannot yet filter transactions by import');
+  expect(unsupported).not.toContain('/transactions/export');
+});

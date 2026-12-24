@@ -159,6 +159,9 @@ export const LedgerSummarySchema = z
   .openapi('LedgerSummary');
 
 const eventFields = z.object({
+  importId: z.uuid().optional().openapi({
+    description: 'Only active transactions currently attributed to this import receipt.',
+  }),
   throughYear: z.string().optional().openapi({
     description:
       'Include this reporting year and all earlier years (2009 to 2100). Requires timeZone.',
@@ -214,6 +217,7 @@ export const EventsQuery = eventFields.refine(
   'Supply a valid throughYear and timeZone together.',
 );
 export const LedgerSelectionFields = eventFields.pick({
+  importId: true,
   account: true,
   wallet: true,
   asset: true,

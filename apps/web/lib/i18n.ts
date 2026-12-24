@@ -272,6 +272,7 @@ const ja = {
     clearFilters: '絞り込みを解除',
     historyDate: '取り込み日時',
     historyRows: '読み取り済み行数',
+    importTransactions: 'この取り込みの現在の取引を見る',
     historySaved: '台帳に保存した取引数',
     writeCountUnknown: '記録なし',
     historyWarnings: '警告件数',
@@ -308,6 +309,10 @@ const ja = {
     throughYear: (year: string, zone: string) => `${year}年12月31日まで（${zone}）`,
     showAllYears: '全期間を表示',
     yearUnavailable: 'このサーバーでは、年末までの絞り込みはまだ利用できません。',
+    currentImport: '取り込みID',
+    importChanges:
+      '現在この取り込みに紐づく取引のみを表示します。再取り込みで置き換えられた取引は含まれません。',
+    importUnavailable: 'このサーバーでは、取り込み別の絞り込みはまだ利用できません。',
     assetUnavailable: 'このサーバーでは、資産別の絞り込みはまだ利用できません。',
     assetHistory: (id: string, wallet?: string) =>
       wallet ? `「${wallet}」の${id}の取引を確認` : `${id}の取引を確認`,
@@ -908,6 +913,7 @@ const en: Dict = {
     clearFilters: 'Clear filters',
     historyDate: 'Imported on',
     historyRows: 'Source rows parsed',
+    importTransactions: 'View current transactions from this import',
     historySaved: 'Ledger transactions saved',
     writeCountUnknown: 'Not recorded',
     historyWarnings: 'Warnings',
@@ -946,6 +952,10 @@ const en: Dict = {
     throughYear: (year: string, zone: string) => `Through December 31, ${year} (${zone})`,
     showAllYears: 'Show all years',
     yearUnavailable: 'This server does not yet support a year-end cutoff.',
+    currentImport: 'Import ID',
+    importChanges:
+      'Only transactions still linked to this import are shown. Later uploads may have replaced some rows.',
+    importUnavailable: 'This server cannot yet filter transactions by import.',
     assetUnavailable: 'This server does not yet support filtering by asset.',
     assetHistory: (id: string, wallet?: string) =>
       wallet ? `Review ${id} transactions in ${wallet}` : `Review ${id} transactions`,

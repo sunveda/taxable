@@ -405,12 +405,25 @@ export const demoBackend: Backend = {
 
   async listEvents(
     userId,
-    { limit, cursor, eventId, account, wallet, asset, kind, throughYear, timeZone, includeTotal },
+    {
+      limit,
+      cursor,
+      eventId,
+      importId,
+      account,
+      wallet,
+      asset,
+      kind,
+      throughYear,
+      timeZone,
+      includeTotal,
+    },
   ) {
     if (!validLedgerPeriod({ throughYear, timeZone })) throw new Error('Invalid ledger cutoff');
     const s = store(userId);
     const match = eventId ? s.events.get(eventId) : undefined;
     const filters = {
+      ...(importId && { importId }),
       ...(account && { account }),
       ...(wallet && { wallet }),
       ...(asset && { asset }),

@@ -181,6 +181,14 @@ export function ImportHistory({
                       {receipt.accountName}
                     </Link>
                     <div className="small muted">{receipt.filename ?? '—'}</div>
+                    <Link
+                      className="small"
+                      href={{ pathname: '/transactions', query: { importId: receipt.id } }}
+                      prefetch={false}
+                      aria-label={tr.importTransactions + ' · ' + receipt.id}
+                    >
+                      {tr.importTransactions}
+                    </Link>
                     <details className="small">
                       <summary>{tr.historyId}</summary>
                       <code>{receipt.id}</code>

@@ -8,6 +8,7 @@ import { ApiError, type AssetAmount, type EventRow } from '../../lib/api-types';
 import { getBackend } from '../../lib/backend';
 import { asset, dateTime, qty } from '../../lib/format';
 import { t, type Lang } from '../../lib/i18n';
+import { validReceiptId } from '../../lib/receipt-id';
 import { getSession } from '../../lib/session';
 
 export const metadata: Metadata = { title: 'Transactions' };
@@ -23,6 +24,13 @@ export default async function Transactions({
   const tr = t(session.lang).tx;
   const params = await searchParams;
   const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
+  const backend = getBackend();
+  if (
+    Array.isArray(params.importId) ||
+    (params.importId !== undefined && !validReceiptId(params.importId, backend.mode === 'demo'))
+  )
+    notFound();
+  const importId = params.importId?.toLowerCase();
   const eventId = first(params.eventId);
   const cursor = first(params.cursor);
   const account = first(params.account);
@@ -41,17 +49,18 @@ export default async function Transactions({
   )
     notFound();
   const baseFilters = {
+    ...(importId && { importId }),
     ...(account && { account }),
     ...(wallet && { wallet }),
     ...(assetId && { asset: assetId }),
     ...(kind && { kind }),
   };
   const filters = { ...baseFilters, ...(throughYear && timeZone && { throughYear, timeZone }) };
-  const filtered = !!(account || wallet || assetId || kind || throughYear);
+  const filtered = !!(importId || account || wallet || assetId || kind || throughYear);
   const downloadUrl = (format: 'json' | 'csv') =>
     '/transactions/export?' + new URLSearchParams({ format, ...filters });
   const listQuery = { ...filters, ...(cursor && { cursor }) };
-  const page = await getBackend()
+  const page = await backend
     .listEvents(session.userId, {
       limit: PAGE,
       includeTotal: filtered && !eventId,
@@ -60,7 +69,7 @@ export default async function Transactions({
     })
     .catch((error: unknown) => {
       if (
-        (assetId || throughYear) &&
+        (importId || assetId || throughYear) &&
         error instanceof ApiError &&
         error.code === 'unsupported_filter'
       )
@@ -81,7 +90,9 @@ export default async function Transactions({
     return (
       <>
         <h1>{tr.title}</h1>
-        <p className="notice warn">{throughYear ? tr.yearUnavailable : tr.assetUnavailable}</p>
+        <p className="notice warn">
+          {importId ? tr.importUnavailable : throughYear ? tr.yearUnavailable : tr.assetUnavailable}
+        </p>
         <Link href="/transactions">{tr.clearFilters}</Link>
       </>
     );
@@ -117,6 +128,7 @@ export default async function Transactions({
           method="get"
           className="card row"
         >
+          {importId && <input type="hidden" name="importId" value={importId} />}
           {throughYear && (
             <>
               <input type="hidden" name="throughYear" value={throughYear} />
@@ -157,6 +169,11 @@ export default async function Transactions({
           </button>
           {filtered && <Link href="/transactions">{tr.clearFilters}</Link>}
         </form>
+      )}
+      {importId && (
+        <p className="notice" style={{ overflowWrap: 'anywhere' }}>
+          {tr.currentImport} <code>{importId}</code> {tr.importChanges}
+        </p>
       )}
       <div className="row small">
         {throughYear && <span>{tr.throughYear(throughYear, tz)}</span>}

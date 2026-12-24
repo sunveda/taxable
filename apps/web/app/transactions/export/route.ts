@@ -1,11 +1,13 @@
 import { validLedgerPeriod, ledgerEventKinds } from '@svdt/domain';
 import { ApiError } from '../../../lib/api-types';
 import { getBackend } from '../../../lib/backend';
+import { validReceiptId } from '../../../lib/receipt-id';
 import { getSession } from '../../../lib/session';
 
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const format = params.get('format') ?? 'json';
+  const importId = params.get('importId')?.toLowerCase();
   const account = params.get('account');
   const wallet = params.get('wallet');
   const asset = params.get('asset')?.trim();
@@ -14,12 +16,14 @@ export async function GET(request: Request) {
   const selectedKind = params.get('kind');
   const kind = ledgerEventKinds.find((value) => value === selectedKind);
   const filters =
+    params.has('importId') ||
     params.has('kind') ||
     params.has('account') ||
     params.has('wallet') ||
     params.has('asset') ||
     params.has('throughYear')
       ? {
+          ...(importId && { importId }),
           ...(account && { account }),
           ...(wallet && { wallet }),
           ...(asset && { asset }),
@@ -30,6 +34,7 @@ export async function GET(request: Request) {
   const headers = { 'Cache-Control': 'private, no-store' };
   if (format !== 'json' && format !== 'csv') return new Response(null, { status: 400, headers });
   if (
+    params.getAll('importId').length > 1 ||
     (params.has('kind') && !kind) ||
     (params.has('account') && !account) ||
     (params.has('wallet') && !wallet) ||
@@ -46,6 +51,8 @@ export async function GET(request: Request) {
   const session = await getSession();
   try {
     const backend = getBackend();
+    if (importId !== undefined && !validReceiptId(importId, backend.mode === 'demo'))
+      return new Response(null, { status: 400, headers });
     const file = await backend.exportLedger(session.userId, format, filters);
     return new Response(file.body, {
       headers: {
