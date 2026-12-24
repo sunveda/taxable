@@ -7,6 +7,7 @@ import {
   type MappingInput,
   type MappingResult,
 } from '../../lib/csv-mapper';
+import { suggestColumns } from '../../lib/csv-column-suggestions';
 import { t, type Lang } from '../../lib/i18n';
 import { downloadFile } from '../../lib/download-json';
 
@@ -14,6 +15,12 @@ import { IssueDetails, IssueDownload } from './preview-check';
 
 const copy = {
   en: {
+    suggest: (n: number) => 'Review suggested columns (' + n + ')',
+    explain:
+      'These matches use headings only. Verify the direction, units and ID before using them. Existing choices stay as they are.',
+    apply: 'Apply suggested columns',
+    applied: 'Suggestions applied. Review each choice before checking the rows.',
+    undo: 'Undo suggested columns',
     progress: (mapped: number, omitted: number, pending: number) =>
       'Mapped ' + mapped + ' · Left out ' + omitted + ' · Unassigned ' + pending,
     missing: 'Required fields still missing',
@@ -64,6 +71,12 @@ const copy = {
     failed: 'Could not finish the local check or download. Try again.',
   },
   ja: {
+    suggest: (n: number) => '列の対応候補を確認（' + n + '件）',
+    explain:
+      '見出しだけを使って候補を選びました。送付と受取の方向、単位、IDをご確認ください。選択済みの列は変更しません。',
+    apply: '列の対応候補を適用',
+    applied: '候補を適用しました。行の確認に進む前に各列の対応をご確認ください。',
+    undo: '候補の適用を取り消す',
     progress: (mapped: number, omitted: number, pending: number) =>
       '対応済み ' + mapped + '列・除外 ' + omitted + '列・未設定 ' + pending + '列',
     missing: '未設定の必須項目',
@@ -136,6 +149,8 @@ function Mapper({ lang, close }: { lang: Lang; close: () => void }) {
   const [columns, setColumns] = useState<Extract<MappingResult, { kind: 'columns' }>>();
   const [result, setResult] = useState<Exclude<MappingResult, { kind: 'columns' }>>();
   const progress = columns && mappingProgress(columns.choices);
+  const suggestions = columns ? suggestColumns(columns.headings, columns.choices) : [];
+  const [beforeSuggestions, setBeforeSuggestions] = useState<string[]>();
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   useEffect(
@@ -145,7 +160,17 @@ function Mapper({ lang, close }: { lang: Lang; close: () => void }) {
     },
     [],
   );
+  function changeChoices(choices: string[], previous?: string[]) {
+    if (!columns) return;
+    setColumns({ ...columns, choices });
+    setBeforeSuggestions(previous);
+    setResult(undefined);
+    setFailed(false);
+    setLoaded(false);
+  }
+
   function run(input: MappingInput) {
+    if (input.action !== 'convert') setBeforeSuggestions(undefined);
     worker.current?.terminate();
     setResult(undefined);
     setFailed(false);
@@ -199,6 +224,7 @@ function Mapper({ lang, close }: { lang: Lang; close: () => void }) {
           onChange={(e) => {
             const file = e.target.files?.[0];
             setColumns(undefined);
+            setBeforeSuggestions(undefined);
             setResult(undefined);
             setLoaded(false);
             setFailed(false);
@@ -228,6 +254,44 @@ function Mapper({ lang, close }: { lang: Lang; close: () => void }) {
           {loaded && <p role="status">{tr.loaded}</p>}
           <p className="small">{tr.instructions}</p>
           <p className="small">{imp.templateId}</p>
+          {suggestions.length > 0 && (
+            <details className="explain">
+              <summary>{tr.suggest(suggestions.length)}</summary>
+              <p className="small">{tr.explain}</p>
+              <ul>
+                {suggestions.map(({ index, target }) => (
+                  <li key={index}>
+                    <bdi>{columns.headings[index]}</bdi> → <code>{target}</code>
+                  </li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={() => {
+                  const next = columns.choices.slice();
+                  for (const { index, target } of suggestions) next[index] = target;
+                  changeChoices(next, columns.choices);
+                }}
+              >
+                {tr.apply}
+              </button>
+            </details>
+          )}
+          {beforeSuggestions && (
+            <>
+              <p role="status">{tr.applied}</p>
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={() => changeChoices(beforeSuggestions)}
+              >
+                {tr.undo}
+              </button>
+            </>
+          )}
           <div className="mapping-grid" ref={grid}>
             {columns.headings.map((heading, i) => (
               <label key={i}>
@@ -238,10 +302,7 @@ function Mapper({ lang, close }: { lang: Lang; close: () => void }) {
                   onChange={(e) => {
                     const choices = columns.choices.slice();
                     choices[i] = e.target.value;
-                    setColumns({ ...columns, choices });
-                    setResult(undefined);
-                    setFailed(false);
-                    setLoaded(false);
+                    changeChoices(choices);
                   }}
                 >
                   <option value="">{tr.none}</option>
