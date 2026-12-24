@@ -6,7 +6,14 @@ import type { CsvPreview, PreviewInput, PreviousFile } from '../../lib/preview-i
 import { t, type Lang } from '../../lib/i18n';
 import { downloadFile } from '../../lib/download-json';
 
-export type PreviewHistory = readonly (PreviousFile & { id: string })[] | null;
+export type PreviewHistory =
+  | readonly (PreviousFile & {
+      id: string;
+      displayDate: string;
+      warningCount: number;
+      upserted?: number;
+    })[]
+  | null;
 
 export function PreviewCheck({
   lang,
@@ -17,7 +24,7 @@ export function PreviewCheck({
   onUnrecognized: () => void;
   history: PreviewHistory;
 }) {
-  const [latestReceipt, setLatestReceipt] = useState<string>();
+  const [snapshot, setSnapshot] = useState<PreviewHistory>(null);
   const tr = t(lang).importPage;
   const [result, setResult] = useState<CsvPreview | 'checking'>();
   const active = useRef<Worker | null>(null);
@@ -35,7 +42,12 @@ export function PreviewCheck({
     const file = data.get('file');
     const input: PreviewInput = {
       file: file instanceof File ? file : null,
-      history: history?.map(({ id: _id, ...previous }) => previous) ?? null,
+      history:
+        history?.map(({ accountName, importerId, sha256 }) => ({
+          accountName,
+          importerId,
+          ...(sha256 && { sha256 }),
+        })) ?? null,
       account: String(data.get('account') ?? ''),
       importerId: String(data.get('importerId') ?? ''),
     };
@@ -49,8 +61,8 @@ export function PreviewCheck({
         if (active.current !== worker) return;
         worker.terminate();
         active.current = null;
-        const index = response.ok ? response.fileMatches?.newestIndex : null;
-        setLatestReceipt(index != null ? history?.[index]?.id : undefined);
+        // Resolve positions against the exact list checked, even after a page refresh.
+        setSnapshot(history);
         setResult(response);
         if (!response.ok && response.error === 'unknownFormat' && !response.selected)
           onUnrecognized();
@@ -76,6 +88,7 @@ export function PreviewCheck({
             if (result) {
               active.current?.terminate();
               active.current = null;
+              setSnapshot(null);
               setResult(undefined);
             } else if (currentTarget.form) check(currentTarget.form);
           }}
@@ -88,7 +101,7 @@ export function PreviewCheck({
         {result === 'checking' ? (
           tr.checking
         ) : result ? (
-          <PreviewResult result={result} lang={lang} latestReceipt={latestReceipt} />
+          <PreviewResult result={result} lang={lang} snapshot={snapshot} />
         ) : null}
       </div>
     </>
@@ -98,11 +111,11 @@ export function PreviewCheck({
 export function PreviewResult({
   result,
   lang,
-  latestReceipt,
+  snapshot,
 }: {
   result: CsvPreview;
   lang: Lang;
-  latestReceipt?: string | undefined;
+  snapshot?: PreviewHistory;
 }) {
   const tr = t(lang).importPage;
   if (!result.ok)
@@ -116,6 +129,8 @@ export function PreviewResult({
       </p>
     );
   const matches = result.fileMatches;
+  const newest = matches?.same[0];
+  const latestReceipt = newest !== undefined ? snapshot?.[newest]?.id : undefined;
   return (
     <section className="card">
       <h2>{tr.checkTitle}</h2>
@@ -125,14 +140,16 @@ export function PreviewResult({
         matches && (
           <div
             className={
-              matches.same || matches.other || matches.unchecked ? 'notice warn' : 'muted small'
+              matches.same.length || matches.other.length || matches.unchecked
+                ? 'notice warn'
+                : 'muted small'
             }
           >
-            {matches.same || matches.other ? (
+            {matches.same.length || matches.other.length ? (
               <>
-                <strong>{tr.previousFile(matches.same, matches.other)}</strong>
+                <strong>{tr.previousFile(matches.same.length, matches.other.length)}</strong>
                 <p>{tr.reimportNote}</p>
-                {matches.same > 0 && latestReceipt && (
+                {latestReceipt && (
                   <Link
                     prefetch={false}
                     target="_blank"
@@ -141,6 +158,22 @@ export function PreviewResult({
                   >
                     {tr.previousFileLink}
                   </Link>
+                )}
+                {snapshot && (
+                  <>
+                    <ReceiptMatches
+                      title={tr.sameReceipts}
+                      indices={matches.same}
+                      snapshot={snapshot}
+                      lang={lang}
+                    />
+                    <ReceiptMatches
+                      title={tr.otherReceipts}
+                      indices={matches.other}
+                      snapshot={snapshot}
+                      lang={lang}
+                    />
+                  </>
                 )}
               </>
             ) : (
@@ -245,6 +278,89 @@ export function PreviewResult({
       )}
       <p className="small">{tr.checkLimit}</p>
     </section>
+  );
+}
+
+function ReceiptMatches({
+  title,
+  indices,
+  snapshot,
+  lang,
+}: {
+  title: string;
+  indices: readonly number[];
+  snapshot: NonNullable<PreviewHistory>;
+  lang: Lang;
+}) {
+  const [start, setStart] = useState(0);
+  const tr = t(lang).importPage;
+  const size = 5;
+  if (!indices.length) return null;
+  const page = indices.slice(start, start + size);
+  return (
+    <details className="explain import-guide" style={{ overflowWrap: 'anywhere' }}>
+      <summary>
+        {title} ({indices.length})
+      </summary>
+      <p className="small">{tr.receiptNote}</p>
+      {indices.length > size && (
+        <nav className="row" aria-label={title}>
+          <button
+            type="button"
+            className="secondary"
+            disabled={start === 0}
+            onClick={() => setStart(start - size)}
+          >
+            {tr.previousPage}
+          </button>
+          <span>
+            {start + 1}–{start + page.length} / {indices.length}
+          </span>
+          <button
+            type="button"
+            className="secondary"
+            disabled={start + size >= indices.length}
+            onClick={() => setStart(start + size)}
+          >
+            {tr.nextPage}
+          </button>
+        </nav>
+      )}
+      <ol start={start + 1}>
+        {page.map((index) => {
+          const row = snapshot[index];
+          if (!row) return null;
+          return (
+            <li key={row.id}>
+              <bdi>{row.accountName}</bdi> · {row.displayDate} · <code>{row.importerId}</code>
+              <div className="small">
+                {tr.historySaved} · {row.upserted ?? tr.writeCountUnknown} ·{' '}
+                {row.warningCount ? (
+                  <a
+                    href={'/import/warnings/' + encodeURIComponent(row.id)}
+                    target="_blank"
+                    rel="noopener"
+                  >
+                    {tr.savedWarnings(row.warningCount)}
+                  </a>
+                ) : (
+                  <>{tr.historyWarnings} · 0</>
+                )}
+              </div>
+              <Link
+                prefetch={false}
+                target="_blank"
+                rel="noopener"
+                href={{ pathname: '/transactions', query: { importId: row.id } }}
+                aria-label={tr.importTransactions + ' · ' + row.id}
+              >
+                {tr.importTransactions}
+              </Link>
+            </li>
+          );
+        })}
+      </ol>
+    </details>
   );
 }
 

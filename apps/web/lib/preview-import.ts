@@ -19,14 +19,13 @@ export interface PreviousFile {
 }
 
 interface FileMatches {
-  same: number;
-  other: number;
+  same: number[];
+  other: number[];
   unchecked: number;
-  newestIndex: number | null;
 }
 
 // Compare original bytes, before decoding. Never send the new file or its digest
-// outside the worker. The page resolves the index against the same snapshot.
+// outside the worker. The page resolves matching indices against the same snapshot.
 async function compareFile(
   bytes: ArrayBuffer,
   history: readonly PreviousFile[] | null,
@@ -34,7 +33,7 @@ async function compareFile(
   format: string,
 ): Promise<FileMatches | null> {
   if (!history) return null;
-  const result: FileMatches = { same: 0, other: 0, unchecked: 0, newestIndex: null };
+  const result: FileMatches = { same: [], other: [], unchecked: 0 };
   if (!history.length) return result;
   try {
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
@@ -44,9 +43,8 @@ async function compareFile(
         result.unchecked++;
       } else if (row.sha256 === sha256) {
         if (row.accountName === account && row.importerId === format) {
-          result.same++;
-          result.newestIndex ??= index;
-        } else result.other++;
+          result.same.push(index);
+        } else result.other.push(index);
       }
     }
     return result;

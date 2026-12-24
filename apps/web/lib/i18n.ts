@@ -168,6 +168,9 @@ const ja = {
     reimportNote:
       '以前の取り込みで保存された取引を確認してください。再取り込みで取引が上書きされることがあります。',
     previousFileLink: '同じ口座・形式で一致した最新の取り込みの現在の取引を見る（新しいタブ）',
+    sameReceipts: '同じ口座・形式の取り込み',
+    otherReceipts: '別の口座または形式の取り込み',
+    receiptNote: '件数は取り込み時点のものです。リンクは新しいタブで開きます。',
     noFileMatch:
       '読み込んだ履歴にバイト単位で一致するファイルはありません。取引が重複する場合はあります。',
     uncheckedFiles: (count: number) => '照合できなかった履歴が' + count + '件あります。',
@@ -816,6 +819,9 @@ const en: Dict = {
       'Check which transactions were saved. Importing again may replace existing transactions.',
     previousFileLink:
       'View current transactions from the latest match for this account and format (new tab)',
+    sameReceipts: 'Receipts for this account and format',
+    otherReceipts: 'Receipts for another account or format',
+    receiptNote: 'Counts reflect each upload at the time it was saved. Links open in a new tab.',
     noFileMatch: 'No identical file in the loaded history. Transactions may still overlap.',
     uncheckedFiles: (count: number) => 'Earlier receipts that could not be checked · ' + count,
     fileCheckUnavailable:
