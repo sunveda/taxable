@@ -554,6 +554,16 @@ export async function getImportWarnings(
       sha256: imports.sha256,
       hasCandidates: sql<boolean>`${imports.warningCandidates} is not null`,
       total: sql<number>`jsonb_array_length(${matching})`,
+      // Count across the original receipt. Do not pull off-page warning messages into the API.
+      countsByCode: sql<Record<string, number>>`(
+        select coalesce(jsonb_object_agg(code, n), '{}'::jsonb)
+        from (
+          select item->>'code' as code, count(*) as n
+          from jsonb_array_elements(${warningArray}) as w(item)
+          where jsonb_typeof(item->'code') = 'string'
+          group by item->>'code'
+        ) as counts
+      )`,
       // Join after pagination so only this page’s candidate IDs leave the database.
       entries: sql<[Warning, string[] | null][]>`to_jsonb(array(
         select jsonb_build_array(page.item, candidate.value)

@@ -99,6 +99,11 @@ export const WarningPageSchema = z
     accountName: z.string(),
     filename: z.string().nullable(),
     total: z.number().int(),
+    countsByCode: z
+      .record(z.string(), z.number().int().positive())
+      .describe(
+        'Warning counts for the whole receipt before filtering or paging. Absent codes have zero warnings.',
+      ),
     data: z.array(WarningSchema),
   })
   .openapi('ImportWarningPage');

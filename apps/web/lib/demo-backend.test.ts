@@ -328,6 +328,21 @@ it('exports lines across saved demo pages and excludes private details', async (
     ),
   });
   const all = await demoBackend.exportImportWarnings(user, importId);
+  const countsByCode = { assumption: 55, unsupported_type: 1 };
+  const page = await demoBackend.getImportWarnings(user, importId, 50, 1, 'assumption');
+  // The page crosses the server/client boundary for the JSON download button.
+  expect(Object.getPrototypeOf(page.countsByCode!)).toBe(Object.prototype);
+  expect(page).toMatchObject({
+    total: 55,
+    countsByCode,
+  });
+  expect(await demoBackend.getImportWarnings(user, importId, 0, 1, 'invalid_number')).toMatchObject(
+    {
+      total: 0,
+      countsByCode,
+      data: [],
+    },
+  );
   const header = 'issue,source_line\r\n';
   const last = 'unsupported_type,57\r\n';
   expect(await all.text()).toBe(
