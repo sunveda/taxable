@@ -82,6 +82,44 @@ describe('mapping an external CSV on the device', () => {
       received: { asset: 'BTC', quantity: '0.1234567890123456789' },
     });
   });
+  it('traces original and converted lines through skipped rows, multiline cells and fees', async () => {
+    const built = await mapCsv({
+      action: 'convert',
+      choices: [
+        'timestamp',
+        'type',
+        'sent_asset',
+        'sent_quantity',
+        'fee_asset',
+        'fee_quantity',
+        'skip',
+        'account',
+      ],
+      file: file(
+        [
+          'When,Action,Coin,Units,Fee,Cents,Note,Wallet',
+          '',
+          '2026-01-01T00:00:00Z,withdrawal,BTC,2,BTC,0.1,"private\nnotes",example',
+          '2026-01-02T00:00:00Z,ignore,,,,,,example',
+          '2026-01-03T00:00:00Z,fee,,,ETH,1,,"private\nwallet"',
+          '',
+          '2026-01-04T00:00:00Z,withdrawal,ETH,1,,,,example',
+        ].join('\r\n'),
+      ),
+    });
+    if (built.kind !== 'ready') throw Error(JSON.stringify(built));
+    expect(built).toMatchObject({ imported: 3, skipped: 1, events: 4, generatedFees: 1 });
+    expect(await built.lineGuide.text()).toBe(
+      [
+        'source_line,mapped_line,candidate_events,generated_fees',
+        '3,2,2,1',
+        '5,3,0,0',
+        '6,4,1,0',
+        '9,6,1,0',
+        '',
+      ].join('\r\n'),
+    );
+  });
   it('resolves later source errors after multiline cells and does not echo raw values', async () => {
     const multiline = sample.replace('secret, ignored', 'first\nsecond');
     const invalid = await convert(
