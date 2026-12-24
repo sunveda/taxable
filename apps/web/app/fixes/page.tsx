@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { priceCopy } from '../../lib/price-snapshots';
 import type { Metadata } from 'next';
 import { getBackend } from '../../lib/backend';
+import { correctionLinks } from '../../lib/correction-links';
 import { getCalculation } from '../../lib/data';
 import { dateTime } from '../../lib/format';
 import { correctionReason, t } from '../../lib/i18n';
@@ -15,6 +16,11 @@ import { canFilterFixes, indexTransferMatches, SourceLinks } from '../source-lin
 import { YearSwitcher } from '../year-switcher';
 
 export const metadata: Metadata = { title: 'Fix queue' };
+
+// Keep links stable across later corrections and safe for arbitrary record IDs.
+function correctionAnchor(id: string) {
+  return 'correction-' + Buffer.from(id).toString('base64url');
+}
 
 export default async function Fixes({ searchParams }: { searchParams: Promise<QueueParams> }) {
   const params = await searchParams;
@@ -35,6 +41,7 @@ export default async function Fixes({ searchParams }: { searchParams: Promise<Qu
     : calc?.issues;
   const history =
     eventId && overrides ? overrides.filter((entry) => ids.has(entry.eventId)) : overrides;
+  const { originals, withdrawals } = correctionLinks(history ?? [], status);
   // History can contain a newer undo than the calculation. Only its own transaction counts.
   const revoked = new Set(
     (overrides ?? []).flatMap((o) =>
@@ -120,7 +127,10 @@ export default async function Fixes({ searchParams }: { searchParams: Promise<Qu
             <table>
               <tbody>
                 {[...history].reverse().map((o) => {
-                  const s = status.get(o.id);
+                  const outcome = status.get(o.id);
+                  const s = outcome?.eventId === o.eventId ? outcome : undefined;
+                  const original = originals.get(o.id);
+                  const undos = withdrawals.get(o.id);
                   const sourceMatch =
                     s?.status === 'event_not_found' ? matches.bySource.get(o.eventId) : undefined;
                   const statusKey = sourceMatch ? 'not_applicable' : s?.status;
@@ -131,7 +141,7 @@ export default async function Fixes({ searchParams }: { searchParams: Promise<Qu
                     s?.status === 'applied' &&
                     !revoked.has(o.id);
                   return (
-                    <tr key={o.id}>
+                    <tr key={o.id} id={correctionAnchor(o.id)} tabIndex={-1}>
                       <td style={{ whiteSpace: 'nowrap' }}>
                         {dateTime(o.createdAt, session.lang, tz)}
                       </td>
@@ -147,6 +157,21 @@ export default async function Fixes({ searchParams }: { searchParams: Promise<Qu
                             <code>{o.eventId}</code>
                           )}
                         </div>
+                        {original && (
+                          <div className="small">
+                            <a href={'#' + correctionAnchor(original)}>
+                              {tr.fixes.originalCorrection}
+                            </a>
+                          </div>
+                        )}
+                        {undos?.map((id, index) => (
+                          <div key={id} className="small">
+                            <a href={'#' + correctionAnchor(id)}>
+                              {tr.report.withdrawalRecord}
+                              {undos.length > 1 ? ' ' + (index + 1) : ''}
+                            </a>
+                          </div>
+                        ))}
                         {o.note && (
                           <div className="correction-history-note">
                             <strong>{tr.fixes.note}</strong>

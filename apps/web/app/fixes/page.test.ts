@@ -11,6 +11,7 @@ const { listOverrides, data } = vi.hoisted(() => ({
   data: {
     evidence: undefined as Calculation['transferMatches'][number]['evidence'],
     issues: [] as Issue[],
+    outcomes: [] as Calculation['overrides'],
     lang: 'en',
     readOnly: false,
     unavailable: false,
@@ -18,6 +19,7 @@ const { listOverrides, data } = vi.hoisted(() => ({
 }));
 beforeEach(() => {
   data.issues = [];
+  data.outcomes = [];
   data.evidence = undefined;
   data.lang = 'en';
   data.readOnly = false;
@@ -43,6 +45,7 @@ vi.mock('../../lib/data', () => ({
       reportingCurrency: 'USD',
       timeZone: 'UTC',
       overrides: [
+        ...data.outcomes,
         { overrideId: 'basis', eventId: 'deposit-a', status: 'applied' },
         { overrideId: 'price', eventId: 'match', status: 'superseded' },
         { overrideId: 'orphan', eventId: 'removed', status: 'event_not_found' },
@@ -551,4 +554,76 @@ it('rejects ambiguous asset queries and keeps stale choices from broadening the 
     await expect(queue({ asset })).rejects.toThrow(/404/);
   }
   expect(listOverrides).not.toHaveBeenCalled();
+});
+
+it('links only verified undos in both directions within a matched pair and preserves distinct notes', async () => {
+  const eventId = 'wallet:send';
+  const original = {
+    id: 'a /# ?東京',
+    eventId,
+    createdAt: '2025-01-01T00:00:00Z',
+    action: { type: 'set_cost_basis', costBasis: '75' },
+    note: 'Original sample',
+  };
+  const undo = (id: string, source = eventId) => ({
+    ...original,
+    id,
+    eventId: source,
+    action: { type: 'revoke', overrideId: original.id },
+    note: 'Note for ' + id,
+  });
+  const list = [
+    original,
+    undo('first'),
+    undo('second'),
+    undo('rejected'),
+    undo('other-leg', 'vault:receive'),
+    undo('new'),
+    undo('stale'),
+  ];
+  listOverrides.mockResolvedValue(list);
+  data.outcomes = list
+    .filter((o) => o.id !== 'new')
+    .map((o) => ({
+      overrideId: o.id,
+      eventId: o.id === 'stale' ? 'vault:receive' : o.eventId,
+      status: o === original ? 'revoked' : o.id === 'rejected' ? 'not_applicable' : 'applied',
+    }));
+  const params = { eventId: 'vault:receive', kind: 'missing_price', asset: 'id:ETH' };
+  const html = await queue(params);
+  const rows = [...html.matchAll(/<tr id="([^"]+)"[^>]*>(.*?)<\/tr>/gs)].map(([, id, row]) => ({
+    id,
+    row: row!,
+  }));
+  const entry = (note: string) => rows.find((r) => r.row.includes(note))!;
+  expect(rows).toHaveLength(7);
+  expect(new Set(rows.map((r) => r.id)).size).toBe(7);
+  const target = entry('Original sample');
+  for (const key of ['first', 'second']) {
+    const withdrawal = entry('Note for ' + key);
+    expect(withdrawal.row).toContain('href="#' + target.id + '">Original correction');
+    expect(target.row).toContain('href="#' + withdrawal.id + '">Withdrawal record');
+  }
+  expect(html.match(/href="#correction-/g)).toHaveLength(4);
+  expect(target.row).not.toContain('Note for');
+  expect(html).not.toContain('name="overrideId"');
+  data.lang = 'ja';
+  expect(await queue(params)).toContain('取り消し前の修正');
+  data.unavailable = true;
+  expect(await queue({ eventId })).not.toContain('href="#correction-');
+});
+
+it('withholds links and undo controls when the calculation assigns the correction ID to another transaction', async () => {
+  listOverrides.mockResolvedValue([
+    {
+      id: 'basis',
+      eventId: 'other',
+      createdAt: '2025-01-01T00:00:00Z',
+      action: { type: 'set_cost_basis', costBasis: '1' },
+    },
+  ]);
+  const html = await queue({ eventId: 'other' });
+  expect(html).not.toContain('>Applied<');
+  expect(html).not.toContain('name="overrideId"');
+  expect(html).not.toContain('href="#correction-');
 });

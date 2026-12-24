@@ -668,12 +668,14 @@ button.link {
 }
 
 li[id^='warning-'],
-tr[id^='disposal-'] {
+tr[id^='disposal-'],
+tr[id^='correction-'] {
   scroll-margin-top: 7rem;
 }
 
 li[id^='warning-']:target,
-tr[id^='disposal-']:target {
+tr[id^='disposal-']:target,
+tr[id^='correction-']:target {
   background: var(--accent-soft);
 }
 
