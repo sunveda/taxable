@@ -153,12 +153,131 @@ const ja = {
     },
     account: '口座名',
     accountHint: '例: bitflyer, coincheck, wallet',
+    earlierSelected: '比較用のCSVを選択済み',
+    compareEarlier: '以前のCSVと比較',
+    earlierFile: '比較専用の以前のCSV',
+    earlierHint:
+      '同じ口座、同じ形式のファイルを選んでください。送信されるのは今回のファイルだけです。「送信前にCSVを確認」を押すと、この端末内で比較します。',
+    removeEarlier: '以前のCSVを外す',
+    comparisonTitle: '2つのファイルの取引IDを比較',
+    comparisonHint:
+      '各IDの最初の候補を比較します。別のIDが付く手数料は別件です。自動IDの行を編集すると、両方に別々の取引として表示されることがあります。台帳との照合は行いません。',
+    comparisonStatus: {
+      unchanged: '内容が一致',
+      changed: '内容が異なる',
+      current_only: '今回のみ',
+      earlier_only: '以前のみ',
+    },
+    earlierIssues: (warnings: number, repeats: number, skipped: number) =>
+      '以前のファイル · 警告 ' +
+      warnings +
+      '件 · 重複ID ' +
+      repeats +
+      '件 · スキップ ' +
+      skipped +
+      '行',
+    feeChangesTitle: '出庫手数料の変更',
+    feeChangesHint:
+      '同じIDを指定した出庫について、以前のCSVから今回のCSVへの手数料の変更を示します。出庫自体が同じでも手数料が異なる場合があります。手数料と出庫の対応が不明な行は除きます。台帳への反映状況は確認していません。',
+    feeChangesLabels: { added: '追加', removed: '削除', changed: '変更' },
+    feeChangesDownload: '出庫手数料の変更と行番号をダウンロード',
+    timingTitle: '片方のファイルだけにある取引の時期',
+    timingHint:
+      'もう一方のファイルで各IDの最初の取引を使い、最も早い日時から最も遅い日時までを集計範囲とします。両端を含みます。範囲内でも取引の欠落があるとは限りません。',
+    timingLabels: {
+      before: '範囲より前',
+      within: '範囲内',
+      after: '範囲より後',
+      unknown: '判定不可',
+    },
+    timingDownload: '片方だけにある取引の行番号と時期をダウンロード',
+    differentIds: (n: number) => 'IDが異なり内容が一致する取引（' + n + '組）',
+    differentIdsHint:
+      '手数料を含む取引内容が一致します。別々の取引か確認してください。各ファイルの最初の行番号と行数を最大5組まで表示します。行の統合は行いません。',
+    differentIdsLines: (
+      current: number,
+      currentCount: number,
+      earlier: number,
+      earlierCount: number,
+    ) =>
+      '今回の行 ' +
+      current +
+      '（' +
+      currentCount +
+      '件）・以前の行 ' +
+      earlier +
+      '（' +
+      earlierCount +
+      '件）',
+    differentIdsDownload: '一致する組をダウンロード',
+    earlierIssueDownload: '以前のCSVの警告と重複をダウンロード',
+    comparisonConflicts: (count: number) =>
+      '同じファイル内で内容が異なる重複IDは' + count + '件です。',
+    comparisonSides: ({
+      current,
+      earlier,
+      both,
+    }: {
+      current: number;
+      earlier: number;
+      both: number;
+    }) =>
+      '今回のファイル内のみ（' +
+      current +
+      '件）・以前のファイル内のみ（' +
+      earlier +
+      '件）・両方（' +
+      both +
+      '件）',
+    comparisonConflictHint:
+      '同じIDの最初の行と後の行で内容が異なります。ファイル間で最初の行が一致する場合もあります。取り込む前に両方のCSVで行番号を確認してください。',
+    comparisonConflictDownload: '比較で見つかった重複IDの相違をダウンロード',
+    comparisonFields: '変更項目別の件数',
+    comparisonFieldsHint:
+      '各項目を開くと、該当する行を最大5組表示します。複数の項目が異なるIDは、項目ごとに1件と数えます。',
+    comparisonFieldDownload: (field: string) => '「' + field + '」が異なる行をすべてダウンロード',
+    comparisonExamples: '内容が異なる行（最大5組）',
+    comparisonPair: (current: number | null, earlier: number | null) =>
+      '今回の行 ' + (current ?? '不明') + ' ・ 以前の行 ' + (earlier ?? '不明'),
+    comparisonDownload: '比較結果をCSVでダウンロード',
+    earlierErrors: {
+      empty: '以前のCSVが空のため比較できません。',
+      tooLarge: '以前のCSVが4MBを超えているため比較できません。',
+      unreadable: '比較できません。以前のCSVの書式を確認してください。',
+    },
+    earlierLine: (line: string) => '比較できません。以前のCSVの' + line + 'を確認してください。',
+    earlierMismatch: (detected: string, expected: string) =>
+      '比較できません。以前のCSVは「' +
+      detected +
+      '」形式です。今回と同じ「' +
+      expected +
+      '」形式のファイルを選んでください。',
+    earlierAmbiguous: (matches: string, expected: string) =>
+      '比較できません。以前のCSVには複数の形式が一致します（' +
+      matches +
+      '）。両方とも「' +
+      expected +
+      '」形式の場合のみ、その形式を指定して再確認してください。',
+    earlierHeader: (expected: string, columns: string) =>
+      '比較できません。以前のCSVの見出しを確認してください。「' +
+      expected +
+      '」形式では同じ行に次の列が必要です。' +
+      columns,
     checkFile: '送信前にCSVを確認',
     checking: 'この端末でCSVを確認しています…',
     cancelCheck: '確認を中止',
     clearCheck: '確認結果を閉じる',
     localCheck: '確認はこのブラウザ内で行います。「取り込む」を押すまでファイルは送信されません。',
     checkTitle: 'ファイルの確認結果（未保存）',
+    currentFileHistory: '今回のCSVの取り込み履歴',
+    earlierFileHistory: '以前のCSVの取り込み履歴',
+    bothFileHistory: '両方のCSVに共通する取り込み履歴',
+    identicalExports:
+      '2つのファイルはバイト単位で同一です。異なるファイルを比較する場合は、以前のCSVを選び直してください。',
+    earlierOtherOnly:
+      '以前のCSVは別の口座または形式の履歴にのみ一致しました。両方のファイルが同じ口座のものか確認してください。',
+    earlierMatchNote:
+      '以前のCSVを取り込んだときの履歴です。現在も台帳に残っている取引を確認してください。',
     previousFile: (same: number, other: number) =>
       '同じ内容のファイルを取り込んだ履歴があります。同じ口座・形式で' +
       same +
@@ -822,12 +941,131 @@ const en: Dict = {
     },
     account: 'Account name',
     accountHint: 'e.g. bitflyer, coincheck, wallet',
+    earlierSelected: 'Earlier CSV selected for comparison',
+    compareEarlier: 'Compare with an earlier CSV',
+    earlierFile: 'Earlier CSV for comparison only',
+    earlierHint:
+      'Choose an export from the same account in the same format. Only the current file can be uploaded. Select Check CSV before upload to compare on this device.',
+    removeEarlier: 'Remove earlier CSV',
+    comparisonTitle: 'Transaction IDs across both files',
+    comparisonHint:
+      'Only the first candidate for each ID is compared. Separate fee IDs count separately. An edited row with a generated ID may appear once on each side. This comparison does not check the ledger.',
+    comparisonStatus: {
+      unchanged: 'Same details',
+      changed: 'Changed details',
+      current_only: 'Current file only',
+      earlier_only: 'Earlier file only',
+    },
+    earlierIssues: (warnings: number, repeats: number, skipped: number) =>
+      'Earlier file · Warnings ' +
+      warnings +
+      ' · Repeated IDs ' +
+      repeats +
+      ' · Skipped rows ' +
+      skipped,
+    feeChangesTitle: 'Withdrawal fee changes',
+    feeChangesHint:
+      'Fees can change even when the withdrawal itself stays the same. These changes run from the earlier CSV to the current one. Only withdrawals with matching supplied IDs and clear fee ownership are included. Check the ledger separately.',
+    feeChangesLabels: { added: 'Added', removed: 'Removed', changed: 'Changed' },
+    feeChangesDownload: 'Download withdrawal fee changes and line numbers',
+    timingTitle: 'When do transactions found in only one file occur?',
+    timingHint:
+      'Compare each transaction with the earliest and latest first candidates in the other file. The range includes both endpoints. A transaction within that range does not prove an omission.',
+    timingLabels: {
+      before: 'Before range',
+      within: 'Within range',
+      after: 'After range',
+      unknown: 'Unavailable',
+    },
+    timingDownload: 'Download line numbers and timing for IDs in only one file',
+    differentIds: (n: number) => 'Same details under different IDs (' + n + ')',
+    differentIdsHint:
+      'The details match across files, including fees. These may be separate transactions. Review the first line and row count for each file in up to five groups. No rows have been merged.',
+    differentIdsLines: (
+      current: number,
+      currentCount: number,
+      earlier: number,
+      earlierCount: number,
+    ) =>
+      'Current line ' +
+      current +
+      ' (' +
+      currentCount +
+      (currentCount === 1 ? ' row)' : ' rows)') +
+      ' · Earlier line ' +
+      earlier +
+      ' (' +
+      earlierCount +
+      (earlierCount === 1 ? ' row)' : ' rows)'),
+    differentIdsDownload: 'Download matching groups',
+    earlierIssueDownload: 'Download earlier warnings and repeats',
+    comparisonConflicts: (count: number) =>
+      count === 1 ? '1 ID has conflicting repeats' : count + ' IDs have conflicting repeats',
+    comparisonSides: ({
+      current,
+      earlier,
+      both,
+    }: {
+      current: number;
+      earlier: number;
+      both: number;
+    }) =>
+      'Conflict in current file only (' +
+      current +
+      ') · Earlier file only (' +
+      earlier +
+      ') · Both files (' +
+      both +
+      ')',
+    comparisonConflictHint:
+      'A later row differs from the first row with that ID. This can happen even when the first rows match across files. Check the line numbers in both exports before importing.',
+    comparisonConflictDownload: 'Download comparison conflicts',
+    comparisonFields: 'Changes by field',
+    comparisonFieldsHint:
+      'Open a field to see up to five line pairs. Each ID counts once for every field that changed.',
+    comparisonFieldDownload: (field: string) => 'Download all changes to “' + field + '”',
+    comparisonExamples: 'Changed details (up to five pairs)',
+    comparisonPair: (current: number | null, earlier: number | null) =>
+      'Current line ' + (current ?? 'unknown') + ' · Earlier line ' + (earlier ?? 'unknown'),
+    comparisonDownload: 'Download CSV comparison',
+    earlierErrors: {
+      empty: 'Comparison unavailable. The earlier CSV is empty.',
+      tooLarge: 'Comparison unavailable. The earlier CSV exceeds 4 MB.',
+      unreadable: 'Comparison unavailable. Check the earlier CSV for formatting errors.',
+    },
+    earlierLine: (line: string) => 'Comparison unavailable. Earlier CSV · ' + line + '.',
+    earlierMismatch: (detected: string, expected: string) =>
+      'Comparison unavailable. The earlier CSV uses ' +
+      detected +
+      '. Choose an earlier export in the current format (' +
+      expected +
+      ').',
+    earlierAmbiguous: (matches: string, expected: string) =>
+      'Comparison unavailable. The earlier CSV matches multiple formats (' +
+      matches +
+      '). Choose an earlier export in the current format (' +
+      expected +
+      ').',
+    earlierHeader: (expected: string, columns: string) =>
+      'Comparison unavailable. Check the earlier CSV header. For ' +
+      expected +
+      ', include these columns in one row. ' +
+      columns,
     checkFile: 'Check CSV before upload',
     checking: 'Checking this CSV on your device…',
     cancelCheck: 'Cancel check',
     clearCheck: 'Dismiss check',
     localCheck: 'This check runs in your browser. Only Import sends the file to the server.',
     checkTitle: 'File check · nothing saved',
+    currentFileHistory: 'Current CSV · Import history',
+    earlierFileHistory: 'Earlier CSV · Import history',
+    bothFileHistory: 'Both CSVs · Import history',
+    identicalExports:
+      'These files are byte-for-byte identical. Choose another earlier CSV if you meant to compare different exports.',
+    earlierOtherOnly:
+      'The earlier CSV matched only receipts for a different account or format. Check that both files belong to the same account.',
+    earlierMatchNote:
+      'These receipts show past imports of the earlier CSV. Check which transactions are still in the ledger.',
     previousFile: (same: number, other: number) =>
       'Identical file in loaded history · ' +
       same +

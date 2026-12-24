@@ -9,6 +9,7 @@ import {
   type ImportResult,
   type WarningCode,
 } from '@svdt/importers';
+import { parseInstant } from '@svdt/domain';
 import { canonicalJson } from '@svdt/tax-engine/report-provenance';
 import { importAccount, maxImportBytes } from './upload-limits';
 
@@ -55,6 +56,7 @@ async function compareFile(
 }
 
 export interface PreviewInput {
+  earlierFile?: File;
   history?: readonly PreviousFile[] | null;
   file: File | null;
   account: string;
@@ -177,19 +179,24 @@ type ParsedRows = Pick<
   'events' | 'warnings' | 'generatedIdRows' | 'canonicalSourceRows'
 >;
 
-function matchGeneratedRows(parsed: ParsedRows, original: (line: number) => number | null) {
-  if (!parsed.generatedIdRows?.length) return {};
-  if (!parsed.canonicalSourceRows?.length && parsed.generatedIdRows.length === 1) return {};
+function canonicalRowContents(events: Candidate[], include?: ReadonlyMap<number, unknown>) {
   // Compare whole source rows. A withdrawal and its generated fee are one unit.
   const byLine = new Map<number, object[]>();
-  for (const event of parsed.events) {
-    const { id: _id, sourceRef, ...details } = event;
-    const line = startLine(sourceRef);
-    if (line === null) continue;
+  for (const event of events) {
+    const line = startLine(event.sourceRef);
+    if (line === null || (include && !include.has(line))) continue;
+    const { id: _id, sourceRef: _sourceRef, ...details } = event;
     const group = byLine.get(line);
     if (group) group.push(details);
     else byLine.set(line, [details]);
   }
+  return byLine;
+}
+
+function matchGeneratedRows(parsed: ParsedRows, original: (line: number) => number | null) {
+  if (!parsed.generatedIdRows?.length) return {};
+  if (!parsed.canonicalSourceRows?.length && parsed.generatedIdRows.length === 1) return {};
+  const byLine = canonicalRowContents(parsed.events);
   const first = new Map<string, number>();
   for (const { line } of parsed.canonicalSourceRows ?? []) {
     const group = byLine.get(line);
@@ -345,6 +352,374 @@ export function locateImportIssues(
   };
 }
 
+type ComparisonStatus = 'unchanged' | 'changed' | 'current_only' | 'earlier_only';
+
+// Derive bounds before removing shared IDs from the comparison index. A later
+// repeat must not widen the other file's observed time span.
+function observedRange(entries: ReadonlyMap<string, Candidate>) {
+  if (!entries.size) return null;
+  let start = Infinity;
+  let end = -Infinity;
+  try {
+    for (const event of entries.values()) {
+      const time = parseInstant(event.timestamp);
+      start = Math.min(start, time);
+      end = Math.max(end, time);
+    }
+    return { start, end };
+  } catch {
+    return null;
+  }
+}
+
+function relativeTime(event: Candidate, range: ReturnType<typeof observedRange>) {
+  if (!range) return 'unknown';
+  try {
+    const time = parseInstant(event.timestamp);
+    if (time < range.start) return 'before';
+    if (time > range.end) return 'after';
+    return 'within';
+  } catch {
+    return 'unknown';
+  }
+}
+
+// Keep the first candidate and first differing repeat in the worker only.
+// An identical repeat must not mask a later disagreement for the same ID.
+function indexForComparison(events: Candidate[], issueRows?: string[]) {
+  const first = new Map<string, Candidate>();
+  const conflicts = new Map<string, Candidate>();
+  const repeated = new Set<string>();
+  for (const event of events) {
+    const original = first.get(event.id);
+    if (!original) {
+      first.set(event.id, event);
+      continue;
+    }
+    repeated.add(event.id);
+    issueRows?.push(
+      ['repeated_id', startLine(event.sourceRef), startLine(original.sourceRef)].join(','),
+    );
+    if (!conflicts.has(event.id) && changedFields(original, event).size)
+      conflicts.set(event.id, event);
+  }
+  return { first, conflicts, repeated };
+}
+
+type ExportIndex = ReturnType<typeof indexForComparison>;
+type RowOrigin = 'generated' | 'supplied';
+type SuppliedRow = NonNullable<ParsedRows['canonicalSourceRows']>[number];
+
+// Require evidence on both sides. A standalone transaction can have the same
+// suffix as a generated fee, and ledger exports contain no source-row ownership.
+function withdrawalFee(row: SuppliedRow, index: ExportIndex) {
+  const parent = index.first.get(row.id);
+  if (
+    parent?.kind !== 'external_withdrawal' ||
+    index.repeated.has(row.id) ||
+    startLine(parent.sourceRef) !== row.line
+  )
+    return;
+  const feeId = row.id + ':fee';
+  const event = index.first.get(feeId);
+  if (!row.generatesFeeEvent) return event ? undefined : null;
+  if (event?.kind !== 'fee' || index.repeated.has(feeId) || startLine(event.sourceRef) !== row.line)
+    return;
+  return event.fee;
+}
+
+function withdrawalFeeChanges(
+  current: ParsedRows,
+  earlier: ParsedRows,
+  now: ExportIndex,
+  prior: ExportIndex,
+) {
+  if (!current.canonicalSourceRows?.length || !earlier.canonicalSourceRows?.length) return;
+  if (
+    !current.canonicalSourceRows.some((row) => row.generatesFeeEvent) &&
+    !earlier.canonicalSourceRows.some((row) => row.generatesFeeEvent)
+  )
+    return;
+  const previous = new Map(earlier.canonicalSourceRows.map((row) => [row.id, row]));
+  const counts = { added: 0, removed: 0, changed: 0 };
+  const examples: { change: keyof typeof counts; current: number; earlier: number }[] = [];
+  const lines = ['fee_change,current_line,earlier_line'];
+  for (const row of current.canonicalSourceRows) {
+    const other = previous.get(row.id);
+    if (!other || !(row.generatesFeeEvent || other.generatesFeeEvent)) continue;
+    const after = withdrawalFee(row, now);
+    const before = withdrawalFee(other, prior);
+    if (
+      after === undefined ||
+      before === undefined ||
+      canonicalJson(after) === canonicalJson(before)
+    )
+      continue;
+    const change = after === null ? 'removed' : before === null ? 'added' : 'changed';
+    counts[change]++;
+    if (examples.length < 5) examples.push({ change, current: row.line, earlier: other.line });
+    lines.push([change, row.line, other.line].join(','));
+  }
+  if (!examples.length) return;
+  return {
+    counts,
+    examples,
+    file: new Blob([lines.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' }),
+  };
+}
+
+function unmatchedRows(parsed: ParsedRows, own: ExportIndex, other: ExportIndex) {
+  const origins = new Map<number, RowOrigin>();
+  for (const { line } of parsed.canonicalSourceRows ?? []) origins.set(line, 'supplied');
+  for (const { line } of parsed.generatedIdRows ?? []) origins.set(line, 'generated');
+  // Exclude the entire row if even one event (including a fee) has a shared or repeated ID.
+  for (const event of parsed.events) {
+    if (!own.repeated.has(event.id) && !other.first.has(event.id)) continue;
+    const line = startLine(event.sourceRef);
+    if (line !== null) origins.delete(line);
+  }
+  return origins;
+}
+
+function differentIdMatches(
+  current: ParsedRows,
+  earlier: ParsedRows,
+  now: ExportIndex,
+  prior: ExportIndex,
+) {
+  if (!current.canonicalSourceRows?.length && !current.generatedIdRows?.length) return;
+  const currentRows = unmatchedRows(current, now, prior);
+  if (!currentRows.size) return;
+  const earlierRows = unmatchedRows(earlier, prior, now);
+  if (!earlierRows.size) return;
+  const groups = new Map<string, { current: number[]; earlier: number[] }>();
+  for (const [line, details] of canonicalRowContents(current.events, currentRows)) {
+    const key = canonicalJson(details);
+    const group = groups.get(key);
+    if (group) group.current.push(line);
+    else groups.set(key, { current: [line], earlier: [] });
+  }
+  for (const [line, details] of canonicalRowContents(earlier.events, earlierRows)) {
+    groups.get(canonicalJson(details))?.earlier.push(line);
+  }
+  // One row per source position, never a cross product of possible matches.
+  const lines = ['group,file,source_line,id_source'];
+  const examples: {
+    current: number;
+    earlier: number;
+    currentCount: number;
+    earlierCount: number;
+  }[] = [];
+  let count = 0;
+  for (const group of groups.values()) {
+    if (!group.earlier.length) continue;
+    count++;
+    if (examples.length < 5)
+      examples.push({
+        current: group.current[0]!,
+        earlier: group.earlier[0]!,
+        currentCount: group.current.length,
+        earlierCount: group.earlier.length,
+      });
+    for (const line of group.current)
+      lines.push([count, 'current', line, currentRows.get(line)].join(','));
+    for (const line of group.earlier)
+      lines.push([count, 'earlier', line, earlierRows.get(line)].join(','));
+  }
+  if (!count) return;
+  return {
+    count,
+    examples,
+    file: new Blob([lines.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' }),
+  };
+}
+
+// Only public format metadata and line positions may cross the worker boundary.
+// A parser exception can contain a column name from the uploaded file.
+function syntaxIssue(cause: CsvInputError) {
+  return {
+    error: cause.code === 'duplicate_csv_column' ? 'duplicateColumn' : 'unclosedQuote',
+    line: cause.line,
+  } as const;
+}
+
+function matchingFormats(cause: AmbiguousFormatError) {
+  return csvImporters
+    .filter((format) => cause.matchingImporterIds.includes(format.id))
+    .map((format) => format.name);
+}
+
+async function compareExports(
+  current: ReturnType<typeof importCsv>,
+  currentBytes: ArrayBuffer,
+  file: File,
+  accountId: string,
+  importerId: string,
+  history: PreviewInput['history'],
+) {
+  if (!file.size) return { error: 'empty' } as const;
+  if (file.size > maxImportBytes) return { error: 'tooLarge' } as const;
+  try {
+    const bytes = await file.arrayBuffer();
+    const original = new Uint8Array(currentBytes);
+    const input = new Uint8Array(bytes);
+    const identical =
+      input.length === original.length && input.every((value, i) => value === original[i]);
+    const earlier = identical
+      ? current
+      : importCsv(decodeText(input).text, {
+          accountId,
+          trackGeneratedIds: true,
+          ...(importerId ? { importerId } : {}),
+        });
+    if (earlier.importer.id !== current.importer.id)
+      return {
+        error: 'format',
+        detected: earlier.importer.name,
+        expected: current.importer.name,
+      } as const;
+
+    // Match the importer's first-candidate rule independently in each file.
+    const earlierIssues = [
+      'issue,source_line,first_id_line',
+      ...earlier.warnings.map(({ code, line }) => [code, line, ''].join(',')),
+    ];
+    const prior = indexForComparison(earlier.events, earlierIssues);
+    const now = indexForComparison(current.events);
+    const differentIds = differentIdMatches(current, earlier, now, prior);
+    const feeChanges = withdrawalFeeChanges(current, earlier, now, prior);
+    const { first: remaining, conflicts: earlierConflicts } = prior;
+    const earlierRepeats = earlier.events.length - remaining.size;
+    const { first, conflicts: currentConflicts } = now;
+    const currentRange = observedRange(first);
+    const earlierRange = observedRange(remaining);
+    const timing = {
+      current_only: { before: 0, within: 0, after: 0, unknown: 0 },
+      earlier_only: { before: 0, within: 0, after: 0, unknown: 0 },
+    };
+    const timingRows = ['comparison,source_line,relative_to_other_file'];
+    const conflictRows = [
+      'comparison,affected_file,current_line,current_conflict_line,earlier_line,earlier_conflict_line',
+    ];
+    const affected = { current: 0, earlier: 0, both: 0 };
+    const counts = { unchanged: 0, changed: 0, current_only: 0, earlier_only: 0 };
+    const rows = ['comparison,current_line,earlier_line,changed_fields'];
+    type Pair = { current: number | null; earlier: number | null };
+    const examples: (Pair & { fields: DifferenceField[] })[] = [];
+    const byField = new Map<DifferenceField, { examples: Pair[]; lines: string[] }>();
+    function record(
+      status: ComparisonStatus,
+      after?: Candidate,
+      before?: Candidate,
+      fields: DifferenceField[] = [],
+    ) {
+      counts[status]++;
+      const currentLine = startLine(after?.sourceRef);
+      const earlierLine = startLine(before?.sourceRef);
+      if (status === 'current_only' || status === 'earlier_only') {
+        const position = relativeTime(
+          (after ?? before)!,
+          status === 'current_only' ? earlierRange : currentRange,
+        );
+        timing[status][position]++;
+        timingRows.push([status, currentLine ?? earlierLine, position].join(','));
+      }
+      const currentConflict = after && currentConflicts.get(after.id);
+      const earlierConflict = before && earlierConflicts.get(before.id);
+      if (currentConflict || earlierConflict) {
+        const side =
+          currentConflict && earlierConflict ? 'both' : currentConflict ? 'current' : 'earlier';
+        affected[side]++;
+        conflictRows.push(
+          [
+            status,
+            side,
+            currentLine,
+            startLine(currentConflict?.sourceRef),
+            earlierLine,
+            startLine(earlierConflict?.sourceRef),
+          ].join(','),
+        );
+      }
+      if (status === 'changed') {
+        const pair = { current: currentLine, earlier: earlierLine };
+        if (examples.length < 5) examples.push({ ...pair, fields });
+        // changedFields emits each allowlisted label once per ID, including when
+        // both sides of a transfer change account. Count beyond the example limit.
+        for (const field of fields) {
+          let group = byField.get(field);
+          if (!group) {
+            group = { examples: [], lines: ['changed_field,current_line,earlier_line'] };
+            byField.set(field, group);
+          }
+          if (group.examples.length < 5) group.examples.push(pair);
+          group.lines.push([field, currentLine, earlierLine].join(','));
+        }
+      }
+      rows.push([status, currentLine, earlierLine, fields.join('|')].join(','));
+    }
+    for (const event of first.values()) {
+      const previous = remaining.get(event.id);
+      if (!previous) record('current_only', event);
+      else {
+        remaining.delete(event.id);
+        const fields = [...changedFields(previous, event)];
+        record(fields.length ? 'changed' : 'unchanged', event, previous, fields);
+      }
+    }
+    for (const event of remaining.values()) record('earlier_only', undefined, event);
+    const csvFile = (lines: string[]) =>
+      new Blob([lines.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' });
+    return {
+      identical,
+      ...(!identical &&
+        history !== undefined && {
+          fileMatches: await compareFile(bytes, history, accountId, earlier.importer.id),
+        }),
+      counts,
+      examples,
+      timing: timingRows.length > 1 ? { counts: timing, file: csvFile(timingRows) } : null,
+      byField: Array.from(byField, ([field, group]) => ({
+        field,
+        count: group.lines.length - 1,
+        examples: group.examples,
+        file: csvFile(group.lines),
+      })),
+      earlierRepeats,
+      feeChanges,
+      differentIds,
+      earlierIssueFile: earlierIssues.length > 1 ? csvFile(earlierIssues) : null,
+      conflicts:
+        conflictRows.length > 1
+          ? {
+              affected,
+              count: conflictRows.length - 1,
+              file: csvFile(conflictRows),
+            }
+          : null,
+      earlierWarnings: earlier.warnings.length,
+      earlierSkipped: earlier.stats.skipped,
+      file: csvFile(rows),
+    };
+  } catch (error) {
+    if (error instanceof CsvInputError) return syntaxIssue(error);
+    if (error instanceof AmbiguousFormatError)
+      return {
+        error: 'ambiguousFormat',
+        matches: matchingFormats(error),
+        expected: current.importer.name,
+      } as const;
+    if (error instanceof UnknownFormatError)
+      return {
+        error: 'unknownFormat',
+        expected: current.importer.name,
+        requiredColumns: csvImporters.find((format) => format.id === current.importer.id)!
+          .requiredColumns,
+      } as const;
+    return { error: 'unreadable' } as const;
+  }
+}
+
 export type CsvPreview =
   | {
       ok: false;
@@ -364,6 +739,7 @@ export type CsvPreview =
   | ({
       ok: true;
       fileMatches?: FileMatches | null;
+      comparison?: Awaited<ReturnType<typeof compareExports>>;
       name: string;
       verified: boolean;
       encoding: string;
@@ -374,6 +750,7 @@ export type CsvPreview =
 // Keep the visible summary bounded and prepare the optional file in the worker.
 export async function previewImport({
   file,
+  earlierFile,
   account,
   importerId,
   history,
@@ -392,6 +769,16 @@ export async function previewImport({
     });
     return {
       ok: true,
+      ...(earlierFile && {
+        comparison: await compareExports(
+          parsed,
+          bytes,
+          earlierFile,
+          accountId,
+          importerId,
+          history,
+        ),
+      }),
       ...(history !== undefined && {
         fileMatches: await compareFile(bytes, history, accountId, parsed.importer.id),
       }),
@@ -403,12 +790,7 @@ export async function previewImport({
       ...summarizeImportIssues(parsed),
     };
   } catch (cause) {
-    if (cause instanceof CsvInputError)
-      return {
-        ok: false,
-        line: cause.line,
-        error: cause.code === 'duplicate_csv_column' ? 'duplicateColumn' : 'unclosedQuote',
-      };
+    if (cause instanceof CsvInputError) return { ok: false, ...syntaxIssue(cause) };
     if (cause instanceof UnknownFormatError) {
       const selected = csvImporters.find((format) => format.id === importerId);
       return {
@@ -423,9 +805,7 @@ export async function previewImport({
       return {
         ok: false,
         error: 'ambiguousFormat',
-        matches: csvImporters
-          .filter((i) => cause.matchingImporterIds.includes(i.id))
-          .map((i) => i.name),
+        matches: matchingFormats(cause),
       };
     return { ok: false, error: 'checkFailed' };
   }
