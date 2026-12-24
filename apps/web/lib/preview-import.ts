@@ -172,10 +172,28 @@ function startLine(ref?: string) {
   return Number.isSafeInteger(line) ? line : null;
 }
 
-export function locateImportIssues({
-  events,
-  warnings,
-}: Pick<ImportResult, 'events' | 'warnings'>) {
+type ParsedRows = Pick<ImportResult, 'events' | 'warnings'>;
+
+export function summarizeImportIssues(
+  parsed: ParsedRows,
+  sourceLines?: ReadonlyMap<number, number>,
+) {
+  // The mapper can omit multiline fields. Map both sides of every pair before redaction.
+  const original = (line: number | null) =>
+    sourceLines && line !== null ? (sourceLines.get(line) ?? null) : line;
+  const warnings = sourceLines
+    ? parsed.warnings.map(({ code, line }) => ({ code, line: original(line), message: '' }))
+    : parsed.warnings;
+  return {
+    ...locateImportIssues({ events: parsed.events, warnings }, original),
+    warnings: previewWarningGroups(warnings),
+  };
+}
+
+export function locateImportIssues(
+  { events, warnings }: ParsedRows,
+  originalLine: (line: number | null) => number | null = (line) => line,
+) {
   const first = new Map<string, Candidate>();
   const differences = new Map<DifferenceField, DifferenceGroup>();
   const conflictExamples: RepeatLocation[] = [];
@@ -185,7 +203,7 @@ export function locateImportIssues({
   // Only internal codes and numeric positions leave the worker. Never copy a cell or message.
   const rows = warnings.map(({ code, line }) => `${code},${line ?? ''},`);
   for (const event of events) {
-    const line = startLine(event.sourceRef);
+    const line = originalLine(startLine(event.sourceRef));
     const original = first.get(event.id);
     if (!original) {
       first.set(event.id, event);
@@ -194,7 +212,7 @@ export function locateImportIssues({
     repeats++;
     // Compare parsed fields before the ledger check. Decimal strings stay intact,
     // and source positions can differ even when the transaction is identical.
-    const firstLine = startLine(original.sourceRef);
+    const firstLine = originalLine(startLine(original.sourceRef));
     const fields = changedFields(original, event);
     if (fields.size) conflicts.push(`${line ?? ''},${firstLine ?? ''}`);
     for (const field of fields) {
@@ -242,7 +260,7 @@ export type CsvPreview =
       matches?: string[];
       selected?: { name: string; requiredColumns: readonly string[] };
     }
-  | {
+  | ({
       ok: true;
       fileMatches?: FileMatches | null;
       name: string;
@@ -250,15 +268,7 @@ export type CsvPreview =
       encoding: string;
       stats: { rows: number; imported: number; skipped: number };
       events: number;
-      repeats: number;
-      repeatExamples: RepeatLocation[];
-      conflicts: number;
-      differences: DifferenceGroup[];
-      conflictExamples: RepeatLocation[];
-      conflictFile: Blob | null;
-      issueFile: Blob | null;
-      warnings: WarningGroup[];
-    };
+    } & ReturnType<typeof summarizeImportIssues>);
 
 // Keep the visible summary bounded and prepare the optional file in the worker.
 export async function previewImport({
@@ -285,8 +295,7 @@ export async function previewImport({
       encoding,
       stats: parsed.stats,
       events: parsed.events.length,
-      ...locateImportIssues(parsed),
-      warnings: previewWarningGroups(parsed.warnings),
+      ...summarizeImportIssues(parsed),
     };
   } catch (cause) {
     if (cause instanceof CsvInputError)

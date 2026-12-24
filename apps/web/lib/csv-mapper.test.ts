@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { importCsv, parseCsvRecords } from '@svdt/importers';
-import { mapCsv, targets, validChoices } from './csv-mapper';
+import { mapCsv, mappingProgress, targets, validChoices } from './csv-mapper';
 import { maxImportBytes } from './upload-limits';
 
 const headings = 'When,Action,Symbol,Units,Key,Private note';
@@ -12,6 +12,29 @@ const convert = (text: string) => mapCsv({ action: 'convert', file: file(text), 
 const sample = headings + '\r\n' + row;
 
 describe('mapping an external CSV on the device', () => {
+  it('separates unfinished columns from intentional omissions and missing required fields', () => {
+    expect(mappingProgress(['skip', '', 'type', '', 'id'])).toEqual({
+      mapped: 2,
+      omitted: 1,
+      pending: 2,
+      firstPending: 1,
+      missing: ['timestamp'],
+    });
+    expect(mappingProgress(['skip', 'skip'])).toEqual({
+      mapped: 0,
+      omitted: 2,
+      pending: 0,
+      firstPending: -1,
+      missing: ['timestamp', 'type'],
+    });
+    expect(mappingProgress(choices)).toEqual({
+      mapped: 5,
+      omitted: 1,
+      pending: 0,
+      firstPending: -1,
+      missing: [],
+    });
+  });
   it('matches the template and keeps unrecognized headings unresolved', async () => {
     const template = readFileSync(
       new URL('../public/templates/svdt-canonical-v1.csv', import.meta.url),
@@ -71,11 +94,68 @@ describe('mapping an external CSV on the device', () => {
       warning: 'invalid_number',
     });
     expect(JSON.stringify(invalid)).not.toMatch(/private|secret/);
-    expect(await convert(multiline + '\n' + row)).toEqual({
+    expect(await convert(multiline + '\n' + row)).toMatchObject({
       kind: 'error',
       reason: 'repeat',
       line: 4,
     });
+  });
+  it('reports every structural error before mapping without including cells', async () => {
+    const text = [
+      headings,
+      row.replace('secret, ignored', 'a\nb') + ',extra',
+      '',
+      row,
+      row.replace(',BTC,', ','),
+    ].join('\r\n');
+    const result = await mapCsv({ file: file(text), action: 'inspect' });
+    if (result.kind !== 'error' || !result.widthReport) throw Error('expected width report');
+    expect(result).toMatchObject({ reason: 'width', line: 2, widthReport: { count: 2 } });
+    expect(await result.widthReport.file.text()).toBe(
+      'issue,source_line\r\ncolumn_count,2\r\ncolumn_count,6\r\n',
+    );
+  });
+  it('pairs every repeat with its original physical line alongside redacted warnings', async () => {
+    const invalid = row.replace('0.1234567890123456789', 'private-number');
+    const text = [
+      headings,
+      '',
+      row.replace('secret, ignored', 'first\nsecond'),
+      invalid,
+      '',
+      row,
+      row.replace('BTC', 'ETH'),
+      ...Array(6).fill(invalid),
+    ].join('\r\n');
+    const result = await convert(text);
+    if (result.kind !== 'error' || !result.issues) throw Error('expected issues');
+    expect(result).not.toHaveProperty('csv');
+    expect(result).not.toHaveProperty('recipe');
+    expect(result).toMatchObject({
+      reason: 'invalid',
+      line: 5,
+      issues: {
+        warnings: [{ code: 'invalid_number', count: 7, examples: [5, 9, 10, 11, 12] }],
+        repeats: 2,
+        conflicts: 1,
+        repeatExamples: [{ line: 7, firstLine: 3 }],
+        conflictExamples: [{ line: 8, firstLine: 3 }],
+        differences: [{ examples: [{ line: 8, firstLine: 3 }] }],
+      },
+    });
+    expect(await result.issues.issueFile?.text()).toBe(
+      [
+        'issue,source_line,first_id_line',
+        ...[5, 9, 10, 11, 12, 13, 14].map((n) => 'invalid_number,' + n + ','),
+        'repeated_id,7,3',
+        'repeated_id,8,3',
+        '',
+      ].join('\r\n'),
+    );
+    expect(await result.issues.conflictFile?.text()).toBe('source_line,first_id_line\r\n8,3\r\n');
+    expect(JSON.stringify(result) + (await result.issues.warnings[0]!.file.text())).not.toMatch(
+      /private|secret|BTC|ETH|0\.123/,
+    );
   });
   it('returns only a checksum, choices and version in a reusable mapping', async () => {
     const built = await convert(sample);
@@ -165,7 +245,13 @@ describe('mapping an external CSV on the device', () => {
     const run = () => mapCsv({ file: file(lines.join('\n')), action: 'convert', choices });
     expect(await run()).toMatchObject({ kind: 'ready', imported: 1, skipped: 1, events: 2 });
     lines.push(first.replace('tx1', 'tx1:fee'));
-    expect(await run()).toEqual({ kind: 'error', reason: 'repeat', line: 4 });
+    const result = await run();
+    expect(result).toMatchObject({
+      kind: 'error',
+      reason: 'repeat',
+      line: 4,
+      issues: { conflictExamples: [{ line: 4, firstLine: 2 }] },
+    });
   });
 
   it('rejects excessive column lists and stops when the mapped output exceeds the upload limit', async () => {

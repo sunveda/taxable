@@ -1,11 +1,29 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { targets, validChoices, type MappingInput, type MappingResult } from '../../lib/csv-mapper';
+import {
+  mappingProgress,
+  targets,
+  validChoices,
+  type MappingInput,
+  type MappingResult,
+} from '../../lib/csv-mapper';
 import { t, type Lang } from '../../lib/i18n';
 import { downloadFile } from '../../lib/download-json';
 
+import { IssueDetails, IssueDownload } from './preview-check';
+
 const copy = {
   en: {
+    progress: (mapped: number, omitted: number, pending: number) =>
+      'Mapped ' + mapped + ' · Left out ' + omitted + ' · Unassigned ' + pending,
+    missing: 'Required fields still missing',
+    jump: 'Go to first unassigned column',
+    report:
+      'Fix the original CSV or change the mapping, then check again. All line numbers refer to the original file.',
+    repeated:
+      'Each repeated ID is compared with its first occurrence. Up to five examples are shown per group. Resolve all repeats before converting.',
+    widthDownload: (count: number) =>
+      'Download rows with the wrong column count (' + count + ', CSV)',
     title: 'Map columns from another CSV',
     about:
       'For files with different headings but the same values as the template. Use a comma-separated CSV with headings first. Only the headings are displayed. This tool runs locally and saves nothing to the ledger.',
@@ -46,6 +64,15 @@ const copy = {
     failed: 'Could not finish the local check or download. Try again.',
   },
   ja: {
+    progress: (mapped: number, omitted: number, pending: number) =>
+      '対応済み ' + mapped + '列・除外 ' + omitted + '列・未設定 ' + pending + '列',
+    missing: '未設定の必須項目',
+    jump: '最初の未設定列へ移動',
+    report:
+      '元のCSVまたは列の対応を修正し、もう一度確認してください。行番号はすべて元のCSVのものです。',
+    repeated:
+      '重複したIDは初出の行と比較します。各グループの先頭5件まで表示します。変換するにはすべての重複を解消してください。',
+    widthDownload: (count: number) => '列数が異なる行の一覧をダウンロード（' + count + '件、CSV）',
     title: '別のCSVの列を対応付ける',
     about:
       '見出しが異なり、値の形式がテンプレートと同じ場合に使えます。先頭行が見出しのカンマ区切りCSVを選びます。表示は見出しのみです。処理は端末内で行い、台帳には保存しません。',
@@ -103,10 +130,12 @@ function Mapper({ lang, close }: { lang: Lang; close: () => void }) {
   const tr = copy[lang],
     imp = t(lang).importPage;
   const source = useRef<HTMLInputElement>(null);
+  const grid = useRef<HTMLDivElement>(null);
   const worker = useRef<Worker | null>(null);
   const [busy, setBusy] = useState(false);
   const [columns, setColumns] = useState<Extract<MappingResult, { kind: 'columns' }>>();
   const [result, setResult] = useState<Exclude<MappingResult, { kind: 'columns' }>>();
+  const progress = columns && mappingProgress(columns.choices);
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   useEffect(
@@ -199,7 +228,7 @@ function Mapper({ lang, close }: { lang: Lang; close: () => void }) {
           {loaded && <p role="status">{tr.loaded}</p>}
           <p className="small">{tr.instructions}</p>
           <p className="small">{imp.templateId}</p>
-          <div className="mapping-grid">
+          <div className="mapping-grid" ref={grid}>
             {columns.headings.map((heading, i) => (
               <label key={i}>
                 <bdi>{heading}</bdi>
@@ -230,6 +259,31 @@ function Mapper({ lang, close }: { lang: Lang; close: () => void }) {
               </label>
             ))}
           </div>
+          {progress && (
+            <>
+              <p className="small" role="status" aria-atomic="true">
+                {tr.progress(progress.mapped, progress.omitted, progress.pending)}
+                {progress.missing.length > 0 && (
+                  <>
+                    <br />
+                    {tr.missing} · <strong>{progress.missing.join(', ')}</strong>
+                  </>
+                )}
+              </p>
+              {progress.pending > 0 && (
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() =>
+                    grid.current?.querySelectorAll('select')[progress.firstPending]?.focus()
+                  }
+                >
+                  {tr.jump}
+                </button>
+              )}
+            </>
+          )}
           <button
             type="button"
             disabled={busy || !validChoices(columns.choices, columns.headings.length)}
@@ -253,6 +307,20 @@ function Mapper({ lang, close }: { lang: Lang; close: () => void }) {
           {result.warning && <>{imp.warningTypeNames[result.warning]} · </>}
           {tr[result.reason === 'recipe' ? 'recipeError' : result.reason]}
         </p>
+      )}
+      {result?.kind === 'error' && result.widthReport && (
+        <IssueDownload
+          file={result.widthReport.file}
+          lang={lang}
+          filename="svdt-column-count.csv"
+          label={tr.widthDownload(result.widthReport.count)}
+        />
+      )}
+      {result?.kind === 'error' && result.issues && (
+        <>
+          <p>{tr.report}</p>
+          <IssueDetails result={result.issues} lang={lang} repeatHint={tr.repeated} />
+        </>
       )}
       {result?.kind === 'ready' && (
         <div>
