@@ -183,7 +183,8 @@ export function canLinkImportWarning(importerId: string, code: string): boolean 
       code === 'unrecognized_row' ||
       code === 'invalid_number' ||
       code === 'invalid_timestamp' ||
-      (importerId === bitbankExecutionCsv.id && code === 'unsupported_type')
+      (code === 'unsupported_type' &&
+        (importerId === bitbankBrokerageCsv.id || importerId === bitbankExecutionCsv.id))
     );
   if (importerId === bitflyerCsv.id) return code === 'unsupported_type';
   return (

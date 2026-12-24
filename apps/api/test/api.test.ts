@@ -2935,6 +2935,37 @@ describe('saved calculation history', () => {
     ]);
   });
 
+  it('links an unknown bitbank order side only to an earlier brokerage order', async () => {
+    const user = await newUser();
+    const header = '注文ID,通貨,売/買,数量,指値価格,売買日時';
+    const order = '700,btc,買,1,20,2025/02/01 12:00:00';
+    const unknown = order.replace('買', '予約');
+    const send = async (account: string, ...rows: string[]) => {
+      const response = await importCsv(user, [header, ...rows].join('\n'), account);
+      expect(response.status).toBe(201);
+      return ImportSchema.parse(await response.json());
+    };
+    const before = await send('venue', unknown);
+    const saved = async (id: string, offset = 0) => {
+      const path = `/v1/users/${user}/imports/${id}/warnings?limit=1&offset=${offset}`;
+      return WarningPageSchema.parse(await (await call('GET', path)).json()).data[0];
+    };
+    await send('venue', order);
+    expect(await saved(before.importId)).not.toHaveProperty('previousEventIds');
+    expect((await send('other', unknown)).warnings[0]).not.toHaveProperty('previousEventIds');
+    const receipt = await send('venue', unknown.replace('700', '701'), unknown);
+    expect(receipt.upserted).toBe(0);
+    expect(receipt.warnings[0]).not.toHaveProperty('previousEventIds');
+    expect(receipt.warnings[1]).toMatchObject({
+      line: 3,
+      code: 'unsupported_type',
+      previousEventIds: ['bitbank:brokerage:venue:700'],
+    });
+    expect(await saved(receipt.importId, 1)).toEqual(receipt.warnings[1]);
+    await send('venue', order);
+    expect(await saved(receipt.importId, 1)).not.toHaveProperty('previousEventIds');
+  });
+
   it('keeps bitbank warning links scoped to an earlier exchange fill across changed files', async () => {
     const user = await newUser();
     const header =

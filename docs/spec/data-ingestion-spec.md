@@ -189,7 +189,7 @@ For an intact Token Wallet export, the importer groups dust entries by UTC times
 
 ### Reviewing bitbank statements
 
-Use a separate account for each trading account. Both bitbank formats reject a repeated heading used to interpret a row. If a row has a populated cell past the header, the importer withholds all rows sharing its ID. Blank trailing cells are allowed. The upload receipt and saved warnings link a withheld trade to a still-current earlier entry for the same account, format and order or execution ID. Replacing the earlier entry removes that link. A warning never removes a saved trade.
+Use a separate account for each trading account. Both bitbank formats reject a repeated heading used to interpret a row. If a row has a populated cell past the header, the importer withholds all rows sharing its ID. Blank trailing cells are allowed. The upload receipt and saved warnings link a withheld trade to a still-current earlier entry for the same account, format and order or execution ID. This includes an order whose 売/買 value is neither 買 nor 売. A saved warning cannot link to an order first imported later. Replacing the earlier entry removes that link. A warning never removes a saved trade.
 
 ### bitbank brokerage CSV
 
