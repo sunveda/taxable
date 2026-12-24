@@ -46,6 +46,34 @@ it('flags repeated content without IDs separately from repeated IDs and exports 
   expect(JSON.stringify(result)).not.toContain('private');
 });
 
+it('compares whole withdrawals to identified rows in either order, including fees and exact quantities', async () => {
+  const item = '2025-01-01T00:00:00Z,withdrawal,BTC,1,BTC,0.000000000000000001,';
+  const result = await check(
+    [
+      'timestamp,type,sent_asset,sent_quantity,fee_asset,fee_quantity,id',
+      item,
+      item.replace('0001,', '0002,') + 'different-fee',
+      item.replace(',1,', ',1.000,') + 'private-withdrawal',
+      item,
+      item + 'another-id',
+      item.replace('0001,', '0003,'),
+      item.replace('BTC,1,BTC,0.000000000000000001,', 'BTC,1,,,'),
+      item.replace('BTC,1,BTC,0.000000000000000001,', 'BTC,1,,,') + 'private-no-fee',
+    ].join('\n'),
+  );
+  if (!result.ok || !result.generatedIds?.identified) throw Error('expected overlap');
+  const { identified } = result.generatedIds;
+  expect(identified.count).toBe(3);
+  expect(await identified.file.text()).toBe(
+    'generated_id_line,first_supplied_id_line\r\n2,4\r\n5,4\r\n8,9\r\n',
+  );
+  expect(result.repeats).toBe(0);
+  expect(result.generatedIds.repeated).toBe(1);
+  expect(render(result, 'en')).toContain('3 rows match transactions with supplied IDs');
+  expect(render(result, 'ja')).toContain('入力済みのIDがある取引と一致する行は3件');
+  expect(JSON.stringify(result)).not.toMatch(/private|different-fee|BTC/);
+});
+
 it('counts source rows separately from generated fees and repeated event IDs', async () => {
   const result = await check(csv);
   expect(result).toEqual({

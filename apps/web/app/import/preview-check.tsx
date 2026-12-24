@@ -227,6 +227,24 @@ export function GeneratedIdDetails({
           </ul>
         </>
       )}
+      {report.identified && (
+        <>
+          <p>
+            <strong>{tr.identifiedRows(report.identified.count)}</strong> {tr.identifiedHint}
+          </p>
+          <ul>
+            {report.identified.examples.map(({ line, supplied }) => (
+              <li key={line}>{tr.identifiedPair(line, supplied)}</li>
+            ))}
+          </ul>
+          <IssueDownload
+            lang={lang}
+            file={report.identified.file}
+            filename="svdt-supplied-id-matches.csv"
+            label={tr.identifiedDownload}
+          />
+        </>
+      )}
       <IssueDownload
         lang={lang}
         file={report.file}

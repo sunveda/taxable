@@ -186,7 +186,9 @@ export async function mapCsv(input: MappingInput): Promise<MappingResult> {
     const csv = new Blob([converted], { type: 'text/csv;charset=utf-8' });
     if (csv.size > maxImportBytes) return { kind: 'error', reason: 'output' };
     const result = importCsv(converted, {
-      accountId: 'preview',
+      // No wallet is selected here. Input files cannot contain a NUL, so an
+      // explicitly named account can never match this placeholder by accident.
+      accountId: '\0preview',
       trackGeneratedIds: true,
       importerId: 'svdt.canonical.v1',
     });

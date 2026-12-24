@@ -98,6 +98,22 @@ describe('mapping an external CSV on the device', () => {
     );
   });
 
+  it('matches supplied IDs on original lines without conflating the default wallet with a named one', async () => {
+    const missing = row.replace('private-id', '').replace('secret, ignored', 'one\ntwo');
+    const mixed = await convert([headings, missing, '', row].join('\n'));
+    if (mixed.kind !== 'ready' || !mixed.generatedIds?.identified) throw Error('expected overlap');
+    expect(await mixed.generatedIds.identified.file.text()).toBe(
+      'generated_id_line,first_supplied_id_line\r\n2,5\r\n',
+    );
+    const separate = await mapCsv({
+      action: 'convert',
+      choices: [...choices, 'account'],
+      file: file([headings + ',Wallet', missing + ',', row + ',preview'].join('\n')),
+    });
+    if (separate.kind !== 'ready') throw Error('expected success');
+    expect(separate.generatedIds?.identified).toBeUndefined();
+  });
+
   it('traces original and converted lines through skipped rows, multiline cells and fees', async () => {
     const built = await mapCsv({
       action: 'convert',

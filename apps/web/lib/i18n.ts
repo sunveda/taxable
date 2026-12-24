@@ -183,6 +183,12 @@ const ja = {
     previewEvents: (n: number) => `取引候補 ${n}件`,
     repeatedIds: (n: number) => `同じファイル内で取引IDが重複している候補が${n}件あります。`,
     generatedIds: (n: number) => 'IDが自動生成される行は' + n + '件です。',
+    identifiedRows: (n: number) => '入力済みのIDがある取引と一致する行は' + n + '件です。',
+    identifiedHint:
+      '手数料を含む取引内容が一致します。別々の取引か確認してください。先頭5組まで表示します。',
+    identifiedPair: (line: number, supplied: number) =>
+      '自動IDの行 ' + line + ' ・ 入力済みIDの行 ' + supplied,
+    identifiedDownload: 'IDの有無が異なる一致行をダウンロード（CSV）',
     generatedHint:
       '行の内容を変更すると、別の取引として取り込まれる場合があります。訂正には元の取引と同じ固定IDを使ってください。',
     generatedRepeats: (n: number) =>
@@ -841,6 +847,15 @@ const en: Dict = {
     },
     generatedIds: (n: number) =>
       n === 1 ? '1 row uses a generated ID' : n + ' rows use generated IDs',
+    identifiedRows: (n: number) =>
+      n === 1
+        ? '1 row matches a transaction with a supplied ID'
+        : n + ' rows match transactions with supplied IDs',
+    identifiedHint:
+      'The parsed details match, including fees. Check whether these are separate transactions. Up to five pairs are shown.',
+    identifiedPair: (line: number, supplied: number) =>
+      'Generated ID on line ' + line + ' · Supplied ID on line ' + supplied,
+    identifiedDownload: 'Download matches with supplied IDs (CSV)',
     generatedHint:
       'Changing a row can create another transaction. Use a stable ID from the first import if you expect to make corrections.',
     generatedRepeats: (n: number) =>
