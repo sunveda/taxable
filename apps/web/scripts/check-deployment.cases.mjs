@@ -51,19 +51,69 @@ test('an API deployment cannot silently fall back to sample data', async () => {
   );
 });
 
-test('public checks require a read-only demo on every page', async () => {
-  const marked = page().replace('<body ', '<body data-svdt-access="read-only" ');
-  await checkDeployment(url, 'public-demo', async () => html(marked));
+const japan = 'svdt_lang=ja; svdt_jurisdiction=jp';
+const us = 'svdt_lang=en; svdt_jurisdiction=us';
+function publicPage(cookie) {
+  assert.ok(cookie === japan || cookie === us);
+  return page()
+    .replace('<html>', cookie === japan ? '<html lang="ja">' : '<html lang="en">')
+    .replace(
+      '<body ',
+      `<body data-svdt-access="read-only" data-svdt-jurisdiction="${cookie === japan ? 'jp' : 'us'}" `,
+    );
+}
+
+test('public checks visit every entry point with both sample profiles using GET only', async () => {
+  const paths = [
+    '/',
+    '/import',
+    '/report',
+    '/transactions',
+    '/fixes',
+    '/settings',
+    '/opening-balances',
+    '/price-snapshots',
+    '/broker-statements',
+    '/broker-statements/unreported',
+    '/report/basis',
+    '/report/identify',
+    '/report/saved',
+    '/report/saved/compare',
+  ];
+  const visited = [];
+  await checkDeployment(url, 'public-demo', async (target, options) => {
+    assert.equal(target.origin, url);
+    assert.equal(options.redirect, 'manual');
+    assert.equal(options.method ?? 'GET', 'GET');
+    assert.equal(options.body, undefined);
+    visited.push([options.headers.cookie, target.pathname]);
+    return html(publicPage(options.headers.cookie));
+  });
+  assert.deepEqual(
+    visited,
+    [japan, us].flatMap((cookie) => paths.map((path) => [cookie, path])),
+  );
+});
+
+test('requires read-only access and the requested profile even on the final US page', async () => {
+  const marked = publicPage(us);
   for (const invalid of [
     page(),
     marked.replace('read-only', 'writable'),
     marked.replace('backend="demo"', 'backend="api"'),
+    marked.replace('lang="en"', 'lang="ja"'),
+    marked.replace('jurisdiction="us"', 'jurisdiction="jp"'),
+    publicPage(japan),
   ]) {
     await assert.rejects(
-      checkDeployment(url, 'public-demo', async ({ pathname }) =>
-        html(pathname === '/import' ? invalid : marked),
+      checkDeployment(url, 'public-demo', async ({ pathname }, { headers }) =>
+        html(
+          pathname === '/report/saved/compare' && headers.cookie === us
+            ? invalid
+            : publicPage(headers.cookie),
+        ),
       ),
-      /\/import .*?(read-only|expected demo)/,
+      /\/report\/saved\/compare .*?(read-only|expected demo|en\/us)/,
     );
   }
 });
@@ -107,13 +157,42 @@ test('missing, unreadable and malformed configuration cannot authorize an upload
   });
 });
 
-const publicPage = page().replace('<body ', '<body data-svdt-access="read-only" ');
 const serve =
   (markup, path = '/import') =>
-  async ({ pathname }) =>
-    html(pathname === path ? publicPage.replace('</body>', markup + '</body>') : publicPage);
+  async ({ pathname }, { headers }) => {
+    const content = publicPage(headers?.cookie ?? japan);
+    return html(pathname === path ? content.replace('</body>', markup + '</body>') : content);
+  };
+
+for (const markup of [
+  '<form method=POST><input name=note value=private-sample></form>',
+  '<form hidden><button>Save</button></form>',
+  '<form method=get><button formmethod=POST>Undo</button></form>',
+  '<input type=submit formmethod=post form=filter>',
+]) {
+  test(`blocks unexpected public form: ${markup}`, async () => {
+    await assert.rejects(checkDeployment(url, 'public-demo', serve(markup, '/fixes')), {
+      message: '/fixes contains an unexpected form in public demo mode',
+    });
+  });
+}
+
+test('permits explicit GET filters and marked preferences, plus local edits', async () => {
+  await checkDeployment(
+    url,
+    'public-demo',
+    serve(
+      '<form method=GET></form><form method=post data-svdt-preference=true></form>',
+      '/settings',
+    ),
+  );
+  await checkDeployment(url, 'demo', serve('<form method=post></form>'));
+});
 
 for (const [path, markup] of [
+  ['/broker-statements', '<form method=post><input type=file></form>'],
+  ['/opening-balances', '<form data-svdt-preference=true><input type=file></form>'],
+  ['/price-snapshots', '<input hidden type=file>'],
   ['/', '<input type="file" name="private-sample">'],
   ['/import', '<form><input hidden TYPE = FiLe disabled></form>'],
   ['/report', "<input data-note='>' type='f&#105;le'>"],
@@ -138,8 +217,11 @@ test('allows local uploads and ignores inert markup in public page text', async 
 });
 
 test('requires real body markers and a rendered heading, not examples inside scripts', async () => {
-  const fake = '<script>const sample = `' + publicPage + '`;</script>';
-  for (const incomplete of ['<body><h1>Title</h1>', publicPage.replace('<h1>Overview</h1>', '')]) {
+  const fake = '<script>const sample = `' + publicPage(japan) + '`;</script>';
+  for (const incomplete of [
+    '<body><h1>Title</h1>',
+    publicPage(japan).replace('<h1>Overview</h1>', ''),
+  ]) {
     await assert.rejects(checkDeployment(url, 'public-demo', async () => html(fake + incomplete)));
   }
 });
