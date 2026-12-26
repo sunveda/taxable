@@ -1,4 +1,5 @@
 'use server';
+import type { TransferCorrectionGuard } from '@svdt/tax-engine';
 import { getRulePack, resolveTimeZone } from '@svdt/rule-packs';
 import { importAccount, maxImportBytes } from '../lib/upload-limits';
 
@@ -215,6 +216,7 @@ export async function addOverride(
     }
   }
   const matched = form.has('matchedTransfer') || form.has('matchedReport');
+  let match: TransferCorrectionGuard | undefined;
   if (matched) {
     // A later import or correction may have paired either leg with a different movement.
     if (form.get('reportCurrency') !== getRulePack(session.jurisdiction).reportingCurrency)
@@ -236,10 +238,29 @@ export async function addOverride(
       )
     )
       return 'matchChanged';
+    const { inputs } = current.provenance;
+    const currency = current.reportingCurrency;
+    if (!inputs?.ledger || !inputs.overrides || (currency !== 'USD' && currency !== 'JPY'))
+      return 'matchUnavailable';
+    match = {
+      transferId: pair.transferId,
+      currency,
+      ledger: inputs.ledger,
+      overrides: inputs.overrides,
+    };
   }
   try {
-    await backend.addOverride(session.userId, { eventId, action, ...(note && { note }) });
+    await backend.addOverride(session.userId, {
+      eventId,
+      action,
+      ...(note && { note }),
+      ...(match && { match }),
+    });
   } catch (error) {
+    if (match && error instanceof ApiError) {
+      if (error.status === 409 && error.code === 'match_changed') return 'matchChanged';
+      if (error.status === 404 || error.status === 405) return 'matchUnavailable';
+    }
     if (error instanceof ApiError && error.status === 422 && error.code === 'unknown_event')
       return 'targetUnavailable';
     throw error;

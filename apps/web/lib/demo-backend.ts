@@ -22,12 +22,14 @@ import {
 import { getRulePack } from '@svdt/rule-packs';
 import {
   fingerprintReport,
+  canonicalJson,
   reportCorrectionHistory,
   reportMatchedSourceCorrections,
 } from '@svdt/tax-engine/report-provenance';
 import {
   calculate,
   matchLedgerTransfers,
+  currentTransferCorrection,
   isCurrentLedgerTransfer,
   IdentificationError,
   previewDisposal,
@@ -532,10 +534,27 @@ export const demoBackend: Backend = {
     return store(userId).overrides;
   },
 
-  async addOverride(userId, { eventId, action, note }) {
+  async addOverride(userId, { eventId, action, note, match }) {
     if (demoBackend.readOnly)
       throw new ApiError(403, 'read_only_demo', 'Shared demo is read-only.');
     const s = store(userId);
+    // Keep validation and append synchronous so another demo request cannot intervene.
+    if (
+      match &&
+      !currentTransferCorrection(
+        sortedEvents(s).map((r) => r.event),
+        calculationOverrides(s),
+        match,
+        eventId,
+        action,
+        (data) => hash('sha256', canonicalJson(data)),
+      )
+    )
+      throw new ApiError(
+        409,
+        'match_changed',
+        'Review the current pair before correcting this event.',
+      );
     const exists =
       action.type !== 'revoke' && eventId.startsWith('transfer:')
         ? isCurrentLedgerTransfer(

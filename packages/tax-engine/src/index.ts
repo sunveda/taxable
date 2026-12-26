@@ -5,4 +5,9 @@ export { reconcileBrokerStatement } from './reconcile';
 export { assessUnreportedSales } from './unreported-sales';
 export { indexLotHistory, indexLots, traceLotHistory } from './lot-history';
 export { previewDisposal, type ProposedSale, type DisposalPreview } from './disposal-preview';
-export { matchLedgerTransfers, isCurrentLedgerTransfer } from './ledger-transfers';
+export {
+  matchLedgerTransfers,
+  isCurrentLedgerTransfer,
+  currentTransferCorrection,
+  type TransferCorrectionGuard,
+} from './ledger-transfers';

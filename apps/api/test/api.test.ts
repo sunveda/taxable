@@ -11,6 +11,7 @@ import {
   UploadVerification,
   EventPageSchema,
   OverrideSchema,
+  OverrideListSchema,
   ImportSchema,
   WarningPageSchema,
   OpeningBalanceMeta,
@@ -5525,5 +5526,141 @@ describe('correction amounts across reporting currencies', () => {
     expect(await jp.json()).toMatchObject({ overrides: [{ status: 'applied' }] });
     const ledger = await call('GET', root + '/ledger-export?format=json');
     expect(await ledger.json()).toMatchObject({ overrides: [{ action }] });
+  });
+});
+
+describe('matched transfer corrections', () => {
+  async function fixture() {
+    const user = await newUser();
+    const root = '/v1/users/' + user;
+    const deposit = 'canonical:vault:receive',
+      send = 'canonical:coinbase:send';
+    const receive = (amount: string) =>
+      importCsv(
+        user,
+        'timestamp,type,received_asset,received_quantity,id\n2025-01-01T05:05:00Z,deposit,BTC,' +
+          amount +
+          ',receive',
+        'vault',
+      );
+    await receive('0.99');
+    await importCsv(
+      user,
+      'timestamp,type,sent_asset,sent_quantity,id\n2025-01-01T04:55:00Z,withdrawal,BTC,1,send',
+    );
+    const report = async (jurisdiction = 'us') =>
+      CalculationSchema.parse(
+        await (
+          await call('POST', root + '/calculations', { json: { jurisdiction, taxYear: 2025 } })
+        ).json(),
+      );
+    const draft = async (jurisdiction = 'us') => {
+      const r = await report(jurisdiction);
+      const { ledger, overrides } = r.provenance!.inputs;
+      const currency = r.reportingCurrency;
+      const transferId = r.transferMatches[0]!.transferId;
+      return {
+        eventId: deposit,
+        action: { type: 'set_cost_basis', costBasis: '0', currency },
+        match: { transferId, currency, ledger, overrides },
+      };
+    };
+    const post = (json: unknown, key = keyA) =>
+      call('POST', root + '/overrides/matched-transfer', { json, key });
+    const history = async () =>
+      OverrideListSchema.parse(await (await call('GET', root + '/overrides')).json()).data;
+    return { root, send, deposit, receive, report, draft, post, history };
+  }
+
+  it('rejects a stale import even when both IDs still match, then applies the latest basis once', async () => {
+    const { draft, post, receive, history, report } = await fixture();
+    const old = await draft();
+    await receive('0.985');
+    const current = await draft();
+    expect(current.match.transferId).toBe(old.match.transferId);
+    expect(current.match.ledger).not.toBe(old.match.ledger);
+    const stale = await post(old);
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ error: { code: 'match_changed' } });
+    expect(await history()).toEqual([]);
+    const saved = await post({ ...current, note: 'confirmed' });
+    expect(saved.status).toBe(201);
+    const row = await saved.json();
+    expect(row).toMatchObject({
+      eventId: current.eventId,
+      action: current.action,
+      note: 'confirmed',
+    });
+    expect(row).not.toHaveProperty('match');
+    expect((await post(current)).status).toBe(409);
+    expect(await history()).toEqual([row]);
+    expect((await report()).transferMatches).toHaveLength(0);
+    expect((await report('jp')).transferMatches).toHaveLength(1);
+  });
+
+  it('checks history even when the other currency changed and honors an explicit zero spend', async () => {
+    const { draft, post, history, send, report } = await fixture();
+    const before = await draft('jp');
+    expect((await post(await draft())).status).toBe(201);
+    expect((await post(before)).status).toBe(409);
+    const fresh = await draft('jp');
+    expect(fresh.match.ledger).toEqual(before.match.ledger);
+    expect(fresh.match.overrides).not.toEqual(before.match.overrides);
+    expect(
+      (
+        await post({
+          ...fresh,
+          eventId: send,
+          action: { type: 'classify_withdrawal', as: 'spent', proceeds: '0', currency: 'JPY' },
+        })
+      ).status,
+    ).toBe(201);
+    expect(await history()).toHaveLength(2);
+    expect((await report('jp')).transferMatches).toHaveLength(0);
+  });
+
+  it('rejects forged targets, incompatible choices, missing evidence and cross-tenant requests', async () => {
+    const { draft, send, post, history, report } = await fixture();
+    const input = await draft();
+    expect((await post(input, keyB)).status).toBe(404);
+    expect((await post({ ...input, match: undefined })).status).toBe(400);
+    expect((await post({ ...input, match: { ...input.match, ledger: 'bad' } })).status).toBe(400);
+    for (const change of [
+      { eventId: send },
+      { match: { ...input.match, transferId: 'other' } },
+      { action: { ...input.action, currency: 'JPY' } },
+      { action: { ...input.action, currency: undefined } },
+      { action: { type: 'classify_withdrawal', as: 'spent' } },
+      { eventId: send, action: { type: 'classify_withdrawal', as: 'own_wallet' } },
+      { eventId: send, action: { type: 'classify_withdrawal', as: 'spent', proceeds: '1' } },
+      { action: { type: 'set_unit_price', asset: 'BTC', currency: 'USD', unitPrice: '1' } },
+    ])
+      expect((await post({ ...input, ...change })).status).toBe(409);
+    expect(await history()).toEqual([]);
+    expect(
+      (
+        await post({
+          ...input,
+          eventId: send,
+          action: { type: 'classify_withdrawal', as: 'spent' },
+        })
+      ).status,
+    ).toBe(201);
+    expect((await report('jp')).transferMatches).toHaveLength(0);
+  });
+
+  it('accepts at most one of two simultaneous choices from the same report', async () => {
+    const { draft, send, post, history } = await fixture();
+    const input = await draft();
+    const results = await Promise.all([
+      post(input),
+      post({
+        ...input,
+        eventId: send,
+        action: { type: 'classify_withdrawal', as: 'spent', proceeds: '10', currency: 'USD' },
+      }),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(await history()).toHaveLength(1);
   });
 });

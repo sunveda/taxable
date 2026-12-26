@@ -56,6 +56,9 @@ import {
   listImports,
   listOverrides,
   loadLedgerWithImports,
+  loadLedger,
+  lockLedgerOwner,
+  type Tx,
   loadTransferCandidates,
   overrideTargetExists,
   purgeUser,
@@ -88,6 +91,7 @@ import {
   calculate,
   matchLedgerTransfers,
   isCurrentLedgerTransfer,
+  currentTransferCorrection,
   IdentificationError,
   previewDisposal,
   reconcileBrokerStatement,
@@ -128,6 +132,7 @@ import {
   PriceSnapshot,
   CalculationSchema,
   CreateOverrideBody,
+  MatchedOverrideBody,
   CreateUserBody,
   ErrorSchema,
   EventPageSchema,
@@ -209,6 +214,18 @@ export function createApp(database: Database) {
 
   const tenant = <T>(c: Context<Env>, fn: Parameters<typeof withTenant<T>>[2]) =>
     withTenant(database, c.var.caller.tenantId, fn);
+
+  // After waiting on the owner, subsequent statements must see the preceding writer's commit.
+  const ledgerWrite = <T>(c: Context<Env>, userId: string, fn: (tx: Tx) => Promise<T>) =>
+    withTenant(
+      database,
+      c.var.caller.tenantId,
+      async (tx) => {
+        if (!(await lockLedgerOwner(tx, c.var.caller.tenantId, userId))) return null;
+        return fn(tx);
+      },
+      { isolationLevel: 'read committed' },
+    );
 
   // --- Meta -------------------------------------------------------------------------------
   app.openapi(
@@ -541,8 +558,7 @@ export function createApp(database: Database) {
         throw e;
       }
       const { tenantId } = c.var.caller;
-      const saved = await tenant(c, async (tx) => {
-        if (!(await getUser(tx, tenantId, userId))) return null;
+      const saved = await ledgerWrite(c, userId, async (tx) => {
         const receipt = await saveImport(tx, {
           tenantId,
           userId,
@@ -988,8 +1004,7 @@ export function createApp(database: Database) {
       const { userId } = c.req.valid('param');
       const body = c.req.valid('json');
       const { tenantId, keyName } = c.var.caller;
-      const result = await tenant(c, async (tx) => {
-        if (!(await getUser(tx, tenantId, userId))) return 'no_user' as const;
+      const result = await ledgerWrite(c, userId, async (tx) => {
         // An undo can refer to a previously matched pair after the ledger changes.
         const exists =
           body.action.type !== 'revoke' && body.eventId.startsWith('transfer:')
@@ -1010,10 +1025,58 @@ export function createApp(database: Database) {
           action: body.action,
         });
       });
-      if (result === 'no_user') return c.json(noUser, 404);
+      if (result === null) return c.json(noUser, 404);
       if (result === 'no_event') {
         return c.json(errorBody('unknown_event', `No event "${body.eventId}"`), 422);
       }
+      return c.json(result as z.infer<typeof OverrideSchema>, 201);
+    },
+  );
+
+  // A distinct route keeps older servers from silently stripping the guard.
+  app.openapi(
+    createRoute({
+      method: 'post',
+      path: '/v1/users/{userId}/overrides/matched-transfer',
+      security,
+      description:
+        'Record a spend on the withdrawal or a basis on the deposit of a current pair. Use the transfer ID, reporting currency and ledger and overrides digests from the full report. Refresh after a conflict.',
+      request: {
+        params: UserIdParams,
+        body: { required: true, content: { 'application/json': { schema: MatchedOverrideBody } } },
+      },
+      responses: {
+        201: ok(OverrideSchema, 'Recorded'),
+        400: err('Invalid request'),
+        401: err('Missing or invalid API key'),
+        404: err('No such user'),
+        409: err('Report inputs or match changed, or correction incompatible with this pair'),
+      },
+    }),
+    async (c) => {
+      const { userId } = c.req.valid('param');
+      const { eventId, action, note, match } = c.req.valid('json');
+      const { tenantId, keyName } = c.var.caller;
+      const result = await ledgerWrite(c, userId, async (tx) => {
+        const ledger = await loadLedger(tx, tenantId, userId);
+        const overrides = calculationOverrides(await listOverrides(tx, tenantId, userId));
+        if (!currentTransferCorrection(ledger, overrides, match, eventId, action, digest))
+          return 'match_changed' as const;
+        return addOverride(tx, {
+          tenantId,
+          userId,
+          eventId,
+          action,
+          note: note ?? null,
+          author: `key:${keyName}`,
+        });
+      });
+      if (result === null) return c.json(noUser, 404);
+      if (result === 'match_changed')
+        return c.json(
+          errorBody('match_changed', 'Review the current pair before correcting this event.'),
+          409,
+        );
       return c.json(result as z.infer<typeof OverrideSchema>, 201);
     },
   );
