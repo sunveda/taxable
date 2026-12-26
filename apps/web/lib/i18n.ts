@@ -120,7 +120,14 @@ const ja = {
     income: '受取による所得',
     feeExpenses: '経費（手数料）',
     lossNote: '損失は他の所得と相殺できないため、課税対象額は0円になります。',
-    uncertainty: '未解決の要確認項目による変動幅',
+    uncertainty: '要確認項目の推定影響額',
+    impactNote:
+      '各項目の変動幅の絶対値が大きい方を合計しています。影響が重なる場合があります。影響額不明の項目は含みません。',
+    priorityShare: (n: number, count: number, part: string, total: string, share: string) =>
+      `推定できる${count}件のうち、上位${n}件で${part}（合計${total}の${share}%）`,
+    covered: (n: number, amount: string) => `全${n}件の推定影響額は合計${amount}です。`,
+    reviewTop: (n: number) => `上位${n}件を確認`,
+
     upTo: (v: string) => `最大 ${v}`,
     unknownCount: (n: number) => `影響額不明 ${n}件`,
     allClear: '要確認の項目はありません。',
@@ -611,6 +618,8 @@ const ja = {
     typeCounts: '種類別・資産別の件数は、絞り込み前の全項目を対象にしています。',
     allImpacts: 'すべての影響額',
     amountImpact: '影響額あり',
+    topImpact: '推定影響額の上位10件',
+    allEstimates: (n: number) => `推定影響額のある全${n}件を表示`,
     reviewOnly: '確認のみ',
     allIssues: 'すべての項目',
     withSuggestion: '提案あり',
@@ -1048,7 +1057,16 @@ const en: Dict = {
     income: 'From crypto received',
     feeExpenses: 'Fee expenses',
     lossNote: "A loss can't offset other income, so the taxable amount is ¥0.",
-    uncertainty: 'Could still change by',
+    uncertainty: 'Estimated impact on taxable amounts',
+    impactNote:
+      'Each issue contributes its largest possible swing in either direction. Estimates can overlap. Unknown amounts are excluded.',
+    priorityShare: (n: number, count: number, part: string, total: string, share: string) =>
+      `The top ${n} of ${count} estimates account for ${part} of ${total} (${share}%).`,
+    covered: (n: number, amount: string) =>
+      n === 1 ? `One estimate of ${amount}.` : `All ${n} estimates total ${amount}.`,
+    reviewTop: (n: number) =>
+      `Review ${n === 1 ? 'the largest estimate' : 'the top ' + n + ' estimates'}`,
+
     upTo: (v: string) => `up to ${v}`,
     unknownCount: (n: number) => `${n} with unknown impact`,
     allClear: 'Nothing left to review.',
@@ -1553,6 +1571,8 @@ const en: Dict = {
     typeCounts: 'Type and asset counts include the full queue before filters.',
     allImpacts: 'All impacts',
     amountImpact: 'Nonzero estimate',
+    topImpact: '10 largest estimates',
+    allEstimates: (n: number) => `Show all ${n} estimates`,
     reviewOnly: 'Review only',
     allIssues: 'All issues',
     withSuggestion: 'With a suggestion',

@@ -796,3 +796,56 @@ it('rejects ambiguous wallet links before lookup and never broadens an unknown w
     await expect(queue({ wallet })).rejects.toThrow(/404/);
   expect(listOverrides).not.toHaveBeenCalled();
 });
+
+it('takes the ten largest estimates after the other filters and retains their scope', async () => {
+  data.readOnly = true;
+  const asset = 'ETH & BTC';
+  const scoped = (issue: Issue) => ({ ...issue, asset, eventIds: ['batch & 1'] });
+  const params = {
+    eventId: 'batch & 1',
+    asset: 'id:' + asset,
+    suggestion: 'yes',
+    impact: 'top',
+    page: '20',
+    junk: 'discard',
+  };
+  data.issues = [
+    problem('outside', true, '-999', true),
+    { ...scoped(problem('otherAsset', true, '-888', true)), asset: 'BTC' },
+    scoped(problem('manual', true, '-777')),
+    ...Array.from({ length: 12 }, (_, i) => scoped(problem('item' + i, true, '-2', true))),
+    scoped(problem('unpriced', false, '-1000', true)),
+    scoped(problem('review', true, '-0.00', true)),
+  ];
+  const html = await queue(params);
+  expect(html.match(/Check \w+/g)).toEqual(Array.from({ length: 10 }, (_, i) => 'Check item' + i));
+  expect(html).toContain('83.3%');
+  expect(html).toContain('$20.00');
+  expect(html).toContain('$24.00');
+  expect(html).toContain('1 with unknown impact');
+  for (const target of ['amount', 'unknown'])
+    expect(html).toContain(
+      'href="/fixes?eventId=batch+%26+1&amp;asset=id%3AETH+%26+BTC&amp;impact=' +
+        target +
+        '&amp;suggestion=yes"',
+    );
+  expect(html).not.toContain('discard');
+  expect(html).not.toContain('page=20');
+  expect(html).not.toContain('name="overrideId"');
+  data.issues = data.issues.slice(4);
+  const next = await queue(params);
+  expect(next).toContain('Check item10');
+  expect(next).toContain('90.9%');
+  expect(next).not.toContain('Check item11');
+});
+
+it('keeps a way to reach unknown amounts after the last estimate is fixed', async () => {
+  data.lang = 'ja';
+  data.issues = [problem('unpriced', false), problem('zero', true, '0')];
+  const html = await queue({ impact: 'top' });
+  expect(html).toContain('href="/fixes?impact=unknown"');
+  expect(html).toContain('影響額不明 1件');
+  expect(html).not.toContain('100%');
+  expect(html).not.toContain('Check unpriced');
+  expect(html).not.toContain('Check zero');
+});

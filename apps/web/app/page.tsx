@@ -3,7 +3,8 @@ import Link from 'next/link';
 import type { Calculation } from '../lib/api-types';
 import { getBackend } from '../lib/backend';
 import { getCalculation } from '../lib/data';
-import { isZero, money, sumDecimals, swing } from '../lib/format';
+import { Uncertainty } from './fixes/priority';
+import { isZero, money } from '../lib/format';
 import { t, type Lang } from '../lib/i18n';
 import { IssueTypeLinks } from './fixes/issue-types';
 import { IssueList } from './issues';
@@ -34,7 +35,11 @@ export default async function Overview() {
         <>
           <Headline calc={calc} lang={session.lang} />
           <div className="grid">
-            <Uncertainty calc={calc} lang={session.lang} />
+            <Uncertainty
+              issues={calc.issues}
+              currency={calc.reportingCurrency}
+              lang={session.lang}
+            />
             <div className="card">
               <div className="stat-label">{tr.overview.data}</div>
               {!ledger ? (
@@ -127,34 +132,6 @@ function Headline({ calc, lang }: { calc: Calculation; lang: Lang }) {
         <div className="stat-label">{tr.overview.usIncome}</div>
         <div className="stat-value">{money(s.reportedOrdinaryIncome, cur)}</div>
       </div>
-    </div>
-  );
-}
-
-function Uncertainty({ calc, lang }: { calc: Calculation; lang: Lang }) {
-  const tr = t(lang);
-  const known = calc.issues.filter((i) => i.impactKnown).map((i) => swing(i.impact));
-  const unknown = calc.issues.filter((i) => !i.impactKnown).length;
-  const total = sumDecimals(known);
-  return (
-    <div className="card">
-      <div className="stat-label">{tr.overview.uncertainty}</div>
-      {calc.issues.length === 0 ? (
-        <>
-          <div className="stat-value">±{money('0', calc.reportingCurrency)}</div>
-          <span className="badge good">{tr.overview.allClear}</span>
-        </>
-      ) : (
-        <>
-          <div className="stat-value">±{money(total, calc.reportingCurrency)}</div>
-          {unknown ? <span className="badge warn">{tr.overview.unknownCount(unknown)}</span> : null}
-          <p style={{ marginTop: 12 }}>
-            <Link href="/fixes">
-              {tr.nav.fixes} ({calc.issues.length}) →
-            </Link>
-          </p>
-        </>
-      )}
     </div>
   );
 }

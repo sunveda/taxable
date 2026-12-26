@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { ComponentProps } from 'react';
+import { prioritySummary, PriorityDetails } from './priority';
 import { swing } from '../../lib/format';
 import { t } from '../../lib/i18n';
 import { IssueList } from '../issues';
@@ -19,22 +20,24 @@ export function FixQueue({
   eventId: string | undefined;
 }) {
   const { fixes: copy, tx } = t(props.lang);
-  const impact = ['amount', 'unknown', 'review'].find((value) => value === params.impact);
+  const impact = ['top', 'amount', 'unknown', 'review'].find((value) => value === params.impact);
   const suggestion = ['yes', 'no'].find((value) => value === params.suggestion);
   const kind = isCategory(params.kind) ? params.kind : undefined;
   const asset = typeof params.asset === 'string' ? params.asset : undefined;
   const wallet = typeof params.wallet === 'string' ? params.wallet : undefined;
   const wallets = issueGroups(issues, props.lang, 'wallet', wallet);
   const filtered = !!(kind || asset || wallet || impact || suggestion);
-  const matches = issues.filter((issue) => {
+  const candidates = issues.filter((issue) => {
     if (asset && groupKey(issue, 'asset') !== asset) return false;
     if (wallet && groupKey(issue, 'wallet') !== wallet) return false;
     if (kind && categoryOf(issue) !== kind) return false;
     if (suggestion && Boolean(issue.suggestedResolution) !== (suggestion === 'yes')) return false;
-    if (!impact) return true;
+    if (!impact || impact === 'top') return true;
     if (!issue.impactKnown) return impact === 'unknown';
     return impact === (swing(issue.impact) === '0' ? 'review' : 'amount');
   });
+  const priority = impact === 'top' ? prioritySummary(candidates) : undefined;
+  const matches = priority?.top ?? candidates;
   const requested =
     typeof params.page === 'string' && /^[1-9]\d*$/.test(params.page) ? Number(params.page) : 1;
   // A correction or a year change can remove the previous last page.
@@ -44,13 +47,13 @@ export function FixQueue({
   );
   const start = (page - 1) * pageSize;
   const shown = matches.slice(start, start + pageSize);
-  function href(target: number) {
+  function href(target: number, selectedImpact = impact) {
     const query = new URLSearchParams();
     if (eventId) query.set('eventId', eventId);
     if (kind) query.set('kind', kind);
     if (asset) query.set('asset', asset);
     if (wallet) query.set('wallet', wallet);
-    if (impact) query.set('impact', impact);
+    if (selectedImpact) query.set('impact', selectedImpact);
     if (suggestion) query.set('suggestion', suggestion);
     if (target > 1) query.set('page', String(target));
     return query.size ? '/fixes?' + query : '/fixes';
@@ -105,6 +108,7 @@ export function FixQueue({
           {copy.impact}
           <select name="impact" defaultValue={impact ?? ''}>
             <option value="">{copy.allImpacts}</option>
+            <option value="top">{copy.topImpact}</option>
             <option value="amount">{copy.amountImpact}</option>
             <option value="unknown">{copy.unknown}</option>
             <option value="review">{copy.reviewOnly}</option>
@@ -133,6 +137,21 @@ export function FixQueue({
       <p className="small muted">
         {eventId ? copy.sourceTypeCounts : copy.typeCounts} {wallets.length > 0 && copy.walletHint}
       </p>
+      {priority && (priority.estimated > 0 || priority.unknown > 0) && (
+        <div className="priority-panel">
+          <PriorityDetails
+            summary={priority}
+            currency={props.currency}
+            lang={props.lang}
+            unknownHref={href(1, 'unknown')}
+          />
+          {priority.estimated > priority.top.length && (
+            <Link prefetch={false} href={href(1, 'amount')}>
+              {copy.allEstimates(priority.estimated)} →
+            </Link>
+          )}
+        </div>
+      )}
       {shown.length === 0 ? (
         <p className="empty">{copy.noMatches}</p>
       ) : (
