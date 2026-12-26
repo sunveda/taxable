@@ -1,4 +1,5 @@
 import type { BitcoinHistory, BitcoinError } from '@svdt/importers/bitcoin';
+import type { LookupFailure } from './bitcoin-indexer';
 import { maxImportBytes } from './upload-limits';
 
 export interface BitcoinInput {
@@ -8,7 +9,7 @@ export interface BitcoinInput {
 export type BitcoinResult =
   | BitcoinHistory
   | BitcoinError
-  | { error: 'files' | 'failed' | 'download'; page?: number; row?: number };
+  | { error: LookupFailure | 'files' | 'failed' | 'download'; page?: number; row?: number };
 
 export async function readBitcoinPages(
   files: File[],

@@ -1,12 +1,28 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { readBitcoinPages, type BitcoinResult } from '../../lib/bitcoin-files';
+import type { LookupProgress } from '../../lib/bitcoin-indexer';
 import { downloadFile } from '../../lib/download-json';
 import type { Lang } from '../../lib/i18n';
 
 const copy = {
   en: {
     title: 'Preview Bitcoin history (experimental)',
+    mode: 'History source',
+    saved: 'Saved JSON files',
+    remote: 'Blockstream',
+    disclosure:
+      'Blockstream can see your IP and addresses and may link them together. This read-only lookup retrieves confirmed transactions for one wallet, up to 20 addresses, 100 pages and 4 MiB. Tested with synthetic data only.',
+    keys: 'Never enter a seed phrase, private key or extended key. Include all change addresses.',
+    onlineAddresses: 'Public mainnet addresses (one per line)',
+    consent: 'I agree to send these public addresses to blockstream.info for this lookup.',
+    lookup: 'Request history from Blockstream',
+    cancel: 'Cancel request',
+    progress: (p: LookupProgress) =>
+      'Address ' + p.current + ' of ' + p.total + ' · ' + p.pages + ' pages received',
+    archive: 'Save original pages (.zip)',
+    sensitive:
+      'The original pages contain addresses and financial history. Keep them private. Clear this panel to discard the browser copy.',
     help: 'Use saved Esplora /address/…/txs/chain pages for one mainnet wallet. Include every page for each address. This tool cannot detect missing history or verify address checksums. Tested with synthetic data only.',
     privacy:
       'Files and addresses stay in this browser. Never enter a seed phrase, private key or extended key.',
@@ -31,6 +47,13 @@ const copy = {
     download: 'Download Bitcoin CSV',
     at: (p: number, r?: number) => 'File ' + p + (r ? ' · transaction ' + r : '') + ' — ',
     errors: {
+      invalidWallet:
+        'Check the spelling and checksum of up to 20 Bitcoin mainnet addresses. No lookup was sent.',
+      network: 'Could not reach Blockstream. Retry later or use saved JSON files.',
+      limited: 'Blockstream is limiting requests. Wait before trying again.',
+      incomplete: 'History changed or pages were inconsistent. Retry from the start.',
+      oversize: 'The history exceeds the page or size limit. No partial CSV was generated.',
+      cancelled: 'Request cancelled.',
       addresses: 'Check the mainnet addresses. Use only legacy, SegWit or Taproot addresses.',
       files: 'Select 1–100 JSON files totaling at most 4 MiB.',
       page: 'Choose a UTF-8 JSON array of up to 25 confirmed transactions per file.',
@@ -54,6 +77,21 @@ const copy = {
   },
   ja: {
     title: 'ビットコイン履歴を確認（試験版）',
+    mode: '履歴の取得方法',
+    saved: '保存済みのJSONファイル',
+    remote: 'Blockstreamで検索',
+    disclosure:
+      'BlockstreamにはIPアドレスと公開アドレスが送られ、相互に関連付けられる可能性があります。確定済み取引を読み取り専用で取得します。1つのウォレットにつき最大20アドレス、100ページ、合計4 MiBまでです。テスト用データのみで検証しています。',
+    keys: 'シードフレーズ、秘密鍵、拡張鍵は入力しないでください。お釣り用のアドレスもすべて入力してください。',
+    onlineAddresses: 'メインネットの公開アドレス（1行に1件）',
+    consent: '今回の検索で入力した公開アドレスをblockstream.infoに送信することに同意します。',
+    lookup: '履歴を取得',
+    cancel: '取得を中止',
+    progress: (p: LookupProgress) =>
+      'アドレス ' + p.current + ' / ' + p.total + '・取得済み ' + p.pages + 'ページ',
+    archive: '元のページを保存（.zip）',
+    sensitive:
+      '元のページにはアドレスと取引履歴が含まれます。安全に保管してください。この画面を消去するとブラウザ内のコピーは破棄されます。',
     help: 'メインネットのウォレット1つ分を対象に、各アドレスの Esplora /address/…/txs/chain の全ページを保存して選択します。履歴の欠落やアドレスのチェックサムは確認できません。テスト用データのみで検証しています。',
     privacy:
       'ファイルとアドレスはブラウザ内で処理します。シードフレーズ、秘密鍵、拡張鍵は入力しないでください。',
@@ -77,6 +115,14 @@ const copy = {
     download: 'ビットコインCSVをダウンロード',
     at: (p: number, r?: number) => 'ファイル' + p + (r ? '・取引' + r : '') + ' — ',
     errors: {
+      invalidWallet:
+        '正しいメインネットのアドレスを1～20件入力してください。表記とチェックサムを確認してください。検索は実行していません。',
+      network:
+        'Blockstreamに接続できませんでした。時間をおいて再試行するか、保存済みのJSONを使用してください。',
+      limited: 'Blockstreamの利用制限に達しました。時間をおいて再試行してください。',
+      incomplete: '履歴が更新されたか、ページが一致しません。最初からやり直してください。',
+      oversize: '履歴が上限を超えています。一部のみのCSVは作成できません。',
+      cancelled: '取得を中止しました。',
       addresses:
         'メインネットのアドレスを確認してください。レガシー、SegWit、Taprootに対応しています。',
       files: '合計4 MiB以内のJSONファイルを1～100個選択してください。',
@@ -117,19 +163,38 @@ function Panel({ lang, close }: { lang: Lang; close: () => void }) {
   const tr = copy[lang];
   const addresses = useRef<HTMLTextAreaElement>(null);
   const files = useRef<HTMLInputElement>(null);
+  const request = useRef<AbortController | null>(null);
+  const [online, setOnline] = useState(false);
+  const [consent, setConsent] = useState<string>();
+  const [progress, setProgress] = useState<LookupProgress>();
+  const [archive, setArchive] = useState<Blob>();
+  const [archiveFailed, setArchiveFailed] = useState(false);
   const worker = useRef<Worker | null>(null);
   const [result, setResult] = useState<BitcoinResult>();
   const [busy, setBusy] = useState(false);
   const [checked, setChecked] = useState(false);
   useEffect(() => {
-    window.addEventListener('pagehide', close);
+    const leave = () => {
+      request.current?.abort();
+      worker.current?.terminate();
+      worker.current = null;
+      close();
+    };
+    window.addEventListener('pagehide', leave);
     return () => {
-      window.removeEventListener('pagehide', close);
+      window.removeEventListener('pagehide', leave);
+      request.current?.abort();
       worker.current?.terminate();
       worker.current = null;
     };
   }, [close]);
   function invalidate() {
+    request.current?.abort();
+    request.current = null;
+    setConsent(undefined);
+    setProgress(undefined);
+    setArchive(undefined);
+    setArchiveFailed(false);
     worker.current?.terminate();
     worker.current = null;
     setResult(undefined);
@@ -137,7 +202,14 @@ function Panel({ lang, close }: { lang: Lang; close: () => void }) {
     setBusy(false);
   }
   async function preview() {
+    if (busy) return;
+    const wallet = addresses.current?.value ?? '';
+    // Tie permission to the value reviewed even if autofill bypasses onChange.
+    if (online && consent !== wallet) return invalidate();
     invalidate();
+    const controller = new AbortController();
+    request.current = controller;
+    let original: Blob | undefined;
     try {
       const task = new Worker(new URL('./bitcoin.worker.ts', import.meta.url), { type: 'module' });
       worker.current = task;
@@ -146,16 +218,31 @@ function Panel({ lang, close }: { lang: Lang; close: () => void }) {
         if (worker.current !== task) return;
         invalidate();
         setResult(value);
+        setArchive(original);
       };
       task.onmessage = ({ data }: MessageEvent<BitcoinResult>) => finish(data);
       task.onerror = task.onmessageerror = () => finish({ error: 'failed' });
       // WebKit can lose access to selected files when cloning them into workers.
-      const wallet = addresses.current?.value ?? '';
-      const source = await readBitcoinPages(Array.from(files.current?.files ?? []));
-      if (worker.current !== task) return;
-      if ('error' in source) return finish(source);
-      task.postMessage({ addresses: wallet, pages: source.pages });
+      let pages: string[];
+      if (online) {
+        const { lookupBitcoin, archivePages } = await import('../../lib/bitcoin-indexer');
+        if (controller.signal.aborted) return;
+        const source = await lookupBitcoin(wallet, controller.signal, (p) => {
+          if (!controller.signal.aborted) setProgress(p);
+        });
+        if (controller.signal.aborted) return;
+        if ('error' in source) return finish(source);
+        if (source.raw.length) original = archivePages(source.raw);
+        pages = source.pages;
+      } else {
+        const source = await readBitcoinPages(Array.from(files.current?.files ?? []));
+        if (worker.current !== task) return;
+        if ('error' in source) return finish(source);
+        pages = source.pages;
+      }
+      task.postMessage({ addresses: wallet, pages });
     } catch {
+      if (controller.signal.aborted) return;
       invalidate();
       setResult({ error: 'failed' });
     }
@@ -163,10 +250,23 @@ function Panel({ lang, close }: { lang: Lang; close: () => void }) {
   return (
     <section className="card column-mapper bitcoin-preview" aria-label={tr.title}>
       <h3>{tr.title}</h3>
-      <p>{tr.help}</p>
-      <p className="small">{tr.privacy}</p>
       <label>
-        {tr.addresses}
+        {tr.mode}
+        <select
+          value={online ? 'remote' : 'saved'}
+          onChange={(e) => {
+            invalidate();
+            setOnline(e.target.value === 'remote');
+          }}
+        >
+          <option value="saved">{tr.saved}</option>
+          <option value="remote">{tr.remote}</option>
+        </select>
+      </label>
+      <p>{online ? tr.disclosure : tr.help}</p>
+      <p className="small">{online ? tr.keys : tr.privacy}</p>
+      <label>
+        {online ? tr.onlineAddresses : tr.addresses}
         <textarea
           ref={addresses}
           rows={3}
@@ -178,22 +278,67 @@ function Panel({ lang, close }: { lang: Lang; close: () => void }) {
           onChange={invalidate}
         />
       </label>
-      <label>
-        {tr.files}
-        <input
-          ref={files}
-          type="file"
-          multiple
-          accept=".json,application/json"
-          onChange={invalidate}
-        />
-      </label>
-      <button type="button" disabled={busy} onClick={preview}>
-        {busy ? tr.busy : tr.preview}
+      {online ? (
+        <label className="confirm">
+          <input
+            type="checkbox"
+            disabled={busy}
+            checked={consent !== undefined}
+            onChange={(e) => setConsent(e.target.checked ? addresses.current?.value : undefined)}
+          />{' '}
+          {tr.consent}
+        </label>
+      ) : (
+        <label>
+          {tr.files}
+          <input
+            ref={files}
+            type="file"
+            multiple
+            accept=".json,application/json"
+            onChange={invalidate}
+          />
+        </label>
+      )}
+      {progress && <p role="status">{tr.progress(progress)}</p>}
+      <button type="button" disabled={busy || (online && consent === undefined)} onClick={preview}>
+        {busy ? tr.busy : online ? tr.lookup : tr.preview}
       </button>
+      {busy && online && (
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => {
+            invalidate();
+            setResult({ error: 'cancelled' });
+          }}
+        >
+          {tr.cancel}
+        </button>
+      )}
       <button type="button" className="secondary" onClick={close}>
         {tr.clear}
       </button>
+      {archive && (
+        <>
+          <p>{tr.sensitive}</p>
+          <button
+            className="secondary"
+            type="button"
+            onClick={() => {
+              try {
+                downloadFile('bitcoin-original-pages.zip', archive);
+                setArchiveFailed(false);
+              } catch {
+                setArchiveFailed(true);
+              }
+            }}
+          >
+            {tr.archive}
+          </button>
+          {archiveFailed && <p role="alert">{tr.errors.download}</p>}
+        </>
+      )}
       {result &&
         ('error' in result ? (
           <p role="alert" className="notice error">

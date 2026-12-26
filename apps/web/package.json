@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@scure/base": "2.5.1",
     "@svdt/domain": "workspace:*",
     "@svdt/importers": "workspace:*",
     "@svdt/rule-packs": "workspace:*",
