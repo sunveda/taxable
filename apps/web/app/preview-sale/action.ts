@@ -4,7 +4,7 @@ import { getSession } from '../../lib/session';
 import { saleInputLabel, saleSettings } from './settings';
 import { saleCopy } from './copy';
 import type { DisposalPreview } from '@svdt/tax-engine';
-import { isFiat, localDate } from '@svdt/domain';
+import { dec, isFiat, localDate } from '@svdt/domain';
 import { resolveTimeZone, us } from '@svdt/rule-packs';
 import { sameYearChoices } from '../report/identify/prior';
 import { snapshotIdPattern } from '../../lib/api-types';
@@ -13,7 +13,9 @@ type SaleField = 'account' | 'asset' | 'quantity' | 'proceeds' | 'fee' | 'at';
 
 export async function estimateSale(
   form: FormData,
-): Promise<{ preview: DisposalPreview } | { error: string; field?: SaleField }> {
+): Promise<
+  { preview: DisposalPreview; gainDifference?: string } | { error: string; field?: SaleField }
+> {
   const session = await getSession();
   const tr = saleCopy(session.lang);
   const field = (key: string) => form.get(key)?.toString().trim() ?? '';
@@ -39,6 +41,8 @@ export async function estimateSale(
   )
     return { field: 'at', error: tr.invalidTime };
   const reportId = field('reportId') || undefined;
+  const compare = field('compare') === 'yes';
+  if (compare && !reportId) return { error: tr.unavailableComparison };
   if (reportId && !snapshotIdPattern.test(reportId)) return { error: tr.unavailableSchedule };
   try {
     const backend = getBackend();
@@ -50,6 +54,7 @@ export async function estimateSale(
     if (reportId && !choices) return { error: tr.unavailableSchedule };
     const preview = await backend.previewSale(session.userId, {
       ...(choices && { specificIdentifications: choices }),
+      ...(compare && { compareWithoutSelections: true }),
       ...inputs,
       accountId,
       asset,
@@ -70,6 +75,40 @@ export async function estimateSale(
       (reportId && preview.taxYear !== session.taxYear)
     )
       return { error: reportId ? tr.unavailableSchedule : tr.unavailable };
+    const standard = preview.withoutSelections;
+    if (compare) {
+      if (
+        !standard ||
+        standard.hypothetical !== true ||
+        standard.replayedTrades !== 0 ||
+        standard.jurisdiction !== 'us' ||
+        standard.asOf !== preview.asOf ||
+        standard.accountId !== accountId ||
+        standard.asset !== asset ||
+        standard.quantity !== quantity ||
+        standard.timeZone !== preview.timeZone ||
+        standard.taxYear !== preview.taxYear ||
+        standard.reportingCurrency !== preview.reportingCurrency ||
+        standard.costBasisMethod !== preview.costBasisMethod ||
+        standard.proceeds !== preview.proceeds ||
+        standard.sellingCosts !== preview.sellingCosts ||
+        !dec(standard.proceeds).equals(proceeds) ||
+        !dec(standard.sellingCosts).equals(sellingFee || '0') ||
+        ![standard, preview].every(
+          (estimate) =>
+            Array.isArray(estimate.lines) &&
+            Array.isArray(estimate.issues) &&
+            typeof estimate.costBasis === 'string' &&
+            estimate.holdingPeriodGains,
+        ) ||
+        ![standard.gain, preview.gain].every(
+          (value) => typeof value === 'string' && /^-?\d+(?:\.\d+)?$/.test(value),
+        )
+      )
+        return { error: tr.unavailableComparison };
+      return { preview, gainDifference: dec(preview.gain).minus(standard.gain).toFixed() };
+    }
+    if (standard) return { error: tr.unavailableComparison };
     return { preview };
   } catch {
     return { error: reportId ? tr.unavailableSchedule : tr.unavailable };

@@ -6,6 +6,7 @@ import { LedgerExport } from '../src/ledger-export';
 import { parseCsvRecords } from '@svdt/importers';
 import {
   CalculationSchema,
+  DisposalPreviewResult,
   ArchiveVerification,
   UploadVerification,
   EventPageSchema,
@@ -276,7 +277,27 @@ describe('hypothetical disposal preview', () => {
       lines: [{ lotId: 'canonical:wallet:old#0' }],
     });
     expect(JSON.stringify(body)).not.toContain(choice.reference);
+    expect(body).not.toHaveProperty('withoutSelections');
+    const comparison = await simulate(owner, { ...settings, compareWithoutSelections: true });
+    expect(comparison.status).toBe(200);
+    const paired = await comparison.json();
+    expect(paired).toEqual({
+      ...DisposalPreviewResult.parse(body),
+      withoutSelections: await (await simulate(owner, { quantity: '1' })).json(),
+    });
+    expect(paired).toMatchObject({
+      withoutSelections: {
+        costBasis: '200',
+        gain: '235',
+        holdingPeriodGains: { short: '235', long: null },
+        replayedTrades: 0,
+        lines: [{ lotId: 'canonical:wallet:new#0' }],
+      },
+    });
+    expect(JSON.stringify(paired)).not.toContain(choice.reference);
     for (const bad of [
+      { compareWithoutSelections: true },
+      { ...settings, compareWithoutSelections: true, asOf: '2025-06-01T11:59:59.999Z' },
       { ...settings, asOf: '2025-06-01T11:59:59.999Z' },
       { ...settings, specificIdentifications: [choice, { ...choice, eventId: 'missing' }] },
       {
@@ -772,8 +793,12 @@ describe('meta', () => {
     expect(doc).toMatchObject({
       components: {
         schemas: {
+          DisposalPreviewRequest: {
+            properties: { compareWithoutSelections: { type: 'boolean' } },
+          },
           DisposalPreview: {
             properties: {
+              withoutSelections: { properties: { gain: { type: 'string' } } },
               lines: { items: { required: expect.arrayContaining(['acquisitionEventId']) } },
               issues: {
                 items: {

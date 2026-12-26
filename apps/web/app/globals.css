@@ -988,6 +988,32 @@ code {
 .sale-results {
   overflow-wrap: anywhere;
 }
+.sale-compare-choice {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.65rem;
+}
+.sale-compare-choice input {
+  flex: 0 0 1.1rem;
+  height: 1.1rem;
+}
+.sale-comparison {
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+.sale-comparison :is(th, td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: right;
+  padding-inline: 4px;
+}
+.sale-comparison th[scope='row'] {
+  text-align: left;
+}
+.sale-standard {
+  margin-block: 1rem;
+}
 .saved-contributors {
   table-layout: fixed;
   font-variant-numeric: tabular-nums;

@@ -602,11 +602,17 @@ export const DisposalPreviewBody = CalculateBody.pick({
     proceeds: decimal.max(128).refine((s) => /[1-9]/.test(s), 'Proceeds must be positive'),
     currency: basisCurrency,
     sellingFee: decimal.max(128).optional(),
+    compareWithoutSelections: z
+      .boolean()
+      .optional()
+      .describe(
+        'Include a second estimate without the submitted US lot selections. Requires specificIdentifications.',
+      ),
   })
   .strict()
   .openapi('DisposalPreviewRequest');
 
-export const DisposalPreviewResult = z
+const disposalEstimate = z
   .object({
     hypothetical: z.literal(true),
     replayedTrades: z
@@ -694,6 +700,16 @@ export const DisposalPreviewResult = z
         params: z.record(z.string(), z.string()),
       }),
     ),
+  })
+  .describe('A provisional fiat sale using inventory at the sale instant.');
+
+export const DisposalPreviewResult = disposalEstimate
+  .extend({
+    withoutSelections: disposalEstimate
+      .optional()
+      .describe(
+        'Same proposed sale and ledger snapshot without replaying the selected prior trades. Present only on request.',
+      ),
   })
   .openapi('DisposalPreview');
 

@@ -185,3 +185,65 @@ it('uses the local reporting year at the UTC year boundary', async () => {
   previewSale.mockResolvedValueOnce({ ...result, asOf: '2026-01-01T04:59:00Z' });
   expect(await estimateSale(form)).toHaveProperty('preview');
 });
+
+const pairedResult = {
+  ...result,
+  costBasisMethod: 'FIFO',
+  timeZone: workspace.timeZone,
+  proceeds: '310.05',
+  sellingCosts: '0',
+  gain: '100.000000000000000001',
+  costBasis: '210.049999999999999999',
+  holdingPeriodGains: { long: '100.000000000000000001', short: null, unknown: null },
+  lines: [],
+  issues: [],
+};
+const standardResult = {
+  ...pairedResult,
+  replayedTrades: 0,
+  gain: '100.000000000000000002',
+  costBasis: '210.049999999999999998',
+  holdingPeriodGains: { long: null, short: '100.000000000000000002', unknown: null },
+};
+it('asks for both estimates in one request and subtracts without floating point rounding', async () => {
+  downloadSavedCalculation.mockResolvedValueOnce(Response.json(saved));
+  const preview = { ...pairedResult, withoutSelections: standardResult };
+  previewSale.mockResolvedValueOnce(preview);
+  const form = replay();
+  form.set('compare', 'yes');
+  expect(await estimateSale(form)).toEqual({ preview, gainDifference: '-0.000000000000000001' });
+  expect(previewSale).toHaveBeenCalledTimes(1);
+  expect(previewSale).toHaveBeenCalledWith(
+    'owner',
+    expect.objectContaining({ compareWithoutSelections: true, specificIdentifications: choices }),
+  );
+});
+
+it.each([
+  null,
+  { asOf: '2025-12-31T23:59:01Z' },
+  { replayedTrades: 1 },
+  { sellingCosts: '23' },
+  { proceeds: '300' },
+  { timeZone: 'UTC' },
+  { costBasisMethod: 'LIFO' },
+  { gain: 'NaN' },
+  { issues: null },
+  { lines: null },
+  { holdingPeriodGains: null },
+])('refuses an absent or inconsistent comparison %j', async (conflict) => {
+  downloadSavedCalculation.mockResolvedValueOnce(Response.json(saved));
+  previewSale.mockResolvedValueOnce({
+    ...pairedResult,
+    ...(conflict && { withoutSelections: { ...standardResult, ...conflict } }),
+  });
+  const form = replay();
+  form.set('compare', 'yes');
+  expect(await estimateSale(form)).toMatchObject({ error: expect.any(String) });
+});
+it('requires a verified saved report for comparison', async () => {
+  const form = proposedSale();
+  form.set('compare', 'yes');
+  expect(await estimateSale(form)).toMatchObject({ error: expect.any(String) });
+  expect(previewSale).not.toHaveBeenCalled();
+});
