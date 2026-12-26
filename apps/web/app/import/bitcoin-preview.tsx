@@ -1,0 +1,264 @@
+'use client';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { readBitcoinPages, type BitcoinResult } from '../../lib/bitcoin-files';
+import { downloadFile } from '../../lib/download-json';
+import type { Lang } from '../../lib/i18n';
+
+const copy = {
+  en: {
+    title: 'Preview Bitcoin history (experimental)',
+    help: 'Use saved Esplora /address/…/txs/chain pages for one mainnet wallet. Include every page for each address. This tool cannot detect missing history or verify address checksums. Tested with synthetic data only.',
+    privacy:
+      'Files and addresses stay in this browser. Never enter a seed phrase, private key or extended key.',
+    addresses: 'Public receive and change addresses (one per line, up to 256)',
+    files: 'Saved JSON pages (up to 100 files, 4 MiB total)',
+    preview: 'Preview locally',
+    busy: 'Reading pages…',
+    clear: 'Clear and close',
+    summary: (n: number, d: number) =>
+      n + ' unique transactions · ' + d + ' repeated entries removed',
+    deposit: 'Received',
+    withdrawal: 'Sent',
+    fee: 'Network fee',
+    internal: 'Internal transfer without a fee · omitted from CSV',
+    recipient: 'Sent to',
+    id: 'Transaction ID',
+    warning:
+      'Missing change addresses can make a transfer look like a payment. Add any addresses you own above and preview again.',
+    confirm: 'I included all my receive and change addresses and checked each external payment.',
+    guide:
+      'The CSV includes public transaction IDs and omits addresses. Review it, then upload it above using the same wallet account each time. Check transfers and missing cost basis after import.',
+    download: 'Download Bitcoin CSV',
+    at: (p: number, r?: number) => 'File ' + p + (r ? ' · transaction ' + r : '') + ' — ',
+    errors: {
+      addresses: 'Check the mainnet addresses. Use only legacy, SegWit or Taproot addresses.',
+      files: 'Select 1–100 JSON files totaling at most 4 MiB.',
+      page: 'Choose a UTF-8 JSON array of up to 25 confirmed transactions per file.',
+      precision: 'Update your browser to read exact amounts safely.',
+      transaction:
+        'Use confirmed transactions with a block time and complete previous outputs. Mining rewards are unsupported.',
+      output: 'A payment is missing a supported mainnet address. Review it separately.',
+      balance: 'Check the integer satoshi values. Inputs must equal outputs plus the stated fee.',
+      mixed:
+        'Some inputs belong to other addresses. Check your address list or review this transaction separately.',
+      unrelated:
+        'This transaction does not involve the entered addresses. Check the files and address list.',
+      batch:
+        'Several external outputs found. Add missing change addresses or review this payment separately.',
+      conflict:
+        'Conflicting transaction records or repeated spending found. Check all pages before retrying.',
+      empty: 'These pages have no transactions.',
+      failed: 'Could not start or finish the local preview. Retry in a current browser.',
+      download: 'Download failed. Preview again and retry.',
+    },
+  },
+  ja: {
+    title: 'ビットコイン履歴を確認（試験版）',
+    help: 'メインネットのウォレット1つ分を対象に、各アドレスの Esplora /address/…/txs/chain の全ページを保存して選択します。履歴の欠落やアドレスのチェックサムは確認できません。テスト用データのみで検証しています。',
+    privacy:
+      'ファイルとアドレスはブラウザ内で処理します。シードフレーズ、秘密鍵、拡張鍵は入力しないでください。',
+    addresses: '受取・お釣り用の公開アドレス（1行に1件、最大256件）',
+    files: '保存したJSON（最大100ファイル、合計4 MiBまで）',
+    preview: 'ブラウザ内で確認',
+    busy: '読み込み中…',
+    clear: '消去して閉じる',
+    summary: (n: number, d: number) => '取引 ' + n + '件・重複 ' + d + '件を除外',
+    deposit: '入金',
+    withdrawal: '出金',
+    fee: 'ネットワーク手数料',
+    internal: '手数料なしの内部振替（CSV対象外）',
+    recipient: '送金先',
+    id: '取引ID',
+    warning:
+      'お釣り用アドレスの入力漏れがあると、内部振替が出金として表示される場合があります。ご自身のアドレスを追加して再確認してください。',
+    confirm: '受取・お釣り用アドレスをすべて入力し、各送金先が外部であることを確認しました。',
+    guide:
+      'CSVには公開取引IDが含まれます。アドレスは含まれません。内容を確認し、毎回同じウォレットの口座名で上のフォームから取り込んでください。取込後に振替や取得価額の不足を確認してください。',
+    download: 'ビットコインCSVをダウンロード',
+    at: (p: number, r?: number) => 'ファイル' + p + (r ? '・取引' + r : '') + ' — ',
+    errors: {
+      addresses:
+        'メインネットのアドレスを確認してください。レガシー、SegWit、Taprootに対応しています。',
+      files: '合計4 MiB以内のJSONファイルを1～100個選択してください。',
+      page: '確定済み取引が1ファイルあたり25件以内のUTF-8 JSON配列を選択してください。',
+      precision: '金額を正確に読み取るためブラウザを更新してください。',
+      transaction: 'ブロック時刻と参照先出力が揃った確定済み取引が必要です。採掘報酬は未対応です。',
+      output: '対応するメインネットのアドレスがない支払いは個別に確認してください。',
+      balance:
+        '金額を整数のサトシ単位で確認してください。入力合計は出力合計と手数料の和に一致する必要があります。',
+      mixed: '他のアドレスからの入力があります。アドレス一覧を見直すか、個別に確認してください。',
+      unrelated: '入力されたアドレスに関係のない取引です。ファイルとアドレスを確認してください。',
+      batch: '外部への出力が複数あります。お釣り用アドレスを追加するか、個別に確認してください。',
+      conflict: '取引の不一致または入力の重複があります。全ページを確認して再試行してください。',
+      empty: '取引がありません。',
+      failed: '処理できませんでした。最新版のブラウザで再試行してください。',
+      download: 'ダウンロードできませんでした。再度プレビューしてください。',
+    },
+  },
+};
+
+export function BitcoinPreview({ lang }: { lang: Lang }) {
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  return (
+    <div className="import-guide">
+      {open ? (
+        <Panel lang={lang} close={close} />
+      ) : (
+        <button className="secondary" type="button" onClick={() => setOpen(true)}>
+          {copy[lang].title}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Panel({ lang, close }: { lang: Lang; close: () => void }) {
+  const tr = copy[lang];
+  const addresses = useRef<HTMLTextAreaElement>(null);
+  const files = useRef<HTMLInputElement>(null);
+  const worker = useRef<Worker | null>(null);
+  const [result, setResult] = useState<BitcoinResult>();
+  const [busy, setBusy] = useState(false);
+  const [checked, setChecked] = useState(false);
+  useEffect(() => {
+    window.addEventListener('pagehide', close);
+    return () => {
+      window.removeEventListener('pagehide', close);
+      worker.current?.terminate();
+      worker.current = null;
+    };
+  }, [close]);
+  function invalidate() {
+    worker.current?.terminate();
+    worker.current = null;
+    setResult(undefined);
+    setChecked(false);
+    setBusy(false);
+  }
+  async function preview() {
+    invalidate();
+    try {
+      const task = new Worker(new URL('./bitcoin.worker.ts', import.meta.url), { type: 'module' });
+      worker.current = task;
+      setBusy(true);
+      const finish = (value: BitcoinResult) => {
+        if (worker.current !== task) return;
+        invalidate();
+        setResult(value);
+      };
+      task.onmessage = ({ data }: MessageEvent<BitcoinResult>) => finish(data);
+      task.onerror = task.onmessageerror = () => finish({ error: 'failed' });
+      // WebKit can lose access to selected files when cloning them into workers.
+      const wallet = addresses.current?.value ?? '';
+      const source = await readBitcoinPages(Array.from(files.current?.files ?? []));
+      if (worker.current !== task) return;
+      if ('error' in source) return finish(source);
+      task.postMessage({ addresses: wallet, pages: source.pages });
+    } catch {
+      invalidate();
+      setResult({ error: 'failed' });
+    }
+  }
+  return (
+    <section className="card column-mapper bitcoin-preview" aria-label={tr.title}>
+      <h3>{tr.title}</h3>
+      <p>{tr.help}</p>
+      <p className="small">{tr.privacy}</p>
+      <label>
+        {tr.addresses}
+        <textarea
+          ref={addresses}
+          rows={3}
+          maxLength={18000}
+          spellCheck={false}
+          autoCapitalize="none"
+          autoCorrect="off"
+          autoComplete="off"
+          onChange={invalidate}
+        />
+      </label>
+      <label>
+        {tr.files}
+        <input
+          ref={files}
+          type="file"
+          multiple
+          accept=".json,application/json"
+          onChange={invalidate}
+        />
+      </label>
+      <button type="button" disabled={busy} onClick={preview}>
+        {busy ? tr.busy : tr.preview}
+      </button>
+      <button type="button" className="secondary" onClick={close}>
+        {tr.clear}
+      </button>
+      {result &&
+        ('error' in result ? (
+          <p role="alert" className="notice error">
+            {result.page && tr.at(result.page, result.row)}
+            {tr.errors[result.error]}
+          </p>
+        ) : (
+          <>
+            <p role="status">{tr.summary(result.rows.length, result.duplicates)}</p>
+            <p>{tr.warning}</p>
+            <ol tabIndex={0} aria-label={tr.title}>
+              {result.rows.map((row) => (
+                <li key={row.id}>
+                  <div className="small">{row.timestamp}</div>
+                  <strong>
+                    {tr[row.type]} {row.amount && row.amount + ' BTC'}
+                  </strong>
+                  {row.recipient && (
+                    <div>
+                      {tr.recipient} <code>{row.recipient}</code>
+                    </div>
+                  )}
+                  {row.fee && (
+                    <div>
+                      {row.type !== 'fee' && tr.fee + ' '}
+                      {row.fee} BTC
+                    </div>
+                  )}
+                  <div className="small">
+                    {tr.id} <code>{row.id}</code>
+                  </div>
+                </li>
+              ))}
+            </ol>
+            {result.csv && (
+              <>
+                <p>{tr.guide}</p>
+                <label className="confirm">
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={(e) => setChecked(e.target.checked)}
+                  />{' '}
+                  {tr.confirm}
+                </label>
+                <button
+                  type="button"
+                  disabled={!checked}
+                  onClick={() => {
+                    try {
+                      downloadFile(
+                        'bitcoin-wallet.csv',
+                        new Blob([result.csv], { type: 'text/csv;charset=utf-8' }),
+                      );
+                    } catch {
+                      setResult({ error: 'download' });
+                    }
+                  }}
+                >
+                  {tr.download}
+                </button>
+              </>
+            )}
+          </>
+        ))}
+    </section>
+  );
+}

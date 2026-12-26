@@ -1,0 +1,237 @@
+// Saved Esplora /address/:address/txs/chain pages. No lookup or ownership inference.
+type Problem =
+  | 'addresses'
+  | 'page'
+  | 'precision'
+  | 'transaction'
+  | 'output'
+  | 'balance'
+  | 'mixed'
+  | 'unrelated'
+  | 'batch'
+  | 'conflict'
+  | 'empty';
+export interface BitcoinError {
+  error: Problem;
+  page?: number;
+  row?: number;
+}
+export interface BitcoinRow {
+  id: string;
+  timestamp: string;
+  type: 'deposit' | 'withdrawal' | 'fee' | 'internal';
+  amount: string;
+  fee: string;
+  recipient?: string;
+}
+export interface BitcoinHistory {
+  rows: BitcoinRow[];
+  duplicates: number;
+  csv: string;
+}
+class Invalid {
+  constructor(readonly error: Problem) {}
+}
+function fail(reason: Problem): never {
+  throw new Invalid(reason);
+}
+function record(input: unknown): Record<string, unknown> {
+  if (typeof input !== 'object' || !input || Array.isArray(input)) fail('transaction');
+  return input as Record<string, unknown>;
+}
+function address(input: unknown): string | undefined {
+  if (typeof input !== 'string') return;
+  if (/^[13][1-9A-HJ-NP-Za-km-z]{25,34}$/.test(input)) return input;
+  if (
+    /^(?:bc1|BC1)/.test(input) &&
+    (input === input.toLowerCase() || input === input.toUpperCase()) &&
+    /^(?:bc1q[ac-hj-np-z02-9]{38}|bc1[qp][ac-hj-np-z02-9]{58})$/i.test(input)
+  )
+    return input.toLowerCase();
+}
+const max = 2100000000000000n;
+const unit = 100000000n;
+function btc(value: bigint) {
+  return String(value / unit) + '.' + String(value % unit).padStart(8, '0');
+}
+function sats(value: unknown) {
+  if (typeof value !== 'bigint' || value < 0n || value > max) fail('balance');
+  return value;
+}
+function parse(text: string): unknown[] {
+  try {
+    // Read the integer token itself. A fractional number can round to a safe integer in JS.
+    const txs: unknown = JSON.parse(
+      text,
+      (key: string, v: unknown, context?: { source?: string }) => {
+        if (typeof v !== 'number' || (key !== 'value' && key !== 'fee')) return v;
+        if (!context?.source) fail('precision');
+        if (!/^(0|[1-9]\d{0,15})$/.test(context.source)) fail('balance');
+        return BigInt(context.source);
+      },
+    );
+    if (Array.isArray(txs) && txs.length <= 25) return txs;
+  } catch (error) {
+    if (error instanceof Invalid) throw error;
+  }
+  return fail('page');
+}
+function hash(value: unknown) {
+  if (typeof value !== 'string' || !/^[a-f0-9]{64}$/i.test(value)) fail('transaction');
+  return value.toLowerCase();
+}
+function index(value: unknown) {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value >= 0xffffffff)
+    fail('transaction');
+  return value;
+}
+function output(value: unknown) {
+  const item = record(value);
+  const amount = sats(item['value']);
+  const owner = address(item['scriptpubkey_address']);
+  if (!owner && amount !== 0n) fail('output');
+  return { owner, amount };
+}
+function input(value: unknown) {
+  const item = record(value);
+  if (item['is_coinbase'] !== false) fail('transaction');
+  const prev = output(item['prevout']);
+  if (!prev.owner) fail('output');
+  const parent = hash(item['txid']);
+  const position = index(item['vout']);
+  return {
+    owner: prev.owner,
+    amount: prev.amount,
+    parent,
+    position,
+    outpoint: parent + ':' + position,
+  };
+}
+function list<T>(values: unknown, read: (v: unknown) => T): T[] {
+  if (!Array.isArray(values) || !values.length) fail('transaction');
+  return values.map(read);
+}
+function transaction(data: unknown, owned: Set<string>) {
+  const item = record(data);
+  const id = hash(item['txid']);
+  const status = record(item['status']);
+  if (status['confirmed'] !== true) fail('transaction');
+  const time = index(status['block_time']);
+  if (time < 1231006505) fail('transaction');
+  const timestamp = new Date(time * 1000).toISOString();
+  const inputs = list(item['vin'], input);
+  const outputs = list(item['vout'], output);
+  const fee = sats(item['fee']);
+  const total = sats(inputs.reduce((n, i) => n + i.amount, 0n));
+  if (!total || outputs.reduce((n, o) => n + o.amount, fee) !== total) fail('balance');
+
+  const funded = inputs.filter((i) => owned.has(i.owner));
+  if (funded.length && funded.length !== inputs.length) fail('mixed');
+  const received = outputs
+    .filter((o) => o.owner && owned.has(o.owner))
+    .reduce((n, o) => n + o.amount, 0n);
+  const external = outputs.filter((o) => o.amount && o.owner && !owned.has(o.owner));
+  let row: BitcoinRow;
+  if (!funded.length) {
+    if (!received) fail('unrelated');
+    row = { id, timestamp, type: 'deposit', amount: btc(received), fee: '' };
+  } else {
+    if (external.length > 1) fail('batch');
+    const payment = external[0];
+    row = {
+      id,
+      timestamp,
+      type: payment ? 'withdrawal' : fee ? 'fee' : 'internal',
+      amount: payment ? btc(payment.amount) : '',
+      fee: fee ? btc(fee) : '',
+      ...(payment?.owner ? { recipient: payment.owner } : {}),
+    };
+  }
+  const signature = JSON.stringify([timestamp, inputs, outputs, fee], (_, v: unknown) =>
+    typeof v === 'bigint' ? String(v) : v,
+  );
+  return { row, signature, inputs, outputs };
+}
+function csv(rows: BitcoinRow[]) {
+  const lines = [
+    'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,fee_asset,fee_quantity,id',
+  ];
+  for (const row of rows) {
+    if (row.type === 'internal') continue;
+    const sent = row.type === 'withdrawal' ? row.amount : '';
+    const received = row.type === 'deposit' ? row.amount : '';
+    lines.push(
+      [
+        row.timestamp,
+        row.type,
+        sent && 'BTC',
+        sent,
+        received && 'BTC',
+        received,
+        row.fee && 'BTC',
+        row.fee,
+        'btc-' + row.id,
+      ].join(','),
+    );
+  }
+  return lines.length > 1 ? lines.join('\r\n') + '\r\n' : '';
+}
+export function bitcoinHistory(
+  addresses: string,
+  pages: readonly string[],
+): BitcoinHistory | BitcoinError {
+  const owned = new Set<string>();
+  for (const token of addresses.trim().split(/\s+/)) {
+    const owner = address(token);
+    if (!owner || owned.size >= 256) return { error: 'addresses' };
+    owned.add(owner);
+  }
+  const seen = new Map<string, string>();
+  const spent = new Set<string>();
+  const history = new Map<string, ReturnType<typeof transaction>>();
+  const rows: BitcoinRow[] = [];
+  let duplicates = 0;
+  for (const [p, page] of pages.entries()) {
+    let row = 0;
+    try {
+      for (const data of parse(page)) {
+        row++;
+        const tx = transaction(data, owned);
+        const previous = seen.get(tx.row.id);
+        if (previous !== undefined) {
+          if (tx.signature !== previous) fail('conflict');
+          duplicates++;
+          continue;
+        }
+        for (const i of tx.inputs) {
+          if (spent.has(i.outpoint)) fail('conflict');
+          spent.add(i.outpoint);
+        }
+        seen.set(tx.row.id, tx.signature);
+        history.set(tx.row.id, tx);
+        rows.push(tx.row);
+      }
+    } catch (error) {
+      return {
+        error: error instanceof Invalid ? error.error : 'page',
+        page: p + 1,
+        ...(row ? { row } : {}),
+      };
+    }
+  }
+  if (!rows.length) return { error: 'empty' };
+  // A saved parent provides an independent check on the supplied previous output.
+  for (const tx of history.values()) {
+    for (const i of tx.inputs) {
+      const parent = history.get(i.parent);
+      if (!parent) continue;
+      const original = parent.outputs[i.position];
+      if (parent === tx || !original || original.owner !== i.owner || original.amount !== i.amount)
+        return { error: 'conflict' };
+    }
+  }
+  rows.sort((a, b) =>
+    a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : a.id < b.id ? -1 : 1,
+  );
+  return { rows, duplicates, csv: csv(rows) };
+}
