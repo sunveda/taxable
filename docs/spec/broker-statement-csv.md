@@ -10,12 +10,14 @@ On a saved statement, choose **Compare saved versions** and select another snaps
 
 Use **Difference** to review changed sales, rows found on just one side, or a specific field changed in a paired sale. For example, a sale with both proceeds and basis changes appears under both fields and counts once in **All differences**. Rows that could not be paired never count as field changes. The table shows 25 differences per page. Each line link opens the corresponding row in that original statement. **Clear filters** keeps both statements selected. **Swap statements** reverses the comparison and shows all differences.
 
-To keep a comparison, open **Save and verify both statements offline**. Save the displayed command separately and download the ZIP. The download checks both original files again and includes every difference regardless of the selected filter or page. Keep these files private. Extract the archive into its own directory and run the saved command from the project root. Adjust the path if necessary.
+To keep a comparison, open **Save and verify both statements offline**. Save the displayed command separately and download the ZIP. The download checks both original files again and includes every difference regardless of the selected filter or page. Keep these files private. Run the saved command from the project root. Adjust the path if necessary. The command reads the ZIP in memory without extracting any files. If your browser already extracted the package, set `files` to that directory instead.
 
 ```sh
-files="$HOME/Downloads/broker-comparison-<first 12 checksum characters>"
+files="$HOME/Downloads/broker-comparison-<first 12 checksum characters>.zip"
 pnpm --filter @svdt/api --silent report check-statement-comparison "$files" EXPECTED_SHA256
 ```
+
+The verifier accepts ZIPs up to 8 MiB with exactly three regular entries. Each CSV can be up to 1 MiB and the comparison JSON up to 5 MiB. The same file limits apply to an extracted directory.
 
 The package includes the exact uploads as `baseline.csv` and `comparison.csv`. The SHA-256 shown in the command covers `comparison.json`, which records both file checksums, statement IDs, row counts, account, year and unchanged count. The `differences` list records both rows and changed field names for each paired sale. A one-sided row has only its own side. The offline command checks the saved digest and rebuilds the complete comparison from the CSVs. It prints counts on success. This verifies consistency with the separately saved checksum. It cannot establish who issued the files or which version to file.
 

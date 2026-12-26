@@ -52,6 +52,9 @@ async function pageLink(difference: string) {
   const url = html.match(/href="([^"]+\/package\?[^"]+)"/)?.[1]?.replaceAll('&amp;', '&');
   const digest = new URL(url!, 'https://example.test').searchParams.get('sha256')!;
   expect(digest).toMatch(/^[0-9a-f]{64}$/);
+  expect(html).toContain(
+    'files=&quot;$HOME/Downloads/broker-comparison-' + digest.slice(0, 12) + '.zip&quot;',
+  );
   expect(html).toContain('check-statement-comparison &quot;$files&quot; ' + digest);
   return url!;
 }

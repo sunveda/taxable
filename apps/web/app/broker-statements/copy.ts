@@ -51,8 +51,8 @@ export function brokerCopy(lang: Lang) {
       '比較結果と元の明細2件をダウンロード（ZIP）',
     ),
     compareVerify: label(
-      'Save this command separately. Extract the ZIP, set files to the extracted folder path and run the command from the project root.',
-      'このコマンドを別に保存してください。ZIPを展開し、変数 files に展開先のフォルダーのパスを設定して、プロジェクトのルートで実行してください。',
+      'Save this command separately. Run it from the project root with the downloaded ZIP. If your browser already extracted it, set files to the folder path.',
+      'このコマンドを別に保存してください。ZIPを展開せずにプロジェクトのルートで実行できます。ブラウザーが自動で展開した場合は、変数 files に展開先のフォルダーのパスを設定してください。',
     ),
     packageUnavailable: label(
       'Could not verify both statements. Reopen the comparison before downloading.',

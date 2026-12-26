@@ -147,7 +147,7 @@ export default async function CompareStatements({
       </p>
       <p>
         {tr.baseline} ·{' '}
-        <Link href={`/broker-statements/${encodeURIComponent(baseline.id)}`}>
+        <Link prefetch={false} href={`/broker-statements/${encodeURIComponent(baseline.id)}`}>
           {snapshotLabel(baseline)}
         </Link>
       </p>
@@ -155,12 +155,14 @@ export default async function CompareStatements({
         <>
           <p>
             {tr.otherVersion} ·{' '}
-            <Link href={`/broker-statements/${encodeURIComponent(selected.id)}`}>
+            <Link prefetch={false} href={`/broker-statements/${encodeURIComponent(selected.id)}`}>
               {snapshotLabel(selected)}
             </Link>
           </p>
           <div className="row">
-            <Link href={pathname}>{tr.chooseVersion}</Link>
+            <Link prefetch={false} href={pathname}>
+              {tr.chooseVersion}
+            </Link>
             <Link
               prefetch={false}
               href={{
@@ -186,7 +188,7 @@ export default async function CompareStatements({
             </a>
             <p>{tr.compareVerify}</p>
             <pre className="verification-commands">
-              <code>{`files="$HOME/Downloads/${comparisonFileStem(comparison.sha256, backend.mode === 'demo')}"\npnpm --filter @svdt/api --silent report check-statement-comparison "$files" ${comparison.sha256}`}</code>
+              <code>{`files="$HOME/Downloads/${comparisonFileStem(comparison.sha256, backend.mode === 'demo')}.zip"\npnpm --filter @svdt/api --silent report check-statement-comparison "$files" ${comparison.sha256}`}</code>
             </pre>
           </details>
           <section className="card">
@@ -214,7 +216,9 @@ export default async function CompareStatements({
             <ul>
               {choices.map((s) => (
                 <li key={s.id}>
-                  <Link href={{ pathname, query: { other: s.id } }}>{snapshotLabel(s)}</Link>
+                  <Link prefetch={false} href={{ pathname, query: { other: s.id } }}>
+                    {snapshotLabel(s)}
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -222,7 +226,9 @@ export default async function CompareStatements({
             <p>{tr.noOtherVersion}</p>
           )}
           {page?.nextCursor && (
-            <Link href={{ pathname, query: { cursor: page.nextCursor } }}>{tr.more}</Link>
+            <Link prefetch={false} href={{ pathname, query: { cursor: page.nextCursor } }}>
+              {tr.more}
+            </Link>
           )}
         </>
       )}

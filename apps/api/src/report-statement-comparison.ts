@@ -1,9 +1,8 @@
 import { hash } from 'node:crypto';
-import { lstat, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { z } from '@hono/zod-openapi';
 import { compareBrokerStatements, parseBrokerStatement } from '@svdt/importers';
 import { canonicalJson } from '@svdt/tax-engine/report-provenance';
+import { comparisonFiles } from './statement-comparison-files';
 
 const source = z.object({ id: z.string().regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i) });
 const metadata = z.object({
@@ -14,18 +13,10 @@ const metadata = z.object({
   comparison: source,
 });
 
-export async function checkStatementComparison(directory: string, expected: string) {
+export async function checkStatementComparison(path: string, expected: string) {
   if (!/^[0-9a-f]{64}$/.test(expected))
     throw new Error('Expected the comparison SHA-256 saved from the page.');
-  async function file(name: string) {
-    const path = join(directory, name);
-    try {
-      if (!(await lstat(path)).isFile()) throw new Error();
-      return await readFile(path);
-    } catch {
-      throw new Error('Expected a readable regular file for ' + name + '.');
-    }
-  }
+  const file = await comparisonFiles(path);
   const saved = await file('comparison.json');
   if (hash('sha256', saved) !== expected)
     throw new Error('Comparison JSON differs from the expected SHA-256.');
@@ -40,7 +31,7 @@ export async function checkStatementComparison(directory: string, expected: stri
   if (pair.baseline.id.toLowerCase() === pair.comparison.id.toLowerCase())
     throw new Error('Expected two different statement IDs.');
   async function original(name: 'baseline' | 'comparison') {
-    const bytes = await file(name + '.csv');
+    const bytes = await file(`${name}.csv`);
     try {
       return {
         id: pair[name].id,
