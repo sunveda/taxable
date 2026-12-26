@@ -17,6 +17,20 @@ export function money(value: string, currency: string, opts: { sign?: boolean } 
   return `${sign}${symbol}${group(int)}${frac ? `.${frac}` : ''}`;
 }
 
+// For ranked estimates a nonzero amount must remain distinct from review-only zero.
+export function impactMoney(
+  amount: string,
+  currency: string,
+  upTo?: (value: string) => string,
+): string {
+  const value = dec(amount);
+  const unit = currency === 'JPY' ? '1' : '0.01';
+  if (value.isPositive() && !value.isZero() && value.lessThan(unit))
+    return '<' + money(unit, currency);
+  const formatted = money(amount, currency);
+  return upTo ? upTo(formatted) : formatted;
+}
+
 /** A crypto quantity, trimmed of trailing zeros. */
 export function qty(value: string): string {
   const d = dec(value);

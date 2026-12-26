@@ -2,7 +2,7 @@ import { BasisFields, SpendFields } from './movement-fields';
 import Link from 'next/link';
 import type { Calculation, Issue } from '../lib/api-types';
 import { openingTarget, openingCopy } from '../lib/opening-balances';
-import { asset, money, swing } from '../lib/format';
+import { asset, impactMoney, money, swing } from '../lib/format';
 import { t, type Lang } from '../lib/i18n';
 import { indexTransferMatches, SourceLinks } from './source-links';
 import { CorrectionForm } from './correction-form';
@@ -126,7 +126,7 @@ function IssueItem({
           <span className="badge">{tr.fixes.review}</span>
         ) : (
           <>
-            <div>{tr.overview.upTo(fmt(amount))}</div>
+            <div>{impactMoney(amount, currency, tr.overview.upTo)}</div>
             <span className="badge bad">{tr.fixes.impact}</span>
           </>
         )}
