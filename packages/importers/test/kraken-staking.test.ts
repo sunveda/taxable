@@ -75,7 +75,8 @@ it('respects the time and quantity windows and keeps the preview optional', () =
     'W,W,2025-01-01 00:00:00,withdrawal,BTC,-10,0',
     'X,X,2025-01-01 00:00:01,deposit,BTC.S,9.7999,0',
   ];
-  const { stakingPairs, ...ordinary } = parse(rows);
+  const { stakingPairs, unmatchedStaking, ...ordinary } = parse(rows);
+  expect(unmatchedStaking?.map((row) => row.reason)).toEqual(['time', 'quantity']);
   expect(stakingPairs).toEqual([{ direction: 'stake', spotLine: 2, stakingLine: 3 }]);
   expect(ordinary.events.map((e) => e.id)).toEqual(['kraken:wallet:U', 'kraken:wallet:W']);
   expect(ordinary).toEqual(parse(rows, false));
@@ -120,4 +121,56 @@ it('never treats fallback row IDs or transaction IDs as shared references', () =
   ]);
   expect(result.events).toHaveLength(4);
   expect(result.warnings.map((w) => w.line)).toEqual([2, 4]);
+});
+
+it('explains the closest stage reached by each unmatched suffix row without changing imports', () => {
+  const rows = [
+    'A,A,2025-01-01 00:00:00,deposit,ETH.S,1,0',
+    'B,B,2025-01-01 00:00:00,withdrawal,ETH,-2,0',
+    'C,C,2025-01-01 00:00:01,withdrawal,ETH.S,-1,0',
+    'D,D,2025-01-01 00:00:00,deposit,XETH,1,0',
+    'E,E,2025-01-01 00:00:00,deposit,BTC.S,1,0',
+    'F,F,2025-01-01 00:00:00,withdrawal,DOT,-10,0',
+    'G,G,2025-01-01 00:00:01,deposit,DOT.M,10,0',
+    'H,H,2025-01-01 00:00:02,deposit,DOT.S,10,0',
+    'I,I,2025-01-16 00:00:00,deposit,DOT.S,10,0',
+  ];
+  const { stakingPairs, unmatchedStaking, ...normal } = parse(rows);
+  expect(stakingPairs).toEqual([{ direction: 'stake', spotLine: 7, stakingLine: 8 }]);
+  expect(unmatchedStaking).toEqual([
+    { direction: 'stake', stakingLine: 2, reason: 'quantity' },
+    { direction: 'unstake', stakingLine: 4, reason: 'time' },
+    { direction: 'stake', stakingLine: 6, reason: 'no_spot' },
+    { direction: 'stake', stakingLine: 9, reason: 'already_paired' },
+    { direction: 'stake', stakingLine: 10, reason: 'time' },
+  ]);
+  expect(normal).toEqual(parse(rows, false));
+});
+
+it('excludes rejected credits and their pending copies from unpaired rows and candidates', () => {
+  const result = parse([
+    ',A,2025-01-01 00:00:01,deposit,ETH.S,2,0',
+    'A,A,2025-01-01 00:00:01,deposit,ETH.S,2,2',
+    ',B,2025-01-01 00:00:01,deposit,XETH,2,0',
+    'B,B,2025-01-01 00:00:01,deposit,ETH,2,broken',
+    'C,C,2025-01-01 00:00:00,withdrawal,ETH.S,-2,0',
+  ]);
+  expect(result.unmatchedStaking).toEqual([
+    { direction: 'unstake', stakingLine: 6, reason: 'no_spot' },
+  ]);
+  expect(result.stakingPairs).toBeUndefined();
+});
+
+it('uses file order to break equal time ties, never consuming a spot entry twice', () => {
+  const rows = [
+    'W,W,2025-01-01 00:00:00,withdrawal,DOT,-1,0',
+    'A,A,2025-01-02 00:00:00,withdrawal,DOT,-1,0',
+    'B,B,2025-01-02 00:00:00,withdrawal,DOT,-1,0',
+    'C,C,2025-01-03 00:00:00,deposit,DOT.S,1,0',
+    'D,D,2025-01-03 00:00:00,deposit,DOT.S,1,0',
+    'E,E,2025-01-03 00:00:00,deposit,DOT.S,1,0',
+  ];
+  const result = parse(rows);
+  expect(result.stakingPairs?.map((pair) => pair.spotLine)).toEqual([3, 4, 2]);
+  expect(result.unmatchedStaking).toBeUndefined();
 });

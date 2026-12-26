@@ -208,7 +208,10 @@ export const krakenLedgersCsv: CsvImporter = {
       return false;
     });
     const stakingPairs: ImportResult['stakingPairs'] = ctx.trackStakingPairs ? [] : undefined;
-    const internal = findStakingMoves(eligible, pendingDuplicates, stakingPairs);
+    const unmatchedStaking: ImportResult['unmatchedStaking'] = ctx.trackStakingPairs
+      ? []
+      : undefined;
+    const internal = findStakingMoves(eligible, pendingDuplicates, stakingPairs, unmatchedStaking);
 
     // 3. Group by refid, keeping file order.
     const groups = new Map<string, Row[]>();
@@ -416,6 +419,7 @@ export const krakenLedgersCsv: CsvImporter = {
       warnings,
       stats: { rows: table.rows.length, imported, skipped },
       ...(stakingPairs?.length ? { stakingPairs } : {}),
+      ...(unmatchedStaking?.length ? { unmatchedStaking } : {}),
     };
   },
 };
@@ -458,6 +462,28 @@ function feeEvent(id: string, r: Row, accountId: string, sourceRef: string): Led
 const FUNDING = new Set(['deposit', 'withdrawal']);
 const STAKING_WINDOW_MS = 14 * 24 * 3_600_000;
 
+type SpotCandidate = { row: Row; time: number };
+
+// For staking look backwards from the deposit, for unstaking look forwards
+// from the withdrawal. Sorting by signed time makes both searches ascending.
+function firstEligible(candidates: SpotCandidate[], time: number): number {
+  let low = 0;
+  let high = candidates.length;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (candidates[mid]!.time < time) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
+function quantityMatches(left: Row, right: Row): boolean {
+  const a = left.amount.abs();
+  const b = right.amount.abs();
+  const big = a.greaterThan(b) ? a : b;
+  return !big.isZero() && a.minus(b).abs().lessThanOrEqualTo(big.times('0.02'));
+}
+
 /**
  * Moving coins between spot and staking shows up as a withdrawal of one form of the asset
  * and a deposit of the other (DOT → DOT.S, or back). Both stay in the same account, so
@@ -469,36 +495,71 @@ function findStakingMoves(
   rows: readonly Row[],
   pendingDuplicates: ReadonlySet<Row>,
   pairs: ImportResult['stakingPairs'],
+  unmatched: ImportResult['unmatchedStaking'],
 ): Set<Row> {
   const internal = new Set<Row>();
   const funding = rows.filter((r) => FUNDING.has(r.type) && !pendingDuplicates.has(r));
-  const ms = new Map(funding.map((r) => [r, Date.parse(r.time)]));
-  for (const s of funding.filter((r) => r.assetSuffix)) {
+  const spots = new Map<string, { candidates: SpotCandidate[]; firstUnused: number }>();
+  for (const row of funding) {
+    if (row.assetSuffix) continue;
+    const key = row.type + ':' + row.asset;
+    let group = spots.get(key);
+    if (!group) {
+      group = { candidates: [], firstUnused: 0 };
+      spots.set(key, group);
+    }
+    const time = Date.parse(row.time);
+    group.candidates.push({ row, time: row.type === 'withdrawal' ? -time : time });
+  }
+  for (const { candidates } of spots.values()) {
+    // Stable sorting preserves file order for equally close candidates.
+    candidates.sort((a, b) => a.time - b.time);
+  }
+
+  for (const s of funding) {
+    if (!s.assetSuffix) continue;
     internal.add(s);
-    const wantType = s.type === 'deposit' ? 'withdrawal' : 'deposit';
-    let best: Row | null = null;
-    let bestGap = Infinity;
-    for (const c of funding) {
-      if (c.assetSuffix || internal.has(c) || c.type !== wantType || c.asset !== s.asset) continue;
-      // Staking: spot withdrawal precedes the staking deposit. Unstaking: the reverse.
-      const gap = s.type === 'deposit' ? ms.get(s)! - ms.get(c)! : ms.get(c)! - ms.get(s)!;
-      if (gap < 0 || gap > STAKING_WINDOW_MS) continue;
-      const a = s.amount.abs();
-      const b = c.amount.abs();
-      const big = a.greaterThan(b) ? a : b;
-      if (big.isZero() || a.minus(b).abs().greaterThan(big.times('0.02'))) continue;
-      if (gap < bestGap) {
-        best = c;
-        bestGap = gap;
+    const staking = s.type === 'deposit';
+    const direction = staking ? 'stake' : 'unstake';
+    const group = spots.get((staking ? 'withdrawal:' : 'deposit:') + s.asset);
+    if (!group) {
+      unmatched?.push({ direction, stakingLine: s.line, reason: 'no_spot' });
+      continue;
+    }
+    const time = Date.parse(s.time) * (staking ? -1 : 1);
+    const { candidates } = group;
+    const start = firstEligible(candidates, time);
+    const end = time + STAKING_WINDOW_MS;
+    let best: Row | undefined;
+    for (let i = Math.max(start, group.firstUnused); i < candidates.length; i++) {
+      const candidate = candidates[i]!;
+      if (candidate.time > end) break;
+      if (!internal.has(candidate.row) && quantityMatches(s, candidate.row)) {
+        best = candidate.row;
+        break;
       }
     }
     if (best) {
       internal.add(best);
-      pairs?.push({
-        direction: s.type === 'deposit' ? 'stake' : 'unstake',
-        spotLine: best.line,
-        stakingLine: s.line,
-      });
+      while (
+        group.firstUnused < candidates.length &&
+        internal.has(candidates[group.firstUnused]!.row)
+      ) {
+        group.firstUnused++;
+      }
+      pairs?.push({ direction, spotLine: best.line, stakingLine: s.line });
+    } else if (unmatched) {
+      // Only a preview needs to distinguish unavailable matches from quantity mismatches.
+      let reason: (typeof unmatched)[number]['reason'] = 'time';
+      for (let i = start; i < candidates.length && candidates[i]!.time <= end; i++) {
+        const candidate = candidates[i]!.row;
+        reason = 'quantity';
+        if (internal.has(candidate) && quantityMatches(s, candidate)) {
+          reason = 'already_paired';
+          break;
+        }
+      }
+      unmatched.push({ direction, stakingLine: s.line, reason });
     }
   }
   return internal;

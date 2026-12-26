@@ -308,6 +308,22 @@ const ja = {
     },
     previewEvents: (n: number) => `取引候補 ${n}件`,
     repeatedIds: (n: number) => `同じファイル内で取引IDが重複している候補が${n}件あります。`,
+    unmatchedStaking: (n: number) =>
+      '今回のCSV · 現物側と照合できなかったKrakenの振替（' + n + '件）',
+    earlierUnmatchedStaking: (n: number) =>
+      '前回のCSV · 現物側と照合できなかったKrakenの振替（' + n + '件）',
+    unmatchedStakingHint:
+      '次の行は内部振替として取り込みから除外されました。現物側の入出金が同じCSVに含まれているか確認してください。先頭5件を表示します。全件の行番号、振替方向、理由コードはCSVで確認できます。',
+    unmatchedLine: (line: number, direction: 'stake' | 'unstake') =>
+      line + '行目 · ' + (direction === 'stake' ? 'ステーキング' : 'ステーキング解除'),
+    unmatchedReason: {
+      no_spot: '同じ資産で、振替方向に対応する現物側の入出金がありません。',
+      time: '現物側の入出金はありますが、時刻の順序が逆か、14日を超えています。',
+      quantity: '該当期間内に、数量の差が2%以内の行がありません。',
+      already_paired: '条件を満たす現物側の行は、すべて別の振替と照合済みです。',
+    },
+    unmatchedDownload: '今回の未照合の振替をダウンロード（CSV）',
+    earlierUnmatchedDownload: '前回の未照合の振替をダウンロード（CSV）',
     stakingPairs: (n: number) => '今回のCSV · Krakenのステーキング振替（' + n + '件）',
     earlierStakingPairs: (n: number) => '前回のCSV · Krakenのステーキング振替（' + n + '件）',
     stakingHint:
@@ -1162,6 +1178,20 @@ const en: Dict = {
       duplicateColumn: 'Fix the duplicate column name and check the file again.',
       ambiguousFormat: 'Several formats match. Choose one and check the file again.',
     },
+    unmatchedStaking: (n: number) => 'Current CSV · Unmatched Kraken transfers (' + n + ')',
+    earlierUnmatchedStaking: (n: number) => 'Earlier CSV · Unmatched Kraken transfers (' + n + ')',
+    unmatchedStakingHint:
+      'These rows were skipped as internal transfers. Check whether the same CSV includes the spot side. The first five are shown here. Download every line number, direction and reason code below.',
+    unmatchedLine: (line: number, direction: 'stake' | 'unstake') =>
+      'Line ' + line + ' · ' + (direction === 'stake' ? 'Stake' : 'Unstake'),
+    unmatchedReason: {
+      no_spot: 'No spot movement has the required asset and direction.',
+      time: 'The spot movements are in the wrong order or more than 14 days apart.',
+      quantity: 'No amount in the time window matches within 2% of the larger amount.',
+      already_paired: 'Every matching spot row was paired with another transfer.',
+    },
+    unmatchedDownload: 'Download current unmatched transfers (CSV)',
+    earlierUnmatchedDownload: 'Download earlier unmatched transfers (CSV)',
     stakingPairs: (n: number) => 'Current CSV · Kraken staking pairs (' + n + ')',
     earlierStakingPairs: (n: number) => 'Earlier CSV · Kraken staking pairs (' + n + ')',
     stakingHint:

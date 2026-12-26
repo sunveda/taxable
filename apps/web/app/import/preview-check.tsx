@@ -160,6 +160,7 @@ export function PreviewResult({
         <span className="badge">{tr.skipped(result.stats.skipped)}</span>
         <span className="badge">{tr.previewEvents(result.events)}</span>
       </p>
+      <UnmatchedStaking report={result.unmatchedStaking} lang={lang} />
       <StakingPairs report={result.stakingPairs} lang={lang} />
       {result.comparison && (
         <ExportComparison comparison={result.comparison} lang={lang} snapshot={snapshot} />
@@ -167,6 +168,41 @@ export function PreviewResult({
       <IssueDetails result={result} lang={lang} />
       <p className="small">{tr.checkLimit}</p>
     </section>
+  );
+}
+
+function UnmatchedStaking({
+  report,
+  lang,
+  earlier = false,
+}: {
+  report: Extract<CsvPreview, { ok: true }>['unmatchedStaking'];
+  lang: Lang;
+  earlier?: boolean;
+}) {
+  if (!report) return null;
+  const tr = t(lang).importPage;
+  return (
+    <details className="explain import-guide">
+      <summary>
+        {earlier ? tr.earlierUnmatchedStaking(report.count) : tr.unmatchedStaking(report.count)}
+      </summary>
+      <p className="small">{tr.unmatchedStakingHint}</p>
+      <ul className="staking-pairs">
+        {report.examples.map(({ direction, stakingLine, reason }) => (
+          <li key={stakingLine}>
+            <strong>{tr.unmatchedLine(stakingLine, direction)}</strong>
+            <div className="small">{tr.unmatchedReason[reason]}</div>
+          </li>
+        ))}
+      </ul>
+      <IssueDownload
+        file={report.file}
+        lang={lang}
+        filename={earlier ? 'svdt-earlier-kraken-unmatched.csv' : 'svdt-kraken-unmatched.csv'}
+        label={earlier ? tr.earlierUnmatchedDownload : tr.unmatchedDownload}
+      />
+    </details>
   );
 }
 
@@ -340,6 +376,7 @@ function ExportComparison({
         ))}
       </p>
       <p>{tr.earlierIssues(earlierWarnings, earlierRepeats, earlierSkipped)}</p>
+      <UnmatchedStaking report={comparison.earlierUnmatchedStaking} lang={lang} earlier />
       <StakingPairs report={comparison.earlierStakingPairs} lang={lang} earlier />
       {feeChanges && (
         <div className="notice warn">
