@@ -1,6 +1,7 @@
 import { formatLocalDate, localDate } from '@svdt/domain';
 import Link from 'next/link';
 import type { Calculation, Issue } from '../lib/api-types';
+import { openingTarget, openingCopy } from '../lib/opening-balances';
 import { asset, money, swing } from '../lib/format';
 import { t, type Lang } from '../lib/i18n';
 import { indexTransferMatches, SourceLinks } from './source-links';
@@ -13,6 +14,7 @@ export function IssueList({
   currency,
   timeZone,
   lang,
+  openingReport,
   limit,
   readOnly = false,
 }: {
@@ -21,6 +23,7 @@ export function IssueList({
   currency: string;
   timeZone: string;
   lang: Lang;
+  openingReport?: { issues: Issue[]; reportId: string } | undefined;
   limit?: number;
   readOnly?: boolean;
 }) {
@@ -35,6 +38,7 @@ export function IssueList({
           key={i.id}
           issue={i}
           readOnly={readOnly}
+          openingReport={openingReport}
           matches={matches}
           currency={currency}
           timeZone={timeZone}
@@ -46,6 +50,7 @@ export function IssueList({
 }
 
 function IssueItem({
+  openingReport,
   readOnly,
   issue,
   matches,
@@ -53,6 +58,7 @@ function IssueItem({
   timeZone,
   lang,
 }: {
+  openingReport: { issues: Issue[]; reportId: string } | undefined;
   readOnly: boolean;
   issue: Issue;
   matches: ReturnType<typeof indexTransferMatches>;
@@ -64,6 +70,11 @@ function IssueItem({
   const fmt = (v: string) => money(v, currency);
   const amount = swing(issue.impact);
   const eventId = issue.eventIds[0];
+  // The position in the full report stays stable through filtering and pagination.
+  const openingRank =
+    openingReport && !readOnly && openingTarget(issue)
+      ? openingReport.issues.indexOf(issue) + 1
+      : 0;
   const orphaned = issue.kind === 'orphaned_override';
   const sourceMatch = orphaned && eventId ? matches.bySource.get(eventId) : undefined;
   const resolution = issue.suggestedResolution;
@@ -185,6 +196,17 @@ function IssueItem({
                 href={{ pathname: '/transactions', query: { wallet: issue.params['accountId'] } }}
               >
                 {tr.tx.walletHistory(issue.params['accountId'])}
+              </Link>
+            )}
+            {openingReport && openingRank > 0 && (
+              <Link
+                prefetch={false}
+                href={{
+                  pathname: '/opening-balances/lot',
+                  query: { report: openingReport.reportId, rank: openingRank },
+                }}
+              >
+                {openingCopy(lang).addFromWarning} →
               </Link>
             )}
             {!readOnly && <Link href="/import">{tr.fixes.importHistory} →</Link>}

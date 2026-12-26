@@ -59,6 +59,16 @@ One request accepts 1–10,000 rows and up to 4 MiB. Use an explicit time-zone o
 
 In the connected web app, open **Report → Opening balances**. Enter one row per lot or import a declaration JSON file. Saving opens the normalized lots for inspection. You can also download the declaration there. Choose **Use for reports in USD** or **Use for reports in JPY** to apply that version. This browser keeps one selection for each currency across report years. The US broker comparison and account-wide review use the USD selection even when the main report is set to Japan. Clear a selection on the opening balances page to return to calculations using imported history alone.
 
+### Add a missing lot from a balance warning
+
+In the connected app, a per-account basis shortage on the Overview or Fix queue offers **Add an opening lot**. Check for missing transaction or transfer history first. A warning alone cannot establish a historical holding. Use this form only for holdings documented before your imported history. Pooled shortages and warnings about physical wallet balances do not offer this action.
+
+The link uses the report ID and the warning’s rank in the full calculation. The server checks both again on save and retrieves the wallet and asset from the issue. The quantity, acquisition time and total cost basis start blank. If this position exists in the selected declaration, its opening instant is fixed. Otherwise enter the opening instant as well.
+
+The new declaration retains every existing position and lot in its original lot order. The added lot goes last for its wallet and asset. The server checks the selected declaration against the calculation and verifies the saved ID against the normalized result. If the calculation changes, reopen the warning. Saving opens the page containing the highlighted lot. The prior selection stays in effect until you explicitly apply a declaration.
+
+### Declaration API
+
 List declarations with `GET /v1/users/{userId}/opening-balances`. Each page contains up to 50 IDs, basis currencies and position counts in digest order. Pass the response’s `nextCursor` as the next request’s `cursor`.
 
 Send JSON to `POST /v1/users/{userId}/opening-balances` using partner authentication. Supply the account ID used on the ledger and the currency of the total cost basis of each lot. This synthetic declaration says the account already held 2 ETH with a combined USD basis of 150.

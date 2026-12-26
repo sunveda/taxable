@@ -1,4 +1,5 @@
-import { dec, type OpeningPosition } from '@svdt/domain';
+import { dec } from './decimal';
+import type { OpeningPosition } from './ledger';
 
 export function normalizeOpeningBalances(positions: Omit<OpeningPosition, 'reason'>[]) {
   const byAccountAsset = new Map<string, Omit<OpeningPosition, 'reason'>>();

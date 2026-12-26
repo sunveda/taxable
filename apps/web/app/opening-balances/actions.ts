@@ -1,4 +1,6 @@
 'use server';
+import { normalizeOpeningBalances } from '@svdt/domain';
+import { openingDigest, openingLotContext } from '../../lib/opening-lot';
 import { maxImportBytes } from '../../lib/upload-limits';
 import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
@@ -88,4 +90,52 @@ export async function selectDeclaration(form: FormData): Promise<FormResult> {
   }
   revalidatePath('/', 'layout');
   return { href: '/opening-balances' };
+}
+
+export async function saveOpeningLot(form: FormData): Promise<FormResult> {
+  const tr = openingCopy((await getSession()).lang);
+  const field = (key: string) => {
+    const values = form.getAll(key);
+    return values.length === 1 && typeof values[0] === 'string' ? values[0].trim() : '';
+  };
+  try {
+    const context = await openingLotContext(field('report'), field('rank'));
+    if (!context) return { error: tr.stale };
+    const { backend, userId, target, existing, currency } = context;
+    const asOf = existing?.asOf ?? field('asOf');
+    const lot = {
+      acquiredAt: field('acquired'),
+      quantity: field('quantity'),
+      costBasis: field('basis'),
+    };
+    if (!asOf || !lot.acquiredAt || !lot.quantity || !lot.costBasis) return { error: tr.invalid };
+    const positions = existing
+      ? context.positions.map((p) => (p === existing ? { ...p, lots: [...p.lots, lot] } : p))
+      : [...context.positions, { ...target, asOf, lots: [lot] }];
+    const content = new TextEncoder().encode(JSON.stringify({ currency, positions }));
+    if (content.length > maxImportBytes) return { error: tr.badFile };
+    const saved = await backend.saveOpening(userId, content);
+    // The API validates fields before normalization. Recompute the identity of
+    // the complete declaration, including order within each position.
+    const normalized = normalizeOpeningBalances(positions);
+    if (
+      'error' in normalized ||
+      saved.currency !== currency ||
+      saved.positionCount !== positions.length ||
+      saved.id !== openingDigest({ currency, positions: normalized.positions })
+    )
+      return { error: tr.mismatch };
+    let row = 0;
+    for (const position of normalized.positions) {
+      row += position.lots.length;
+      if (position.accountId === target.accountId && position.asset === target.asset) break;
+    }
+    revalidatePath('/opening-balances');
+    return {
+      href: '/opening-balances/' + saved.id + '?lot=' + row + '#lot-' + row,
+    };
+  } catch (err) {
+    if (err instanceof ApiError && [400, 422].includes(err.status)) return { error: tr.invalid };
+    return { error: tr.unavailable };
+  }
 }

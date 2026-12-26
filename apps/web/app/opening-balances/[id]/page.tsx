@@ -11,7 +11,7 @@ export default async function OpeningDetail({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<{ page?: string | string[]; lot?: string | string[] }>;
 }) {
   const { id } = await params;
   if (!snapshotIdPattern.test(id)) notFound();
@@ -29,7 +29,17 @@ export default async function OpeningDetail({
     p.lots.map((lot) => ({ accountId: p.accountId, asset: p.asset, asOf: p.asOf, ...lot })),
   );
   const size = 100;
-  const page = Number((await searchParams).page ?? 1);
+  const { page: requested, lot } = await searchParams;
+  if (
+    lot !== undefined &&
+    (requested !== undefined ||
+      typeof lot !== 'string' ||
+      !/^[1-9]\d*$/.test(lot) ||
+      Number(lot) > rows.length)
+  )
+    notFound();
+  const selected = lot ? rows[Number(lot) - 1] : undefined;
+  const page = lot ? Math.ceil(Number(lot) / size) : Number(requested ?? 1);
   if (!Number.isSafeInteger(page) || page < 1 || (page - 1) * size >= rows.length) notFound();
   return (
     <>
@@ -48,6 +58,30 @@ export default async function OpeningDetail({
       <p>
         {tr.positions} {balance.positionCount} · {tr.lots} {rows.length}
       </p>
+      {selected && (
+        <section id={'lot-' + lot} className="card opening-focus" aria-labelledby="selected-lot">
+          <h2 id="selected-lot">
+            {tr.selectedLot} · {lot}
+          </h2>
+          <dl className="transfer-evidence">
+            {[
+              [tr.account, selected.accountId],
+              [tr.asset, selected.asset],
+              [tr.asOf, selected.asOf],
+              [tr.acquired, selected.acquiredAt],
+              [tr.quantity, selected.quantity],
+              [tr.basis + ' (' + balance.currency + ')', selected.costBasis],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>
+                  <bdi>{value}</bdi>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
       <section className="card">
         <h2>{tr.lots}</h2>
         <div className="table-wrap">
@@ -68,7 +102,11 @@ export default async function OpeningDetail({
             </thead>
             <tbody>
               {rows.slice((page - 1) * size, page * size).map((lot, i) => (
-                <tr key={i}>
+                <tr
+                  className={selected === lot ? 'opening-row' : undefined}
+                  aria-current={selected === lot ? 'true' : undefined}
+                  key={i}
+                >
                   <td>{lot.accountId}</td>
                   <td>{lot.asset}</td>
                   <td>{lot.asOf}</td>
