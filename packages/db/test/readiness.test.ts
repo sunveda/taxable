@@ -54,6 +54,35 @@ it('reports a missing earlier version even when later migrations are recorded', 
   }
 });
 
+it.each(['saved_calculations', 'overrides', 'api_keys', 'schema_migrations'])(
+  'requires permanent storage for svdt.%s before accepting traffic',
+  async (table) => {
+    await db.exec(`ALTER TABLE svdt.${table} SET UNLOGGED`);
+    try {
+      expect(await databaseReadiness(db)).toEqual({ ready: false, reason: 'tenant_access' });
+    } finally {
+      await db.exec(`ALTER TABLE svdt.${table} SET LOGGED`);
+    }
+    expect(await databaseReadiness(db)).toEqual({ ready: true });
+  },
+);
+
+it('requires the correction counter without relying on its name', async () => {
+  await db.exec('ALTER SEQUENCE svdt.overrides_seq_seq RENAME TO restored_counter');
+  try {
+    expect(await databaseReadiness(db)).toEqual({ ready: true });
+  } finally {
+    await db.exec('ALTER SEQUENCE svdt.restored_counter RENAME TO overrides_seq_seq');
+  }
+  await db.exec('ALTER TABLE svdt.overrides ALTER COLUMN seq DROP IDENTITY');
+  try {
+    expect(await databaseReadiness(db)).toEqual({ ready: false, reason: 'tenant_access' });
+  } finally {
+    await db.exec('ALTER TABLE svdt.overrides ALTER COLUMN seq ADD GENERATED ALWAYS AS IDENTITY');
+  }
+  expect(await databaseReadiness(db)).toEqual({ ready: true });
+});
+
 it('accepts a renamed tenant policy with the original behavior', async () => {
   await db.exec('alter policy tenant_isolation on svdt.users rename to restored');
   try {

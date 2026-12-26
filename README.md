@@ -226,6 +226,13 @@ within a transaction. Capture compares the stored expressions with the typed sch
 running them. An equivalent rewrite can fail this strict check. Compare the restored column
 definitions with the release migrations before retrying.
 
+Full database capture and deployment readiness require permanent, logged storage for
+the 12 mapped tables, the API key table, the migration ledger and the correction counter.
+An unlogged staging table can match every row and still lose its contents after a crash.
+Readiness reports `tenant_access` if the storage check fails. Verify that the restore
+finished converting staging tables to logged storage before accepting traffic. These
+metadata checks do not verify server settings, replication or backup coverage.
+
 Full database capture and deployment readiness check effective permissions as `svdt_app`.
 The role must be able to read all 12 mapped tables and insert into all except `tenants`.
 Only `users`, `accounts` and `events` allow updates. Neither the API key table nor the

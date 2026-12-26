@@ -267,6 +267,28 @@ it('refuses to certify unrepresented tables, columns and empty-table schema drif
   }
 }, 30000);
 
+it('rejects unlogged storage even when the rows match and accepts the logged repair', async () => {
+  const db = await createDatabase();
+  try {
+    await migrate(db);
+    const [tenant] = await db.db.select({ id: schema.tenants.id }).from(schema.tenants);
+    const ids = [tenant!.id];
+    const original = await databaseInventory(db, ids);
+    for (const table of ['overrides', 'api_keys', 'schema_migrations']) {
+      await db.exec(`ALTER TABLE svdt.${table} SET UNLOGGED`);
+      for (const detail of [false, true]) {
+        await expect(databaseInventory(db, ids, detail)).rejects.toThrow(
+          /^Database inventory unavailable$/,
+        );
+      }
+      await db.exec(`ALTER TABLE svdt.${table} SET LOGGED`);
+      expect(await databaseInventory(db, ids)).toEqual(original);
+    }
+  } finally {
+    await db.close();
+  }
+}, 30000);
+
 it('checks defaults on empty tables without evaluating them or returning their SQL', async () => {
   const db = await createDatabase();
   try {

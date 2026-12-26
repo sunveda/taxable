@@ -47,6 +47,13 @@ export async function checkAppAccess(tx: Tx) {
     select current_user = 'svdt_app'
       and pg_catalog.has_schema_privilege('svdt', 'USAGE')
       and not pg_catalog.has_schema_privilege('svdt', 'CREATE')
+      -- Check the actual counter owned by the correction column, without
+      -- reading its state or advancing it as the application role.
+      and exists (
+        select 1 from pg_class
+        where oid = pg_get_serial_sequence('svdt.overrides', 'seq')::regclass
+          and relkind = 'S' and relpersistence = 'p'
+      )
       -- Check the three migration grants without calling any helper. In
       -- particular, PUBLIC access must not mask a missing application grant.
       and (
@@ -71,7 +78,13 @@ export async function checkAppAccess(tx: Tx) {
         join pg_language l on l.oid = f.prolang
       )
       and bool_and((
-        (mode = 'none' or pg_catalog.row_security_active(rel))
+        -- An unlogged staging copy can match every row and grant but lose
+        -- its contents on crash recovery. Include both owner-only tables.
+        exists (
+          select 1 from pg_class
+          where oid = rel and relkind = 'r' and relpersistence = 'p'
+        )
+        and (mode = 'none' or pg_catalog.row_security_active(rel))
         -- An extra permissive policy can widen access even when every
         -- tenant-filtered row count still matches. Check empty tables too.
         and case when mode = 'none' then

@@ -74,6 +74,16 @@ pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
   'ALTER TABLE svdt.users DROP COLUMN untracked_field'
 echo 'Rejected a reset correction counter and an untracked column in the restored database.'
 
+# Staging tables can contain every original row without surviving a crash.
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.broker_statements SET UNLOGGED'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.broker_statements SET LOGGED'
+capture_details restored repaired-storage
+compare_details repaired-storage > "$work/repaired-storage-match.json"
+echo 'Rejected an unlogged broker table. Verified the logged repair.'
+
 # Existing imports still match even when a new import would have no ID.
 pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
   'ALTER TABLE svdt.imports ALTER COLUMN id DROP DEFAULT'
