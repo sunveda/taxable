@@ -9,6 +9,7 @@ import { previewOpeningChange } from '../../../../lib/opening-preview';
 import { getSession } from '../../../../lib/session';
 import { issueTypes } from '../../../fixes/issue-types';
 import { SnapshotForm } from '../../../snapshot-form';
+import { warningPage, WarningChanges } from '../../warning-changes';
 import { confirmOpeningChange } from '../../actions';
 
 function amounts(summary: Summary, lang: Lang, exact = false): [string, string][] {
@@ -33,10 +34,10 @@ export default async function OpeningPreview({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ mode?: string | string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { id } = await params;
-  const { mode } = await searchParams;
+  const { mode, issuePage, from, to } = await searchParams;
   if (!snapshotIdPattern.test(id) || (mode !== 'apply' && mode !== 'clear')) notFound();
   const { lang } = await getSession();
   const tr = openingCopy(lang);
@@ -51,6 +52,21 @@ export default async function OpeningPreview({
       </>
     );
   const { session, before, after, current, proposed, currency, beforeId, afterId } = review;
+  const expanded = issuePage !== undefined || from !== undefined || to !== undefined;
+  const page =
+    typeof issuePage === 'string' && /^[1-9]\d*$/.test(issuePage) ? Number(issuePage) : NaN;
+  const stale = (
+    <>
+      <Link href={'/opening-balances/' + id + '/preview?mode=' + mode} prefetch={false}>
+        {tr.refreshPreview}
+      </Link>
+      <p role="alert">{tr.previewStale}</p>
+    </>
+  );
+  if (expanded && (!Number.isSafeInteger(page) || from !== beforeId || to !== afterId))
+    return stale;
+  const changes = warningPage(before.issues, after.issues, expanded ? page : 1);
+  if (expanded && page > changes.pages) return stale;
   function financialRows(exact: boolean) {
     const next = amounts(after.summary, lang, exact);
     return amounts(before.summary, lang, exact).map(([label, value], i) =>
@@ -117,6 +133,15 @@ export default async function OpeningPreview({
             'count',
           ),
         )}
+        <WarningChanges
+          changes={changes}
+          before={before}
+          after={after}
+          id={id}
+          mode={mode}
+          lang={lang}
+          expanded={expanded}
+        />
         {after.issues.length > 0 && <p className="notice warn">{tr.remaining}</p>}
       </section>
       <details className="card">

@@ -220,3 +220,168 @@ it('rechecks both report IDs on confirmation before writing the currency-specifi
   });
   expect(mocks.delete).toHaveBeenCalledExactlyOnceWith('userUSD');
 });
+
+function withIssues(opening: string, events: string[]) {
+  return report(opening, (c) => {
+    const sample = c.issues[0]!;
+    c.issues = events.map((event) => ({ ...sample, id: 'warning:' + event, eventIds: [event] }));
+  });
+}
+const pageOfIssues = async (query: Record<string, string | string[]>) =>
+  renderToStaticMarkup(
+    await OpeningPreview({
+      params: Promise.resolve({ id }),
+      searchParams: Promise.resolve({ mode: 'apply', ...query }),
+    }),
+  );
+it('shows a swap even with unchanged category counts and keeps both sides read-only', async () => {
+  mocks.calculate
+    .mockResolvedValueOnce(withIssues(empty, ['same', 'old #&']))
+    .mockResolvedValueOnce(withIssues(id, ['new/+', 'same']));
+  const html = await render();
+  expect(html).toContain('Only in current · 1');
+  expect(html).toContain('Only in preview · 1');
+  expect(html).toContain('eventId=old+%23%26');
+  expect(html).toContain('eventId=new%2F%2B');
+  expect(html).not.toContain('eventId=same');
+  expect(html.match(/<form\b/g)).toHaveLength(1);
+  expect(html).not.toContain('/opening-balances/lot');
+  expect(mocks.calculate).toHaveBeenCalledTimes(2);
+});
+it('ignores rank and object key order when comparing warning records', async () => {
+  const proposed = report(id, (c) => {
+    c.issues = withIssues(id, ['second', 'first']).issues.map((v) => ({
+      ...v,
+      impact: { min: '0', max: '0' },
+    }));
+  });
+  mocks.calculate
+    .mockResolvedValueOnce(withIssues(empty, ['first', 'second']))
+    .mockResolvedValueOnce(proposed);
+  const html = await render();
+  expect(html).toContain('The warning records are unchanged.');
+  expect(html).not.toContain('id="warning-changes"');
+});
+it.each(['impact', 'params', 'suggestion'] as const)(
+  'exposes an altered %s on both sides even if the warning ID stays fixed',
+  async (key) => {
+    const updated = report(id, (c) => {
+      const item = c.issues[0]!;
+      if (key === 'impact') item.impact.min = '-0.0000000000000001';
+      if (key === 'params') item.params['quantity'] = '0.05';
+      if (key === 'suggestion') delete item.suggestedResolution;
+    });
+    mocks.calculate.mockResolvedValueOnce(report(empty)).mockResolvedValueOnce(updated);
+    const html = await render();
+    expect(html).toContain('Only in current · 1');
+    expect(html).toContain('Only in preview · 1');
+    expect(html).toContain('Warning records (JSON)');
+    if (key === 'impact') expect(html).toContain('-0.0000000000000001');
+  },
+);
+it('pages the two ranked lists independently using both verified report IDs', async () => {
+  const events = Array.from({ length: 12 }, (_, i) => 'item-' + i);
+  const before = withIssues(empty, ['separate']);
+  const after = withIssues(id, events);
+  const arrange = () => mocks.calculate.mockResolvedValueOnce(before).mockResolvedValueOnce(after);
+  arrange();
+  const first = await render();
+  expect(first).toContain('eventId=separate');
+  expect(first).toContain('eventId=item-9');
+  expect(first).not.toContain('eventId=item-10');
+  const from = before.provenance.reportId,
+    to = after.provenance.reportId;
+  expect(first).toContain('issuePage=2&amp;from=' + from + '&amp;to=' + to + '#warning-changes');
+  arrange();
+  const second = await pageOfIssues({ issuePage: '2', from, to });
+  expect(second).toContain('eventId=item-10');
+  expect(second).toContain('eventId=item-11');
+  expect(second).not.toContain('eventId=item-9');
+  expect(second).not.toContain('eventId=separate');
+  expect(second).toContain('Only in preview · 11–12 / 12');
+  expect(second).toContain('Previous issues');
+  expect(second).not.toContain('Next issues');
+  expect(second).toContain('open=""');
+});
+it.each([
+  { from: other },
+  { to: other },
+  { from: [other] },
+  { issuePage: '2' },
+  { issuePage: '0' },
+  { issuePage: '1.5' },
+  { issuePage: ['1', '2'] },
+  { issuePage: '99999999999999999999' },
+])('withholds warnings and confirmation for incomplete or invalid pins %j', async (query) => {
+  const html = await pageOfIssues(query);
+  expect(html).not.toContain('<form');
+  expect(html).toContain('role="alert"');
+});
+it('withholds a stale page and offers a fresh comparison even when the warning count stays fixed', async () => {
+  const old = withIssues(empty, ['old']);
+  const proposal = withIssues(id, ['new']);
+  mocks.calculate
+    .mockResolvedValueOnce(withIssues(empty, ['different']))
+    .mockResolvedValueOnce(proposal);
+  const html = await pageOfIssues({
+    issuePage: '1',
+    from: old.provenance.reportId,
+    to: proposal.provenance.reportId,
+  });
+  expect(html).not.toContain('eventId=different');
+  expect(html).not.toContain('<form');
+  expect(html).toContain('href="/opening-balances/' + id + '/preview?mode=apply"');
+});
+
+it('refuses nonexistent pages and pages without a valid number even with correct pins', async () => {
+  const current = withIssues(empty, ['one']);
+  const proposed = withIssues(id, ['two']);
+  const pins = { from: current.provenance.reportId, to: proposed.provenance.reportId };
+  for (const issuePage of [
+    '0',
+    '2',
+    '1.0',
+    ' 1',
+    '01',
+    '1e0',
+    ['1'],
+    '99999999999999999999',
+    undefined,
+  ]) {
+    mocks.calculate.mockResolvedValueOnce(current).mockResolvedValueOnce(proposed);
+    const html = await pageOfIssues(issuePage === undefined ? pins : { ...pins, issuePage });
+    expect(html).toContain('role="alert"');
+    expect(html).not.toContain('<form');
+    expect(html).not.toContain('eventId=one');
+  }
+});
+it('shows the original transfer rows in Japanese when clearing and keeps raw values escaped', async () => {
+  session.lang = 'ja';
+  session.openingIds.USD = id;
+  const cleared = report(empty, (c) => {
+    c.issues = withIssues(empty, ['transfer']).issues;
+    c.issues[0]!.kind = 'negative_balance';
+    c.issues[0]!.params = {
+      asset: 'BTC',
+      shortfall: '1',
+      accountId: '<script>unexpected()</script>',
+    };
+    c.transferMatches = [
+      {
+        transferId: 'transfer',
+        withdrawalId: 'sender',
+        depositId: 'recipient',
+      } as Calculation['transferMatches'][number],
+    ];
+  });
+  mocks.calculate.mockResolvedValueOnce(withIssues(id, [])).mockResolvedValueOnce(cleared);
+  const html = await render('clear');
+  expect(html).toContain('試算のみ · 1');
+  expect(html).toContain('eventId=sender');
+  expect(html).toContain('eventId=recipient');
+  expect(html).not.toContain('eventId=transfer');
+  expect(html).not.toContain('<script>unexpected()');
+  expect(html).not.toContain('/opening-balances/lot');
+  expect(html).not.toContain('href="/import"');
+  expect(html).not.toContain('name="eventId"');
+});
