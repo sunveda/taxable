@@ -76,6 +76,12 @@ Each result identifies the statement's original `sourceLine` and the correspondi
 
 The reconciliation accompanies the calculation. The original ledger, reported figures and tax totals remain available independently.
 
+### Review a saved statement in the web app
+
+Open the statement and use **Ledger result**, **Form 8949 status** or a CSV **Source line** to narrow the list. Filters apply together. Each menu shows whole-statement counts. A single source line can have multiple ledger results. The page shows up to 25 matching rows in original CSV order, with the same source lines on the worksheet. Use the line links to move between the two tables. Expand **Ledger disposal IDs** to open the current transaction. Unpaired disposals and downloaded reports remain complete.
+
+The app verifies the original CSV before showing its rows. If the calculation is unavailable, or if its comparison or available worksheet does not cover each verified source line exactly once, the original rows remain searchable by line number. Calculation downloads and comparison links are withheld for that view. An older calculation without a worksheet can still show ledger results.
+
 ## 2025 Form 8949 worksheet
 
 For 2025, `reconciliation.form8949Worksheet.entries` returns one entry per statement source line. Each draft line includes its digital-asset box, description, local dates and USD columns (d) through (h). G and J apply to short- and long-term sales respectively when basis was reported to the IRS. H and K apply when it was not. The importer reads this distinction from `basis_reported`. Multiple purchases in the same holding-period category can use VARIOUS for the acquisition date. [2025 Form 8949](https://www.irs.gov/pub/irs-prior/f8949--2025.pdf)

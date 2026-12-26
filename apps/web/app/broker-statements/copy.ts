@@ -97,6 +97,31 @@ export function brokerCopy(lang: Lang) {
     empty: label('No statements for this account and year.', 'この口座・年の明細はありません。'),
     more: label('Next page', '次のページ'),
     rows: label('Rows', '行数'),
+    reviewRows: label('Review statement rows', '明細行の確認'),
+    ledgerResult: label('Ledger result', '台帳との照合結果'),
+    reason: label('Review reason', '確認が必要な理由'),
+    worksheetResult: label('Form 8949 status', 'Form 8949 の状態'),
+    allRows: label('All rows', 'すべての行'),
+    applyFilters: label('Show rows', '絞り込む'),
+    resetFilters: label('Clear filters', '絞り込みを解除'),
+    previousRows: label('Previous page', '前のページ'),
+    invalidFilter: label(
+      'Check the filters and enter a whole source line number or leave it blank.',
+      '絞り込み条件を確認し、元の行には正の整数を入力するか空欄にしてください。',
+    ),
+    noRows: label('No statement rows match these filters.', '条件に一致する明細行はありません。'),
+    filterScope: label(
+      'Counts cover the whole statement. One row can have several ledger results. Filters leave downloads and unpaired sales unchanged.',
+      '件数は明細全体の集計です。1行に複数の照合結果がある場合があります。ダウンロード内容と未照合の売却一覧は絞り込みの対象外です。',
+    ),
+    rowRange: (first: number, last: number, count: number, total: number) =>
+      label(
+        `${count === 1 ? '1 match' : 'Showing ' + first + '–' + last + ' of ' + count + ' matches'} · ${total} ${total === 1 ? 'row' : 'rows'} in total`,
+        `該当${count}件のうち${first}〜${last}件（明細全${total}件）`,
+      ),
+    viewDraft: label('View worksheet line', 'ワークシートの行へ'),
+    viewOriginal: label('View statement line', '明細行へ'),
+    transaction: label('Ledger transaction', '台帳の取引'),
     invalid: label(
       'Enter a ledger alias (1–64 letters, digits, dots, hyphens or underscores) and a statement year of 2025 or later.',
       '台帳の口座名を半角英数字・ピリオド・ハイフン・アンダースコアの1〜64文字で、対象年を2025年以降で入力してください。',
