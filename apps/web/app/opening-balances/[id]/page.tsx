@@ -16,10 +16,11 @@ export default async function OpeningDetail({
   const { id } = await params;
   if (!snapshotIdPattern.test(id)) notFound();
   const session = await getSession();
+  const backend = getBackend();
   const tr = openingCopy(session.lang);
   let balance: OpeningBalance;
   try {
-    balance = await getBackend().getOpening(session.userId, id);
+    balance = await backend.getOpening(session.userId, id);
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) notFound();
     return <p role="alert">{tr.unavailable}</p>;
@@ -82,6 +83,19 @@ export default async function OpeningDetail({
           </dl>
         </section>
       )}
+      {backend.mode === 'api' &&
+        !backend.readOnly &&
+        balance.currency === (session.jurisdiction === 'us' ? 'USD' : 'JPY') && (
+          <p>
+            <Link
+              className="button secondary receipt-download"
+              prefetch={false}
+              href={'/opening-balances/' + id + '/preview?mode=' + (active ? 'clear' : 'apply')}
+            >
+              {active ? tr.previewClear : tr.previewApply}
+            </Link>
+          </p>
+        )}
       <section className="card">
         <h2>{tr.lots}</h2>
         <div className="table-wrap">
