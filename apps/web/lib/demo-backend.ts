@@ -1,5 +1,5 @@
 import { isPublicDemo } from './public-demo';
-import { validLedgerPeriod, matchesLedgerFilters } from '@svdt/domain';
+import { localDate, validLedgerPeriod, matchesLedgerFilters } from '@svdt/domain';
 import { hash, randomUUID } from 'node:crypto';
 import {
   savedWarningCsv,
@@ -30,6 +30,7 @@ import {
 import {
   calculate,
   IdentificationError,
+  previewDisposal,
   reconcileBrokerStatement,
   type Override,
 } from '@svdt/tax-engine';
@@ -170,11 +171,48 @@ function warningReceipt(s: Store, importId: string) {
   return record;
 }
 
+function calculationOverrides(s: Store): Override[] {
+  return s.overrides.map((o) => ({
+    id: o.id,
+    eventId: o.eventId,
+    createdAt: o.createdAt,
+    author: o.author,
+    ...(o.note ? { note: o.note } : {}),
+    action: o.action,
+  }));
+}
+
 export const demoBackend: Backend = {
   mode: 'demo',
   // Lambda can reuse the same in-memory demo ledger for unrelated visitors.
   get readOnly() {
     return isPublicDemo();
+  },
+  async previewSale(userId, proposal) {
+    const s = store(userId);
+    const pack = getRulePack(proposal.jurisdiction);
+    const timeZone =
+      pack.timeZoneFromUser && proposal.timeZone ? proposal.timeZone : pack.defaultTimeZone;
+    const cutoff = Date.parse(proposal.asOf);
+    const ledger = sortedEvents(s)
+      .filter((row) => Date.parse(row.event.timestamp) <= cutoff)
+      .map((row) => row.event);
+    const matched = matchTransfers(ledger);
+    return previewDisposal(
+      {
+        rulePack: pack,
+        taxYear: localDate(proposal.asOf, timeZone).year,
+        timeZone,
+        events: matched.events,
+        overrides: calculationOverrides(s),
+        ...(proposal.specificIdentifications && {
+          specificIdentifications: proposal.specificIdentifications,
+        }),
+        ...(proposal.methods && { methods: proposal.methods }),
+      },
+      proposal,
+      matched.matches,
+    );
   },
   async listSavedCalculations() {
     return { data: [], nextCursor: null };
@@ -525,14 +563,7 @@ export const demoBackend: Backend = {
     const s = store(userId);
     const ledger = sortedEvents(s).map((r) => r.event);
     const matched = matchTransfers(ledger);
-    const overrides: Override[] = s.overrides.map((o) => ({
-      id: o.id,
-      eventId: o.eventId,
-      createdAt: o.createdAt,
-      author: o.author,
-      ...(o.note ? { note: o.note } : {}),
-      action: o.action,
-    }));
+    const overrides = calculationOverrides(s);
     try {
       const result = calculate({
         rulePack: getRulePack(req.jurisdiction),

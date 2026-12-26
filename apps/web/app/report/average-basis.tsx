@@ -6,10 +6,12 @@ export function AverageBasisEvidence({
   d,
   currency,
   lang,
+  through,
 }: {
-  d: Disposal;
+  d: Pick<Disposal, 'asset' | 'quantity' | 'costBasis' | 'averageBasis'>;
   currency: string;
   lang: Lang;
+  through?: string;
 }) {
   const average = d.averageBasis;
   if (!average) return null;
@@ -27,9 +29,9 @@ export function AverageBasisEvidence({
         <>
           <dt>{tr.openingPool}</dt>
           <dd>{unitsAndCost(average.openingQuantity, average.openingCost)}</dd>
-          <dt>{tr.acquiredInYear}</dt>
+          <dt>{through ? tr.acquiredThrough(through) : tr.acquiredInYear}</dt>
           <dd>{unitsAndCost(average.acquiredQuantity, average.acquiredCost)}</dd>
-          <dt>{tr.annualUnitCost}</dt>
+          <dt>{through ? tr.previewUnitCost : tr.annualUnitCost}</dt>
           <dd>
             {qty(average.unitCost)} {currency} / {asset(d.asset)}
           </dd>

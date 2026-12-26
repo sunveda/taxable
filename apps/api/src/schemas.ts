@@ -1,4 +1,4 @@
-import { validLedgerPeriod, ledgerEventKinds, overrideNoteMaxLength } from '@svdt/domain';
+import { isFiat, validLedgerPeriod, ledgerEventKinds, overrideNoteMaxLength } from '@svdt/domain';
 import { warningCodes } from '@svdt/importers';
 import { z } from '@hono/zod-openapi';
 
@@ -585,6 +585,117 @@ export const CalculateBody = z
       .openapi({ example: 'America/New_York' }),
   })
   .openapi('CalculateRequest');
+
+export const DisposalPreviewBody = CalculateBody.pick({
+  specificIdentifications: true,
+  jurisdiction: true,
+  methods: true,
+  timeZone: true,
+  openingBalanceId: true,
+  priceSnapshotId: true,
+})
+  .extend({
+    asOf: preciseInstant,
+    accountId: inputLabel,
+    asset: inputLabel.refine((asset) => !isFiat(asset), 'Choose a crypto asset'),
+    quantity: decimal.max(128).refine((s) => /[1-9]/.test(s), 'Quantity must be positive'),
+    proceeds: decimal.max(128).refine((s) => /[1-9]/.test(s), 'Proceeds must be positive'),
+    currency: basisCurrency,
+    sellingFee: decimal.max(128).optional(),
+  })
+  .strict()
+  .openapi('DisposalPreviewRequest');
+
+export const DisposalPreviewResult = z
+  .object({
+    hypothetical: z.literal(true),
+    replayedTrades: z
+      .number()
+      .int()
+      .nonnegative()
+      .describe('Number of existing sales or swaps replayed with supplied lot choices.'),
+    asOf: z.string(),
+    jurisdiction: z.enum(['us', 'jp']),
+    taxYear: z.number(),
+    costBasisMethod: methodEnum
+      .nullable()
+      .describe(
+        'Method used by the engine for the proposed asset, after rule-pack validation. Null if no method was resolved.',
+      ),
+    reportingCurrency: z.string(),
+    timeZone: z.string(),
+    accountId: z.string(),
+    asset: z.string(),
+    quantity: z.string(),
+    proceeds: z.string(),
+    sellingCosts: z.string(),
+    costBasis: z.string(),
+    gain: z.string(),
+    holdingPeriodGains: z
+      .object({
+        short: z.string().nullable(),
+        long: z.string().nullable(),
+        unknown: z.string().nullable(),
+      })
+      .nullable()
+      .describe(
+        'US net gains by recorded holding period. A null bucket has no lines. Null for Japanese previews.',
+      ),
+    basisShortfall: z.boolean(),
+    lines: z.array(
+      z.object({
+        quantity: z.string(),
+        proceeds: z.string(),
+        sellingCosts: z.string(),
+        costBasis: z.string(),
+        gain: z.string(),
+        term: z.enum(['long', 'short']).nullable(),
+        averageBasis: z
+          .discriminatedUnion('method', [
+            z.object({
+              method: z.literal('MOVING_AVERAGE'),
+              poolQuantity: z.string(),
+              poolCost: z.string(),
+            }),
+            z.object({
+              method: z.literal('TOTAL_AVERAGE'),
+              openingQuantity: z.string(),
+              openingCost: z.string(),
+              acquiredQuantity: z.string(),
+              acquiredCost: z.string(),
+              unitCost: z.string(),
+            }),
+          ])
+          .optional()
+          .describe(
+            'Pool inputs through the proposed instant, when the allocation consumes a Japanese average-cost pool.',
+          ),
+        lotId: z.string().nullable(),
+        acquiredAt: z.string().nullable(),
+        acquisitionEventId: z
+          .string()
+          .nullable()
+          .describe(
+            'Original ledger event for an identifiable US acquisition, including after transfers.',
+          ),
+        basisShortfall: z.boolean(),
+      }),
+    ),
+    issues: z.array(
+      z.object({
+        sourceEventIds: z
+          .array(z.string())
+          .describe(
+            'Recorded ledger entries for this issue. Matched transfers list withdrawal then deposit. An issue without a source entry returns an empty list.',
+          ),
+        kind: z.string(),
+        asset: z.string().nullable(),
+        message: z.string(),
+        params: z.record(z.string(), z.string()),
+      }),
+    ),
+  })
+  .openapi('DisposalPreview');
 
 const json = z.record(z.string(), z.unknown());
 

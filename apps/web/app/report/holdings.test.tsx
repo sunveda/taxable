@@ -164,3 +164,17 @@ it('shows the intermediate balances and both sides of a matched transfer only wh
   expect(renderLots([lot], 'ja')).toContain('処理後の残高');
   expect(renderLots([moved])).not.toContain('What reduced this lot');
 });
+
+it('starts a sale from positive crypto balances and keeps account specific inputs separate', () => {
+  const html = render([row, { ...row, asset: 'eip155:1/erc20:0xAbC', accountId: null }]);
+  expect(html).toContain('href="/preview-sale?asset=BTC&amp;account=A+%26+B"');
+  expect(html).toContain('href="/preview-sale?asset=eip155%3A1%2Ferc20%3A0xAbC"');
+  expect(html).toContain('aria-label="Preview a sale · BTC · A &amp; B"');
+  expect(
+    render([
+      { ...row, asset: 'fiat:JPY' },
+      { ...row, asset: 'ETH', quantity: '0' },
+      { ...row, asset: 'SOL', quantity: '-1' },
+    ]),
+  ).not.toContain('href="/preview-sale?');
+});

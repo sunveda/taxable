@@ -3,4 +3,5 @@ export * from './types';
 export { IdentificationError } from './identification';
 export { reconcileBrokerStatement } from './reconcile';
 export { assessUnreportedSales } from './unreported-sales';
-export { indexLotHistory, traceLotHistory } from './lot-history';
+export { indexLotHistory, indexLots, traceLotHistory } from './lot-history';
+export { previewDisposal, type ProposedSale, type DisposalPreview } from './disposal-preview';

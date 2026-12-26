@@ -79,6 +79,8 @@ export function correctionReason(lang: Lang, reason?: string): string {
       : 'Check the correction against the original transaction.';
   return reason ? `${fallback} (${reason})` : fallback;
 }
+type IssueDescription = Pick<Issue, 'kind' | 'message' | 'asset'> &
+  Partial<Pick<Issue, 'params' | 'impact' | 'impactKnown'>>;
 
 const ja = {
   brand: 'svdt',
@@ -886,6 +888,8 @@ const ja = {
     openingPool: '年初の数量・取得価額',
     acquiredInYear: '年内の取得数量・取得価額',
     annualUnitCost: '総平均単価',
+    acquiredThrough: (at: string) => `年初から ${at} までの取得数量・取得価額`,
+    previewUnitCost: '売却予定時点の平均取得単価',
     allocatedBasis: '譲渡数量・配分された取得費',
     lotHistory: '取得費の履歴',
     backToReport: 'レポートに戻る',
@@ -935,11 +939,16 @@ const ja = {
     backendDemo: 'デモ（内蔵のサンプルデータ）',
     backendApi: 'svdt API',
   },
-  issue(i: Issue, fmt: (v: string) => string): string {
+  issue(i: IssueDescription, fmt: (v: string) => string, view?: 'preview'): string {
     const p = i.params;
+    if (view === 'preview' && i.kind === 'missing_acquisition_date') {
+      const deposit = p ? `${p['quantity']} ${p['asset']} の入庫分` : '入庫分';
+      return `${deposit}の取得日が不明です。この数量を売却する場合、保有期間は不明として試算します。`;
+    }
+    if (!p) return i.message;
     switch (i.kind) {
       case 'missing_price':
-        return `${p['quantity']} ${p['asset']} の時価がわかりません。価格が入力されるまで0円として計算しています。`;
+        return `${p['quantity']} ${p['asset']} の時価がわかりません。価格が入力されるまで${fmt('0')}として計算しています。`;
       case 'negative_balance':
         if (p['reason'] === 'same_account_transfer')
           return `${p['accountId']} 内の振替数量が、この口座の記録上の残高を ${p['shortfall']} ${p['asset']} 上回っています。口座名を確認し、不足している取引履歴を取り込んでください。`;
@@ -947,9 +956,9 @@ const ja = {
           return `${p['accountId']} から払い出した数量のうち ${p['shortfall']} ${p['asset']} は、全口座の取得価額を適用できますが、この口座の履歴では残高が不足しています。口座名を確認し、不足している振替や取得の履歴を取り込んでください。`;
         if (p['reason'] === 'transfer_source_balance')
           return `${p['accountId']} からの送金数量が、この口座の記録上の残高を ${p['shortfall']} ${p['asset']} 上回っています。送金元の口座名を確認し、不足している取引履歴を取り込んでください。`;
-        return `履歴上の保有量より ${p['shortfall']} ${p['asset']} 多く払い出しています。不足分は取得価額0円として計算しています。不足している取引履歴を取り込んでください。`;
+        return `履歴上の保有量より ${p['shortfall']} ${p['asset']} 多く払い出しています。不足分は取得価額${fmt('0')}として計算しています。不足している取引履歴を取り込んでください。`;
       case 'missing_basis':
-        return `外部から入庫した ${p['quantity']} ${p['asset']} の取得価額がわかりません。0円として計算しています。`;
+        return `外部から入庫した ${p['quantity']} ${p['asset']} の取得価額がわかりません。${fmt('0')}として計算しています。`;
       case 'missing_acquisition_date':
         return `外部から入庫した ${p['quantity']} ${p['asset']} の取得日がわかりません。保有期間を入庫日から数えているため、売却が短期として扱われる場合があります。`;
       case 'unmatched_withdrawal':
@@ -969,7 +978,7 @@ const ja = {
       case 'opening_position_mismatch':
         return `申告した期首残高（${p['declared']}）が履歴上の保有量（${p['held']}）と一致しません。`;
       default:
-        return i.message + (i.impactKnown ? ` (${fmt(i.impact.max)})` : '');
+        return i.message + (i.impactKnown && i.impact ? ` (${fmt(i.impact.max)})` : '');
     }
   },
   suggestion(i: Issue, currency: string, _hasQuoteTime: boolean): string | null {
@@ -1811,6 +1820,8 @@ const en: Dict = {
     openingPool: 'Opening units and cost',
     acquiredInYear: 'Units and cost acquired during the year',
     annualUnitCost: 'Annual average cost per unit',
+    acquiredThrough: (at: string) => `Units and cost acquired this year through ${at}`,
+    previewUnitCost: 'Average cost per unit at the proposed sale time',
     allocatedBasis: 'Disposed units and allocated basis',
     lotHistory: 'Cost basis history',
     backToReport: 'Back to report',
@@ -1859,8 +1870,10 @@ const en: Dict = {
     backendDemo: 'Demo (built-in sample data)',
     backendApi: 'svdt API',
   },
-  issue(i: Issue): string {
-    if (i.kind === 'invalid_override' && i.params['overrideId'] && i.params['eventId']) {
+  issue(i: IssueDescription, _fmt: (v: string) => string, view?: 'preview'): string {
+    if (view === 'preview' && !i.params && i.kind === 'missing_acquisition_date')
+      return 'The acquisition date for a deposit is unknown. If this sale uses those units, their holding period is unknown.';
+    if (i.kind === 'invalid_override' && i.params?.['overrideId'] && i.params['eventId']) {
       return `Correction ${i.params['overrideId']} could not be applied to transaction ${i.params['eventId']}. ${correctionReason('en', i.params['reason'])}`;
     }
     return i.message;

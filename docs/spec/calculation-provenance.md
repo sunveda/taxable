@@ -116,6 +116,7 @@ Use the returned `id` as `openingBalanceId` in a calculation. This example assig
 A declaration can contain up to 1,000 distinct account and asset pairs, with up to 10,000 lots per position and a 4 MiB request limit. Each lot needs a positive quantity, nonnegative total basis and an acquisition instant at or before its opening. Decimal formatting, equivalent time-zone offsets and the order of account positions do not change the ID. Preserve the order of lots within a position because it can break ties. Use a new declaration for corrections. Retrieve the original with `GET /v1/users/{userId}/opening-balances/{balanceId}`. A user purge erases that user's declarations.
 
 These records cover ordinary opening balances. The US safe-harbor allocation in the engine specification requires a separate user-signed record. Engine 0.4.1 initializes physical holdings from ordinary per-account opening balances and distinguishes lot references with embedded separators. Saved 0.4.0 reports still verify with the offline command.
+Engine 0.7.1 marks an allocated lot as a basis shortfall when its units came from a transfer that exceeded the recorded holdings. The flag follows those units through later transfers. The original transfer records the negative-balance issue once. A subsequent disposal includes the lot ID and the zero basis used in the calculation.
 
 ## Version 1 fingerprints
 
@@ -308,6 +309,12 @@ Only explicit lot selections from that one report carry forward. The current led
 For later years in the API, include earlier identifications through the report year in the request to reproduce the same remaining inventory. An invalid request shape returns HTTP 400. An inapplicable selection returns HTTP 422 with `invalid_lot_identification`. When saving, include `archiveReportId` alongside the same inputs. A changed calculation returns HTTP 409. Clients must verify that the response contains their selections before relying on it because older servers may ignore unknown fields.
 
 The report records the selected rows and their order in both the settings fingerprint and the calculation output. The accountant ZIP includes `lot-identifications.csv` when selections were supplied. Match current-year rows to disposals using event ID and lot ID. Earlier selections can affect the current report without corresponding current-year disposal rows. The software does not verify the reference with a broker or establish the adequacy or timing of an identification.
+
+### Try a sale with earlier lot selections
+
+Open **Saved figures and evidence** for a US report in the selected year and reporting time zone. Choose **Preview a sale with these lot selections**. Enter the proposed UTC sale time, account, asset, quantity, gross proceeds and optional fee. The proposed sale must be in that reporting year and at or after the last selected trade. The server reloads the verified schedule at submission. It uses the current ledger, prices, opening balances and corrections. Changing those inputs can affect the result. If any selection fails, no estimate is shown. Use **Open a standard preview without saved lot selections** to compare with the current method.
+
+The preview writes no transactions or reports. The acquisition link opens the recorded transaction. A missing or ambiguous acquisition leaves the holding period unverified. Engine 0.12.2 also keeps the missing-basis flag on units transferred through multiple wallets. Report IDs include the engine version. Earlier archives retain their original bytes and IDs.
 
 ### Trace a saved total
 

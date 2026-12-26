@@ -949,6 +949,45 @@ code {
   overflow-wrap: anywhere;
 }
 
+.sale-lines {
+  list-style-position: inside;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+}
+.sale-lines li {
+  border-top: 1px solid var(--border);
+  padding-block: 12px;
+}
+.sale-lines li::marker {
+  color: var(--muted);
+  font-size: 13px;
+}
+.sale-lines li > dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 12px;
+  margin: 4px 0 0;
+}
+.sale-lines li > dl > div > dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+.sale-lines dd {
+  margin-inline-start: 0;
+}
+.sale-lines summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.sale-lines .breakdown {
+  grid-template-columns: 1fr;
+}
+.sale-lines .breakdown dd {
+  text-align: left;
+}
+.sale-results {
+  overflow-wrap: anywhere;
+}
 .saved-contributors {
   table-layout: fixed;
   font-variant-numeric: tabular-nums;

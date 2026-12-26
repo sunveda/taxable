@@ -1,7 +1,7 @@
 # Flows
 
 See the [legend](./README.md#legend). Sections 1–6 describe code that exists today;
-sections 7–11 describe planned flows from the specs and ADRs.
+sections 7–11 cover product flows from the specs and ADRs, including the implemented sale preview in §9.
 
 1. [Import → match → calculate](#1-import--match--calculate-built)
 2. [The engine's year loop](#2-the-engines-year-loop-built)
@@ -11,7 +11,7 @@ sections 7–11 describe planned flows from the specs and ADRs.
 6. [Transfer matching](#6-transfer-matching-built)
 7. [Layered ledger and recompute](#7-layered-ledger-and-recompute-planned)
 8. [Consumer journey](#8-consumer-journey-planned)
-9. [Partner Tax API and pre-trade preview](#9-partner-tax-api-and-pre-trade-preview-planned)
+9. [Partner Tax API and pre-trade preview](#9-partner-tax-api-and-pre-trade-preview)
 10. [Basis Passport](#10-basis-passport-planned)
 11. [1099-DA reconciliation](#11-1099-da-reconciliation-planned)
 
@@ -215,9 +215,9 @@ sequenceDiagram
   U->>W: export (8949 / TurboTax / 確定申告 figures / canonical CSV)
 ```
 
-## 9. Partner Tax API and pre-trade preview (planned)
+## 9. Partner Tax API and pre-trade preview
 
-From the [B2B spec](../spec/b2b-platform-spec.md).
+The synchronous sale preview is implemented. The batch import, worker and webhook sequence below is planned. The public OpenAPI document at `GET /v1/openapi.json` includes executable US FIFO and Japanese moving-average request examples for this endpoint. [B2B specification](../spec/b2b-platform-spec.md)
 
 ```mermaid
 sequenceDiagram
@@ -236,10 +236,10 @@ sequenceDiagram
   P-->>X: buckets, disposals, issues
 
   C->>X: opens "sell 0.5 BTC"
-  X->>P: POST /users/{id}/preview-disposal {asset, qty}
+  X->>P: POST /users/{id}/preview-disposal (account, asset, quantity, gross proceeds, currency, jurisdiction, asOf)
   P->>E: calculate with a hypothetical disposal appended
   E-->>P: estimated gain, term, lots used
-  P-->>X: "≈ $4,210 long-term gain"
+  P-->>X: signed gain, reporting currency, allocations and issues
   X-->>C: shows tax impact before confirming
 ```
 
