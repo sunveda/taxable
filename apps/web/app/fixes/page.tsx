@@ -103,6 +103,11 @@ export default async function Fixes({ searchParams }: { searchParams: Promise<Qu
           <FixQueue
             params={params}
             eventId={eventId}
+            openingReport={
+              backend.mode === 'api' && calc.provenance
+                ? { issues: calc.issues, reportId: calc.provenance.reportId }
+                : undefined
+            }
             readOnly={backend.readOnly}
             issues={issues}
             transferMatches={calc.transferMatches}

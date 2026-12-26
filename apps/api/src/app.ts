@@ -1,7 +1,7 @@
 import { verifyArchives } from './archive-verification';
 import { hash } from 'node:crypto';
 import { ledgerExportRoute, selectionExportRoute, exportLedger } from './ledger-export';
-import { normalizeOpeningBalances } from './opening-balances';
+import { normalizeOpeningBalances } from '@svdt/domain';
 import { normalizeQuotes } from './price-snapshots';
 import { compareSavedReports } from './report-comparison';
 import {

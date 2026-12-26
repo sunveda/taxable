@@ -1,3 +1,4 @@
+import type { Issue } from './api-types';
 import type { OpeningPosition } from '@svdt/domain';
 import type { Lang } from './i18n';
 export type BasisCurrency = 'USD' | 'JPY';
@@ -15,6 +16,42 @@ export type OpeningBalance = OpeningDeclaration & OpeningMeta;
 export function openingCopy(lang: Lang) {
   const l = (en: string, ja: string) => (lang === 'ja' ? ja : en);
   return {
+    addFromWarning: l('Add an opening lot', '期首ロットを追加'),
+    backToIssues: l('Back to Fix queue', '確認項目に戻る'),
+    stale: l(
+      'This balance warning or its opening declaration could not be verified. Reopen the warning from the Fix queue.',
+      '残高不足または期首残高の申告を確認できませんでした。確認項目から開き直してください。',
+    ),
+    checkHistory: l(
+      'Check for missing imports or transfers first. Add a lot only if your records show you held it before the imported history. The shortfall alone does not establish what you held or paid.',
+      'まず取引や振替の取り込み漏れを確認してください。取り込み前からの保有を記録で確認できる場合に限り、ロットを追加してください。不足数量だけでは保有数量や取得原価はわかりません。',
+    ),
+    gap: (year: number) => l('Recorded shortfall for ' + year + ' ·', year + '年分の不足数量 ·'),
+    history: l('Check this wallet’s asset history', 'このウォレットの資産履歴を確認'),
+    retained: (n: number) =>
+      l(
+        'The new declaration will keep all ' +
+          n +
+          ' existing lots from the selected declaration below.',
+        '新しい申告には、適用中の次の申告に含まれる全' + n + 'ロットを引き継ぎます。',
+      ),
+    first: l(
+      'No declaration is selected for this currency. This will start a new one.',
+      'この通貨では申告が選択されていないため、新しい申告を作成します。',
+    ),
+    selectedLot: l('Selected lot', '選択したロット'),
+    lotDetails: l('New lot', '追加するロット'),
+    already: (n: number) =>
+      l(
+        'This wallet already has ' +
+          n +
+          ' lots of this asset. The new lot will use their opening instant.',
+        'このウォレットにはすでにこの資産が' + n + 'ロットあります。既存の期首日時を使用します。',
+      ),
+    reviewFirst: l(
+      'Saving leaves your report unchanged. Review the highlighted lot, then decide whether to apply the declaration across report years.',
+      '保存だけではレポートは変わりません。強調表示されたロットを確認してから、各年のレポートに適用するか選んでください。',
+    ),
     title: l('Opening balances', '期首残高'),
     intro: l(
       'Declare lots you already held before your imported history. Save a declaration, review its lots, then choose whether to apply it to reports in the same currency.',
@@ -73,4 +110,28 @@ export function openingCopy(lang: Lang) {
       'このブラウザーでは通貨ごとに1件の申告を各年のレポートで使用します。選択すると、その通貨の以前の選択が置き換わります。計算には対象年末までに有効になったポジションが反映されます。',
     ),
   };
+}
+
+function validLabel(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= 256 &&
+    value === value.trim() &&
+    !/[\p{Cc}\p{Cs}]/u.test(value)
+  );
+}
+
+export function openingTarget(issue: Issue) {
+  const accountId = issue.params['accountId'];
+  const asset = issue.asset;
+  if (
+    issue.kind !== 'negative_balance' ||
+    issue.params['reason'] !== 'account_basis_shortfall' ||
+    !validLabel(accountId) ||
+    !validLabel(asset) ||
+    issue.params['asset'] !== asset
+  )
+    return null;
+  return { accountId, asset };
 }

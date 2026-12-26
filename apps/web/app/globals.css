@@ -816,6 +816,7 @@ button.link {
 /* Allow for the language selector and navigation wrapping onto separate rows. */
 details.import-guide summary,
 #statement-review,
+.opening-focus,
 tr[id^='broker-line-'],
 tr[id^='worksheet-line-'],
 #saved-corrections,
@@ -828,6 +829,7 @@ tr[id^='worksheet-line-'],
 @media (max-width: 760px) {
   details.import-guide summary,
   #statement-review,
+  .opening-focus,
   tr[id^='broker-line-'],
   tr[id^='worksheet-line-'],
   #saved-corrections,
@@ -1031,4 +1033,27 @@ details.lot-balances summary {
   margin: 0.75rem 0.5rem 0 0;
   max-width: 100%;
   white-space: normal;
+}
+
+.opening-lot {
+  max-width: 44rem;
+  overflow-wrap: anywhere;
+}
+
+.opening-lot fieldset {
+  display: grid;
+  gap: 1rem;
+}
+
+.opening-lot label {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.opening-focus {
+  border-inline-start: 4px solid var(--accent);
+  overflow-wrap: anywhere;
+}
+.opening-row td {
+  background: var(--accent-soft);
+  border-block: 2px solid var(--accent);
 }

@@ -57,6 +57,11 @@ export default async function Overview() {
             </div>
             <IssueTypeLinks issues={calc.issues} lang={session.lang} />
             <IssueList
+              openingReport={
+                backend.mode === 'api' && calc.provenance
+                  ? { issues: calc.issues, reportId: calc.provenance.reportId }
+                  : undefined
+              }
               readOnly={backend.readOnly}
               issues={calc.issues}
               transferMatches={calc.transferMatches}
