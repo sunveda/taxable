@@ -4,9 +4,11 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { type Calculation } from '../../lib/api-types';
 import type { Session } from '../../lib/session';
 import { openingDigest } from '../../lib/opening-lot';
-import { previewOpeningChange } from '../../lib/opening-preview';
-import { confirmOpeningChange } from './actions';
-import OpeningPreview from './[id]/preview/page';
+import { previewSnapshot } from '../../lib/snapshot-preview';
+import { confirmOpeningChange } from '../opening-balances/actions';
+import OpeningPreview from '../opening-balances/[id]/preview/page';
+import PricePreview from '../price-snapshots/[id]/preview/page';
+import { confirmPriceChange, selectPrices } from '../price-snapshots/actions';
 
 const mocks = vi.hoisted(() => ({
   mode: 'api',
@@ -19,6 +21,7 @@ vi.mock('server-only', () => ({}));
 vi.mock('../../lib/backend', () => ({ getBackend: () => mocks }));
 vi.mock('../../lib/session', () => ({
   getSession: async () => session,
+  priceCookie: (user: string) => 'prices-' + user,
   openingCookie: (user: string, currency: string) => user + currency,
 }));
 vi.mock('next/headers', () => ({ cookies: async () => mocks }));
@@ -80,7 +83,7 @@ it('previews only the requested opening input, including prices and the current 
       c.provenance!.inputs.prices = session.priceId!;
     });
   mocks.calculate.mockResolvedValueOnce(priced(other)).mockResolvedValueOnce(priced(id));
-  const preview = await previewOpeningChange(id, 'apply');
+  const preview = await previewSnapshot('opening', id, 'apply');
   expect(preview?.proposed).toBe(id);
   const params = {
     jurisdiction: 'us',
@@ -182,20 +185,20 @@ it('rejects altered output, missing provenance and wrong-year results', async ()
 
 it('never silently switches between apply and clear and never operates in demo or read-only mode', async () => {
   await expect(load(['apply', 'clear'])).rejects.toThrow('404');
-  expect(await previewOpeningChange(id, 'clear')).toBeNull();
+  expect(await previewSnapshot('opening', id, 'clear')).toBeNull();
   session.openingIds.USD = id;
-  expect(await previewOpeningChange(id, 'apply')).toBeNull();
+  expect(await previewSnapshot('opening', id, 'apply')).toBeNull();
   mocks.calculate.mockClear();
   mocks.mode = 'demo';
-  expect(await previewOpeningChange(id, 'clear')).toBeNull();
+  expect(await previewSnapshot('opening', id, 'clear')).toBeNull();
   mocks.mode = 'api';
   mocks.readOnly = true;
-  expect(await previewOpeningChange(id, 'clear')).toBeNull();
+  expect(await previewSnapshot('opening', id, 'clear')).toBeNull();
   expect(mocks.calculate).not.toHaveBeenCalled();
 });
 
 it('rechecks both report IDs on confirmation before writing the currency-specific selection', async () => {
-  const { beforeId, afterId } = (await previewOpeningChange(id, 'apply'))!;
+  const { beforeId, afterId } = (await previewSnapshot('opening', id, 'apply'))!;
   for (const [before, after] of [
     [other, afterId],
     [beforeId, other],
@@ -384,4 +387,195 @@ it('shows the original transfer rows in Japanese when clearing and keeps raw val
   expect(html).not.toContain('/opening-balances/lot');
   expect(html).not.toContain('href="/import"');
   expect(html).not.toContain('name="eventId"');
+});
+
+function priceReport(prices: string, modify: (calc: Calculation) => void = () => {}) {
+  return report(session.openingIds.USD ?? empty, (c) => {
+    c.provenance!.inputs.prices = prices;
+    modify(c);
+  });
+}
+
+const pricePage = async (query: Record<string, string | string[]> = {}) =>
+  renderToStaticMarkup(
+    await PricePreview({
+      params: Promise.resolve({ id }),
+      searchParams: Promise.resolve({ mode: 'apply', ...query }),
+    }),
+  );
+
+function usePriceReports() {
+  mocks.calculate.mockImplementation(async (_user: string, req: { priceSnapshotId?: string }) =>
+    priceReport(req.priceSnapshotId ?? empty),
+  );
+}
+
+it('previews a replacement without changing the price cookie, opening declaration or workspace', async () => {
+  session.priceId = other;
+  session.openingIds.USD = 'c'.repeat(64);
+  session.timeZone = 'Asia/Tokyo';
+  usePriceReports();
+  const html = await pricePage();
+  const request = {
+    jurisdiction: 'us',
+    taxYear: 2025,
+    methods: { default: 'FIFO' },
+    openingBalanceId: session.openingIds.USD,
+    timeZone: session.timeZone,
+  };
+  expect(mocks.calculate.mock.calls).toEqual([
+    ['user', { ...request, priceSnapshotId: other }],
+    ['user', { ...request, priceSnapshotId: id }],
+  ]);
+  expect(session.priceId).toBe(other);
+  expect(mocks.set).not.toHaveBeenCalled();
+  expect(mocks.delete).not.toHaveBeenCalled();
+  expect(html).toContain('Price snapshot preview');
+  expect(html).toContain('all years in both Japan and the US');
+  expect(html).toContain('/price-snapshots/' + other);
+  expect(html).toContain('/price-snapshots/' + id);
+  expect(html).not.toContain('/opening-balances/');
+  expect(html).toContain('Use these quotes for reports');
+});
+
+it('pins price warning pages to both reports and drops confirmation if prices drift', async () => {
+  const current = priceReport(empty, (c) => {
+    c.issues = withIssues(
+      empty,
+      Array.from({ length: 11 }, (_, i) => 'reward-' + i),
+    ).issues;
+  });
+  const proposed = priceReport(id, (c) => {
+    c.issues = [];
+  });
+  const load = async (from: string) => {
+    mocks.calculate.mockResolvedValueOnce(current).mockResolvedValueOnce(proposed);
+    return pricePage({ issuePage: '2', from, to: proposed.provenance.reportId });
+  };
+  const html = await load(current.provenance.reportId);
+  expect(html).toContain('/price-snapshots/' + id + '/preview?mode=apply&amp;issuePage=1');
+  expect(html).toContain('reward-10');
+  expect(html).not.toContain('reward-9');
+  const stale = await load(other);
+  expect(stale).toContain('Prices or calculation inputs changed');
+  expect(stale).not.toContain('<form');
+});
+
+it('rechecks both IDs and refuses to overwrite a selection changed in another tab', async () => {
+  usePriceReports();
+  const { beforeId, afterId } = (await previewSnapshot('prices', id, 'apply'))!;
+  for (const [from, to] of [
+    [other, afterId],
+    [beforeId, other],
+  ] as const)
+    expect(await confirmPriceChange(id, 'apply', from, to)).toHaveProperty('error');
+  session.priceId = other;
+  expect(await confirmPriceChange(id, 'apply', beforeId, afterId)).toHaveProperty('error');
+  expect(mocks.set).not.toHaveBeenCalled();
+  session.priceId = null;
+  expect(await confirmPriceChange(id, 'apply', beforeId, afterId)).toEqual({
+    href: '/price-snapshots',
+  });
+  expect(mocks.set).toHaveBeenCalledExactlyOnceWith(
+    'prices-user',
+    id,
+    expect.objectContaining({ path: '/', httpOnly: true, sameSite: 'lax' }),
+  );
+  expect(mocks.delete).not.toHaveBeenCalled();
+});
+
+it('clears only the reviewed selection and checks the empty price input', async () => {
+  session.priceId = id;
+  session.lang = 'ja';
+  usePriceReports();
+  const html = await pricePage({ mode: 'clear' });
+  expect(html).toContain('価格セットの試算');
+  expect(html).toContain('価格セットの選択なし');
+  expect(html).toContain('価格の適用を解除');
+  expect(html).not.toContain('期首残高');
+  const { beforeId, afterId } = (await previewSnapshot('prices', id, 'clear'))!;
+  session.priceId = other;
+  expect(await confirmPriceChange(id, 'clear', beforeId, afterId)).toHaveProperty('error');
+  expect(mocks.delete).not.toHaveBeenCalled();
+  session.priceId = id;
+  expect(await confirmPriceChange(id, 'clear', beforeId, afterId)).toEqual({
+    href: '/price-snapshots',
+  });
+  expect(mocks.delete).toHaveBeenCalledExactlyOnceWith('prices-user');
+  expect(mocks.set).not.toHaveBeenCalled();
+});
+
+it.each([
+  [
+    'ledger',
+    (c: Calculation) => {
+      c.provenance!.inputs.ledger = other;
+    },
+  ],
+  [
+    'opening balance',
+    (c: Calculation) => {
+      c.provenance!.inputs.openingPositions = other;
+    },
+  ],
+  [
+    'price input',
+    (c: Calculation) => {
+      c.provenance!.inputs.prices = other;
+    },
+  ],
+  [
+    'time zone',
+    (c: Calculation) => {
+      c.timeZone = 'Asia/Tokyo';
+    },
+  ],
+  [
+    'engine version',
+    (c: Calculation) => {
+      c.engineVersion += '-changed';
+    },
+  ],
+  [
+    'rule pack',
+    (c: Calculation) => {
+      c.rulePack.version += '-changed';
+    },
+  ],
+] as const)(
+  'rejects an inconsistent %s even with internally valid report IDs',
+  async (_, modify) => {
+    mocks.calculate
+      .mockResolvedValueOnce(priceReport(empty))
+      .mockResolvedValueOnce(priceReport(id, modify));
+    const html = await pricePage();
+    expect(html).toContain('Could not verify both calculations');
+    expect(html).not.toContain('<form');
+  },
+);
+
+it('keeps direct recovery available after a failed preview and never exposes API errors', async () => {
+  session.priceId = id;
+  mocks.calculate.mockRejectedValue(new Error('private sample'));
+  const html = await pricePage({ mode: 'clear' });
+  expect(html).not.toContain('private sample');
+  expect(html).not.toContain('<form');
+  expect(mocks.delete).not.toHaveBeenCalled();
+  expect(await selectPrices(new FormData())).toEqual({ href: '/price-snapshots' });
+  expect(mocks.delete).toHaveBeenCalledExactlyOnceWith('prices-user');
+});
+
+it('does not calculate or change prices for malformed requests, demo mode or read-only access', async () => {
+  await expect(pricePage({ mode: ['apply', 'clear'] })).rejects.toThrow('404');
+  expect(await confirmPriceChange('../invalid', 'apply', other, id)).toHaveProperty('error');
+  for (const mode of ['demo', 'api']) {
+    mocks.mode = mode;
+    mocks.readOnly = mode === 'api';
+    expect(await pricePage()).not.toContain('<form');
+    expect(await confirmPriceChange(id, 'apply', other, id)).toHaveProperty('error');
+    expect(await selectPrices(new FormData())).toHaveProperty('error');
+  }
+  expect(mocks.calculate).not.toHaveBeenCalled();
+  expect(mocks.set).not.toHaveBeenCalled();
+  expect(mocks.delete).not.toHaveBeenCalled();
 });

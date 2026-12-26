@@ -4,7 +4,8 @@ import { getCalculation, reportForSession } from './data';
 import { openingDigest } from './opening-lot';
 import type { Session } from './session';
 
-export type OpeningChange = 'apply' | 'clear';
+export type SnapshotKind = 'opening' | 'prices';
+export type SnapshotChange = 'apply' | 'clear';
 
 function verified(report: Calculation, session: Session) {
   const { provenance, ...body } = report;
@@ -24,9 +25,9 @@ function verified(report: Calculation, session: Session) {
   );
 }
 
-// A report can change between requests. Compare only a single change of opening
-// positions, and never request an archived report during a preview.
-export async function previewOpeningChange(id: string, mode: OpeningChange) {
+// Recalculate the same workspace changing only the selected input. Neither
+// calculation is archived and the session is never mutated during a preview.
+export async function previewSnapshot(kind: SnapshotKind, id: string, mode: SnapshotChange) {
   const backend = getBackend();
   if (
     backend.mode !== 'api' ||
@@ -38,16 +39,23 @@ export async function previewOpeningChange(id: string, mode: OpeningChange) {
     return null;
   const { session, calc: before } = await getCalculation();
   const currency = session.jurisdiction === 'us' ? 'USD' : 'JPY';
-  const current = session.openingIds[currency];
+  const current = kind === 'prices' ? session.priceId : session.openingIds[currency];
   if ((mode === 'clear') !== (id === current) || !before?.provenance || !verified(before, session))
     return null;
   const proposed = mode === 'clear' ? null : id;
-  const next = { ...session, openingIds: { ...session.openingIds, [currency]: proposed } };
+  const next =
+    kind === 'prices'
+      ? { ...session, priceId: proposed }
+      : { ...session, openingIds: { ...session.openingIds, [currency]: proposed } };
   const after = await reportForSession(next);
   const inputs = before.provenance.inputs;
   if (
     !after.provenance ||
     !verified(after, next) ||
+    before.engineVersion !== after.engineVersion ||
+    before.rulePack.version !== after.rulePack.version ||
+    before.rulePack.status !== after.rulePack.status ||
+    before.timeZone !== after.timeZone ||
     (['ledger', 'overrides', 'settings', 'brokerEvidence'] as const).some(
       (key) =>
         !snapshotIdPattern.test(inputs[key]) || inputs[key] !== after.provenance!.inputs[key],

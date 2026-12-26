@@ -9,6 +9,23 @@ export type PriceSnapshot = PriceMeta & { quotes: PriceQuote[] };
 export function priceCopy(lang: Lang) {
   const l = (en: string, ja: string) => (lang === 'ja' ? ja : en);
   return {
+    previewApply: l('Preview these prices', 'この価格で試算する'),
+    previewClear: l('Preview removing these prices', '価格の適用解除後の試算を見る'),
+    previewTitle: l('Price snapshot preview', '価格セットの試算'),
+    unchanged: l(
+      'Your selection is unchanged. This preview covers only the year and jurisdiction shown. Confirming changes prices for all years in both Japan and the US.',
+      '現在の選択は変更されていません。試算は表示中の国と年分のみです。確定すると、日本と米国のすべての年分に適用されます。',
+    ),
+    previewError: l(
+      'Could not verify both calculations. Check the price snapshot and your API connection, then reload.',
+      '両方の計算結果を確認できませんでした。価格セットとAPI接続を確認して再読み込みしてください。',
+    ),
+    previewStale: l(
+      'Prices or calculation inputs changed. Reload the preview and review both reports again.',
+      '価格または計算条件が変わりました。試算を再読み込みして両方のレポートを確認してください。',
+    ),
+    noSelection: l('No price snapshot', '価格セットの選択なし'),
+    inputDetails: l('Price snapshots and report IDs', '価格セットとレポートID'),
     title: l('Saved price quotes', '保存済みの価格'),
     intro: l(
       'Save dated quotes for assets whose values are missing from imported transactions. Review the source and unit price before selecting a snapshot.',
