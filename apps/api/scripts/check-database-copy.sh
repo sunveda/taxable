@@ -74,6 +74,45 @@ pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
   'ALTER TABLE svdt.users DROP COLUMN untracked_field'
 echo 'Rejected a reset correction counter and an untracked column in the restored database.'
 
+# Staging tables can contain every original row without surviving a crash.
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.broker_statements SET UNLOGGED'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.broker_statements SET LOGGED'
+capture_details restored repaired-storage
+compare_details repaired-storage > "$work/repaired-storage-match.json"
+echo 'Rejected an unlogged broker table. Verified the logged repair.'
+
+# Existing imports still match even when a new import would have no ID.
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.imports ALTER COLUMN id DROP DEFAULT'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.imports ALTER COLUMN id SET DEFAULT gen_random_uuid();
+   ALTER TABLE svdt.overrides ALTER COLUMN created_at SET DEFAULT now()'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.overrides ALTER COLUMN created_at SET DEFAULT clock_timestamp()'
+capture_details restored repaired-defaults
+compare_details repaired-defaults > "$work/repaired-defaults-match.json"
+echo 'Rejected missing import IDs and changed correction timestamps. Verified the repaired defaults.'
+
+# A restored rule must cover existing rows and still apply to future writes.
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.broker_statements DROP CONSTRAINT broker_statements_line_count_check,
+     ADD CONSTRAINT restored_limit CHECK (line_count BETWEEN 1 AND 1001)'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.broker_statements DROP CONSTRAINT restored_limit,
+     ADD CONSTRAINT restored_limit CHECK (line_count BETWEEN 1 AND 1000) NOT VALID'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.broker_statements VALIDATE CONSTRAINT restored_limit'
+capture_details restored repaired-checks
+compare_details repaired-checks > "$work/repaired-checks-match.json"
+echo 'Rejected a wider and an unvalidated statement limit. Verified the renamed and validated rule.'
+
 # Matching rows do not prove that the post-data part of a restore ran.
 pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
   'ALTER TABLE svdt.users DROP CONSTRAINT users_tenant_id_external_ref_key'
@@ -115,6 +154,36 @@ pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
 capture_details restored repaired-access
 compare_details repaired-access > "$work/repaired-access-match.json"
 echo 'Rejected missing import access and an unexpected column grant. Verified the repaired permissions.'
+
+# The inventory uses explicit tenant filters. A wider policy could otherwise
+# leave both tenant digests unchanged. A write-only mismatch is invisible too.
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'CREATE POLICY additional ON svdt.users FOR SELECT USING (true)'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'DROP POLICY additional ON svdt.users;
+   ALTER POLICY tenant_isolation ON svdt.imports WITH CHECK (true)'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER POLICY tenant_isolation ON svdt.imports WITH CHECK (tenant_id = svdt.current_tenant())'
+capture_details restored repaired-policies
+compare_details repaired-policies > "$work/repaired-policies-match.json"
+echo 'Rejected broader read and write policies. Verified the repaired tenant policies.'
+
+# Keep the data unchanged. Neither authentication nor deletion should be
+# attempted just to find out whether their grants survived the restore.
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'REVOKE EXECUTE ON FUNCTION svdt.authenticate(text) FROM svdt_app'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'GRANT EXECUTE ON FUNCTION svdt.authenticate(text) TO svdt_app;
+   GRANT EXECUTE ON FUNCTION svdt.purge_user(uuid) TO PUBLIC'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'REVOKE EXECUTE ON FUNCTION svdt.purge_user(uuid) FROM PUBLIC'
+capture_details restored repaired-functions
+compare_details repaired-functions > "$work/repaired-functions-match.json"
+echo 'Rejected missing authentication access and public deletion access. Verified the repaired grants.'
 
 # Change only the parsed broker line. Both original byte strings and all counts still match.
 pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c "UPDATE svdt.broker_statements SET lines = '[{}]'"

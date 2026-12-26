@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
-import { getTableColumns, getTableName, sql } from 'drizzle-orm';
+import { getTableColumns, getTableName, is, SQL, sql } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import { checkAppAccess } from './app-access';
 import { withTenant, type Database, type Tx } from './client';
 import * as schema from './schema';
@@ -94,10 +95,21 @@ async function readTenantTables(tx: Tx, tenantId: string) {
 // Hashing the mapped columns alone cannot reveal a column that was left behind
 // during a copy, or a type change on a table with no rows.
 async function checkInventoryLayout(tx: Tx) {
+  // Deparse built-ins in a fixed namespace. Never execute a restored default.
+  await tx.execute(sql`set local search_path to pg_catalog`);
+  const dialect = new PgDialect();
   const expected = new Set<string>();
   for (const name of inventoryTables) {
     const table = schema[name];
     for (const column of Object.values(getTableColumns(table))) {
+      let defaultSql: string | null = null;
+      if (column.hasDefault && !column.generatedIdentity) {
+        // The current migrations only use parameter-free SQL expressions.
+        if (!is(column.default, SQL)) throw new Error();
+        const query = dialect.sqlToQuery(column.default);
+        if (query.params.length) throw new Error();
+        defaultSql = query.sql;
+      }
       expected.add(
         JSON.stringify([
           getTableName(table),
@@ -105,6 +117,7 @@ async function checkInventoryLayout(tx: Tx) {
           column.getSQLType(),
           column.notNull,
           column.generatedIdentity ? 'a' : '',
+          defaultSql,
         ]),
       );
     }
@@ -114,11 +127,13 @@ async function checkInventoryLayout(tx: Tx) {
   const result = (await tx.execute(sql`
     select c.relname as relation, c.relkind as kind, a.attname as field,
            pg_catalog.format_type(a.atttypid, a.atttypmod) as datatype,
-           a.attnotnull as required, a.attidentity as identity, a.attgenerated as generated
+           a.attnotnull as required, a.attidentity as identity, a.attgenerated as generated,
+           pg_catalog.pg_get_expr(d.adbin, d.adrelid) as default_sql
     from pg_catalog.pg_class c
     join pg_catalog.pg_namespace n on n.oid = c.relnamespace
     left join pg_catalog.pg_attribute a
       on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+    left join pg_catalog.pg_attrdef d on d.adrelid = c.oid and d.adnum = a.attnum
     where n.nspname = 'svdt' and c.relkind in ('r', 'p', 'f', 'm')
   `)) as unknown as {
     rows: {
@@ -129,6 +144,7 @@ async function checkInventoryLayout(tx: Tx) {
       required: boolean | null;
       identity: string | null;
       generated: string | null;
+      default_sql: string | null;
     }[];
   };
   for (const row of result.rows) {
@@ -137,9 +153,55 @@ async function checkInventoryLayout(tx: Tx) {
     if (
       row.generated !== '' ||
       !expected.delete(
-        JSON.stringify([row.relation, row.field, row.datatype, row.required, row.identity]),
+        JSON.stringify([
+          row.relation,
+          row.field,
+          row.datatype,
+          row.required,
+          row.identity,
+          row.default_sql,
+        ]),
       )
     )
+      throw new Error();
+  }
+  if (expected.size) throw new Error();
+}
+
+// Match the deparsed expressions from migrations 0003–0006 and 0010. Unlike
+// names, both the relation and the bounds matter for the next write.
+async function checkInventoryValueChecks(tx: Tx) {
+  const digest = "(id ~ '^[0-9a-f]{64}$'::text)";
+  const checks: Partial<Record<Table, string[]>> = {
+    brokerStatements: ['((line_count >= 1) AND (line_count <= 1000))'],
+    priceSnapshots: [
+      digest,
+      '((jsonb_array_length(quotes) >= 1) AND (jsonb_array_length(quotes) <= 10000))',
+    ],
+    openingBalances: [
+      digest,
+      "(currency = ANY (ARRAY['USD'::text, 'JPY'::text]))",
+      '((jsonb_array_length(positions) >= 1) AND (jsonb_array_length(positions) <= 1000))',
+    ],
+    savedCalculations: [digest, "(jurisdiction = ANY (ARRAY['us'::text, 'jp'::text]))"],
+    importWriteCounts: ['(upserted >= 0)'],
+  };
+  const expected = new Set<string>();
+  for (const table of inventoryTables)
+    for (const expression of checks[table] ?? [])
+      expected.add(JSON.stringify([getTableName(schema[table]), expression]));
+
+  const result = (await tx.execute(sql`
+    select c.relname as relation, pg_get_expr(k.conbin, k.conrelid) as expression,
+           k.convalidated and not k.connoinherit
+             and coalesce((to_jsonb(k)->>'conenforced')::boolean, true) as ready
+    from pg_catalog.pg_constraint k
+    join pg_catalog.pg_class c on c.oid = k.conrelid
+    where c.relnamespace = 'svdt'::regnamespace and k.contype = 'c'
+      and c.relname not in ('schema_migrations', 'api_keys')
+  `)) as unknown as { rows: { relation: string; expression: string; ready: boolean }[] };
+  for (const row of result.rows) {
+    if (row.ready !== true || !expected.delete(JSON.stringify([row.relation, row.expression])))
       throw new Error();
   }
   if (expected.size) throw new Error();
@@ -316,6 +378,7 @@ export async function databaseInventory(
         await checkInventoryLayout(tx);
         await checkMigrationHistory(tx, versions);
         await checkInventoryKeys(tx);
+        await checkInventoryValueChecks(tx);
         // Never certify a partial roster or a table hidden by restrictive policies.
         const counts = new Map<Table, number>();
         for (const name of inventoryTables) {

@@ -267,6 +267,61 @@ it('refuses to certify unrepresented tables, columns and empty-table schema drif
   }
 }, 30000);
 
+it('rejects unlogged storage even when the rows match and accepts the logged repair', async () => {
+  const db = await createDatabase();
+  try {
+    await migrate(db);
+    const [tenant] = await db.db.select({ id: schema.tenants.id }).from(schema.tenants);
+    const ids = [tenant!.id];
+    const original = await databaseInventory(db, ids);
+    for (const table of ['overrides', 'api_keys', 'schema_migrations']) {
+      await db.exec(`ALTER TABLE svdt.${table} SET UNLOGGED`);
+      for (const detail of [false, true]) {
+        await expect(databaseInventory(db, ids, detail)).rejects.toThrow(
+          /^Database inventory unavailable$/,
+        );
+      }
+      await db.exec(`ALTER TABLE svdt.${table} SET LOGGED`);
+      expect(await databaseInventory(db, ids)).toEqual(original);
+    }
+  } finally {
+    await db.close();
+  }
+}, 30000);
+
+it('checks defaults on empty tables without evaluating them or returning their SQL', async () => {
+  const db = await createDatabase();
+  try {
+    await migrate(db);
+    const [tenant] = await db.db.select({ id: schema.tenants.id }).from(schema.tenants);
+    const ids = [tenant!.id];
+    const original = await databaseInventory(db, ids, true);
+    await db.exec(`CREATE SEQUENCE svdt.unused;
+      CREATE FUNCTION svdt.now() RETURNS timestamptz LANGUAGE sql AS
+        $$ SELECT to_timestamp(nextval('svdt.unused')) $$`);
+    for (const [column, changed, correct] of [
+      ['imports ALTER COLUMN id', 'DROP DEFAULT', 'SET DEFAULT gen_random_uuid()'],
+      ['overrides ALTER COLUMN created_at', 'SET DEFAULT now()', 'SET DEFAULT clock_timestamp()'],
+      ['events ALTER COLUMN updated_at', 'SET DEFAULT svdt.now()', 'SET DEFAULT now()'],
+      ['accounts ALTER COLUMN name', "SET DEFAULT 'private'", 'DROP DEFAULT'],
+    ]) {
+      await db.exec(`ALTER TABLE svdt.${column} ${changed}`);
+      for (const detail of [false, true]) {
+        await expect(databaseInventory(db, ids, detail)).rejects.toThrow(
+          /^Database inventory unavailable$/,
+        );
+      }
+      await db.exec(`ALTER TABLE svdt.${column} ${correct}`);
+      expect(await databaseInventory(db, ids, true)).toEqual(original);
+    }
+    await db.exec(`DO $$ BEGIN
+      IF (SELECT is_called FROM svdt.unused) THEN RAISE EXCEPTION 'default evaluated'; END IF;
+    END $$`);
+  } finally {
+    await db.close();
+  }
+}, 30000);
+
 it('matches the deployment migration bundle exactly without applying or exposing versions', async () => {
   const db = await createDatabase();
   const dir = mkdtempSync(join(tmpdir(), 'svdt-inventory-bundle-'));
@@ -309,7 +364,7 @@ it('matches the deployment migration bundle exactly without applying or exposing
   }
 }, 30000);
 
-it('rejects a readable restore with missing or excessive application grants', async () => {
+it('rejects a readable restore with changed tenant policies or application grants', async () => {
   const db = await createDatabase();
   try {
     await migrate(db);
@@ -317,12 +372,32 @@ it('rejects a readable restore with missing or excessive application grants', as
     const ids = [tenant!.id];
     const original = await databaseInventory(db, ids);
     for (const [change, repair] of [
+      [
+        'ALTER POLICY tenant_isolation ON svdt.tenants USING (true)',
+        'ALTER POLICY tenant_isolation ON svdt.tenants USING (id = svdt.current_tenant())',
+      ],
+      [
+        'ALTER POLICY tenant_isolation ON svdt.imports WITH CHECK (true)',
+        'ALTER POLICY tenant_isolation ON svdt.imports WITH CHECK (tenant_id = svdt.current_tenant())',
+      ],
+      [
+        'CREATE POLICY additional ON svdt.saved_calculations FOR SELECT USING (true)',
+        'DROP POLICY additional ON svdt.saved_calculations',
+      ],
       ['REVOKE INSERT ON svdt.imports FROM svdt_app', 'GRANT INSERT ON svdt.imports TO svdt_app'],
       [
         'GRANT UPDATE (content) ON svdt.raw_blobs TO PUBLIC',
         'REVOKE UPDATE (content) ON svdt.raw_blobs FROM PUBLIC',
       ],
       ['GRANT SELECT ON svdt.api_keys TO svdt_app', 'REVOKE SELECT ON svdt.api_keys FROM svdt_app'],
+      [
+        'REVOKE EXECUTE ON FUNCTION svdt.authenticate(text) FROM svdt_app',
+        'GRANT EXECUTE ON FUNCTION svdt.authenticate(text) TO svdt_app',
+      ],
+      [
+        'GRANT EXECUTE ON FUNCTION svdt.purge_user(uuid) TO PUBLIC',
+        'REVOKE EXECUTE ON FUNCTION svdt.purge_user(uuid) FROM PUBLIC',
+      ],
     ] as const) {
       await db.exec(change);
       for (const detail of [false, true]) {
@@ -333,6 +408,47 @@ it('rejects a readable restore with missing or excessive application grants', as
       await db.exec(repair);
       expect(await databaseInventory(db, ids)).toEqual(original);
     }
+  } finally {
+    await db.close();
+  }
+}, 30000);
+
+it('requires the migrated value checks even on empty tables and accepts renamed checks', async () => {
+  const db = await createDatabase();
+  try {
+    await migrate(db);
+    const [tenant] = await db.db.select({ id: schema.tenants.id }).from(schema.tenants);
+    const ids = [tenant!.id];
+    const original = await databaseInventory(db, ids, true);
+    const reject = async (change: string) => {
+      await db.exec(change);
+      for (const detail of [false, true]) {
+        await expect(databaseInventory(db, ids, detail)).rejects.toThrow(
+          /^Database inventory unavailable$/,
+        );
+      }
+    };
+    const balances = 'ALTER TABLE svdt.opening_balances';
+    await reject(`${balances} DROP CONSTRAINT opening_balances_currency_check`);
+    await reject(`${balances} ADD CONSTRAINT widened CHECK (currency IN ('USD', 'JPY', 'EUR'))`);
+    await reject(`${balances} DROP CONSTRAINT widened,
+      ADD CONSTRAINT renamed CHECK (currency IN ('USD', 'JPY')) NOT VALID`);
+    await db.exec(`${balances} VALIDATE CONSTRAINT renamed`);
+    expect(await databaseInventory(db, ids, true)).toEqual(original);
+    await reject(`${balances} ADD CONSTRAINT duplicate CHECK (currency IN ('USD', 'JPY'))`);
+    await db.exec(`${balances} DROP CONSTRAINT duplicate`);
+    await reject("ALTER TABLE svdt.accounts ADD CONSTRAINT private_rule CHECK (name <> 'private')");
+    await db.exec('ALTER TABLE svdt.accounts DROP CONSTRAINT private_rule');
+    await reject(
+      'ALTER TABLE svdt.import_write_counts DROP CONSTRAINT import_write_counts_upserted_check, ADD CHECK (upserted >= 0) NOT ENFORCED',
+    );
+    await db.exec(
+      'ALTER TABLE svdt.import_write_counts DROP CONSTRAINT import_write_counts_upserted_check, ADD CHECK (upserted >= 0)',
+    );
+    expect(await databaseInventory(db, ids, true)).toEqual(original);
+    await reject(
+      'ALTER TABLE svdt.price_snapshots DROP CONSTRAINT price_snapshots_quotes_check, ADD CHECK (jsonb_array_length(quotes) BETWEEN 1 AND 10001)',
+    );
   } finally {
     await db.close();
   }
