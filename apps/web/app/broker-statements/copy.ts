@@ -71,6 +71,21 @@ export function brokerCopy(lang: Lang) {
       'Identical rows count as unchanged, even if reordered. Changed sales are paired only when their transaction ID is unique in each statement. Other differing rows appear separately.',
       '並び順が異なっても同じ内容の行は一致とします。変更された売却は、両方の明細で取引IDが一意の場合に対応付けます。それ以外の差異は別々に表示します。',
     ),
+    difference: label('Difference', '差異'),
+    allDifferences: label('All differences', 'すべての差異'),
+    changedField: label('Changed field in paired sales', '対応する売却で変更された項目'),
+    swap: label('Swap statements', '比較元と比較先を入れ替える'),
+    showDifferences: label('Show differences', '差異を表示'),
+    invalidDifference: label(
+      'Unknown difference filter. Clear the filter to see all differences.',
+      '差異の条件が無効です。絞り込みを解除してすべての差異を確認してください。',
+    ),
+    noDifferences: label('No differences match this filter.', '条件に一致する差異はありません。'),
+    differenceRange: (first: number, last: number, count: number, total: number) =>
+      label(
+        `${first === last ? first : first + '–' + last} of ${count} · ${total} ${total === 1 ? 'difference' : 'differences'} in total`,
+        `該当${count}件のうち${first === last ? first + '件目' : first + '〜' + last + '件'}（差異全${total}件）`,
+      ),
     unchangedRows: label('Unchanged rows', '一致した行数'),
     changedSale: label('Changed sale', '変更された売却'),
     baselineOnly: label('Only in baseline', '比較元のみ'),
