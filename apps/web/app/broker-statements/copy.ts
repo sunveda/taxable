@@ -38,6 +38,26 @@ export function brokerCopy(lang: Lang) {
       'レポートに保存された明細情報が一致しません。',
     ),
     snapshotId: label('Statement ID', '明細 ID'),
+    compareDownload: label(
+      'Save and verify both statements offline',
+      '両方の明細を保存してオフラインで検証',
+    ),
+    compareContents: label(
+      'This ZIP contains both original CSVs and the complete comparison, including rows outside the current filters. Keep the files private.',
+      'ZIPには両方の元のCSVと、絞り込みの対象外も含む比較結果全体が入っています。ファイルは安全に保管してください。',
+    ),
+    compareZip: label(
+      'Download comparison with both originals (ZIP)',
+      '比較結果と元の明細2件をダウンロード（ZIP）',
+    ),
+    compareVerify: label(
+      'Save this command separately. Run it from the project root with the downloaded ZIP. If your browser already extracted it, set files to the folder path.',
+      'このコマンドを別に保存してください。ZIPを展開せずにプロジェクトのルートで実行できます。ブラウザーが自動で展開した場合は、変数 files に展開先のフォルダーのパスを設定してください。',
+    ),
+    packageUnavailable: label(
+      'Could not verify both statements. Reopen the comparison before downloading.',
+      '両方の明細を検証できませんでした。比較画面を開き直してからダウンロードしてください。',
+    ),
     verifyStatement: label('Verify this statement offline', 'この明細をオフラインで検証'),
     downloadSnapshot: label(
       'Download normalized statement (JSON)',

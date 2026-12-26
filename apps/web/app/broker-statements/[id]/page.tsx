@@ -126,7 +126,10 @@ export default async function StatementPage({
       </Link>
       {!demo && (
         <p>
-          <Link href={`/broker-statements/${encodeURIComponent(statement.id)}/compare`}>
+          <Link
+            prefetch={false}
+            href={`/broker-statements/${encodeURIComponent(statement.id)}/compare`}
+          >
             {tr.compareVersions}
           </Link>
         </p>

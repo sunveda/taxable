@@ -82,3 +82,33 @@ export function compareStatementRows(before: BrokerStatementLine[], after: Broke
   }
   return { unchanged, differences };
 }
+
+type Source = { id: string; sha256: string; lines: BrokerStatementLine[] };
+
+/** Only paired sales establish changed fields. Preserve both complete normalized
+ * rows and the physical line numbers, independently of display filters. */
+export function compareBrokerStatements(
+  accountName: string,
+  taxYear: number,
+  baseline: Source,
+  comparison: Source,
+) {
+  const diff = compareStatementRows(baseline.lines, comparison.lines);
+  const source = ({ id, sha256, lines }: Source) => ({ id, sha256, lineCount: lines.length });
+  const document = {
+    format: 'svdt-broker-comparison-v1',
+    accountName,
+    taxYear,
+    baseline: source(baseline),
+    comparison: source(comparison),
+    unchanged: diff.unchanged,
+    differences: diff.differences.map(({ before, after, fields }) =>
+      before && after
+        ? { kind: 'changed_sale', before, after, changedFields: fields }
+        : before
+          ? { kind: 'baseline_only', before }
+          : { kind: 'comparison_only', after },
+    ),
+  };
+  return { diff, document };
+}

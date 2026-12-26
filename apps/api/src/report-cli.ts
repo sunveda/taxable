@@ -19,6 +19,7 @@ import { compareReports } from './report-comparison';
 import { checkReportLots } from './report-lots';
 import { checkFigureEvidence } from './report-figure-evidence';
 import { digest, verifyReport } from './report-provenance';
+import { checkStatementComparison } from './report-statement-comparison';
 import { checkSourceCsv } from './report-source-csv';
 
 const [command, ...args] = process.argv.slice(2);
@@ -177,6 +178,9 @@ try {
       localFile(join(originalsDir, `broker-statement-${id}.csv`)),
     );
     console.log(JSON.stringify(result));
+  } else if (command === 'check-statement-comparison' && args.length === 2) {
+    const packagePath = resolve(process.env.INIT_CWD ?? process.cwd(), args[0]!);
+    console.log(JSON.stringify(await checkStatementComparison(packagePath, args[1]!)));
   } else if (command === 'check-broker-statement' && args.length === 4) {
     const [snapshot, csv] = await Promise.all([read(args[0]!), localFile(args[1]!)]);
     console.log(JSON.stringify(checkBrokerStatement(snapshot, csv, args[2]!, args[3]!)));
@@ -185,7 +189,7 @@ try {
     console.log(JSON.stringify(checkSourceCsv(evidence, csv, args[2])));
   } else {
     throw new Error(
-      'Usage: report verify FILE [EXPECTED_REPORT_ID] | report compare BEFORE AFTER | report compare-ledgers BEFORE.json AFTER.json | report compare-uploads BEFORE.json AFTER.json | report compare-archives BEFORE.json AFTER.json | report compare-tenants BEFORE.json AFTER.json | report compare-databases BEFORE.json AFTER.json | report compare-database-details ROSTER.json BEFORE.json AFTER.json | report check-broker-statement SNAPSHOTS.json ORIGINAL.csv EXPECTED_STATEMENT_ID EXPECTED_CSV_SHA256 | report check-report-broker-statement REPORT.json SNAPSHOTS.json ORIGINAL.csv EXPECTED_REPORT_ID STATEMENT_ID [SOURCE_LINES.csv] | report check-correction-source EVIDENCE.json REPORT.json ORIGINAL.csv EXPECTED_REPORT_ID CORRECTION_ID EXPECTED_EVIDENCE_SHA256 | report check-report-lots PACKAGE_DIR EXPECTED_REPORT_ID | report check-report-corrections PACKAGE_DIR EXPECTED_REPORT_ID | report check-report-corrections REPORT.json OVERRIDES.csv EXPECTED_REPORT_ID [CORRECTION_SOURCES.csv] | report check-report-broker-history REPORT.json HISTORY.csv EXPECTED_REPORT_ID | report check-report-broker-worksheet PACKAGE_DIR ORIGINALS_DIR EXPECTED_REPORT_ID | report check-source-csv EVIDENCE.json ORIGINAL.csv [EXPECTED_IMPORTER_ID] | report check-figure EVIDENCE.json REPORT.json | report check-evidence EVIDENCE.json REPORT.json ORIGINAL.csv EXPECTED_REPORT_ID [EXPECTED_CSV_SHA256 [EXPECTED_EVIDENCE_SHA256 [EXPECTED_IMPORTER_ID]]]',
+      'Usage: report verify FILE [EXPECTED_REPORT_ID] | report compare BEFORE AFTER | report compare-ledgers BEFORE.json AFTER.json | report compare-uploads BEFORE.json AFTER.json | report compare-archives BEFORE.json AFTER.json | report compare-tenants BEFORE.json AFTER.json | report compare-databases BEFORE.json AFTER.json | report compare-database-details ROSTER.json BEFORE.json AFTER.json | report check-statement-comparison ZIP_OR_DIR EXPECTED_SHA256 | report check-broker-statement SNAPSHOTS.json ORIGINAL.csv EXPECTED_STATEMENT_ID EXPECTED_CSV_SHA256 | report check-report-broker-statement REPORT.json SNAPSHOTS.json ORIGINAL.csv EXPECTED_REPORT_ID STATEMENT_ID [SOURCE_LINES.csv] | report check-correction-source EVIDENCE.json REPORT.json ORIGINAL.csv EXPECTED_REPORT_ID CORRECTION_ID EXPECTED_EVIDENCE_SHA256 | report check-report-lots PACKAGE_DIR EXPECTED_REPORT_ID | report check-report-corrections PACKAGE_DIR EXPECTED_REPORT_ID | report check-report-corrections REPORT.json OVERRIDES.csv EXPECTED_REPORT_ID [CORRECTION_SOURCES.csv] | report check-report-broker-history REPORT.json HISTORY.csv EXPECTED_REPORT_ID | report check-report-broker-worksheet PACKAGE_DIR ORIGINALS_DIR EXPECTED_REPORT_ID | report check-source-csv EVIDENCE.json ORIGINAL.csv [EXPECTED_IMPORTER_ID] | report check-figure EVIDENCE.json REPORT.json | report check-evidence EVIDENCE.json REPORT.json ORIGINAL.csv EXPECTED_REPORT_ID [EXPECTED_CSV_SHA256 [EXPECTED_EVIDENCE_SHA256 [EXPECTED_IMPORTER_ID]]]',
     );
   }
 } catch (error) {

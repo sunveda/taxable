@@ -248,3 +248,9 @@ export async function linkEarlierImportEntries<W extends { line: number | null; 
     return ids?.length ? { ...warning, previousEventIds: ids } : warning;
   });
 }
+
+export {
+  compareBrokerStatements,
+  type StatementDifference,
+  type StatementField,
+} from './statement-diff';

@@ -1,6 +1,6 @@
 import type { BrokerStatementLine } from '@svdt/domain';
 import { describe, expect, it } from 'vitest';
-import { compareStatementRows } from './statement-diff';
+import { compareStatementRows } from '../src/statement-diff';
 
 const row = (
   sourceLine: number,
