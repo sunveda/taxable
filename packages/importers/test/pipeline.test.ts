@@ -2,7 +2,7 @@ import type { LedgerEvent } from '@svdt/domain';
 import { jp, us } from '@svdt/rule-packs';
 import { calculate } from '@svdt/tax-engine';
 import { describe, expect, it } from 'vitest';
-import { importCsv, matchTransfers, reportTransferMatches } from '../src';
+import { explainTransferMatches, importCsv, matchTransfers, reportTransferMatches } from '../src';
 
 const withdrawal = (
   id: string,
@@ -236,5 +236,63 @@ describe('end to end: import → match → calculate', () => {
     expect(r.disposals.map((d) => [d.accountId, d.costBasis.toFixed(), d.gain.toFixed()])).toEqual([
       ['coincheck', '625000', '175000'],
     ]);
+  });
+});
+
+describe('unmatched transfer explanations', () => {
+  const now = '2025-01-01T10:00:00Z';
+  it('keeps both sides of a competition visible without altering either chosen pair', () => {
+    const rows = [
+      withdrawal('w1', 'a', now, 'BTC', '1'),
+      withdrawal('w2', 'a', now, 'BTC', '1'),
+      deposit('d1', 'b', now, 'BTC', '1'),
+      deposit('d2', 'b', now, 'BTC', '0.96'),
+      withdrawal('w3', 'b', now, 'ETH', '2'),
+      deposit('d3', 'a', now, 'ETH', '2'),
+      deposit('d4', 'a', now, 'ETH', '2'),
+      withdrawal('w4', 'b', now, 'ETH', '4'),
+    ];
+    for (const input of [rows, [...rows].reverse()]) {
+      const { reasons, ...result } = explainTransferMatches(input);
+      expect(result).toEqual(matchTransfers(input));
+      expect(result.matches.map((m) => m.transferId)).toEqual(['transfer:w1>d1', 'transfer:w3>d3']);
+      expect(Object.fromEntries(reasons)).toEqual({
+        w2: 'paired_elsewhere',
+        d4: 'paired_elsewhere',
+        w4: 'received_less',
+        d2: 'received_less',
+      });
+    }
+  });
+
+  it('ignores same-account movements even when the asset exists on both sides', () => {
+    const w = withdrawal('w', 'a', now, 'BTC', '1');
+    const d = deposit('d', 'a', now, 'BTC', '1');
+    expect(Object.fromEntries(explainTransferMatches([w, d]).reasons)).toEqual({
+      w: 'no_counterpart',
+      d: 'no_counterpart',
+    });
+    const later = deposit('late', 'b', '2025-01-10T10:00:00Z', 'BTC', '1');
+    expect(Object.fromEntries(explainTransferMatches([w, d, later]).reasons)).toEqual({
+      w: 'outside_window',
+      d: 'no_counterpart',
+      late: 'outside_window',
+    });
+  });
+
+  it('uses the actual matcher options and decimal boundaries', () => {
+    const rows = [
+      withdrawal('w', 'a', now, 'BTC', '1'),
+      deposit('d', 'b', '2025-01-01T09:30:00Z', 'BTC', '0.97999999999999999999'),
+    ];
+    expect(explainTransferMatches(rows).reasons.get('w')).toBe('received_less');
+    expect(explainTransferMatches(rows, { clockSkewMinutes: 29 }).reasons.get('d')).toBe(
+      'outside_window',
+    );
+    const options = { maxFeeRatio: '0.02000000000000000001' };
+    const { reasons, ...result } = explainTransferMatches(rows, options);
+    expect(result).toEqual(matchTransfers(rows, options));
+    expect(result.matches).toHaveLength(1);
+    expect(reasons.size).toBe(0);
   });
 });

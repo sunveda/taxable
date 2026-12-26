@@ -36,9 +36,9 @@ it('matches both directions at the inclusive time and fee limits without exposin
   const report = await r.report!.text();
   expect(report.split('\r\n').sort()).toEqual([
     '',
-    'matched,A,2,B,2,true,true',
-    'matched,B,3,A,4,false,false',
-    'status,withdrawal_file,withdrawal_line,deposit_file,deposit_line,quantity_gap,deposit_earlier',
+    'matched,A,2,B,2,true,true,',
+    'matched,B,3,A,4,false,false,',
+    'status,withdrawal_file,withdrawal_line,deposit_file,deposit_line,quantity_gap,deposit_earlier,unmatched_reason',
   ]);
   const ja = renderToStaticMarkup(<TransferResult lang="ja" result={r} />);
   const en = renderToStaticMarkup(<TransferResult lang="en" result={r} />);
@@ -59,20 +59,28 @@ it('uses the closest eligible pair once, preserving deposits with acquisition de
   );
   expect(r.groups.excluded.count).toBe(2);
   expect(r.groups.matched.examples[0]?.deposit?.line).toBe(5);
-  expect(r.groups.deposit.examples).toEqual([{ deposit: { side: 'B', line: 4 } }]);
+  expect(r.groups.deposit.examples).toEqual([
+    { deposit: { side: 'B', line: 4 }, reason: 'paired_elsewhere' },
+  ]);
   expect(await r.report!.text()).toContain('excluded,,,B,2,,');
 });
 it.each([
-  ['BTC,1', 'BTC,0.979999'],
-  ['BTC,1', 'BTC,1.001'],
-  ['BTC,1', 'ETH,1'],
-  ['2025-01-01T00:00:00', '2025-01-04T00:00:01'],
-  ['2025-01-01T00:00:00', '2024-12-31T23:29:59'],
-])('leaves %s replaced with %s unmatched', async (before, after) => {
+  ['BTC,1', 'BTC,0.979999', 'received_less'],
+  ['BTC,1', 'BTC,1.001', 'received_more'],
+  ['BTC,1', 'ETH,1', 'no_counterpart'],
+  ['2025-01-01T00:00:00', '2025-01-04T00:00:01', 'outside_window'],
+  ['2025-01-01T00:00:00', '2024-12-31T23:29:59', 'outside_window'],
+])('leaves %s replaced with %s unmatched', async (before, after, reason) => {
   const r = await check(header + '\n' + out, header + '\n' + incoming.replace(before, after));
   expect(r.groups.withdrawal.count).toBe(1);
   expect(r.groups.deposit.count).toBe(1);
   expect(r.groups.matched.count).toBe(0);
+  expect(r.groups.withdrawal.examples[0]?.reason).toBe(reason);
+  expect(r.groups.deposit.examples[0]?.reason).toBe(reason);
+  expect((await r.report!.text()).split('\r\n').slice(1, -1)).toEqual([
+    'withdrawal,A,2,,,,,' + reason,
+    'deposit,,,B,2,,,' + reason,
+  ]);
 });
 it('uses separate formats and counts repeated IDs once', async () => {
   const r = await check(
@@ -91,7 +99,7 @@ it('limits examples but includes every eligible line in the download', async () 
   );
   expect(r.groups.withdrawal.count).toBe(7);
   expect(r.groups.withdrawal.examples).toHaveLength(5);
-  expect(await r.report!.text()).toContain('withdrawal,A,9,,,,');
+  expect(await r.report!.text()).toContain('withdrawal,A,9,,,,,paired_elsewhere');
   expect(renderToStaticMarkup(<TransferResult lang="en" result={r} />)).toContain(
     'Showing the first five',
   );
@@ -160,4 +168,38 @@ it('returns only safe parser diagnostics for the correct side', async () => {
     side: 'A',
     problem: { error: 'unknownFormat', selected: { requiredColumns: ['timestamp', 'type'] } },
   });
+});
+
+it('distinguishes protected deposits from missing or eligible counterparts', async () => {
+  const r = await check(
+    header + '\n' + out,
+    header + ',acquired_at\n' + incoming + ',2024-09-08T00:00:00Z',
+  );
+  expect(r.groups.withdrawal.examples[0]?.reason).toBe('protected_only');
+  expect(r.groups.excluded.examples[0]).not.toHaveProperty('reason');
+  expect(await r.report!.text()).toContain(
+    'withdrawal,A,2,,,,,protected_only\r\nexcluded,,,B,2,,,\r\n',
+  );
+  const en = renderToStaticMarkup(<TransferResult lang="en" result={r} />);
+  const ja = renderToStaticMarkup(<TransferResult lang="ja" result={r} />);
+  expect(en).toContain('All deposits of this asset');
+  expect(ja).toContain('すべて取得原価');
+  expect(ja + en + JSON.stringify(r) + (await r.report!.text())).not.toMatch(
+    /private|2024|BTC|2025/,
+  );
+});
+it('explains both directions when amounts straddle the range', async () => {
+  const r = await check(
+    [header, out, incoming.replace('BTC,1', 'ETH,1')].join('\n'),
+    [
+      header,
+      incoming.replace('BTC,1', 'BTC,0.6'),
+      incoming.replace('BTC,1', 'BTC,1.1') + '2',
+      out.replace('BTC,1', 'ETH,1.5'),
+      out.replace('BTC,1', 'ETH,0.5') + '2',
+    ].join('\n'),
+  );
+  expect(r.groups.withdrawal.examples[0]?.reason).toBe('quantity_range');
+  expect(r.groups.deposit.examples[0]?.reason).toBe('quantity_range');
+  expect(await r.report!.text()).toContain('deposit,,,A,3,,,quantity_range');
 });

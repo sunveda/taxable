@@ -55,6 +55,71 @@ interface Timed<E> {
   ms: number;
 }
 
+export type UnmatchedReason =
+  | 'no_counterpart'
+  | 'protected_only'
+  | 'outside_window'
+  | 'received_more'
+  | 'received_less'
+  | 'quantity_range'
+  | 'paired_elsewhere';
+
+type WindowCheck = 'received_more' | 'received_less' | 'quantity_range' | 'paired_elsewhere';
+
+// A valid alternative outranks any quantity mismatch. Mixed mismatches must not
+// suggest changing a quantity in one direction when examples exist on both sides.
+function recordCheck(checks: Map<string, WindowCheck>, id: string, check: WindowCheck) {
+  const previous = checks.get(id);
+  if (!previous || check === 'paired_elsewhere') checks.set(id, check);
+  else if (previous !== 'paired_elsewhere' && previous !== check) checks.set(id, 'quantity_range');
+}
+
+/** Explain only the remaining external movements. The normal ledger path skips diagnostics. */
+export function explainTransferMatches(events: readonly LedgerEvent[], options: MatchOptions = {}) {
+  const checks = new Map<string, WindowCheck>();
+  const result = pairTransfers(events, options, checks);
+  const sent = new Map<string, Set<string>>();
+  const received = new Map<string, Set<string>>();
+  const protectedDeposits = new Map<string, Set<string>>();
+  for (const e of events) {
+    if (e.kind !== 'external_deposit' && e.kind !== 'external_withdrawal') continue;
+    const asset = e.kind === 'external_deposit' ? e.received.asset : e.sent.asset;
+    const index =
+      e.kind === 'external_withdrawal'
+        ? sent
+        : e.costBasis || e.acquiredAt
+          ? protectedDeposits
+          : received;
+    const accounts = index.get(asset) ?? new Set<string>();
+    accounts.add(e.accountId);
+    index.set(asset, accounts);
+  }
+  const other = (accounts: Set<string> | undefined, account: string) =>
+    accounts && (accounts.size > 1 || !accounts.has(account));
+  const reasons = new Map<string, UnmatchedReason>();
+  for (const e of result.events) {
+    if (e.kind === 'external_withdrawal') {
+      const asset = e.sent.asset;
+      reasons.set(
+        e.id,
+        checks.get(e.id) ??
+          (other(received.get(asset), e.accountId)
+            ? 'outside_window'
+            : other(protectedDeposits.get(asset), e.accountId)
+              ? 'protected_only'
+              : 'no_counterpart'),
+      );
+    } else if (e.kind === 'external_deposit' && !e.costBasis && !e.acquiredAt) {
+      reasons.set(
+        e.id,
+        checks.get(e.id) ??
+          (other(sent.get(e.received.asset), e.accountId) ? 'outside_window' : 'no_counterpart'),
+      );
+    }
+  }
+  return { ...result, reasons };
+}
+
 /**
  * Pairs a withdrawal from one of the user's accounts with a deposit into another, and
  * replaces the pair with a single `transfer` (not taxable; basis moves with the coins).
@@ -71,6 +136,14 @@ export function matchTransfers(
   events: readonly LedgerEvent[],
   options: MatchOptions = {},
 ): { events: LedgerEvent[]; matches: TransferMatch[] } {
+  return pairTransfers(events, options);
+}
+
+function pairTransfers(
+  events: readonly LedgerEvent[],
+  options: MatchOptions,
+  checks?: Map<string, WindowCheck>,
+) {
   const windowMs = (options.windowHours ?? 72) * 3_600_000;
   const skewMs = (options.clockSkewMinutes ?? 30) * 60_000;
   const maxFeeRatio = dec(options.maxFeeRatio ?? '0.02');
@@ -99,13 +172,23 @@ export function matchTransfers(
     const deposits = depositsByAsset.get(w.sent.asset);
     if (!deposits) continue;
     const wQty = dec(w.sent.quantity);
+    const maxFee = wQty.times(maxFeeRatio);
     let best: { d: ExternalDepositEvent; gap: number; diff: Decimal } | null = null;
     for (let i = firstAtOrAfter(deposits, wMs - skewMs); i < deposits.length; i++) {
       const { e: d, ms: dMs } = deposits[i]!;
       if (dMs > wMs + windowMs) break;
-      if (used.has(d.id) || d.accountId === w.accountId) continue;
+      const taken = used.has(d.id);
+      if (d.accountId === w.accountId || (taken && !checks)) continue;
       const diff = wQty.minus(d.received.quantity);
-      if (diff.lessThan(0) || diff.greaterThan(wQty.times(maxFeeRatio))) continue;
+      const tooMuch = diff.lessThan(0);
+      const tooLittle = diff.greaterThan(maxFee);
+      if (checks) {
+        // Even a deposit consumed earlier can explain a later unmatched withdrawal.
+        const check = tooMuch ? 'received_more' : tooLittle ? 'received_less' : 'paired_elsewhere';
+        recordCheck(checks, w.id, check);
+        recordCheck(checks, d.id, check);
+      }
+      if (taken || tooMuch || tooLittle) continue;
       const gap = Math.abs(dMs - wMs);
       if (
         !best ||

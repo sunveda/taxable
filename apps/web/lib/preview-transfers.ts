@@ -1,5 +1,10 @@
 import { parseInstant } from '@svdt/domain';
-import { decodeText, importCsv, matchTransfers } from '@svdt/importers';
+import {
+  decodeText,
+  importCsv,
+  explainTransferMatches,
+  type UnmatchedReason,
+} from '@svdt/importers';
 import {
   importFailure,
   indexForComparison,
@@ -14,7 +19,13 @@ export type TransferInput = Record<Side, Pick<PreviewInput, 'file' | 'account' |
 type Failure = Extract<CsvPreview, { ok: false }>;
 type Problem = 'sameAccount' | 'sameExport' | 'wrongAccount' | 'conflict' | 'sharedId';
 type Location = { side: Side; line: number | null };
-type Entry = { withdrawal?: Location; deposit?: Location; gap?: boolean; early?: boolean };
+type Entry = {
+  withdrawal?: Location;
+  deposit?: Location;
+  reason?: UnmatchedReason;
+  gap?: boolean;
+  early?: boolean;
+};
 type FileStats = {
   name: string;
   verified: boolean;
@@ -71,18 +82,21 @@ function summarize(a: Parsed, b: Parsed): TransferPreview {
       locations.set(event.id, { side, line: startLine(event.sourceRef) });
     }
   }
-  const { matches, events } = matchTransfers([...a.first.values(), ...b.first.values()]);
+  const { matches, events, reasons } = explainTransferMatches([
+    ...a.first.values(),
+    ...b.first.values(),
+  ]);
   const groups = { matched: group(), withdrawal: group(), deposit: group(), excluded: group() };
   // Only constant labels, source positions and flags may leave the worker.
   const rows = [
-    'status,withdrawal_file,withdrawal_line,deposit_file,deposit_line,quantity_gap,deposit_earlier',
+    'status,withdrawal_file,withdrawal_line,deposit_file,deposit_line,quantity_gap,deposit_earlier,unmatched_reason',
   ];
   function add(status: keyof typeof groups, entry: Entry) {
     const bucket = groups[status];
     bucket.count++;
     if (bucket.examples.length < 5) bucket.examples.push(entry);
     const { withdrawal: w, deposit: d, gap, early } = entry;
-    rows.push([status, w?.side, w?.line, d?.side, d?.line, gap, early].join(','));
+    rows.push([status, w?.side, w?.line, d?.side, d?.line, gap, early, entry.reason].join(','));
   }
   for (const { withdrawalId, depositId, evidence } of matches) {
     add('matched', {
@@ -94,10 +108,11 @@ function summarize(a: Parsed, b: Parsed): TransferPreview {
   }
   for (const event of events) {
     if (event.kind === 'external_withdrawal')
-      add('withdrawal', { withdrawal: locations.get(event.id)! });
+      add('withdrawal', { withdrawal: locations.get(event.id)!, reason: reasons.get(event.id)! });
     if (event.kind === 'external_deposit')
       add(event.costBasis || event.acquiredAt ? 'excluded' : 'deposit', {
         deposit: locations.get(event.id)!,
+        ...(reasons.has(event.id) ? { reason: reasons.get(event.id)! } : {}),
       });
   }
   return {

@@ -24,6 +24,14 @@ const en = {
   withdrawal: 'Unmatched withdrawals',
   deposit: 'Unmatched deposits',
   excluded: 'Deposits kept separate because they have a cost basis or acquisition date',
+  no_counterpart: 'No opposite movement of this asset in the other file. Check the export range.',
+  protected_only:
+    'All deposits of this asset in the other file have a cost basis or acquisition date.',
+  outside_window: 'No eligible time overlap. Check the dates and time zones in both exports.',
+  received_more: 'In every comparison within the time window, more was received than sent.',
+  received_less: 'In every comparison within the time window, less than 98% was received.',
+  quantity_range: 'Amounts fall on both sides of the allowed range. Check the units and fees.',
+  paired_elsewhere: 'All eligible counterparts were used in other possible transfers.',
   gap: 'Less received',
   early: 'Deposit dated earlier',
   missing: 'Line unavailable',
@@ -34,7 +42,8 @@ const en = {
   more: 'Showing the first five. Download the CSV for every line.',
   none: 'No external withdrawals or deposits found.',
   download: 'Download all transfer checks (CSV)',
-  privacy: 'The CSV includes only file letters, first source lines, match status and flags.',
+  privacy:
+    'The CSV includes only file letters, first source lines, match status, flags and reason codes.',
 };
 const ja: typeof en = {
   title: '2つのCSV間の振替を確認',
@@ -55,6 +64,15 @@ const ja: typeof en = {
   withdrawal: '一致しない出金',
   deposit: '一致しない入金',
   excluded: '取得原価または取得日があるため照合から除外した入金',
+  no_counterpart:
+    'もう一方のCSVに同じ資産の対応する入出金がありません。出力期間を確認してください。',
+  protected_only: 'もう一方のCSVにある同じ資産の入金にはすべて取得原価または取得日があります。',
+  outside_window: '照合の対象時間外です。両方のCSVの日付とタイムゾーンを確認してください。',
+  received_more: '対象時間内の照合では、いずれも入金数量が出金数量を上回ります。',
+  received_less: '対象時間内の照合では、いずれも入金数量が出金数量の98%未満です。',
+  quantity_range:
+    '数量が許容範囲を上回る候補と下回る候補があります。単位と手数料を確認してください。',
+  paired_elsewhere: '条件を満たす相手はすべて別の振替候補で使われています。',
   gap: '入金数量が少ない',
   early: '入金が出金より早い',
   missing: '行番号不明',
@@ -65,7 +83,7 @@ const ja: typeof en = {
   more: '最初の5件を表示しています。全件はCSVで確認できます。',
   none: '外部への出金または外部からの入金が見つかりません。',
   download: '照合結果をすべてダウンロード（CSV）',
-  privacy: 'CSVにはファイルの記号、先頭行番号、照合結果、フラグのみが含まれます。',
+  privacy: 'CSVにはファイルの記号、先頭行番号、照合結果、フラグ、理由コードのみが含まれます。',
 };
 const sides = ['A', 'B'] as const;
 type Props = { lang: Lang; formats: { id: string; name: string; verified: boolean }[] };
@@ -246,13 +264,14 @@ export function TransferResult({ lang, result }: { lang: Lang; result: TransferP
             </strong>
             {count > 0 && (
               <ul>
-                {examples.map(({ withdrawal, deposit, gap, early }, i) => (
+                {examples.map(({ withdrawal, deposit, gap, early, reason }, i) => (
                   <li key={i}>
                     {withdrawal && location(withdrawal)}
                     {withdrawal && deposit && ' → '}
                     {deposit && location(deposit)}
                     {gap && ' · ' + copy.gap}
                     {early && ' · ' + copy.early}
+                    {reason && <div className="small">{copy[reason]}</div>}
                   </li>
                 ))}
               </ul>
