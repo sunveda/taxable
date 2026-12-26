@@ -1,0 +1,216 @@
+import Link from 'next/link';
+import type { Reconciliation, Statement } from '../../../lib/broker-statements';
+import { brokerCopy } from '../copy';
+import type { Lang } from '../../../lib/i18n';
+
+type LedgerRow = Reconciliation['lines'][number];
+type WorksheetRow = NonNullable<Reconciliation['form8949Worksheet']>['entries'][number];
+export type ReviewQuery = Partial<
+  Record<'line' | 'status' | 'worksheet' | 'page', string | string[]>
+>;
+
+const statuses = [
+  'matched',
+  'proceeds_mismatch',
+  'basis_mismatch',
+  'basis_missing_noncovered',
+  'basis_not_provided',
+  'not_in_engine',
+  'needs_review',
+  'aggregate_review',
+  'engine_issue',
+] as const satisfies readonly LedgerRow['statuses'][number][];
+const stages = [
+  'needs_review',
+  'verify_basis_correction',
+  'draft',
+] as const satisfies readonly WorksheetRow['status'][];
+const pageSize = 25;
+
+// Only attach the calculation to the verified CSV when every source line occurs
+// exactly once in each available schedule. Returned array positions are not IDs.
+export function indexComparison(statement: Statement, comparison: Reconciliation) {
+  const worksheet = comparison.form8949Worksheet;
+  if (
+    !Array.isArray(comparison.lines) ||
+    (worksheet?.status === 'available' && !Array.isArray(worksheet.entries))
+  )
+    return null;
+  const byLine = new Map(comparison.lines.map((row) => [row.sourceLine, row]));
+  const entries = worksheet?.status === 'available' ? worksheet.entries : undefined;
+  const drafts = new Map(entries?.map((row) => [row.sourceLine, row]));
+  if (
+    comparison.lines.length !== statement.lines.length ||
+    byLine.size !== statement.lines.length ||
+    (entries &&
+      (entries.length !== statement.lines.length || drafts.size !== statement.lines.length)) ||
+    !statement.lines.every(
+      ({ sourceLine }) => byLine.has(sourceLine) && (!entries || drafts.has(sourceLine)),
+    )
+  )
+    return null;
+  return { comparison, byLine, drafts };
+}
+
+function choice<T extends string>(values: readonly T[], value: string | string[] | undefined) {
+  return values.find((v) => v === value);
+}
+
+export function reviewLines(
+  statement: Statement,
+  index: ReturnType<typeof indexComparison>,
+  query: ReviewQuery,
+) {
+  const hasWorksheet = index?.comparison.form8949Worksheet?.status === 'available';
+  const status = index && choice(statuses, query.status);
+  const worksheet = hasWorksheet && choice(stages, query.worksheet);
+  const line =
+    typeof query.line === 'string' &&
+    /^[1-9]\d*$/.test(query.line) &&
+    Number.isSafeInteger(Number(query.line))
+      ? query.line
+      : undefined;
+  const invalid = Boolean(
+    (query.line && !line) ||
+    (index && query.status && !status) ||
+    (hasWorksheet && query.worksheet && !worksheet),
+  );
+  const matches = invalid
+    ? []
+    : statement.lines.filter((source) => {
+        const key = source.sourceLine;
+        return (
+          (!line || String(key) === line) &&
+          (!status || index?.byLine.get(key)?.statuses.includes(status)) &&
+          (!worksheet || index?.drafts.get(key)?.status === worksheet)
+        );
+      });
+  const requested =
+    typeof query.page === 'string' && /^[1-9]\d*$/.test(query.page) ? Number(query.page) : 1;
+  const pages = Math.ceil(matches.length / pageSize);
+  const page = Math.min(Math.max(1, pages), Number.isSafeInteger(requested) ? requested : 1);
+  const start = (page - 1) * pageSize;
+  const rows = matches.slice(start, start + pageSize);
+  const entries = hasWorksheet ? rows.map((row) => index.drafts.get(row.sourceLine)!) : [];
+  const filters = {
+    ...(status && { status }),
+    ...(worksheet && { worksheet }),
+    ...(line && { line }),
+  };
+  return { filters, invalid, rows, entries, page, pages, start, count: matches.length };
+}
+
+type PagingProps = {
+  lang: Lang;
+  pathname: string;
+  review: ReturnType<typeof reviewLines>;
+  total: number;
+};
+
+export function ReviewPager({ lang, pathname, review, total }: PagingProps) {
+  const tr = brokerCopy(lang);
+  const { filters, page, pages, start, count, rows } = review;
+  const href = (target: number) => ({
+    pathname,
+    query: { ...filters, ...(target > 1 && { page: target }) },
+    hash: 'statement-review',
+  });
+  return (
+    <div className="row broker-pager">
+      <span>{tr.rowRange(start + 1, start + rows.length, count, total)}</span>
+      {page > 1 && (
+        <Link href={href(page - 1)} prefetch={false}>
+          {tr.previousRows}
+        </Link>
+      )}
+      {page < pages && (
+        <Link href={href(page + 1)} prefetch={false}>
+          {tr.more}
+        </Link>
+      )}
+    </div>
+  );
+}
+
+export function ReviewControls({
+  lang,
+  pathname,
+  index,
+  review,
+  total,
+}: PagingProps & { index: ReturnType<typeof indexComparison> }) {
+  const tr = brokerCopy(lang);
+  const { filters, invalid, count } = review;
+  const worksheet = index?.comparison.form8949Worksheet;
+  return (
+    <>
+      <form
+        className="row fix-filters"
+        method="get"
+        action={pathname + '#statement-review'}
+        key={JSON.stringify(filters)}
+      >
+        {index && (
+          <label>
+            {tr.ledgerResult}
+            <select name="status" defaultValue={filters.status ?? ''}>
+              <option value="">
+                {tr.allRows} ({total})
+              </option>
+              {statuses.map((status) => {
+                const n = index.comparison.lines.filter((row) =>
+                  row.statuses.includes(status),
+                ).length;
+                return n || status === filters.status ? (
+                  <option key={status} value={status}>
+                    {tr.statuses[status]} ({n})
+                  </option>
+                ) : null;
+              })}
+            </select>
+          </label>
+        )}
+        {worksheet?.status === 'available' && (
+          <label>
+            {tr.worksheetResult}
+            <select name="worksheet" defaultValue={filters.worksheet ?? ''}>
+              <option value="">
+                {tr.allRows} ({total})
+              </option>
+              {stages.map((stage) => {
+                const n = worksheet.entries.filter((entry) => entry.status === stage).length;
+                return n || stage === filters.worksheet ? (
+                  <option key={stage} value={stage}>
+                    {tr.statuses[stage]} ({n})
+                  </option>
+                ) : null;
+              })}
+            </select>
+          </label>
+        )}
+        <label>
+          {tr.line}
+          <input
+            name="line"
+            type="text"
+            inputMode="numeric"
+            size={10}
+            defaultValue={filters.line ?? ''}
+          />
+        </label>
+        <button type="submit">{tr.applyFilters}</button>
+        <Link href={pathname + '#statement-review'} prefetch={false}>
+          {tr.resetFilters}
+        </Link>
+      </form>
+      {index && <p className="small muted">{tr.filterScope}</p>}
+      {invalid ? (
+        <p role="alert">{tr.invalidFilter}</p>
+      ) : !count ? (
+        <p role="status">{tr.noRows}</p>
+      ) : (
+        <ReviewPager lang={lang} pathname={pathname} review={review} total={total} />
+      )}
+    </>
+  );
+}

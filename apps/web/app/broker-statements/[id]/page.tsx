@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { CalculationInputLinks } from '../../calculation-input-links';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -15,8 +16,22 @@ import { t, type Lang } from '../../../lib/i18n';
 import { getSession } from '../../../lib/session';
 import { DownloadReport } from '../../report/download-report';
 import { brokerCopy } from '../copy';
+import { indexTransferMatches, SourceLinks } from '../../source-links';
+import {
+  indexComparison,
+  reviewLines,
+  ReviewControls,
+  ReviewPager,
+  type ReviewQuery,
+} from './statement-review';
 
-export default async function StatementPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function StatementPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<ReviewQuery>;
+}) {
   const { id } = await params;
   const session = await getSession();
   const tr = brokerCopy(session.lang);
@@ -69,19 +84,35 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
     /* Saved source lines are still readable during a calculation outage. */
   }
   const comparison = calc?.reconciliation;
-  const matched =
+  const index =
     calc?.taxYear === statement.taxYear &&
     calc.reportingCurrency === 'USD' &&
     calc.rulePack.id === 'us' &&
     comparison?.statementId === statement.id &&
     (comparison.statementSha256 === undefined || comparison.statementSha256 === statement.sha256) &&
     comparison.accountName === statement.accountName
-      ? comparison
+      ? indexComparison(statement, comparison)
       : null;
-  const byLine = new Map(matched?.lines.map((row) => [row.sourceLine, row]));
+  const matched = index?.comparison;
+  const review = reviewLines(statement, index, await searchParams);
+  const transfers = indexTransferMatches(calc?.transferMatches ?? []);
   const disposals = new Map(calc?.disposals.map((d) => [d.id, d]));
   const demo = backend.mode === 'demo';
   const report = t(session.lang).report;
+  function disposalLink(id: string) {
+    const eventId = disposals.get(id)?.eventId;
+    return (
+      <>
+        <code>{id}</code>
+        {eventId && (
+          <div>
+            {tr.transaction} ·{' '}
+            <SourceLinks id={eventId} match={transfers.byTransfer.get(eventId)} />
+          </div>
+        )}
+      </>
+    );
+  }
   const filename = statementFileStem(statement.id, demo);
   return (
     <>
@@ -165,114 +196,169 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
           {tr.failed}
         </p>
       )}
-      <section className="card">
-        <h2>{tr.rows}</h2>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                {[tr.line, tr.item, tr.broker, tr.ledger, tr.delta, tr.status].map((title) => (
-                  <th key={title}>{title}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {statement.lines.map((source) => {
-                const row = byLine.get(source.sourceLine);
-                return (
-                  <tr key={source.sourceLine}>
-                    <td>{source.sourceLine}</td>
-                    <td>
-                      {tr.statuses[source.kind]} · {source.quantity} {source.asset}
-                      <br />
-                      {source.dateSold ?? '—'}
-                      <details>
-                        <summary>{tr.source}</summary>
-                        <div>
-                          {tr.acquired} {source.dateAcquired ?? tr.missing}
-                        </div>
-                        <div>
-                          {tr.coverage} {source.coverage}
-                        </div>
-                        <div>
-                          {tr.basisReported}{' '}
-                          {source.basisReported == null
-                            ? tr.missing
-                            : source.basisReported
-                              ? tr.yes
-                              : tr.no}
-                        </div>
-                      </details>
-                      {source.saleTransactionId && (
-                        <>
-                          <br />
-                          <code>{source.saleTransactionId}</code>
-                        </>
-                      )}
-                    </td>
-                    <td>
-                      {tr.proceeds} {source.proceeds}
-                      <br />
-                      {tr.basis} {source.costBasis ?? tr.missing}
-                    </td>
-                    <td>
-                      {tr.proceeds} {row?.engineProceeds ?? '—'}
-                      <br />
-                      {tr.basis} {row?.engineBasis ?? '—'}
-                    </td>
-                    <td>
-                      {tr.proceeds} {row?.proceedsDifference ?? '—'}
-                      <br />
-                      {tr.basis} {row?.basisDifference ?? '—'}
-                    </td>
-                    <td>
-                      {row
-                        ? row.statuses.map((status) => tr.statuses[status] ?? status).join(' · ')
-                        : tr.missingRow}
-                      {row && row.disposalIds.length > 0 && (
-                        <details>
-                          <summary>{tr.sales}</summary>
-                          {row.disposalIds.map((d) => (
-                            <div key={d}>
-                              <code>{d}</code>
-                            </div>
-                          ))}
-                        </details>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
-      {matched && (
-        <>
-          <section className="card report-download">
-            <h2>{tr.unpaired}</h2>
-            {matched.unpairedDisposals.length ? (
-              <ul>
-                {matched.unpairedDisposals.map((row) => {
-                  const d = disposals.get(row.disposalId);
+      <section className="card" id="statement-review">
+        <h2>{tr.reviewRows}</h2>
+        <ReviewControls
+          lang={session.lang}
+          pathname={downloadPath}
+          index={index}
+          review={review}
+          total={statement.lines.length}
+        />
+        {review.rows.length > 0 && (
+          <div className="table-wrap">
+            <table aria-label={tr.reviewRows} className="broker-review-table" role="table">
+              <thead role="rowgroup">
+                <tr role="row">
+                  {[tr.line, tr.item, tr.broker, tr.ledger, tr.delta, tr.status].map((title) => (
+                    <th scope="col" role="columnheader" key={title}>
+                      {title}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody role="rowgroup">
+                {review.rows.map((source) => {
+                  const row = index?.byLine.get(source.sourceLine);
                   return (
-                    <li key={row.disposalId}>
-                      {tr.statuses[row.status]} · {d?.quantity} {d?.asset} ·{' '}
-                      <code>{row.disposalId}</code>
-                    </li>
+                    <tr role="row" key={source.sourceLine} id={'broker-line-' + source.sourceLine}>
+                      <th scope="row" role="rowheader">
+                        <span className="broker-field" aria-hidden="true">
+                          {tr.line}
+                        </span>{' '}
+                        {source.sourceLine}
+                        {review.entries.length > 0 && (
+                          <div>
+                            <a href={'#worksheet-line-' + source.sourceLine}>
+                              {tr.viewDraft} {source.sourceLine}
+                            </a>
+                          </div>
+                        )}
+                      </th>
+                      <ReviewCell label={tr.item}>
+                        {tr.statuses[source.kind]} · {source.quantity} {source.asset}
+                        <br />
+                        {source.dateSold ?? '—'}
+                        <details>
+                          <summary>{tr.source}</summary>
+                          <div>
+                            {tr.acquired} {source.dateAcquired ?? tr.missing}
+                          </div>
+                          <div>
+                            {tr.coverage} {source.coverage}
+                          </div>
+                          <div>
+                            {tr.basisReported}{' '}
+                            {source.basisReported == null
+                              ? tr.missing
+                              : source.basisReported
+                                ? tr.yes
+                                : tr.no}
+                          </div>
+                        </details>
+                        {source.saleTransactionId && (
+                          <>
+                            <br />
+                            <code>{source.saleTransactionId}</code>
+                          </>
+                        )}
+                      </ReviewCell>
+                      <ReviewCell label={tr.broker}>
+                        {tr.proceeds} {source.proceeds}
+                        <br />
+                        {tr.basis} {source.costBasis ?? tr.missing}
+                      </ReviewCell>
+                      <ReviewCell label={tr.ledger}>
+                        {tr.proceeds} {row?.engineProceeds ?? '—'}
+                        <br />
+                        {tr.basis} {row?.engineBasis ?? '—'}
+                      </ReviewCell>
+                      <ReviewCell label={tr.delta}>
+                        {tr.proceeds} {row?.proceedsDifference ?? '—'}
+                        <br />
+                        {tr.basis} {row?.basisDifference ?? '—'}
+                      </ReviewCell>
+                      <ReviewCell label={tr.status}>
+                        {row
+                          ? row.statuses.map((status) => tr.statuses[status] ?? status).join(' · ')
+                          : tr.missingRow}
+                        {row && row.disposalIds.length > 0 && (
+                          <details>
+                            <summary>{tr.sales}</summary>
+                            {row.disposalIds.map((d) => (
+                              <div key={d}>{disposalLink(d)}</div>
+                            ))}
+                          </details>
+                        )}
+                      </ReviewCell>
+                    </tr>
                   );
                 })}
-              </ul>
-            ) : (
-              <p>{report.none}</p>
-            )}
-          </section>
-          {matched.form8949Worksheet && (
-            <Worksheet worksheet={matched.form8949Worksheet} lang={session.lang} />
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      {matched?.form8949Worksheet &&
+        (matched.form8949Worksheet.status === 'unsupported_year' || review.entries.length > 0) && (
+          <Worksheet
+            worksheet={
+              matched.form8949Worksheet.status === 'unsupported_year'
+                ? matched.form8949Worksheet
+                : { status: 'available', entries: review.entries }
+            }
+            lang={session.lang}
+          />
+        )}
+      {review.pages > 1 && (
+        <ReviewPager
+          lang={session.lang}
+          pathname={downloadPath}
+          review={review}
+          total={statement.lines.length}
+        />
+      )}
+      {matched && (
+        <section className="card report-download">
+          <h2>{tr.unpaired}</h2>
+          {matched.unpairedDisposals.length ? (
+            <ul>
+              {matched.unpairedDisposals.map((row) => {
+                const d = disposals.get(row.disposalId);
+                return (
+                  <li key={row.disposalId}>
+                    {tr.statuses[row.status]} · {d?.quantity} {d?.asset} ·{' '}
+                    {disposalLink(row.disposalId)}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p>{report.none}</p>
           )}
-        </>
+        </section>
       )}
     </>
+  );
+}
+
+// Keep one set of values and focusable controls across both layouts.
+function ReviewCell({
+  label,
+  children,
+  span,
+}: {
+  label: string;
+  children: ReactNode;
+  span?: number;
+}) {
+  return (
+    <td role="cell" colSpan={span}>
+      <span className="broker-field" aria-hidden="true">
+        {label}
+      </span>
+      <div>{children}</div>
+    </td>
   );
 }
 
@@ -291,9 +377,9 @@ function Worksheet({
         <p>{tr.outOfYear}</p>
       ) : (
         <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
+          <table aria-label={tr.worksheet} className="broker-review-table" role="table">
+            <thead role="rowgroup">
+              <tr role="row">
                 {[
                   tr.line,
                   tr.status,
@@ -306,29 +392,37 @@ function Worksheet({
                   tr.adjust,
                   tr.gain,
                 ].map((title) => (
-                  <th key={title}>{title}</th>
+                  <th scope="col" role="columnheader" key={title}>
+                    {title}
+                  </th>
                 ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {worksheet.entries.map((row) => (
-                <tr key={row.sourceLine}>
-                  <td>{row.sourceLine}</td>
-                  <td>{tr.statuses[row.status]}</td>
+                <tr role="row" key={row.sourceLine} id={'worksheet-line-' + row.sourceLine}>
+                  <th scope="row" role="rowheader">
+                    <a href={'#broker-line-' + row.sourceLine}>
+                      {tr.viewOriginal} {row.sourceLine}
+                    </a>
+                  </th>
+                  <ReviewCell label={tr.status}>{tr.statuses[row.status]}</ReviewCell>
                   {row.status === 'needs_review' ? (
-                    <td colSpan={8}>{tr.statuses[row.reason]}</td>
+                    <ReviewCell label={tr.reason} span={8}>
+                      {tr.statuses[row.reason]}
+                    </ReviewCell>
                   ) : (
                     <>
-                      <td>{row.columns.box}</td>
-                      <td>{row.columns.description}</td>
-                      <td>{row.columns.dateAcquired}</td>
-                      <td>{row.columns.dateSold}</td>
-                      <td>{row.columns.proceeds}</td>
-                      <td>{row.columns.costBasis}</td>
-                      <td>
+                      <ReviewCell label={tr.box}>{row.columns.box}</ReviewCell>
+                      <ReviewCell label={tr.description}>{row.columns.description}</ReviewCell>
+                      <ReviewCell label={tr.acquired}>{row.columns.dateAcquired}</ReviewCell>
+                      <ReviewCell label={tr.sold}>{row.columns.dateSold}</ReviewCell>
+                      <ReviewCell label={tr.proceeds}>{row.columns.proceeds}</ReviewCell>
+                      <ReviewCell label={tr.basis}>{row.columns.costBasis}</ReviewCell>
+                      <ReviewCell label={tr.adjust}>
                         {row.columns.adjustmentCode} {row.columns.adjustment ?? '—'}
-                      </td>
-                      <td>{row.columns.gain}</td>
+                      </ReviewCell>
+                      <ReviewCell label={tr.gain}>{row.columns.gain}</ReviewCell>
                     </>
                   )}
                 </tr>

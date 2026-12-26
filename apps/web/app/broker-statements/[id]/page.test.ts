@@ -1,17 +1,19 @@
 import { hash } from 'node:crypto';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
+import { parseBrokerStatement } from '@svdt/importers';
 import StatementPage from './page';
 
-const { getStatement, getStatementSource } = vi.hoisted(() => ({
+const { getStatement, getStatementSource, calculate } = vi.hoisted(() => ({
   getStatement: vi.fn(),
+  calculate: vi.fn(),
   getStatementSource: vi.fn(),
 }));
 vi.mock('../../../lib/session', () => ({
-  getSession: async () => ({ userId: 'owner', lang: 'en' }),
+  getSession: async () => ({ userId: 'owner', lang: 'en', jurisdiction: 'us', method: 'FIFO' }),
 }));
 vi.mock('../../../lib/backend', () => ({
-  getBackend: () => ({ getStatement, getStatementSource }),
+  getBackend: () => ({ mode: 'demo', getStatement, getStatementSource, calculate }),
 }));
 
 it('keeps the checksum-pinned original available when a normalized row is missing', async () => {
@@ -21,9 +23,175 @@ it('keeps the checksum-pinned original available when a normalized row is missin
   const sha256 = hash('sha256', csv);
   getStatement.mockResolvedValueOnce({ id, sha256, taxYear: 2025, lineCount: 1, lines: [] });
   getStatementSource.mockResolvedValueOnce(new Response(csv));
-  const html = renderToStaticMarkup(await StatementPage({ params: Promise.resolve({ id }) }));
+  const html = renderToStaticMarkup(
+    await StatementPage({ params: Promise.resolve({ id }), searchParams: Promise.resolve({}) }),
+  );
   expect(html).toContain('/broker-statements/' + id + '/source?sha256=' + sha256);
   expect(html).toContain('Could not verify the statement rows');
   expect(html).not.toContain('<table');
   expect(html).not.toContain('/snapshot?');
+});
+
+async function review(query: Record<string, string | string[]>, mode = 'normal') {
+  const id = '23ce0e61-7461-40df-9906-d8e46b269b83';
+  const taxYear = mode === 'unsupported' ? 2026 : 2025;
+  const csv = [
+    'kind,asset,quantity,date_sold,proceeds_usd,basis_usd,coverage',
+    ...Array.from(
+      { length: mode === 'large' ? 1000 : 31 },
+      (_, i) => `sale,BTC,1,${taxYear}-06-01,${100 + i},10,covered`,
+    ),
+  ].join('\n');
+  const lines = parseBrokerStatement(csv, taxYear);
+  const sha256 = hash('sha256', csv);
+  const accountName = 'exchange';
+  getStatement.mockResolvedValueOnce({
+    id,
+    sha256,
+    taxYear,
+    lineCount: lines.length,
+    lines,
+    accountName,
+  });
+  getStatementSource.mockResolvedValueOnce(new Response(csv));
+  const outcomes = lines.map(({ sourceLine }) => ({
+    sourceLine,
+    statuses:
+      sourceLine === 2
+        ? ['matched']
+        : sourceLine === 32
+          ? ['proceeds_mismatch', 'basis_mismatch']
+          : ['basis_mismatch'],
+    disposalIds: sourceLine === 32 ? ['sale-32'] : [],
+  }));
+  const entries = lines.map(({ sourceLine }) => ({
+    sourceLine,
+    status: 'needs_review',
+    reason: 'holding_period',
+  }));
+  if (mode === 'duplicate') outcomes[1] = outcomes[0]!;
+  if (mode === 'missing') entries.pop();
+  if (mode === 'offline') calculate.mockRejectedValueOnce(new Error('offline'));
+  else
+    calculate.mockResolvedValueOnce({
+      taxYear,
+      reportingCurrency: 'USD',
+      rulePack: { id: 'us' },
+      timeZone: 'UTC',
+      disposals: [
+        { id: 'sale-32', eventId: 'sale & /#32' },
+        { id: 'other', eventId: 'other/id' },
+      ],
+      transferMatches: [],
+      reconciliation: {
+        statementId: id,
+        statementSha256: sha256,
+        accountName,
+        toleranceUsd: '0.01',
+        lines: outcomes.reverse(),
+        unpairedDisposals: [{ disposalId: 'other', status: 'not_on_form' }],
+        ...(mode === 'legacy'
+          ? {}
+          : {
+              form8949Worksheet:
+                mode === 'unsupported'
+                  ? { status: 'unsupported_year', entries: [] }
+                  : { status: 'available', entries: entries.reverse() },
+            }),
+      },
+    });
+  return renderToStaticMarkup(
+    await StatementPage({ params: Promise.resolve({ id }), searchParams: Promise.resolve(query) }),
+  );
+}
+
+it('pages the same source lines in both tables in original order and keeps the active filters', async () => {
+  const first = await review({ status: 'basis_mismatch', worksheet: 'needs_review' });
+  expect(first).toContain('Basis differs (30)');
+  expect(first).toContain('Proceeds differ (1)');
+  expect(first).toContain('Review required (31)');
+  expect(first).toContain(
+    'status=basis_mismatch&amp;worksheet=needs_review&amp;page=2#statement-review',
+  );
+  for (const prefix of ['broker-line-', 'worksheet-line-']) {
+    expect(first.match(new RegExp('id="' + prefix + '[0-9]+"', 'g'))).toHaveLength(25);
+    expect(first.indexOf('id="' + prefix + '3"')).toBeLessThan(
+      first.indexOf('id="' + prefix + '27"'),
+    );
+    expect(first).not.toContain('id="' + prefix + '28"');
+  }
+  const last = await review({ status: 'basis_mismatch', page: '999' });
+  expect(last).toContain('id="worksheet-line-32"');
+  expect(last).toContain('id="broker-line-28"');
+  expect(last).not.toContain('id="broker-line-27"');
+  expect(last).toContain('status=basis_mismatch#statement-review');
+});
+
+it('opens the exact source and worksheet pair and links both matched and unpaired sales', async () => {
+  const html = await review({ line: '32', status: 'proceeds_mismatch' });
+  expect(html).toContain('href="#worksheet-line-32"');
+  expect(html).toContain('href="#broker-line-32"');
+  expect(html).toContain('/transactions?eventId=sale+%26+%2F%2332');
+  expect(html).toContain('/transactions?eventId=other%2Fid');
+  expect(html).not.toContain('id="broker-line-31"');
+  expect(html).toContain('sale-32');
+});
+
+it('keeps unpaired sales and original downloads visible when no line matches', async () => {
+  const html = await review({ line: '2', status: 'basis_mismatch' });
+  expect(html).toContain('No statement rows match');
+  expect(html).toContain('/transactions?eventId=other%2Fid');
+  expect(html).toContain('/source?sha256=');
+  expect(html).not.toContain('<table');
+});
+
+it.each(['duplicate', 'missing', 'offline'])(
+  'preserves verified source lines without showing a misleading %s comparison',
+  async (mode) => {
+    const html = await review({ line: '32', status: 'matched' }, mode);
+    expect(html).toContain('id="broker-line-32"');
+    expect(html).toContain('role="alert"');
+    expect(html).not.toContain('id="worksheet-line-');
+    expect(html).not.toContain('sale-32');
+    expect(html).not.toContain('name="status"');
+  },
+);
+
+it('supports older reports without a worksheet and rejects ambiguous filters', async () => {
+  const html = await review({ line: '32' }, 'legacy');
+  expect(html).toContain('id="broker-line-32"');
+  expect(html).not.toContain('href="#worksheet-line-');
+  expect(html).not.toContain('name="worksheet"');
+  for (const query of [
+    { line: ['2', '3'] },
+    { line: '2.1' },
+    { status: 'constructor' },
+    { worksheet: 'not_in_engine' },
+  ]) {
+    expect(await review(query)).toContain('Check the filters');
+  }
+});
+
+it('keeps ledger filters available outside the worksheet year without linking to a missing draft', async () => {
+  const html = await review({ status: 'proceeds_mismatch' }, 'unsupported');
+  expect(html).toContain('The draft worksheet is available for 2025 statements.');
+  expect(html).toContain('id="broker-line-32"');
+  expect(html).not.toContain('id="broker-line-31"');
+  expect(html).not.toContain('href="#worksheet-line-');
+  expect(html).not.toContain('name="worksheet"');
+});
+
+it('keeps the full statement count but renders only the last 25 of 1,000 source and worksheet lines', async () => {
+  const html = await review({ page: '40' }, 'large');
+  expect(html).toContain('Showing 976–1000 of 1000 matches');
+  expect(html.match(/page=39#statement-review/g)).toHaveLength(2);
+  expect(html.lastIndexOf('page=39#statement-review')).toBeGreaterThan(
+    html.lastIndexOf('</table>'),
+  );
+  expect(html).not.toContain('page=41');
+  for (const prefix of ['broker-line-', 'worksheet-line-']) {
+    expect(html).toContain('id="' + prefix + '1001"');
+    expect(html).not.toContain('id="' + prefix + '976"');
+    expect(html.match(new RegExp('id="' + prefix + '[0-9]+"', 'g'))).toHaveLength(25);
+  }
 });

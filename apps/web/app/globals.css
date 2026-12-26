@@ -734,7 +734,76 @@ button.link {
   color: var(--warn);
 }
 
+.broker-pager {
+  margin-block: 12px;
+  align-items: baseline;
+  gap: 8px 20px;
+}
+
+.broker-field {
+  display: none;
+}
+
+.broker-review-table th[scope='row'] {
+  vertical-align: top;
+  white-space: normal;
+  min-width: 7rem;
+}
+
+@media (max-width: 760px) {
+  .broker-review-table,
+  .broker-review-table tbody,
+  .broker-review-table tr {
+    display: block;
+  }
+
+  .broker-review-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .broker-review-table tbody tr {
+    padding: 12px 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .broker-review-table th[scope='row'] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 4px 0 8px;
+    border: 0;
+    align-items: baseline;
+  }
+
+  .broker-review-table th div {
+    margin-inline-start: auto;
+  }
+
+  .broker-review-table td {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 10px;
+    overflow-wrap: anywhere;
+    padding: 6px 0;
+    border: 0;
+  }
+
+  .broker-field {
+    display: inline;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+  }
+}
+
 /* Allow for the language selector and navigation wrapping onto separate rows. */
+#statement-review,
+tr[id^='broker-line-'],
+tr[id^='worksheet-line-'],
 #saved-corrections,
 #correction-sources,
 #correction-rows,
@@ -743,6 +812,9 @@ button.link {
 }
 
 @media (max-width: 760px) {
+  #statement-review,
+  tr[id^='broker-line-'],
+  tr[id^='worksheet-line-'],
   #saved-corrections,
   #correction-sources,
   #correction-rows,
@@ -757,6 +829,8 @@ tr[id^='disposal-'],
   scroll-margin-top: 7rem;
 }
 
+tr[id^='broker-line-']:target,
+tr[id^='worksheet-line-']:target,
 li[id^='warning-']:target,
 tr[id^='disposal-']:target,
 .correction-history > li:target {
