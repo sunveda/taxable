@@ -8,6 +8,7 @@ import { t, type Lang } from '../../lib/i18n';
 import { WarningRows, WARNINGS_PER_PAGE } from './warning-rows';
 import { UploadFileInput } from '../upload-file-input';
 import { SubmitButton } from '../submit-button';
+import { TransferCheck } from './transfer-check';
 import { CsvMapper } from './csv-mapper';
 import { PreviewCheck, type PreviewHistory } from './preview-check';
 
@@ -145,6 +146,7 @@ export function ImportForm({
         </p>
       ) : null}
 
+      <TransferCheck lang={lang} formats={formats} />
       <CsvMapper lang={lang} />
       <details
         ref={guide}

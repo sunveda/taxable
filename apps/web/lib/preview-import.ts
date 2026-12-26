@@ -168,7 +168,7 @@ function changedFields(before: Comparable, after: Comparable) {
 }
 
 // Grouped transactions can span multiple records. Use the first referenced record only.
-function startLine(ref?: string) {
+export function startLine(ref?: string) {
   const match = /^lines? ([1-9]\d*)(?:,|$)/.exec(ref ?? '');
   const line = Number(match?.[1]);
   return Number.isSafeInteger(line) ? line : null;
@@ -386,7 +386,7 @@ function relativeTime(event: Candidate, range: ReturnType<typeof observedRange>)
 
 // Keep the first candidate and first differing repeat in the worker only.
 // An identical repeat must not mask a later disagreement for the same ID.
-function indexForComparison(events: Candidate[], issueRows?: string[]) {
+export function indexForComparison(events: Candidate[], issueRows?: string[]) {
   const first = new Map<string, Candidate>();
   const conflicts = new Map<string, Candidate>();
   const repeated = new Set<string>();
@@ -828,23 +828,30 @@ export async function previewImport({
       ...summarizeImportIssues(parsed),
     };
   } catch (cause) {
-    if (cause instanceof CsvInputError) return { ok: false, ...syntaxIssue(cause) };
-    if (cause instanceof UnknownFormatError) {
-      const selected = csvImporters.find((format) => format.id === importerId);
-      return {
-        ok: false,
-        error: 'unknownFormat',
-        ...(selected && {
-          selected: { name: selected.name, requiredColumns: selected.requiredColumns },
-        }),
-      };
-    }
-    if (cause instanceof AmbiguousFormatError)
-      return {
-        ok: false,
-        error: 'ambiguousFormat',
-        matches: matchingFormats(cause),
-      };
-    return { ok: false, error: 'checkFailed' };
+    return importFailure(cause, importerId);
   }
+}
+
+export function importFailure(
+  cause: unknown,
+  importerId: string,
+): Extract<CsvPreview, { ok: false }> {
+  if (cause instanceof CsvInputError) return { ok: false, ...syntaxIssue(cause) };
+  if (cause instanceof UnknownFormatError) {
+    const selected = csvImporters.find((format) => format.id === importerId);
+    return {
+      ok: false,
+      error: 'unknownFormat',
+      ...(selected && {
+        selected: { name: selected.name, requiredColumns: selected.requiredColumns },
+      }),
+    };
+  }
+  if (cause instanceof AmbiguousFormatError)
+    return {
+      ok: false,
+      error: 'ambiguousFormat',
+      matches: matchingFormats(cause),
+    };
+  return { ok: false, error: 'checkFailed' };
 }
