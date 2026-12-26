@@ -7,7 +7,7 @@ import { SubmitButton } from './submit-button';
 export function YearSwitcher({ session }: { session: Session }) {
   const tr = t(session.lang);
   return (
-    <form action={setTaxYear} className="row">
+    <form action={setTaxYear} data-svdt-preference="true" className="row">
       <label>
         <span className="hint">{tr.settings.taxYear}</span>
         <select name="taxYear" defaultValue={session.taxYear}>

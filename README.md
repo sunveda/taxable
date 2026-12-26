@@ -83,13 +83,19 @@ app locally to try file imports and corrections with synthetic examples. Keep th
 settings above limited to private testing. Enabling API mode requires separate access controls.
 
 Run `node apps/web/scripts/check-deployment.mjs http://localhost:3000 demo` against a running
-web server. The workflow tests the packaged server in demo mode before upload and then checks
-the deployed site in `public-demo` mode. This requires the demo backend and a read-only marker on each page.
-The public check parses the returned HTML and stops if it finds a file input, even when disabled
-or hidden. This catches upload forms left in a read-only build without sending a file.
-Run the checker from an installed workspace. It uses a development dependency to inspect
-the page without running client scripts. It cannot check controls added later by JavaScript. Each check requires HTTP 200, a rendered heading
-and a successful calculation on the overview, import and report pages. Before uploading, the workflow checks the web function’s environment variable names. It stops
+web server. All modes check the overview, import and report pages for HTTP 200, a rendered heading
+and a successful calculation. Run the checker from an installed workspace so it can load its HTML parser.
+
+The workflow runs `public-demo` against the packaged server before upload and again against the
+deployed site. It makes 28 GET requests, visiting 14 pages with Japanese/Japan and English/US
+sample preferences. These include every main navigation page and direct links to broker statements,
+opening balances, price quotes and report tools. Each page must render the requested language and
+jurisdiction with the read-only demo backend. The check rejects even hidden or disabled file inputs,
+POST overrides and forms other than explicit GET filters or marked preference forms. It never submits
+a form. This checks server-rendered HTML only. Client-side controls and server action authorization
+need separate tests.
+
+Before uploading, the workflow checks the web function’s environment variable names. It stops
 if any private API setting is present, even when empty, or if it cannot verify the configuration.
 The upload requires that same Lambda revision. If it changed, review the current settings before
 rerunning the workflow. A failed post-deployment check does not roll the function back. Upload and persistence require separate tests.

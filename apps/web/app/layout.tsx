@@ -22,6 +22,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang={session.lang}>
       <body
         data-svdt-backend={mode}
+        data-svdt-jurisdiction={session.jurisdiction}
         data-svdt-access={readOnly ? 'read-only' : 'writable'}
         data-svdt-calculation={calc ? 'ready' : 'failed'}
       >
@@ -47,7 +48,12 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               <span className="badge accent">
                 {tr.jurisdiction[session.jurisdiction]} · {tr.yearLabel(session.taxYear)}
               </span>
-              <form action={setLanguage} className="segmented" aria-label="Language">
+              <form
+                action={setLanguage}
+                data-svdt-preference="true"
+                className="segmented"
+                aria-label="Language"
+              >
                 <button name="lang" value="ja" aria-pressed={session.lang === 'ja'}>
                   日本語
                 </button>

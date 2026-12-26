@@ -18,7 +18,7 @@ export default async function Settings() {
         <h1>{tr.settings.title}</h1>
       </div>
       <section className="card">
-        <form action={saveSettings} className="stack">
+        <form action={saveSettings} data-svdt-preference="true" className="stack">
           <label>
             {tr.settings.jurisdiction}
             <select name="jurisdiction" defaultValue={session.jurisdiction}>
