@@ -1,13 +1,11 @@
-import {
-  dec,
-  localDate,
-  parseInstant,
-  type Decimal,
-  type ExternalDepositEvent,
-  type ExternalWithdrawalEvent,
-  type LedgerEvent,
-  type TransferEvent,
-} from '@svdt/domain';
+import { dec, type Decimal } from './decimal';
+import { localDate, parseInstant } from './time';
+import type {
+  ExternalDepositEvent,
+  ExternalWithdrawalEvent,
+  LedgerEvent,
+  TransferEvent,
+} from './ledger';
 
 export interface TransferMatch {
   withdrawalId: string;
@@ -134,15 +132,16 @@ export function explainTransferMatches(events: readonly LedgerEvent[], options: 
  */
 export function matchTransfers(
   events: readonly LedgerEvent[],
-  options: MatchOptions = {},
+  options: MatchOptions & { protectedLegs?: ReadonlySet<string> } = {},
 ): { events: LedgerEvent[]; matches: TransferMatch[] } {
-  return pairTransfers(events, options);
+  return pairTransfers(events, options, undefined, options.protectedLegs);
 }
 
 function pairTransfers(
   events: readonly LedgerEvent[],
   options: MatchOptions,
   checks?: Map<string, WindowCheck>,
+  protectedLegs?: ReadonlySet<string>,
 ) {
   const windowMs = (options.windowHours ?? 72) * 3_600_000;
   const skewMs = (options.clockSkewMinutes ?? 30) * 60_000;
@@ -153,6 +152,7 @@ function pairTransfers(
   const withdrawals: Timed<ExternalWithdrawalEvent>[] = [];
   const depositsByAsset = new Map<string, Timed<ExternalDepositEvent>[]>();
   for (const e of events) {
+    if (protectedLegs?.has(e.id)) continue;
     if (e.kind === 'external_withdrawal') {
       withdrawals.push({ e, ms: parseInstant(e.timestamp) });
     } else if (e.kind === 'external_deposit' && !e.costBasis && !e.acquiredAt) {

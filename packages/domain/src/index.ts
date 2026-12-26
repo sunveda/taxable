@@ -3,3 +3,4 @@ export * from './ledger';
 export * from './time';
 export * from './broker-statement';
 export * from './opening-balances';
+export * from './match-transfers';

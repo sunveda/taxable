@@ -43,7 +43,7 @@ import type {
 } from './types';
 import { Valuer } from './valuation';
 
-export const ENGINE_VERSION = '0.12.2';
+export const ENGINE_VERSION = '0.13.0';
 
 // Colons delimit opening lot IDs. Escape percent first to keep literal escape sequences distinct.
 const openingIdPart = (value: string) => value.replaceAll('%', '%25').replaceAll(':', '%3A');
@@ -85,7 +85,12 @@ export function calculate(input: CalculationInput): CalculationResult {
   };
 
   // --- Override layer (ADR-0009) ----------------------------------------------------------
-  const resolved = resolveOverrides(input.events, input.overrides ?? [], pack.reportingCurrency);
+  const resolved = resolveOverrides(
+    input.events,
+    input.overrides ?? [],
+    pack.reportingCurrency,
+    input.matchedSources,
+  );
   const choices = input.specificIdentifications ?? [];
   const pending = indexIdentifications(
     choices,
@@ -94,6 +99,7 @@ export function calculate(input: CalculationInput): CalculationResult {
   );
   const valuer = new Valuer(pack.reportingCurrency, input.prices ?? [], resolved.priceOverrides);
   const eventsById = new Map(resolved.events.map((e) => [e.id, e]));
+  for (const source of input.matchedSources ?? []) eventsById.set(source.id, source);
   for (const o of resolved.outcomes) {
     if (o.status === 'event_not_found') {
       addIssue(

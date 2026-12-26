@@ -76,8 +76,6 @@ import {
   savedWarningCsv,
   linkEarlierImportEntries,
   canLinkImportWarning,
-  matchTransfers,
-  isCurrentTransfer,
   reportTransferMatches,
   readSourceRows,
   AmbiguousFormatError,
@@ -88,6 +86,8 @@ import {
 import { getRulePack, UnsupportedTaxYearError } from '@svdt/rule-packs';
 import {
   calculate,
+  matchLedgerTransfers,
+  isCurrentLedgerTransfer,
   IdentificationError,
   previewDisposal,
   reconcileBrokerStatement,
@@ -165,6 +165,17 @@ const ok = <S extends z.ZodType>(schema: S, description: string) => ({
   description,
 });
 const security = [{ ApiKey: [] }];
+
+function calculationOverrides(rows: Awaited<ReturnType<typeof listOverrides>>): Override[] {
+  return rows.map((o) => ({
+    id: o.id,
+    eventId: o.eventId,
+    createdAt: o.createdAt,
+    author: o.author,
+    ...(o.note ? { note: o.note } : {}),
+    action: o.action as Override['action'],
+  }));
+}
 
 /**
  * The HTTP API (ADR-0011). Partner-style surface: a tenant API key acts on that tenant's
@@ -960,7 +971,7 @@ export function createApp(database: Database) {
         'Records a correction (ADR-0009). Overrides are append-only: to undo one, add a ' +
         '`revoke`. A suggested resolution from a calculation can be posted as-is. `eventId` ' +
         'is a stored event or a matched transfer (`transfer:<withdrawal>><deposit>`). ' +
-        'Send action.currency (USD or JPY) with monetary corrections. Omitting it retains legacy behavior in every report currency.',
+        'A transfer must be current for the supplied currency or for both reports if untagged. Send action.currency (USD or JPY) with monetary corrections. Omitting it retains legacy behavior in every report currency.',
       request: {
         params: UserIdParams,
         body: { content: { 'application/json': { schema: CreateOverrideBody } } },
@@ -982,7 +993,12 @@ export function createApp(database: Database) {
         // An undo can refer to a previously matched pair after the ledger changes.
         const exists =
           body.action.type !== 'revoke' && body.eventId.startsWith('transfer:')
-            ? isCurrentTransfer(await loadTransferCandidates(tx, tenantId, userId), body.eventId)
+            ? isCurrentLedgerTransfer(
+                await loadTransferCandidates(tx, tenantId, userId),
+                calculationOverrides(await listOverrides(tx, tenantId, userId)),
+                body.eventId,
+                body.action.currency,
+              )
             : await overrideTargetExists(tx, tenantId, userId, body.eventId);
         if (!exists) return 'no_event' as const;
         return addOverride(tx, {
@@ -1316,19 +1332,14 @@ export function createApp(database: Database) {
     const ledger = data.ledger
       .map((row) => row.event)
       .filter((event) => throughCutoff(event.timestamp));
-    const matched = matchTransfers(ledger);
-    const overrides: Override[] = data.overrides.map((o) => ({
-      id: o.id,
-      eventId: o.eventId,
-      createdAt: o.createdAt,
-      author: o.author,
-      ...(o.note ? { note: o.note } : {}),
-      action: o.action as Override['action'],
-    }));
+    const overrides = calculationOverrides(data.overrides);
+    const rulePack = getRulePack(body.jurisdiction);
+    const matched = matchLedgerTransfers(ledger, overrides, rulePack.reportingCurrency);
     const input: CalculationInput = {
-      rulePack: getRulePack(body.jurisdiction),
+      rulePack,
       taxYear: body.taxYear,
       events: matched.events,
+      matchedSources: matched.matchedSources,
       prices: data.prices.filter((quote) => throughCutoff(quote.timestamp)),
       openingPositions:
         data.openingBalance?.positions
