@@ -816,6 +816,7 @@ button.link {
 /* Allow for the language selector and navigation wrapping onto separate rows. */
 details.import-guide summary,
 #statement-review,
+#warning-changes,
 .opening-focus,
 tr[id^='broker-line-'],
 tr[id^='worksheet-line-'],
@@ -829,6 +830,7 @@ tr[id^='worksheet-line-'],
 @media (max-width: 760px) {
   details.import-guide summary,
   #statement-review,
+  #warning-changes,
   .opening-focus,
   tr[id^='broker-line-'],
   tr[id^='worksheet-line-'],
