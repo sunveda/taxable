@@ -16,6 +16,43 @@ export type OpeningBalance = OpeningDeclaration & OpeningMeta;
 export function openingCopy(lang: Lang) {
   const l = (en: string, ja: string) => (lang === 'ja' ? ja : en);
   return {
+    previewApply: l('Preview this declaration', '適用後の試算を見る'),
+    previewClear: l('Preview removing this declaration', '適用解除後の試算を見る'),
+    previewTitle: l('Opening balance preview', '期首残高の試算'),
+    unchanged: l(
+      'Your current selection is unchanged. This preview covers one year. Confirming changes the selection for all report years in this currency.',
+      '現在の選択は変更されていません。試算は1年分です。確定すると、この通貨のすべての年分に選択が適用されます。',
+    ),
+    previewStale: l(
+      'The calculation or selection changed. Reload the preview and check both columns again.',
+      '計算結果または選択が変わりました。試算を再読み込みして両方の列を確認してください。',
+    ),
+    previewError: l(
+      'Could not verify comparable reports. Check the declaration, reporting currency and connection, then reload.',
+      '比較できるレポートを確認できませんでした。申告内容、通貨、接続を確認し、再読み込みしてください。',
+    ),
+    current: l('Current', '適用中'),
+    proposed: l('Preview', '試算'),
+    change: l('Change', '差額'),
+    unrounded: l('Before rounding', '端数処理前の金額'),
+    roundingUS: l(
+      'Form 8949 totals add the gains on individually rounded lines. They can differ from the gain calculated before rounding.',
+      'Form 8949の合計は、各明細で端数処理した後の損益を合算するため、処理前の損益と異なる場合があります。',
+    ),
+    roundingJP: l(
+      'The report calculates miscellaneous income from revenue and expenses after dropping fractional yen from each.',
+      '雑所得は、収入金額と必要経費のそれぞれで円未満を切り捨ててから計算します。',
+    ),
+    figures: l('Reported amounts', '申告用の金額'),
+    warnings: l('Items in the Fix queue', '要確認項目'),
+    total: l('Total', '合計'),
+    noOpening: l('No declaration', '申告なし'),
+    inputDetails: l('Declarations and report IDs', '申告とレポートID'),
+    reportId: l('Report ID', 'レポートID'),
+    remaining: l(
+      'Review the remaining items before relying on the preview. These amounts can still change.',
+      '試算には未確認の項目があります。金額が変わる可能性があるため、内容をご確認ください。',
+    ),
     addFromWarning: l('Add an opening lot', '期首ロットを追加'),
     backToIssues: l('Back to Fix queue', '確認項目に戻る'),
     stale: l(

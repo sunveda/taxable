@@ -1,5 +1,6 @@
 'use server';
 import { normalizeOpeningBalances } from '@svdt/domain';
+import { previewOpeningChange, type OpeningChange } from '../../lib/opening-preview';
 import { openingDigest, openingLotContext } from '../../lib/opening-lot';
 import { maxImportBytes } from '../../lib/upload-limits';
 import { cookies } from 'next/headers';
@@ -71,9 +72,7 @@ export async function selectDeclaration(form: FormData): Promise<FormResult> {
   const id = form.get('id');
   const backend = getBackend();
   if (backend.mode === 'demo') return { error: tr.demo };
-  const jar = await cookies();
-  if (id === null) jar.delete(openingCookie(session.userId, currency));
-  else {
+  if (id !== null) {
     if (typeof id !== 'string' || !snapshotIdPattern.test(id)) return { error: tr.invalid };
     try {
       const declaration = await backend.getOpening(session.userId, id);
@@ -81,7 +80,36 @@ export async function selectDeclaration(form: FormData): Promise<FormResult> {
     } catch {
       return { error: tr.unavailable };
     }
-    jar.set(openingCookie(session.userId, currency), id, {
+  }
+  return updateOpening(session.userId, currency, id);
+}
+
+export async function confirmOpeningChange(
+  id: string,
+  mode: OpeningChange,
+  before: string,
+  after: string,
+): Promise<FormResult> {
+  const tr = openingCopy((await getSession()).lang);
+  try {
+    const review = await previewOpeningChange(id, mode);
+    if (!review || review.beforeId !== before || review.afterId !== after)
+      return { error: tr.previewStale };
+    return updateOpening(review.session.userId, review.currency, review.proposed);
+  } catch {
+    return { error: tr.previewError };
+  }
+}
+
+async function updateOpening(
+  userId: string,
+  currency: 'USD' | 'JPY',
+  id: string | null,
+): Promise<FormResult> {
+  const jar = await cookies();
+  if (id === null) jar.delete(openingCookie(userId, currency));
+  else {
+    jar.set(openingCookie(userId, currency), id, {
       path: '/',
       maxAge: 365 * 86400,
       httpOnly: true,

@@ -1057,3 +1057,66 @@ details.lot-balances summary {
   background: var(--accent-soft);
   border-block: 2px solid var(--accent);
 }
+
+.opening-preview {
+  max-width: 48rem;
+  overflow-wrap: anywhere;
+}
+.opening-metric {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  align-items: center;
+  gap: 0.5rem;
+  border-top: 1px solid var(--border);
+  padding-block: 0.85rem;
+}
+.opening-metric h3,
+.opening-metric dl,
+.opening-metric dd {
+  margin: 0;
+  font-size: 1rem;
+}
+.opening-metric dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  gap: 0.5rem;
+}
+.opening-metric dt {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.opening-metric dl div:nth-child(2) dd {
+  font-weight: 700;
+  color: var(--accent);
+}
+@media (max-width: 42rem) {
+  .opening-metric {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .opening-metric dl {
+    text-align: left;
+  }
+}
+
+.opening-metric .opening-wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+.opening-metric .opening-wide > div {
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+  text-align: right;
+}
+@media (max-width: 42rem) {
+  .opening-metric .opening-stack {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .opening-metric .opening-stack > div {
+    display: flex;
+    gap: 1rem;
+    justify-content: space-between;
+    text-align: right;
+  }
+}

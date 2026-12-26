@@ -67,6 +67,12 @@ The link uses the report ID and the warning’s rank in the full calculation. Th
 
 The new declaration retains every existing position and lot in its original lot order. The added lot goes last for its wallet and asset. The server checks the selected declaration against the calculation and verifies the saved ID against the normalized result. If the calculation changes, reopen the warning. Saving opens the page containing the highlighted lot. The prior selection stays in effect until you explicitly apply a declaration.
 
+### Preview a selection change
+
+Open a saved declaration in the workspace reporting currency. Choose **Preview this declaration** or, for the one in use, **Preview removing this declaration**. Compare the selected year’s reported amounts, signed changes and number of issues in each Fix queue category. A net count can hide changes to individual issues. Expand **Before rounding** to check exact figures under the [report rounding rules](tax-engine-spec.md#71-report-rounding). For example, three US disposal lines with proceeds of USD 100 split equally and costs of 10, 20 and 30 produce USD 40 before rounding. The individually rounded proceeds total USD 99.99, so the reported gain is USD 39.99.
+
+The preview shows both report IDs and the source declarations. It does not archive a calculation or change the selection. The server verifies each report and checks that the ledger, overrides, prices, settings and broker evidence agree. Confirmation repeats both calculations and requires both IDs to match the preview. If either changed, reload and review again. Confirmation changes the browser selection for every year in the same currency. Other years may have different results.
+
 ### Declaration API
 
 List declarations with `GET /v1/users/{userId}/opening-balances`. Each page contains up to 50 IDs, basis currencies and position counts in digest order. Pass the response’s `nextCursor` as the next request’s `cursor`.
