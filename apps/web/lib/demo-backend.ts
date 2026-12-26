@@ -191,6 +191,9 @@ export const demoBackend: Backend = {
   async compareSavedReports() {
     throw new ApiError(404, 'not_found', 'No such saved report');
   },
+  async downloadPreview() {
+    throw new ApiError(404, 'not_found', 'No such saved report');
+  },
   async downloadSavedComparison() {
     throw new ApiError(404, 'not_found', 'No such saved report');
   },

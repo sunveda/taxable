@@ -5,14 +5,12 @@ import {
   type SavedReportComparison,
 } from '../../../../../lib/api-types';
 import { getBackend } from '../../../../../lib/backend';
-import { selectedInputs } from '../../../../../lib/calculation-inputs';
-import { workspaceReportRequest } from '../../../../../lib/data';
 import { getSession } from '../../../../../lib/session';
 import { t } from '../../../../../lib/i18n';
 import { SubmitButton } from '../../../../submit-button';
 import { saveReport, saveReplayedReport } from '../../actions';
 import { copy } from '../../../identify/copy';
-import { sameYearChoices } from '../../../identify/prior';
+import { previewInputs, matchesPreview } from './review';
 import { ComparisonChanges } from '../../comparison-changes';
 
 export default async function PreviewReport({
@@ -44,27 +42,10 @@ export default async function PreviewReport({
     (offset === '0' || after)
   ) {
     try {
-      const choices = replay ? await sameYearChoices(backend, session, id) : null;
-      if (!replay || choices) {
-        const inputs = selectedInputs(
-          session,
-          {
-            ...workspaceReportRequest(session),
-            ...(choices ? { specificIdentifications: choices } : {}),
-          },
-          backend.mode,
-        );
+      const inputs = await previewInputs(backend, session, id, replay);
+      if (inputs) {
         const preview = await backend.previewReport(session.userId, id, inputs, offset, after);
-        const confirmed = preview.lotSelections;
-        if (
-          preview.before === id &&
-          snapshotIdPattern.test(preview.after) &&
-          (!after || preview.after === after) &&
-          (!choices ||
-            (confirmed?.unchanged === true &&
-              confirmed.before === choices.length &&
-              confirmed.after === choices.length))
-        )
+        if (matchesPreview(preview, id, after, inputs.specificIdentifications?.length))
           result = preview;
       }
     } catch (cause) {
@@ -72,6 +53,7 @@ export default async function PreviewReport({
       if (cause instanceof ApiError && cause.code === 'preview_scope') error = tr.previewScope;
     }
   }
+  const query = { after: result?.after ?? '', ...(replay && { lots: 'saved' }) };
   return (
     <>
       <h1>{tr.previewTitle}</h1>
@@ -111,12 +93,15 @@ export default async function PreviewReport({
               </p>
             )
           )}
+          <p>
+            <a href={pathname + '/download?' + new URLSearchParams(query)}>{tr.downloadPreview}</a>
+          </p>
           <ComparisonChanges
             savedAfter={false}
             result={result}
             lang={session.lang}
             pathname={pathname}
-            query={replay ? { after: result.after, lots: 'saved' } : { after: result.after }}
+            query={query}
             offset={offset}
           />
           {!backend.readOnly && result.after !== result.before && (
