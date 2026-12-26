@@ -10,7 +10,7 @@ import { getCalculation } from '../../lib/data';
 import { dateTime } from '../../lib/format';
 import { correctionReason, t } from '../../lib/i18n';
 import { CorrectionForm } from '../correction-form';
-import { validAssetKey } from './issue-assets';
+import { validGroupKey } from './issue-groups';
 import { FixQueue, type QueueParams } from './queue';
 import { canFilterFixes, indexTransferMatches, SourceLinks } from '../source-links';
 import { YearSwitcher } from '../year-switcher';
@@ -27,7 +27,9 @@ export default async function Fixes({ searchParams }: { searchParams: Promise<Qu
   const { eventId } = params;
   // An ambiguous source link must never silently open another transaction's forms.
   if (eventId !== undefined && !canFilterFixes(eventId)) notFound();
-  if (params.asset !== undefined && params.asset !== '' && !validAssetKey(params.asset)) notFound();
+  if (params.asset !== undefined && params.asset !== '' && !validGroupKey(params.asset)) notFound();
+  if (params.wallet !== undefined && params.wallet !== '' && !validGroupKey(params.wallet))
+    notFound();
   const { session, calc, error } = await getCalculation();
   const tr = t(session.lang);
   const backend = getBackend();
