@@ -207,6 +207,17 @@ In **Check CSV before upload**, expand **Kraken staking pairs** to inspect up to
 
 Download all pairs from the current file as `svdt-kraken-staking.csv`. Comparing a different earlier Kraken CSV adds its own list and `svdt-earlier-kraken-staking.csv` when it has pairs. Both files contain only `direction` (`stake` or `unstake`), `spot_line` and `staking_line`. Counts exclude pending twins and unmatched suffix rows. These diagnostics stay in the browser and do not change the saved receipt.
 
+**Unmatched Kraken transfers** lists skipped staking or earn funding rows without a spot match. Check the export date range and compare the indicated lines with the original statement. A row can be unmatched even if another export contains its counterpart. The preview checks each CSV independently and shows up to five examples per file. Identical files share a single report.
+
+Download all unmatched rows as `svdt-kraken-unmatched.csv` or `svdt-earlier-kraken-unmatched.csv`. The only columns are `direction` (inferred from the suffix row), `staking_line` (physical source line) and `reason`. Rejected rows and superseded pending copies do not participate. An unmatched row remains skipped. These diagnostics do not create or remove ledger events.
+
+| Reason | What to check |
+| --- | --- |
+| `no_spot` | The export lacks a spot movement of the same asset in the opposite direction. |
+| `time` | The spot withdrawal must come before or at the staking deposit, or the spot deposit at or after the unstaking withdrawal. The maximum gap is 14 days. |
+| `quantity` | No candidate in that window has a nonzero larger quantity and a difference of at most 2% of that larger quantity. |
+| `already_paired` | All compatible spot rows were already assigned. Suffix rows are processed in file order. The nearest eligible spot row wins, with file order breaking ties. |
+
 ### Crypto.com App Token Wallet CSV
 
 Choose **Token Wallet** when exporting from the Crypto.com App. Taxable reads UTC timestamps, signed wallet movements, explicit two-leg purchases, sales and swaps, Crypto Earn interest, staking rewards and credited referral or Supercharger bonuses. Transfers between the App and Exchange import as movements for matching against the other account. Internal Earn, lockup and purchase-order reservation rows are skipped. Cash Wallet, Visa card statements and Exchange trade files are separate formats. [Crypto.com export instructions](https://help.crypto.com/en/articles/3438579-how-do-i-export-my-transaction-history-app)

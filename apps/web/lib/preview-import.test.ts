@@ -1177,3 +1177,43 @@ it('shows Kraken staking pairs in each file with bounded examples and private li
     throw Error('missing comparison');
   expect(same.comparison.earlierStakingPairs).toBeUndefined();
 });
+
+it('offers separate, bounded unpaired Kraken reviews without exposing file contents', async () => {
+  const header = 'txid,refid,time,type,asset,amount,fee';
+  const current = [
+    header,
+    '',
+    ...Array.from(
+      { length: 6 },
+      (_, i) => `private-stake${i},ref${i},2025-01-01 00:00:01,deposit,DOT.S,1,0`,
+    ),
+  ].join('\n');
+  const earlier = [
+    header,
+    'private-earlier,R,2025-01-02 00:00:00,withdrawal,ETH.S,-2,0',
+    'private-spot,X,2025-01-03 00:00:00,deposit,ETH,3,0',
+  ].join('\n');
+  const result = await compare(current, file(earlier));
+  if (!result.ok || !result.comparison || !('identical' in result.comparison))
+    throw Error('missing comparison');
+  expect(result.stakingPairs).toBeUndefined();
+  expect(result.unmatchedStaking?.count).toBe(6);
+  expect(result.unmatchedStaking?.examples).toHaveLength(5);
+  expect(await result.unmatchedStaking?.file.text()).toBe(
+    'direction,staking_line,reason\r\n' +
+      [3, 4, 5, 6, 7, 8].map((n) => `stake,${n},no_spot\r\n`).join(''),
+  );
+  expect(await result.comparison.earlierUnmatchedStaking?.file.text()).toBe(
+    'direction,staking_line,reason\r\nunstake,2,quantity\r\n',
+  );
+  for (const lang of ['en', 'ja'] as const) {
+    const html = render(result, lang);
+    expect(html).toContain(lang === 'en' ? 'Line 3 · Stake' : '3行目 · ステーキング');
+    expect(html).toContain(lang === 'en' ? 'Line 2 · Unstake' : '2行目 · ステーキング解除');
+    expect(html).not.toMatch(/private-|DOT|ETH|Line 8 ·|8行目 ·/);
+  }
+  const same = await compare(current, file(current));
+  if (!same.ok || !same.comparison || !('identical' in same.comparison))
+    throw Error('missing comparison');
+  expect(same.comparison.earlierUnmatchedStaking).toBeUndefined();
+});

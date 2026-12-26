@@ -28,11 +28,16 @@ export interface ImportContext {
   accountId: AccountId;
   /** Opt in to canonical source line diagnostics for local previews only. */
   trackGeneratedIds?: boolean;
-  /** Include source positions for inferred Kraken staking moves in local previews. */
+  /** Include paired and unmatched Kraken staking rows in local previews. */
   trackStakingPairs?: boolean;
 }
 
 export interface ImportResult {
+  unmatchedStaking?: {
+    direction: 'stake' | 'unstake';
+    stakingLine: number;
+    reason: 'no_spot' | 'time' | 'quantity' | 'already_paired';
+  }[];
   stakingPairs?: { direction: 'stake' | 'unstake'; spotLine: number; stakingLine: number }[];
   /** Accepted canonical rows without an ID, once per source row even for withdrawal fees. */
   generatedIdRows?: { line: number; firstLine?: number }[];

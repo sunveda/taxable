@@ -814,6 +814,7 @@ button.link {
 }
 
 /* Allow for the language selector and navigation wrapping onto separate rows. */
+details.import-guide summary,
 #statement-review,
 tr[id^='broker-line-'],
 tr[id^='worksheet-line-'],
@@ -825,6 +826,7 @@ tr[id^='worksheet-line-'],
 }
 
 @media (max-width: 760px) {
+  details.import-guide summary,
   #statement-review,
   tr[id^='broker-line-'],
   tr[id^='worksheet-line-'],
@@ -869,6 +871,10 @@ details.import-guide summary {
 .staking-pairs li {
   text-wrap: balance;
   word-break: keep-all;
+}
+
+.staking-pairs li + li {
+  margin-top: 0.55rem;
 }
 
 .import-guide dt {

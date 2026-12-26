@@ -673,6 +673,9 @@ async function compareExports(
       new Blob([lines.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' });
     return {
       identical,
+      earlierUnmatchedStaking: identical
+        ? undefined
+        : unmatchedStakingReport(earlier.unmatchedStaking),
       earlierStakingPairs: identical ? undefined : stakingReport(earlier.stakingPairs),
       ...(!identical &&
         history !== undefined && {
@@ -722,6 +725,20 @@ async function compareExports(
   }
 }
 
+function unmatchedStakingReport(items: ImportResult['unmatchedStaking']) {
+  if (!items?.length) return undefined;
+  const rows = items.map(({ direction, stakingLine, reason }) =>
+    [direction, stakingLine, reason].join(','),
+  );
+  return {
+    count: items.length,
+    examples: items.slice(0, 5),
+    file: new Blob(['direction,staking_line,reason\r\n', rows.join('\r\n'), '\r\n'], {
+      type: 'text/csv;charset=utf-8',
+    }),
+  };
+}
+
 function stakingReport(pairs: ImportResult['stakingPairs']) {
   if (!pairs?.length) return undefined;
   const rows = pairs.map(({ direction, spotLine, stakingLine }) =>
@@ -754,6 +771,7 @@ export type CsvPreview =
     }
   | ({
       ok: true;
+      unmatchedStaking?: ReturnType<typeof unmatchedStakingReport>;
       stakingPairs?: ReturnType<typeof stakingReport>;
       fileMatches?: FileMatches | null;
       comparison?: Awaited<ReturnType<typeof compareExports>>;
@@ -805,6 +823,7 @@ export async function previewImport({
       encoding,
       stats: parsed.stats,
       events: parsed.events.length,
+      unmatchedStaking: unmatchedStakingReport(parsed.unmatchedStaking),
       stakingPairs: stakingReport(parsed.stakingPairs),
       ...summarizeImportIssues(parsed),
     };
