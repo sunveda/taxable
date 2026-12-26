@@ -101,6 +101,7 @@ it('explains the effect of a standard comparison and offers a separate schedule 
   expect(html).toContain('excludes the saved lot selections');
   expect(html).toContain('/preview?lots=saved');
   expect(html).toContain('1 → 0');
+  expect(html).toContain(`href="/report/saved/${id}/preview/download?after=${after}"`);
 });
 it('checks the source and retains the pinned ID and replay mode across comparison pages', async () => {
   const html = await page();
@@ -109,7 +110,11 @@ it('checks the source and retains the pinned ID and replay mode across compariso
   expect(html).toContain('name="source"');
   expect(html).toContain('after=' + after + '&amp;lots=saved&amp;offset=50');
   expect(html).not.toContain('private-reference');
-  expect(await page({ lots: 'saved', after, offset: '50' })).toContain('lots=saved&amp;offset=0');
+  const second = await page({ lots: 'saved', after, offset: '50' });
+  expect(second).toContain('lots=saved&amp;offset=0');
+  expect(second).toContain(
+    `href="/report/saved/${id}/preview/download?after=${after}&amp;lots=saved"`,
+  );
   expect(preview).toHaveBeenLastCalledWith(
     'owner',
     id,
@@ -121,6 +126,7 @@ it('checks the source and retains the pinned ID and replay mode across compariso
   const stale = await page({ lots: 'saved', after, offset: '50' });
   expect(stale).toContain('/preview?lots=saved');
   expect(stale).not.toContain('secret');
+  expect(stale).not.toContain('/preview/download');
   expect(stale).not.toContain('Save this report');
 });
 it('blocks old or changed comparisons even when counts match and hides the save action', async () => {
@@ -135,6 +141,7 @@ it('blocks old or changed comparisons even when counts match and hides the save 
     const html = await page({ lots: 'saved', after });
     expect(html).toContain('role="alert"');
     expect(html).not.toContain('Save this report');
+    expect(html).not.toContain('/preview/download');
   }
 });
 it('refuses invalid query, mismatched scope and read-only use without a fallback calculation', async () => {
