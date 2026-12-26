@@ -27,7 +27,7 @@ export {
   reportTransferMatches,
   type MatchOptions,
   type TransferMatch,
-} from './match-transfers';
+} from '@svdt/domain';
 export {
   CsvInputError,
   findHeaderIndex,

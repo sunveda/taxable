@@ -413,3 +413,56 @@ it('keeps a provisional sale out of the shared read-only demo ledger', async () 
     vi.unstubAllEnvs();
   }
 });
+
+it('keeps a corrected deposit separate across reports, previews and transfer price checks', async () => {
+  const user = 'demo-basis-before-transfer';
+  const upload = (account: string, line: string) =>
+    demoBackend.importCsv(user, {
+      account,
+      filename: 'wallet.csv',
+      content: new TextEncoder().encode(
+        'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,id\n' + line,
+      ),
+    });
+  await upload('safe', '2025-02-01T11:00:00Z,deposit,,,TEST,1,d');
+  const basis = await demoBackend.addOverride(user, {
+    eventId: 'canonical:safe:d',
+    action: {
+      type: 'set_cost_basis',
+      costBasis: '180',
+      currency: 'USD',
+      acquiredAt: '2022-01-01T00:00:00Z',
+    },
+  });
+  await upload('desk', '2025-02-01T10:00:00Z,withdrawal,TEST,1,,,w');
+  const report = () => demoBackend.calculate(user, { jurisdiction: 'us', taxYear: 2025 });
+  const pair = 'transfer:canonical:desk:w>canonical:safe:d';
+  const price = {
+    type: 'set_unit_price',
+    asset: 'TEST',
+    unitPrice: '120',
+    currency: 'USD',
+  } as const;
+  expect((await report()).transferMatches.some((m) => m.transferId === pair)).toBe(false);
+  await expect(
+    demoBackend.addOverride(user, { eventId: pair, action: price }),
+  ).rejects.toMatchObject({ status: 422, code: 'unknown_event' });
+  const sale = await demoBackend.previewSale(user, {
+    jurisdiction: 'us',
+    currency: 'USD',
+    accountId: 'safe',
+    asset: 'TEST',
+    quantity: '1',
+    proceeds: '260',
+    asOf: '2025-02-01T11:00:00Z',
+  });
+  expect(sale).toMatchObject({ costBasis: '180', gain: '80', holdingPeriodGains: { long: '80' } });
+  expect(await demoBackend.listOverrides(user)).toEqual([basis]);
+  await demoBackend.addOverride(user, {
+    eventId: basis.eventId,
+    action: { type: 'revoke', overrideId: basis.id },
+  });
+  const after = await report();
+  expect(after.transferMatches.some((m) => m.transferId === pair)).toBe(true);
+  expect(after.overrides.map((o) => o.status)).toEqual(['revoked', 'applied']);
+});

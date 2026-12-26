@@ -190,13 +190,15 @@ flowchart LR
     bf["bitFlyer<br/>(unverified)"]:::partial
   end
   values["values.ts / assets.ts<br/>amounts · timestamps · tickers · row ids"]:::built
-  match["match-transfers.ts<br/>matchTransfers"]:::built
+  decisions["tax-engine/ledger-transfers.ts<br/>resolve source decisions per currency"]:::built
+  match["domain/match-transfers.ts<br/>matchTransfers"]:::built
   out[/"LedgerEvent[] + warnings + stats"/]
 
   bytes --> decode --> csv --> detect --> formats
   formats --> values
   formats --> out
-  out -- "all of a user's files" --> match
+  out -- "ledger and corrections" --> decisions --> match
+  out -- "local two-file preview" --> match
 
   classDef built fill:#d8f5dd,stroke:#2e7d32,color:#1b3d1f
   classDef partial fill:#fff4d6,stroke:#b7791f,color:#4a3510

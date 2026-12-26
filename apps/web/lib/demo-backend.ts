@@ -14,8 +14,6 @@ import {
   readSourceRows,
   decodeText,
   linkEarlierImportEntries,
-  matchTransfers,
-  isCurrentTransfer,
   reportTransferMatches,
   CsvInputError,
   AmbiguousFormatError,
@@ -29,6 +27,8 @@ import {
 } from '@svdt/tax-engine/report-provenance';
 import {
   calculate,
+  matchLedgerTransfers,
+  isCurrentLedgerTransfer,
   IdentificationError,
   previewDisposal,
   reconcileBrokerStatement,
@@ -197,14 +197,15 @@ export const demoBackend: Backend = {
     const ledger = sortedEvents(s)
       .filter((row) => Date.parse(row.event.timestamp) <= cutoff)
       .map((row) => row.event);
-    const matched = matchTransfers(ledger);
+    const overrides = calculationOverrides(s);
+    const matched = matchLedgerTransfers(ledger, overrides, pack.reportingCurrency);
     return previewDisposal(
       {
         rulePack: pack,
         taxYear: localDate(proposal.asOf, timeZone).year,
         timeZone,
         events: matched.events,
-        overrides: calculationOverrides(s),
+        overrides,
         ...(proposal.specificIdentifications && {
           specificIdentifications: proposal.specificIdentifications,
         }),
@@ -537,9 +538,11 @@ export const demoBackend: Backend = {
     const s = store(userId);
     const exists =
       action.type !== 'revoke' && eventId.startsWith('transfer:')
-        ? isCurrentTransfer(
+        ? isCurrentLedgerTransfer(
             Array.from(s.events.values(), (row) => row.event),
+            calculationOverrides(s),
             eventId,
+            action.currency,
           )
         : targetExists(s, eventId);
     if (!exists) {
@@ -562,11 +565,13 @@ export const demoBackend: Backend = {
       throw new ApiError(403, 'demo_archive', 'Connect the API to archive a report.');
     const s = store(userId);
     const ledger = sortedEvents(s).map((r) => r.event);
-    const matched = matchTransfers(ledger);
     const overrides = calculationOverrides(s);
+    const rulePack = getRulePack(req.jurisdiction);
+    const matched = matchLedgerTransfers(ledger, overrides, rulePack.reportingCurrency);
     try {
       const result = calculate({
-        rulePack: getRulePack(req.jurisdiction),
+        rulePack,
+        matchedSources: matched.matchedSources,
         taxYear: req.taxYear,
         events: matched.events,
         overrides,

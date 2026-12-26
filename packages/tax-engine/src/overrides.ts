@@ -39,8 +39,10 @@ export function resolveOverrides(
   events: readonly LedgerEvent[],
   overrides: readonly Override[],
   reportingCurrency: CurrencyCode,
+  matchedSources: readonly LedgerEvent[] = [],
 ): ResolvedOverrides {
   const byId = new Map<EventId, LedgerEvent>(events.map((e) => [e.id, e]));
+  const matched = new Map(matchedSources.map((e) => [e.id, e]));
   // Stable sort: overrides with the same timestamp keep their input order, which callers
   // set to insertion order (timestamps can tie; ids carry no order).
   const ordered = [...overrides].sort(
@@ -61,7 +63,7 @@ export function resolveOverrides(
   const revoked = new Set<string>();
   const known = new Map(ordered.map((o) => [o.id, o]));
   for (const o of ordered) {
-    const event = byId.get(o.eventId);
+    const event = byId.get(o.eventId) ?? matched.get(o.eventId);
     if (!event) {
       set(o, 'event_not_found');
       continue;
@@ -109,6 +111,14 @@ export function resolveOverrides(
   const patched = new Map<EventId, LedgerEvent>();
   const withdrawals = new Map<EventId, WithdrawalTreatment>();
   for (const o of winners.values()) {
+    // A matched leg remains a valid target for history and own-wallet confirmation.
+    // Its price is not a price for the derived transfer fee. Keep the existing
+    // matched_transfer_source explanation for that unapplied correction.
+    if (matched.has(o.eventId)) {
+      if (o.action.type !== 'classify_withdrawal' || o.action.as !== 'own_wallet')
+        set(o, 'event_not_found');
+      continue;
+    }
     const event = patched.get(o.eventId) ?? byId.get(o.eventId)!;
     const action = o.action;
     switch (action.type) {

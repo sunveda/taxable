@@ -3089,6 +3089,86 @@ describe('saved calculation history', () => {
     expect((await source('canonical:other:prior')).status).toBe(404);
   });
 
+  it('retains a spend across a later wallet import and only restores matching after undo', async () => {
+    const user = await newUser();
+    const root = '/v1/users/' + user;
+    const w = 'canonical:desk:w';
+    const pair = 'transfer:' + w + '>canonical:safe:d';
+    await importCsv(
+      user,
+      [
+        'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,id',
+        '2025-01-01T00:00:00Z,trade,USD,100,BTC,1,b',
+        '2025-03-01T10:00:00Z,withdrawal,BTC,1,,,w',
+      ].join('\n'),
+      'desk',
+    );
+    const correct = (eventId: string, action: unknown) =>
+      call('POST', root + '/overrides', { json: { eventId, action } });
+    const spent = OverrideSchema.parse(
+      await (
+        await correct(w, {
+          type: 'classify_withdrawal',
+          as: 'spent',
+          proceeds: '180',
+          currency: 'USD',
+        })
+      ).json(),
+    );
+    const report = async (jurisdiction = 'us') =>
+      CalculationSchema.parse(
+        await (
+          await call('POST', root + '/calculations', { json: { jurisdiction, taxYear: 2025 } })
+        ).json(),
+      );
+    const before = await report();
+    expect(before.disposals).toContainEqual(expect.objectContaining({ kind: 'spend', gain: '80' }));
+    await importCsv(
+      user,
+      'timestamp,type,received_asset,received_quantity,id\n2025-03-01T11:00:00Z,deposit,BTC,0.99,d',
+      'safe',
+    );
+    const after = await report();
+    expect(after.transferMatches).toEqual([]);
+    expect(after.disposals).toEqual(before.disposals);
+    expect(after.overrides).toMatchObject([{ overrideId: spent.id, status: 'applied' }]);
+    expect(after.correctionHistory).toEqual(before.correctionHistory);
+    expect(after.correctionHistory).toMatchObject([
+      { id: spent.id, eventId: w, action: spent.action },
+    ]);
+    const savedId = after.provenance.reportId;
+    const archived = await call('POST', root + '/calculations', {
+      json: { jurisdiction: 'us', taxYear: 2025, archiveReportId: savedId },
+    });
+    expect(archived.status).toBe(200);
+    const price = { type: 'set_unit_price', asset: 'BTC', unitPrice: '300' };
+    expect((await correct(pair, { ...price, currency: 'USD' })).status).toBe(422);
+    expect((await correct(pair, price)).status).toBe(422);
+    const other = await report('jp');
+    expect(other.transferMatches).toMatchObject([{ transferId: pair }]);
+    expect(other.overrides).toMatchObject([
+      { status: 'not_applicable', reason: 'currency_mismatch' },
+    ]);
+    expect((await correct(pair, { ...price, currency: 'JPY' })).status).toBe(201);
+    expect((await correct(w, { type: 'revoke', overrideId: spent.id })).status).toBe(201);
+    const restored = await report();
+    expect(restored.transferMatches).toMatchObject([{ transferId: pair }]);
+    expect(restored.overrides.map((o) => o.status)).toEqual([
+      'revoked',
+      'not_applicable',
+      'applied',
+    ]);
+    expect(restored.issues.some((i) => i.kind === 'orphaned_override')).toBe(false);
+    const saved = await call('GET', root + '/calculations/' + savedId);
+    expect(saved.status).toBe(200);
+    const recovered = await saved.json();
+    expect(verifyReport(recovered, savedId).payload).toMatchObject({
+      transferMatches: [],
+      disposals: before.disposals,
+    });
+    expect((await correct(pair, price)).status).toBe(201);
+  });
+
   it('dates corrections on matched sources by their own local transaction dates', async () => {
     const user = await newUser();
     const root = '/v1/users/' + user;

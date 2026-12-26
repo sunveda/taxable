@@ -23,6 +23,8 @@ export interface SpecificIdentification {
 }
 
 export interface CalculationInput {
+  /** Original legs of automatic transfers, for correction history only. Never book them twice. */
+  matchedSources?: readonly LedgerEvent[];
   specificIdentifications?: readonly SpecificIdentification[];
   rulePack: RulePack;
   taxYear: number;
