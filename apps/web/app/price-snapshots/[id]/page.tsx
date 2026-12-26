@@ -17,9 +17,10 @@ export default async function PricesDetail({
   if (!snapshotIdPattern.test(id)) notFound();
   const session = await getSession();
   const tr = priceCopy(session.lang);
+  const backend = getBackend();
   let snapshot: PriceSnapshot;
   try {
-    snapshot = await getBackend().getPrices(session.userId, id);
+    snapshot = await backend.getPrices(session.userId, id);
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) notFound();
     return <p role="alert">{tr.unavailable}</p>;
@@ -43,6 +44,17 @@ export default async function PricesDetail({
           {tr.download}
         </a>
       </p>
+      {backend.mode === 'api' && !backend.readOnly && (
+        <p>
+          <Link
+            className="button secondary receipt-download"
+            prefetch={false}
+            href={'/price-snapshots/' + id + '/preview?mode=' + (active ? 'clear' : 'apply')}
+          >
+            {active ? tr.previewClear : tr.previewApply}
+          </Link>
+        </p>
+      )}
       <section className="card table-wrap">
         <table>
           <thead>

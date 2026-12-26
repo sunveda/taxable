@@ -55,6 +55,14 @@ Retrieve the normalized quotes with `GET /v1/users/{userId}/price-snapshots/{sna
 
 One request accepts 1–10,000 rows and up to 4 MiB. Use an explicit time-zone offset, millisecond precision or coarser, a non-negative decimal string for the price, a three-letter uppercase quote currency, a canonical asset ID and a source label. Equivalent offsets, decimal formatting, row order and repeated identical quotes produce the same ID. Conflicting prices for one source, asset, currency and instant return HTTP 422. The first save returns HTTP 201 and a repeat returns HTTP 200. Snapshots are scoped to the partner and user.
 
+### Preview a price change
+
+In the connected web app, open a saved price snapshot. Choose **Preview these prices** or **Preview removing these prices**. The comparison uses your current year, jurisdiction, method, time zone and opening balances. Check the reported amounts, the changes before rounding and the exact warnings that appear or disappear. Expand **Price snapshots and report IDs** to check each source.
+
+For example, 12 fictional staking rewards of 2 DOT each at USD 10.0001 per DOT give USD 240.0024 of income before rounding. Changing the quotes to USD 12.25 gives USD 294. The reported increase is USD 54. A quote only affects calculations that use it under the engine’s currency and freshness rules.
+
+**The preview covers one year in one jurisdiction. Confirming changes the price selection for all years in both Japan and the US** for this user in this browser. Previewing never archives a report or changes your selection. Confirmation recalculates both reports and requires the same two report IDs. If either changes, open a fresh preview. The existing direct selection and clear controls remain available independently, including when a missing snapshot prevents a calculation.
+
 ## Declare lots from before imported history
 
 In the connected web app, open **Report → Opening balances**. Enter one row per lot or import a declaration JSON file. Saving opens the normalized lots for inspection. You can also download the declaration there. Choose **Use for reports in USD** or **Use for reports in JPY** to apply that version. This browser keeps one selection for each currency across report years. The US broker comparison and account-wide review use the USD selection even when the main report is set to Japan. Clear a selection on the opening balances page to return to calculations using imported history alone.

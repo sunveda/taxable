@@ -1,6 +1,6 @@
 'use server';
 import { normalizeOpeningBalances } from '@svdt/domain';
-import { previewOpeningChange, type OpeningChange } from '../../lib/opening-preview';
+import { previewSnapshot, type SnapshotChange } from '../../lib/snapshot-preview';
 import { openingDigest, openingLotContext } from '../../lib/opening-lot';
 import { maxImportBytes } from '../../lib/upload-limits';
 import { cookies } from 'next/headers';
@@ -86,13 +86,13 @@ export async function selectDeclaration(form: FormData): Promise<FormResult> {
 
 export async function confirmOpeningChange(
   id: string,
-  mode: OpeningChange,
+  mode: SnapshotChange,
   before: string,
   after: string,
 ): Promise<FormResult> {
   const tr = openingCopy((await getSession()).lang);
   try {
-    const review = await previewOpeningChange(id, mode);
+    const review = await previewSnapshot('opening', id, mode);
     if (!review || review.beforeId !== before || review.afterId !== after)
       return { error: tr.previewStale };
     return updateOpening(review.session.userId, review.currency, review.proposed);

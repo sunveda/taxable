@@ -1,9 +1,9 @@
 import Link from 'next/link';
 import type { Calculation, Issue } from '../../lib/api-types';
 import { t, type Lang } from '../../lib/i18n';
-import { openingCopy } from '../../lib/opening-balances';
+import { previewCopy } from '../../lib/preview-copy';
 import { openingDigest } from '../../lib/opening-lot';
-import type { OpeningChange } from '../../lib/opening-preview';
+import type { SnapshotChange } from '../../lib/snapshot-preview';
 import { IssueList } from '../issues';
 
 const pageSize = 10;
@@ -49,7 +49,7 @@ export function WarningChanges({
   changes,
   before,
   after,
-  id,
+  pathname,
   mode,
   lang,
   expanded,
@@ -57,17 +57,17 @@ export function WarningChanges({
   changes: ReturnType<typeof warningPage>;
   before: Calculation;
   after: Calculation;
-  id: string;
-  mode: OpeningChange;
+  pathname: string;
+  mode: SnapshotChange;
   lang: Lang;
   expanded: boolean;
 }) {
-  const tr = openingCopy(lang);
+  const tr = previewCopy(lang);
   const labels = t(lang).fixes;
   const { pages, page, current, proposed } = changes;
   if (!pages) return before.issues.length ? <p className="small muted">{tr.sameWarnings}</p> : null;
   const href = (issuePage: number) => ({
-    pathname: '/opening-balances/' + id + '/preview',
+    pathname,
     query: { mode, issuePage, from: before.provenance!.reportId, to: after.provenance!.reportId },
     hash: 'warning-changes',
   });
