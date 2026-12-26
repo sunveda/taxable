@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { CalculationInputLinks } from '../../calculation-input-links';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -22,6 +21,7 @@ import {
   reviewLines,
   ReviewControls,
   ReviewPager,
+  ReviewCell,
   type ReviewQuery,
 } from './statement-review';
 
@@ -343,25 +343,6 @@ export default async function StatementPage({
 }
 
 // Keep one set of values and focusable controls across both layouts.
-function ReviewCell({
-  label,
-  children,
-  span,
-}: {
-  label: string;
-  children: ReactNode;
-  span?: number;
-}) {
-  return (
-    <td role="cell" colSpan={span}>
-      <span className="broker-field" aria-hidden="true">
-        {label}
-      </span>
-      <div>{children}</div>
-    </td>
-  );
-}
-
 function Worksheet({
   worksheet,
   lang,

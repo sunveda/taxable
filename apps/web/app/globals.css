@@ -740,6 +740,19 @@ button.link {
   gap: 8px 20px;
 }
 
+.broker-differences {
+  table-layout: fixed;
+  overflow-wrap: anywhere;
+}
+.broker-differences dl,
+.broker-differences dd {
+  margin: 0;
+}
+.broker-differences dt {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
 .broker-field {
   display: none;
 }

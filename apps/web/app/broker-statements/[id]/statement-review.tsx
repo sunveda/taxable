@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import type { Reconciliation, Statement } from '../../../lib/broker-statements';
 import { brokerCopy } from '../copy';
@@ -85,29 +86,64 @@ export function reviewLines(
           (!worksheet || index?.drafts.get(key)?.status === worksheet)
         );
       });
-  const requested =
-    typeof query.page === 'string' && /^[1-9]\d*$/.test(query.page) ? Number(query.page) : 1;
-  const pages = Math.ceil(matches.length / pageSize);
-  const page = Math.min(Math.max(1, pages), Number.isSafeInteger(requested) ? requested : 1);
-  const start = (page - 1) * pageSize;
-  const rows = matches.slice(start, start + pageSize);
+  const pagination = pageRows(matches, query.page);
+  const { rows } = pagination;
   const entries = hasWorksheet ? rows.map((row) => index.drafts.get(row.sourceLine)!) : [];
   const filters = {
     ...(status && { status }),
     ...(worksheet && { worksheet }),
     ...(line && { line }),
   };
-  return { filters, invalid, rows, entries, page, pages, start, count: matches.length };
+  return { filters, invalid, entries, ...pagination };
 }
 
-type PagingProps = {
+export function pageRows<T>(matches: T[], requestedPage: string | string[] | undefined) {
+  const requested =
+    typeof requestedPage === 'string' && /^[1-9]\d*$/.test(requestedPage)
+      ? Number(requestedPage)
+      : 1;
+  const pages = Math.ceil(matches.length / pageSize);
+  const page = Math.min(Math.max(1, pages), Number.isSafeInteger(requested) ? requested : 1);
+  const start = (page - 1) * pageSize;
+  const rows = matches.slice(start, start + pageSize);
+  return { rows, page, pages, start, count: matches.length };
+}
+
+export function ReviewCell({
+  label,
+  children,
+  span,
+}: {
+  label: string;
+  children: ReactNode;
+  span?: number;
+}) {
+  return (
+    <td role="cell" colSpan={span}>
+      <span className="broker-field" aria-hidden="true">
+        {label}
+      </span>
+      <div>{children}</div>
+    </td>
+  );
+}
+
+type PagingProps<T = ReturnType<typeof reviewLines>> = {
   lang: Lang;
   pathname: string;
-  review: ReturnType<typeof reviewLines>;
+  review: T;
   total: number;
 };
 
-export function ReviewPager({ lang, pathname, review, total }: PagingProps) {
+export function ReviewPager({
+  lang,
+  pathname,
+  review,
+  total,
+  differences,
+}: PagingProps<ReturnType<typeof pageRows> & { filters: Record<string, string> }> & {
+  differences?: boolean;
+}) {
   const tr = brokerCopy(lang);
   const { filters, page, pages, start, count, rows } = review;
   const href = (target: number) => ({
@@ -117,7 +153,14 @@ export function ReviewPager({ lang, pathname, review, total }: PagingProps) {
   });
   return (
     <div className="row broker-pager">
-      <span>{tr.rowRange(start + 1, start + rows.length, count, total)}</span>
+      <span>
+        {(differences ? tr.differenceRange : tr.rowRange)(
+          start + 1,
+          start + rows.length,
+          count,
+          total,
+        )}
+      </span>
       {page > 1 && (
         <Link href={href(page - 1)} prefetch={false}>
           {tr.previousRows}
