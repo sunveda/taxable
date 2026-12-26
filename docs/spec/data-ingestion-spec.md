@@ -143,6 +143,14 @@ The Transactions page can filter normalized events by the exact source account a
 - A new correction targeting a derived transfer must name the pair selected in the current ledger. If a later import changes the match, submitting the old pair returns HTTP 422 (`unknown_event`) and leaves correction history intact. The web form explains the failed save and links to the current Fix queue. An undo can still refer to the old pair while its source rows exist.
 - Unmatched rows stay external and appear in the engine's fix queue.
 
+#### Preview two exports locally
+
+On the writable Import page, choose two distinct accounts and one CSV per account (up to 4 MiB each). The browser worker uses the selected or detected importer for each file and the same transfer matcher as the ledger. Only external withdrawals and deposits participate. Existing ledger records, saved corrections and explicit transfers do not participate, so the final matches can differ.
+
+The preview rejects identical text after normalizing line endings and trailing whitespace, mismatched account IDs, conflicting repeats and transaction IDs shared between files. Within a file it counts identical ID repeats once. Check skipped rows and warnings with the single-file preview before importing.
+
+The screen shows up to five examples per category. The optional CSV lists all possible pairs, unmatched withdrawals, unmatched deposits and excluded deposits. It contains only file letters, first source line numbers (blank if unavailable), status and flags for a shortfall or earlier deposit. Neither file is submitted. Editing a field cancels the check and clears the previous result. Closing the panel clears both files.
+
 ## 4. On-chain decoding
 
 - Use an indexer provider abstraction (e.g. a commercial indexer for EVM and Solana) behind an interface. This avoids lock-in and lets providers be swapped per chain.
