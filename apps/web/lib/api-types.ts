@@ -283,6 +283,39 @@ export interface SavedFigure {
     } | null;
   }[];
 }
+export interface SavedFormTotal {
+  kind: 'form8949_total';
+  reportId: string;
+  path: string;
+  part: 'I' | 'II';
+  value: string;
+  unit: string;
+  lineSum: string;
+  matchesRecordedLines: boolean;
+  offset: number;
+  totalLines: number;
+  nextOffset: number | null;
+  lines: { path: string; disposalId: string; description: string; value: string }[];
+}
+
+export type SavedJapaneseTotal = Omit<SavedFormTotal, 'kind' | 'part' | 'lines'> & {
+  kind: 'jp_record_total';
+  collection: 'income' | 'expenses' | 'disposals';
+  lines: { path: string; recordId: string; description: string; value: string }[];
+};
+export type SavedUsOrdinaryIncome = Omit<SavedJapaneseTotal, 'kind' | 'collection'> & {
+  kind: 'us_ordinary_income';
+  collection: 'income';
+  reportedOrdinaryIncome: string | null;
+};
+export type SavedUsTermTotal = Omit<SavedJapaneseTotal, 'kind' | 'collection'> & {
+  kind: 'us_term_total';
+  collection: 'disposals';
+  bucket: 'shortTerm' | 'longTerm';
+};
+export type SavedTotal =
+  SavedFormTotal | SavedJapaneseTotal | SavedUsOrdinaryIncome | SavedUsTermTotal;
+
 export interface ArchivedSourceRows {
   importerId?: string;
   eventId: string;

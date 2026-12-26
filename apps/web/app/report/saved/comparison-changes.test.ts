@@ -75,3 +75,49 @@ it('distinguishes unchanged outcomes from reports without a summary', () => {
   expect(render()).not.toContain('Correction outcomes');
   expect(render()).toContain('original');
 });
+
+it.each([true, false])(
+  'links each subtotal only on the archived sides (both saved: %s)',
+  (savedAfter) => {
+    const paths = [
+      '/summary/longTerm/sellingCosts',
+      '/summary/form8949Totals/partI/gain',
+      '/summary/income/staking',
+      '/summary/expenses',
+      '/summary/disposals/proceeds',
+      '/summary/reportedOrdinaryIncome',
+      '/summary/unknown',
+    ];
+    const html = renderToStaticMarkup(
+      createElement(ComparisonChanges, {
+        result: {
+          ...result,
+          changes: paths.map((path) => ({
+            path,
+            change: 'modified' as const,
+            before: '111',
+            after: '112',
+          })),
+          totalChanges: paths.length,
+        },
+        pathname: '/report/saved/compare',
+        query: {},
+        offset: '0',
+        savedAfter,
+        lang: 'en',
+      }),
+    );
+    for (const id of [result.before, result.after]) {
+      for (const path of paths) {
+        const pointer =
+          path === '/summary/reportedOrdinaryIncome'
+            ? encodeURIComponent('/summary/ordinaryIncome') + '#reported-ordinary-income'
+            : encodeURIComponent(path);
+        const href = '/report/saved/' + id + '/figures?path=' + pointer;
+        expect(html.includes(href)).toBe(
+          (id === result.before || savedAfter) && path !== '/summary/unknown',
+        );
+      }
+    }
+  },
+);

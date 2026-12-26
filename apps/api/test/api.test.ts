@@ -22,7 +22,17 @@ import { readFile } from 'node:fs/promises';
 import { digest, verifyReport } from '../src/report-provenance';
 import { compareReports } from '../src/report-comparison';
 import { checkFigureEvidence } from '../src/report-figure-evidence';
-import { FigureExplanation } from '../src/report-explanation';
+import { FigureExplanation, explainSavedFigure } from '../src/report-explanation';
+import {
+  explainJapaneseDisposalTotal,
+  explainJapaneseTotal,
+  JapaneseTotalExplanation,
+  explainUsOrdinaryIncome,
+  UsOrdinaryIncomeExplanation,
+  UsTermTotalExplanation,
+  explainUsTermTotal,
+} from '../src/record-total-explanation';
+import { FormTotalExplanation } from '../src/form-total-explanation';
 import {
   createApiKey,
   createDatabase,
@@ -4103,6 +4113,124 @@ describe('saved calculation history', () => {
     });
   });
 
+  it('traces a Form 8949 part total through every contributing rounded line', async () => {
+    const owner = await newUser();
+    const header = 'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,id';
+    await importCsv(
+      owner,
+      [
+        header,
+        '2023-01-02T12:00:00Z,trade,USD,51,BTC,51,buy',
+        ...Array.from(
+          { length: 51 },
+          (_, i) => '2025-03-03T12:00:00Z,trade,BTC,1,USD,1.014,sale' + i,
+        ),
+      ].join('\n'),
+      'long',
+    );
+    await importCsv(
+      owner,
+      [
+        header,
+        '2025-01-02T12:00:00Z,trade,USD,1,ETH,1,buy',
+        '2025-02-01T12:00:00Z,trade,ETH,1,USD,0.7,sale',
+      ].join('\n'),
+      'short',
+    );
+    const base = '/v1/users/' + owner + '/calculations';
+    const settings = { jurisdiction: 'us', taxYear: 2025 };
+    const report = await (await call('POST', base, { json: settings })).json();
+    const { reportId } = verifyReport(report).provenance;
+    expect(
+      (await call('POST', base, { json: { ...settings, archiveReportId: reportId } })).status,
+    ).toBe(200);
+    const at = (path: string, offset?: string) =>
+      base +
+      '/' +
+      reportId +
+      '/explain?' +
+      new URLSearchParams({ path, ...(offset && { offset }) });
+    const path = '/summary/form8949Totals/partII/gain';
+    const first = FormTotalExplanation.parse(await (await call('GET', at(path))).json());
+    expect(first).toMatchObject({
+      path,
+      part: 'II',
+      unit: 'USD',
+      value: '0.51',
+      lineSum: '0.51',
+      matchesRecordedLines: true,
+      totalLines: 51,
+      nextOffset: 50,
+    });
+    expect(first.lines.length).toBe(50);
+    const last = FormTotalExplanation.parse(await (await call('GET', at(path, '50'))).json());
+    expect(last).toMatchObject({
+      value: '0.51',
+      lineSum: '0.51',
+      offset: 50,
+      nextOffset: null,
+      lines: [{ value: '0.01' }],
+    });
+    const all = [...first.lines, ...last.lines];
+    expect(new Set(all.map((x) => x.path)).size).toBe(51);
+    for (const line of [all[0]!, all[50]!]) {
+      const source = FigureExplanation.parse(await (await call('GET', at(line.path))).json());
+      expect(source).toMatchObject({
+        value: line.value,
+        disposal: { id: line.disposalId, gain: '0.014' },
+      });
+    }
+    expect(
+      await (await call('GET', at('/summary/form8949Totals/partI/gain'))).json(),
+    ).toMatchObject({ part: 'I', totalLines: 1, value: '-0.3', lineSum: '-0.3' });
+    expect((await call('GET', at(path, '-1'))).status).toBe(400);
+    expect((await call('GET', at('/disposals/0/gain', '1'))).status).toBe(400);
+    expect((await call('GET', at(path), { key: keyB })).status).toBe(404);
+    expect((await call('GET', at('/summary/form8949Totals/partIII/gain'))).status).toBe(400);
+  });
+
+  it('shows a saved total mismatch and distinguishes an empty part from missing evidence', async () => {
+    const original = JSON.parse(
+      await readFile(
+        new URL('./fixtures/us-2025-calculation-v0.4.0.json', import.meta.url),
+        'utf8',
+      ),
+    );
+    const { provenance, ...payload } = original;
+    const path = '/summary/form8949Totals/partI/gain';
+    expect(explainSavedFigure(original, provenance.reportId, 'user', path, null)).toMatchObject({
+      matchesRecordedLines: true,
+    });
+    expect(
+      explainSavedFigure(
+        original,
+        provenance.reportId,
+        'user',
+        path.replace('partI', 'partII'),
+        null,
+      ),
+    ).toMatchObject({ value: '0', lineSum: '0', totalLines: 0, lines: [], nextOffset: null });
+    // A valid archived envelope can preserve an internally inconsistent historical result.
+    payload.summary.form8949Totals.partI.gain = '400.00';
+    function reseal() {
+      const manifest = {
+        format: provenance.format,
+        inputs: provenance.inputs,
+        outputHash: digest(payload),
+      };
+      return { ...payload, provenance: { ...manifest, reportId: digest(manifest) } };
+    }
+    let archived = reseal();
+    expect(
+      explainSavedFigure(archived, archived.provenance.reportId, 'user', path, null),
+    ).toMatchObject({ value: '400.00', lineSum: '397.5', matchesRecordedLines: false });
+    delete payload.summary.form8949;
+    archived = reseal();
+    expect(() =>
+      explainSavedFigure(archived, archived.provenance.reportId, 'user', path, null),
+    ).toThrow();
+  });
+
   it('keeps the first archived import after a correction, retry and user purge', async () => {
     const owner = await newUser();
     const csv = [
@@ -4175,6 +4303,357 @@ describe('saved calculation history', () => {
     expect((await call('GET', url)).status).toBe(404);
   });
 
+  it('uses only taxable archived receipts, keeping their original indices across pages', () => {
+    const payload = {
+      reportingCurrency: 'JPY',
+      summary: { model: 'jp_miscellaneous_income', incomeTotal: '13.00', expenses: '0' },
+      income: Array.from({ length: 52 }, (_, index) => ({
+        id: String(index),
+        asset: 'BTC',
+        value: '0.25',
+        taxable: index !== 1,
+      })),
+      expenses: [],
+    };
+    const at = (offset: number) =>
+      explainJapaneseTotal(payload, 'report', '/summary/incomeTotal', 'income', offset);
+    expect(at(0)).toMatchObject({
+      value: '13.00',
+      lineSum: '12.75',
+      matchesRecordedLines: false,
+      totalLines: 51,
+      nextOffset: 50,
+    });
+    expect(at(0)?.lines[1]?.path).toBe('/income/2/value');
+    expect(at(50)).toMatchObject({
+      nextOffset: null,
+      lines: [{ recordId: '51', path: '/income/51/value' }],
+    });
+    expect(
+      explainJapaneseTotal(payload, 'report', '/summary/expenses', 'expenses', 0),
+    ).toMatchObject({ lines: [], matchesRecordedLines: true, value: '0' });
+    expect(() =>
+      explainJapaneseTotal(
+        { ...payload, income: undefined },
+        'report',
+        '/summary/incomeTotal',
+        'income',
+        0,
+      ),
+    ).toThrow();
+    expect(
+      explainJapaneseTotal(
+        { ...payload, summary: { model: 'us_capital_gains' } },
+        'report',
+        '/summary/expenses',
+        'expenses',
+        0,
+      ),
+    ).toBeNull();
+  });
+
+  it('traces each Japanese disposal subtotal across pages of saved rows, including a loss', async () => {
+    const owner = await newUser();
+    const sales = Array.from({ length: 51 }, (_, i) => {
+      const second = String(i).padStart(2, '0');
+      return (
+        '2025-03-01T12:00:' +
+        second +
+        'Z,trade,BTC,1,JPY,' +
+        (i === 50 ? '95.25,JPY,0.75' : '100.5,JPY,0.5') +
+        ',s' +
+        second
+      );
+    });
+    const csv = [
+      'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,fee_asset,fee_quantity,id',
+      '2025-01-01T00:00:00Z,trade,JPY,5100,BTC,51,,,buy',
+      ...sales,
+    ].join('\n');
+    expect((await importCsv(owner, csv)).status).toBe(201);
+    const base = '/v1/users/' + owner + '/calculations';
+    const settings = { jurisdiction: 'jp', taxYear: 2025 };
+    const result = await (await call('POST', base, { json: settings })).json();
+    const { reportId } = verifyReport(result).provenance;
+    expect(
+      (await call('POST', base, { json: { ...settings, archiveReportId: reportId } })).status,
+    ).toBe(200);
+    const url = base + '/' + reportId + '/explain?path=';
+    for (const [field, value, lastValue] of [
+      ['gain', '-5.5', '-5.5'],
+      ['proceeds', '5120.25', '95.25'],
+      ['sellingCosts', '25.75', '0.75'],
+      ['costBasis', '5100', '100'],
+    ]) {
+      const path = '/summary/disposals/' + field;
+      const read = async (offset: number) => {
+        const response = await call('GET', url + path + '&offset=' + offset);
+        expect(response.status).toBe(200);
+        return JapaneseTotalExplanation.parse(await response.json());
+      };
+      const first = await read(0);
+      expect(first).toMatchObject({
+        kind: 'jp_record_total',
+        collection: 'disposals',
+        unit: 'JPY',
+        value,
+        lineSum: value,
+        matchesRecordedLines: true,
+        totalLines: 51,
+        nextOffset: 50,
+      });
+      expect(first.lines).toHaveLength(50);
+      const last = await read(50);
+      expect(last).toMatchObject({
+        lineSum: value,
+        nextOffset: null,
+        lines: [{ path: '/disposals/50/' + field, value: lastValue }],
+      });
+      expect(await (await call('GET', url + last.lines[0]!.path)).json()).toMatchObject({
+        value: lastValue,
+        unit: 'JPY',
+      });
+    }
+    expect((await call('GET', url + '/summary/shortTerm/gain')).status).toBe(404);
+    expect((await call('GET', url + '/summary/disposals/quantity')).status).toBe(400);
+    expect((await call('GET', url + '/summary/disposals/gain', { key: keyB })).status).toBe(404);
+  });
+
+  it('traces unrounded US holding-period totals across original disposal indices', async () => {
+    const owner = await newUser();
+    const csv = [
+      'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,fee_asset,fee_quantity,id',
+      '2023-01-01T00:00:00Z,trade,USD,1,ETH,1,,,lt-buy',
+      '2025-01-01T00:00:00Z,trade,USD,51,BTC,51,,,st-buy',
+      '2025-03-01T12:00:25.500Z,trade,ETH,1,USD,0.875,USD,0.005,lt-sale',
+      ...Array.from({ length: 51 }, (_, index) => {
+        const sec = String(index).padStart(2, '0');
+        return '2025-03-01T12:00:' + sec + 'Z,trade,BTC,1,USD,1.005,USD,0.004,s' + sec;
+      }),
+    ].join('\n');
+    expect((await importCsv(owner, csv)).status).toBe(201);
+    const base = '/v1/users/' + owner + '/calculations';
+    const settings = { jurisdiction: 'us', taxYear: 2025 };
+    const result = await (await call('POST', base, { json: settings })).json();
+    const { reportId } = verifyReport(result).provenance;
+    expect(
+      (await call('POST', base, { json: { ...settings, archiveReportId: reportId } })).status,
+    ).toBe(200);
+    const url = base + '/' + reportId + '/explain?path=';
+    for (const [field, shortValue, longValue] of [
+      ['proceeds', '51.255', '0.875'],
+      ['sellingCosts', '0.204', '0.005'],
+      ['costBasis', '51', '1'],
+      ['gain', '0.051', '-0.13'],
+    ]) {
+      const longPath = '/summary/longTerm/' + field;
+      const long = UsTermTotalExplanation.parse(await (await call('GET', url + longPath)).json());
+      expect(long).toMatchObject({
+        path: longPath,
+        bucket: 'longTerm',
+        value: longValue,
+        lineSum: longValue,
+        totalLines: 1,
+        matchesRecordedLines: true,
+        nextOffset: null,
+      });
+      const longRow = await (await call('GET', url + long.lines[0]!.path)).json();
+      expect(longRow).toMatchObject({ value: longValue, disposal: { asset: 'ETH', term: 'long' } });
+      const shortPath = '/summary/shortTerm/' + field;
+      const first = UsTermTotalExplanation.parse(await (await call('GET', url + shortPath)).json());
+      expect(first).toMatchObject({
+        bucket: 'shortTerm',
+        value: shortValue,
+        lineSum: shortValue,
+        totalLines: 51,
+        nextOffset: 50,
+      });
+      expect(first.lines).toHaveLength(50);
+      expect(first.lines.map((line) => line.path)).not.toContain(long.lines[0]!.path);
+      const last = UsTermTotalExplanation.parse(
+        await (await call('GET', url + shortPath + '&offset=50')).json(),
+      );
+      expect(last).toMatchObject({
+        lineSum: shortValue,
+        nextOffset: null,
+        lines: [{ path: '/disposals/51/' + field }],
+      });
+    }
+    const form = await (await call('GET', url + '/summary/form8949Totals/partI/gain')).json();
+    expect(FormTotalExplanation.parse(form).value).toBe('0');
+    expect((await call('GET', url + '/summary/shortTerm/quantity')).status).toBe(400);
+    expect((await call('GET', url + '/summary/shortTerm/gain', { key: keyB })).status).toBe(404);
+  });
+
+  it('preserves recorded zero, missing subtotals and the stored non-long grouping', () => {
+    const row = {
+      id: 'missing-basis',
+      asset: 'ETH',
+      term: null,
+      gain: '1',
+      proceeds: '1',
+      sellingCosts: '0',
+      costBasis: '0',
+    };
+    const explain = (bucket: 'longTerm' | 'shortTerm', gain?: string) =>
+      explainUsTermTotal(
+        {
+          reportingCurrency: 'USD',
+          summary: { model: 'us_capital_gains', [bucket]: { gain } },
+          disposals: [row],
+        },
+        'archive',
+        '/summary/' + bucket + '/gain',
+        bucket,
+        'gain',
+        0,
+      );
+    expect(explain('longTerm')).toBeNull();
+    expect(explain('longTerm', '0')).toMatchObject({
+      value: '0',
+      lineSum: '0',
+      totalLines: 0,
+      matchesRecordedLines: true,
+    });
+    expect(explain('shortTerm', '2')).toMatchObject({
+      value: '2',
+      lineSum: '1',
+      totalLines: 1,
+      matchesRecordedLines: false,
+    });
+  });
+
+  it('distinguishes an absent Japanese disposal total from stored zero and an inconsistent total', () => {
+    const at = (disposals: Record<string, string> | undefined) =>
+      explainJapaneseDisposalTotal(
+        {
+          reportingCurrency: 'JPY',
+          summary: { model: 'jp_miscellaneous_income', disposals },
+          disposals: [],
+        },
+        'report',
+        '/summary/disposals/gain',
+        'gain',
+        0,
+      );
+    expect(at(undefined)).toBeNull();
+    expect(at({ gain: '0' })).toMatchObject({
+      value: '0',
+      lineSum: '0',
+      totalLines: 0,
+      lines: [],
+      matchesRecordedLines: true,
+    });
+    expect(at({ gain: '-0.01' })).toMatchObject({
+      value: '-0.01',
+      lineSum: '0',
+      matchesRecordedLines: false,
+    });
+  });
+
+  it('traces US ordinary income before rounding to taxable receipts from the archived ledger', async () => {
+    const owner = await newUser();
+    const header =
+      'timestamp,type,received_asset,received_quantity,id,value,value_currency,income_type';
+    await importCsv(
+      owner,
+      [
+        header,
+        '2025-02-01T12:00:00Z,income,ETH,1,reward,7.014,USD,staking',
+        '2025-03-01T12:00:00Z,income,ETH,1,interest,2.014,USD,interest',
+      ].join('\n'),
+    );
+    const base = '/v1/users/' + owner + '/calculations';
+    const settings = { jurisdiction: 'us', taxYear: 2025 };
+    const result = await (await call('POST', base, { json: settings })).json();
+    const { reportId } = verifyReport(result).provenance;
+    expect(
+      (await call('POST', base, { json: { ...settings, archiveReportId: reportId } })).status,
+    ).toBe(200);
+    const url = base + '/' + reportId + '/explain?path=';
+    const response = await call('GET', url + '/summary/ordinaryIncome');
+    expect(response.status).toBe(200);
+    const total = UsOrdinaryIncomeExplanation.parse(await response.json());
+    expect(total).toMatchObject({
+      value: '9.028',
+      lineSum: '9.028',
+      matchesRecordedLines: true,
+      reportedOrdinaryIncome: '9.03',
+      totalLines: 2,
+    });
+    expect(await (await call('GET', url + total.lines[1]!.path)).json()).toMatchObject({
+      value: '2.014',
+    });
+    expect((await call('GET', url + '/summary/ordinaryIncome', { key: keyB })).status).toBe(404);
+    expect((await call('GET', url + '/summary/incomeTotal')).status).toBe(404);
+    expect((await call('GET', url + '/summary/disposals/gain')).status).toBe(404);
+  });
+
+  it('preserves original indices across non-taxable receipts and missing older rounding metadata', () => {
+    const payload = {
+      reportingCurrency: 'USD',
+      summary: { model: 'us_capital_gains', ordinaryIncome: '101.000' },
+      income: Array.from({ length: 52 }, (_, i) => ({
+        id: String(i),
+        asset: 'BTC',
+        value: '2',
+        taxable: i !== 1,
+      })),
+    };
+    const at = (offset: number) =>
+      explainUsOrdinaryIncome(payload, 'id', '/summary/ordinaryIncome', offset);
+    expect(at(0)).toMatchObject({
+      value: '101.000',
+      lineSum: '102',
+      totalLines: 51,
+      matchesRecordedLines: false,
+      reportedOrdinaryIncome: null,
+      nextOffset: 50,
+    });
+    expect(at(50)?.lines).toMatchObject([{ path: '/income/51/value', recordId: '51' }]);
+    expect(
+      explainUsOrdinaryIncome(
+        { ...payload, summary: { model: 'jp_miscellaneous_income' } },
+        'id',
+        '/summary/ordinaryIncome',
+        0,
+      ),
+    ).toBeNull();
+  });
+
+  it('retains category subtotals and the record positions of their taxable contributors', () => {
+    const income = [
+      { id: 'other', asset: 'ETH', incomeType: 'mining', taxable: true, value: '8' },
+      { id: 'untaxed', asset: 'ETH', incomeType: 'staking', taxable: false, value: '3' },
+      { id: 'reward', asset: 'ETH', incomeType: 'staking', taxable: true, value: '2.25' },
+    ];
+    const payload = {
+      reportingCurrency: 'JPY',
+      summary: {
+        model: 'jp_miscellaneous_income',
+        income: { staking: '2.250', mining: '8', other: '0' },
+      },
+      income,
+    };
+    const at = (category: string) =>
+      explainJapaneseTotal(payload, 'report', '/summary/income/' + category, 'income', 0);
+    expect(at('staking')).toMatchObject({
+      value: '2.250',
+      lineSum: '2.25',
+      matchesRecordedLines: true,
+      totalLines: 1,
+      lines: [{ recordId: 'reward', path: '/income/2/value' }],
+    });
+    expect(at('airdrop')).toBeNull();
+    expect(at('other')).toMatchObject({ value: '0', totalLines: 0 });
+    payload.summary.income.staking = '2.35';
+    expect(at('staking')).toMatchObject({
+      value: '2.35',
+      lineSum: '2.25',
+      matchesRecordedLines: false,
+    });
+  });
+
   it('explains Japanese average basis, taxable income, and deductible expense rows', async () => {
     const user = await newUser();
     const imported = await importCsv(
@@ -4203,6 +4682,25 @@ describe('saved calculation history', () => {
       expect(result.status).toBe(200);
       return FigureExplanation.parse(await result.json());
     };
+    for (const [field, row, amount] of [
+      ['incomeTotal', '/income/0/value', '250'],
+      ['income/staking', '/income/0/value', '250'],
+      ['expenses', '/expenses/0/value', '10'],
+    ]) {
+      const url = base + '/' + reportId + '/explain?path=/summary/' + field;
+      const response = await call('GET', url);
+      expect(response.status).toBe(200);
+      const total = JapaneseTotalExplanation.parse(await response.json());
+      expect(total).toMatchObject({
+        value: amount,
+        unit: 'JPY',
+        lineSum: amount,
+        matchesRecordedLines: true,
+        lines: [{ path: row, value: amount }],
+      });
+      expect(await explain(total.lines[0]!.path)).toMatchObject({ value: amount });
+      expect((await call('GET', url, { key: keyB })).status).toBe(404);
+    }
     expect(await explain('/disposals/0/costBasis')).toMatchObject({
       value: '500',
       unit: 'JPY',

@@ -17,7 +17,7 @@ export function AverageBasisEvidence({
   const unitsAndCost = (units: string, cost: string) =>
     `${qty(units)} ${asset(d.asset)} · ${qty(cost)} ${currency}`;
   return (
-    <dl className="breakdown">
+    <dl className="breakdown saved-amounts">
       {average.method === 'MOVING_AVERAGE' ? (
         <>
           <dt>{tr.poolBeforeSale}</dt>
