@@ -39,7 +39,7 @@ function record(input: unknown): Record<string, unknown> {
   if (typeof input !== 'object' || !input || Array.isArray(input)) fail('transaction');
   return input as Record<string, unknown>;
 }
-function address(input: unknown): string | undefined {
+export function bitcoinAddress(input: unknown): string | undefined {
   if (typeof input !== 'string') return;
   if (/^[13][1-9A-HJ-NP-Za-km-z]{25,34}$/.test(input)) return input;
   if (
@@ -88,7 +88,7 @@ function index(value: unknown) {
 function output(value: unknown) {
   const item = record(value);
   const amount = sats(item['value']);
-  const owner = address(item['scriptpubkey_address']);
+  const owner = bitcoinAddress(item['scriptpubkey_address']);
   if (!owner && amount !== 0n) fail('output');
   return { owner, amount };
 }
@@ -182,7 +182,7 @@ export function bitcoinHistory(
 ): BitcoinHistory | BitcoinError {
   const owned = new Set<string>();
   for (const token of addresses.trim().split(/\s+/)) {
-    const owner = address(token);
+    const owner = bitcoinAddress(token);
     if (!owner || owned.size >= 256) return { error: 'addresses' };
     owned.add(owner);
   }

@@ -207,7 +207,7 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 | bitbank exchange (取引所 約定履歴) | JP | 14-column CSV, JPY spot executions | 🟡 implemented, unverified |
 | SBI VC Trade, bitTrade | JP | CSV (several may offer 業界標準フォーマット) | ⏳ |
 | Exchange API sync (Coinbase, Kraken, bitFlyer) | US/JP | Read-only API keys (ADR-0014) | ⏳ |
-| BTC mainnet wallet | all | Saved Esplora confirmed pages to canonical CSV | 🟡 experimental, unverified |
+| BTC mainnet wallet | all | Saved Esplora pages or opt-in Blockstream lookup to canonical CSV | 🟡 experimental, unverified |
 | BTC, EVM (Ethereum, Base, Arbitrum, Optimism, Polygon), Solana | all | Address import via indexer | ⏳ |
 
 For canonical and exchange CSVs, a populated field beyond the final heading prevents that row from entering the ledger. The receipt identifies the source line. Quote a quantity such as `"1,234"` to keep it in one field. Empty trailing fields are accepted. For a Kraken trade, an invalid leg or fee-credit row with the same reference withholds the whole trade. Independent deposits and withdrawals are checked individually.
@@ -240,9 +240,17 @@ Download all unmatched rows as `svdt-kraken-unmatched.csv` or `svdt-earlier-krak
 | `quantity` | No candidate in that window has a nonzero larger quantity and a difference of at most 2% of that larger quantity. |
 | `already_paired` | All compatible spot rows were already assigned. Suffix rows are processed in file order. The nearest eligible spot row wins, with file order breaking ties. |
 
+### Bitcoin address lookup
+
+On the writable import page, open **Preview Bitcoin history**. The default is **Saved JSON files**. To request confirmed history for one mainnet wallet, choose **Blockstream**, supply up to 20 public receive and change addresses, review the disclosure, consent and request the lookup. Blockstream can link the addresses and IP. Never enter secrets or extended keys. The browser validates every address and checksum before any lookup. Editing the list, switching modes or starting a request consumes the consent. Cancel stops further requests but cannot retract previous requests.
+
+The browser adapter uses [Esplora](https://github.com/Blockstream/esplora/blob/master/API.md) over HTTPS with credentials, redirects, caching and referrers disabled. It checks each address’s confirmed transaction count before and after fetching its pages and follows the last transaction ID cursor. Repetition within one address, unexpected counts, unrelated transactions, a failing request or exceeding 100 pages or 4 MiB stops the lookup. Requests are sequential with a half-second minimum between starts and a 15-second timeout per request. Rate limits require a later retry. These checks cannot guarantee a consistent chain snapshot, detect missing addresses or independently verify blockchain data.
+
+Save the ZIP of original transaction pages privately before leaving. It contains addresses and financial history. The pages stay in browser memory until cleared. The existing local preview and CSV workflow below still applies. No account is connected, no scheduled sync is enabled and no data is written to the ledger by this lookup. Verification uses simulated responses.
+
 ### Saved Bitcoin history
 
-**Preview Bitcoin history** converts saved [Esplora confirmed transaction pages](https://github.com/Blockstream/esplora/blob/master/API.md) locally. Supply one wallet’s public mainnet receive and change addresses and all of its UTF-8 JSON arrays from `/address/:address/txs/chain[/:last_seen_txid]`. Each page contains up to 25 transactions. Select up to 100 files totaling 4 MiB. The converter makes no address queries. Live sync, extended keys, checksum verification, chain verification and history completeness checks remain open. Only synthetic fixtures have been tested.
+**Preview Bitcoin history** converts saved [Esplora confirmed transaction pages](https://github.com/Blockstream/esplora/blob/master/API.md) locally. Supply one wallet’s public mainnet receive and change addresses and all of its UTF-8 JSON arrays from `/address/:address/txs/chain[/:last_seen_txid]`. Each page contains up to 25 transactions. Select up to 100 files totaling 4 MiB. Saved-file mode makes no address queries and does not check address checksums. Scheduled sync, extended keys, chain verification and history completeness checks remain open. Only synthetic fixtures have been tested.
 
 The preview counts overlapping transactions once. It adds incoming outputs to the wallet, excludes owned change from payments and assigns network fees only to wallet-funded transfers. A transfer between owned addresses exports just the fee, or no row when free. Mixed funding, multiple external payments, conflicting records, unsupported transactions or invalid amounts block the entire download. Review every recipient before confirming. An omitted change address can turn an internal transfer into a withdrawal, and an omitted sending address can make it look like a deposit. Block timestamps may coincide and do not provide within-block ordering.
 
