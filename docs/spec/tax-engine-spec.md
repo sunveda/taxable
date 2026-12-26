@@ -200,6 +200,10 @@ The web Fix queue keeps the engine ranking when filtering by issue type, asset I
 
 A transaction detail links to its issues in the selected calculation year and its correction history across years. When the current calculation matches a withdrawal and deposit, either source opens the same review for both sources and their derived transfer. One issue counts once even if it cites several of these IDs. No association is inferred from amounts, accounts, timestamps or ID prefixes. A missing calculation allows only exact-ID history. An unavailable history remains distinct from an empty history. The ordinary queue filters and pagination stay inside the selection. Clearing them preserves the transaction, while **Show all issues and corrections** returns to the full queue.
 
+**Correcting a false match.** From a matched pair on the current report, choose **Review this match**. In a writable Fix queue, either source lets you record a spend on the withdrawal or the original basis of the deposit, even when there is no open issue. Use only a known correction. Entering zero explicitly records zero. Leaving proceeds blank classifies the withdrawal as spent in both currencies. The other movement remains eligible for a different match. The page follows the corrected transaction after saving. Undoing a correction makes that movement eligible again unless another decision protects it.
+
+The forms require in-year match evidence, report provenance and the same engine version on the API and web app. Before saving, the web action recalculates and checks the report ID, currency, pair and exact source role. This check and the append are separate requests. Archived reports stay unchanged. No manual unpair flag or inferred cost is added.
+
 ### 8.1 Overrides (ADR-0009)
 
 `CalculationInput.overrides` is the override layer: `{ id, eventId, createdAt, author, note?, action }`, append-only. Amounts are in the report currency.

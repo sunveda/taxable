@@ -1,3 +1,4 @@
+import { MatchedCorrections } from './matched-corrections';
 import { TransferLeg, TransferFee } from '../transfer-evidence';
 import { getRulePack, resolveTimeZone } from '@svdt/rule-packs';
 import Link from 'next/link';
@@ -89,6 +90,9 @@ export default async function Fixes({ searchParams }: { searchParams: Promise<Qu
             </dl>
           ) : (
             <SourceLinks id={eventId} />
+          )}
+          {pair && calc && !backend.readOnly && (
+            <MatchedCorrections report={calc} pair={pair} lang={session.lang} />
           )}
           <p className="small muted">
             {calc ? tr.fixes.scopeHint(session.taxYear) : tr.fixes.sourceOnly}

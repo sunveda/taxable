@@ -579,6 +579,18 @@ const ja = {
     impact: '影響額',
     sourceOnly: '振替の照合情報を取得できないため、この取引の修正履歴のみを表示します。',
     sourceScope: 'この取引の確認項目と修正履歴',
+    reviewPair: 'この組み合わせを確認',
+    reviewMatches: '現在の振替を確認',
+    separateMovements: '出金と入金は別々の取引ですか？',
+    separateHint: (currency: string) =>
+      `分かる内容だけを入力してください。どちらかを保存すると、${currency}の計算ではこの組み合わせが解除されます。もう一方の取引は別の取引と組み合わされる場合があります。修正履歴から取り消せます。`,
+    separateSpend: '出金分を売却・支払いに使った',
+    spendScope: (currency: string) =>
+      `金額を入力すると、${currency}の計算にのみ反映されます。空欄の場合はUSD・JPY両方の計算で売却・支払いとして扱い、時価があれば使用します。0は金額の指定として扱います。`,
+    separateDeposit: '入金分の取得価額が分かっている',
+    saveBasis: '入金の取得価額を保存',
+    matchChanged: '計算結果または振替の組み合わせが変わりました。修正は保存されていません。',
+    matchUnavailable: '振替を確認できなかったため、保存していません。もう一度お試しください。',
     transferScope: 'この振替の確認項目と修正履歴',
     scopeHint: (year: number) =>
       `確認項目は${year}年分の計算結果です。修正履歴には関連する取引のすべての修正が含まれます。`,
@@ -1509,6 +1521,18 @@ const en: Dict = {
     sourceOnly:
       'Transfer matches are unavailable. Only corrections for this transaction are shown.',
     sourceScope: 'Issues and corrections for this transaction',
+    reviewPair: 'Review this match',
+    reviewMatches: 'Review current matches',
+    separateMovements: 'Were these separate transactions?',
+    separateHint: (currency: string) =>
+      `Record only what you know. Either correction separates this pair in the ${currency} report. The other transaction may match a different entry. You can undo the correction in its history.`,
+    separateSpend: 'I sold or spent the withdrawal',
+    spendScope: (currency: string) =>
+      `Enter proceeds to correct only the ${currency} report. Leaving the amount blank records a spend in both USD and JPY reports using market prices where available. Zero is an explicit amount.`,
+    separateDeposit: 'I know the cost basis of this deposit',
+    saveBasis: 'Save deposit basis',
+    matchChanged: 'The report or match has changed. No correction was saved.',
+    matchUnavailable: 'Could not check this match. Nothing was saved. Try again.',
     transferScope: 'Issues and corrections for this matched transfer',
     scopeHint: (year: number) =>
       `Issues use the ${year} calculation. Corrections include the full history of the linked transactions.`,

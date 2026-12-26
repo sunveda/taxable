@@ -1,4 +1,4 @@
-import { formatLocalDate, localDate } from '@svdt/domain';
+import { BasisFields, SpendFields } from './movement-fields';
 import Link from 'next/link';
 import type { Calculation, Issue } from '../lib/api-types';
 import { openingTarget, openingCopy } from '../lib/opening-balances';
@@ -225,16 +225,6 @@ function IssueItem({
   );
 }
 
-function receiptDay(timestamp: string | undefined, zone: string) {
-  if (!timestamp) return undefined;
-  try {
-    return formatLocalDate(localDate(timestamp, zone));
-  } catch {
-    // An older response may lack a usable instant. Saving still checks the ledger.
-    return undefined;
-  }
-}
-
 function ManualFix({
   timeZone,
   issue,
@@ -276,28 +266,19 @@ function ManualFix({
       // Both are fixed with set_cost_basis; when only the date is missing, the known basis
       // is filled in and the date is required.
       const dateOnly = issue.kind === 'missing_acquisition_date';
-      const lastDay = receiptDay(issue.params['receivedAt'], timeZone);
       return (
         <details className="manual">
           <summary>{tr.fixes.orManual}</summary>
           <CorrectionForm lang={lang} submitLabel={tr.fixes.save} secondary className="row">
             {hidden}
-            <input type="hidden" name="type" value="set_cost_basis" />
-            <label>
-              {tr.fixes.costBasis} ({currency})
-              <input
-                name="costBasis"
-                inputMode="decimal"
-                required
-                placeholder="0"
-                defaultValue={dateOnly ? issue.params['costBasis'] : undefined}
-              />
-            </label>
-            <label>
-              {dateOnly ? tr.fixes.acquiredAtRequired : tr.fixes.acquiredAt}
-              <input name="acquiredAt" type="date" required={dateOnly} max={lastDay} />
-              {lastDay && <span className="hint">{tr.fixes.receivedOn(lastDay, timeZone)}</span>}
-            </label>
+            <BasisFields
+              lang={lang}
+              currency={currency}
+              timeZone={timeZone}
+              receivedAt={issue.params['receivedAt']}
+              dateOnly={dateOnly}
+              knownBasis={issue.params['costBasis']}
+            />
           </CorrectionForm>
         </details>
       );
@@ -315,12 +296,7 @@ function ManualFix({
           </div>
           <CorrectionForm lang={lang} submitLabel={tr.fixes.spent} secondary className="row">
             {hidden}
-            <input type="hidden" name="type" value="classify_withdrawal" />
-            <input type="hidden" name="as" value="spent" />
-            <label>
-              {tr.fixes.proceeds} ({currency})
-              <input name="proceeds" inputMode="decimal" placeholder="0" />
-            </label>
+            <SpendFields lang={lang} currency={currency} />
           </CorrectionForm>
         </details>
       );

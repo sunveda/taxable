@@ -1,3 +1,4 @@
+import { ENGINE_VERSION } from '@svdt/tax-engine';
 import { IssueAssetLinks, BalanceWalletLinks } from './issue-groups';
 import { createElement } from 'react';
 import { IssueTypeLinks } from './issue-types';
@@ -33,6 +34,8 @@ vi.mock('../../lib/data', () => ({
   getCalculation: async () => ({
     session: { userId: 'owner', lang: data.lang, jurisdiction: 'us', taxYear: 2025 },
     calc: {
+      engineVersion: ENGINE_VERSION,
+      provenance: { reportId: 'report-v1' },
       issues: data.issues,
       transferMatches: [
         {
@@ -456,6 +459,48 @@ it('keeps precise withdrawal, deposit and inferred fee evidence together from ei
   );
   expect(await queue({ eventId: 'unrelated' })).not.toContain('exchange');
   expect(await queue({})).not.toContain('cold-wallet');
+});
+
+it('offers both original movements even with no warnings, only in a writable scoped review with evidence', async () => {
+  const params = { eventId: 'vault:receive' };
+  expect(await queue(params)).not.toContain('name="matchedTransfer"');
+  data.evidence = null;
+  expect(await queue(params)).not.toContain('name="matchedTransfer"');
+  data.evidence = {
+    asset: 'BTC',
+    fromAccountId: 'exchange',
+    toAccountId: 'wallet',
+    withdrawnAt: '2025-01-01T00:00:00Z',
+    depositedAt: '2025-01-01T00:15:00Z',
+    sentQuantity: '1',
+    receivedQuantity: '1',
+    feeQuantity: '0',
+  };
+  for (const eventId of ['wallet:send', 'vault:receive']) {
+    const html = await queue({ eventId });
+    expect(html).toContain('Were these separate transactions?');
+    expect(html).toContain('both USD and JPY reports');
+    const forms =
+      html
+        .match(/<form[^>]*>.*?<\/form>/gs)
+        ?.filter((form) => form.includes('name="matchedTransfer"')) ?? [];
+    expect(forms).toHaveLength(2);
+    for (const form of forms) {
+      expect(form).toContain('name="matchedReport" value="report-v1"');
+      expect(form).toContain('name="matchedTransfer" value="match"');
+      expect(form).toContain('name="reportCurrency" value="USD"');
+      expect(form).toContain('name="note"');
+    }
+    expect(forms[0]).toMatch(/wallet:send.*classify_withdrawal.*spent.*name="proceeds"/s);
+    expect(forms[1]).toContain('max="2025-01-01"');
+    expect(forms[1]).toMatch(/vault:receive.*set_cost_basis.*name="costBasis".*name="acquiredAt"/s);
+  }
+  data.lang = 'ja';
+  expect(await queue(params)).toContain('入金の取得価額を保存');
+  expect(await queue({})).not.toContain('name="matchedTransfer"');
+  expect(await queue({ eventId: 'other' })).not.toContain('name="matchedTransfer"');
+  data.readOnly = true;
+  expect(await queue(params)).not.toContain('name="matchedTransfer"');
 });
 
 it('distinguishes an out-of-year transfer from a legacy pair without inventing a fee', async () => {
