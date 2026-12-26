@@ -184,3 +184,12 @@ it('does not save on ambiguous IDs, lost access, or a missing schedule', async (
     await expect(saveReplayedReport(form())).rejects.toThrow('/report/saved?error=changed');
   expect(calculate).not.toHaveBeenCalled();
 });
+
+it('recovers to the last replay page with the same candidate and schedule', async () => {
+  preview.mockResolvedValueOnce({ ...report, changes: [], totalChanges: 101, nextOffset: null });
+  const html = await page({ lots: 'saved', after, offset: '999' });
+  expect(html).toContain(
+    'after=' + after + '&amp;lots=saved&amp;offset=100">Go to the last page of changes',
+  );
+  expect(html).not.toContain('Previous changes');
+});

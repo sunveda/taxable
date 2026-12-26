@@ -21,10 +21,12 @@ export default async function CompareReports({
     snapshotIdPattern.test(after) &&
     typeof offset === 'string' &&
     /^(0|[1-9][0-9]{0,9})$/.test(offset);
-  const result =
+  const response =
     valid && backend.mode === 'api'
       ? await backend.compareSavedReports(session.userId, before, after, offset).catch(() => null)
       : null;
+  const result =
+    response && response.before === before && response.after === after ? response : null;
   const pathname = '/report/saved/compare';
   return (
     <>
@@ -52,7 +54,7 @@ export default async function CompareReports({
           </dl>
           <Link
             prefetch={false}
-            href={{ pathname, query: { before: result.after, after: result.before } }}
+            href={{ pathname, query: { before: result.after, after: result.before, offset } }}
           >
             {tr.swap}
           </Link>

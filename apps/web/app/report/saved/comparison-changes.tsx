@@ -112,6 +112,18 @@ export function ComparisonChanges({
 }) {
   const tr = t(lang).report;
   const labels = copy(lang);
+  const start = Number(offset);
+  const count = result.changes.length;
+  const pageSize = 50;
+  const last = Math.floor((result.totalChanges - 1) / pageSize) * pageSize;
+  const beyondLastPage = start >= result.totalChanges;
+  function pageLink(target: number, text: string) {
+    return (
+      <Link prefetch={false} href={{ pathname, query: { ...query, offset: target } }}>
+        {text}
+      </Link>
+    );
+  }
   function value(id: string | undefined, path: string, amount: unknown) {
     const text = <code>{JSON.stringify(amount)}</code>;
     return id && typeof amount === 'string' && selectFigure(path) ? (
@@ -144,7 +156,11 @@ export function ComparisonChanges({
         <p>{tr.unchangedInputs}</p>
       )}
       <CorrectionChanges result={result} savedAfter={savedAfter} lang={lang} />
-      <h2>{tr.changedOutputs(result.totalChanges)}</h2>
+      <h2>
+        {count > 0 && count < result.totalChanges
+          ? tr.changedOutputRange(start + 1, start + count, result.totalChanges)
+          : tr.changedOutputs(result.totalChanges)}
+      </h2>
       {result.changes.length ? (
         <div className="table-wrap comparison-table">
           <table>
@@ -184,25 +200,14 @@ export function ComparisonChanges({
         <p>{result.totalChanges ? tr.noPage : tr.noChanges}</p>
       )}
       <p>
-        {Number(offset) > 0 && (
-          <Link
-            prefetch={false}
-            href={{
-              pathname,
-              query: { ...query, offset: Math.max(0, Number(offset) - 50) },
-            }}
-          >
-            {tr.previousChanges}
-          </Link>
-        )}{' '}
-        {result.nextOffset !== null && (
-          <Link
-            prefetch={false}
-            href={{ pathname, query: { ...query, offset: result.nextOffset } }}
-          >
-            {tr.nextChanges}
-          </Link>
-        )}
+        {!beyondLastPage && start > pageSize && pageLink(0, tr.firstChanges)}{' '}
+        {!beyondLastPage &&
+          start > 0 &&
+          pageLink(Math.max(0, start - pageSize), tr.previousChanges)}{' '}
+        {result.nextOffset !== null && pageLink(result.nextOffset, tr.nextChanges)}{' '}
+        {result.totalChanges > 0 &&
+          (beyondLastPage || (result.nextOffset !== null && result.nextOffset < last)) &&
+          pageLink(last, tr.lastChanges)}
       </p>
     </>
   );
