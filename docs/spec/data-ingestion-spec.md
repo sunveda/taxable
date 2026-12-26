@@ -207,6 +207,7 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 | bitbank exchange (取引所 約定履歴) | JP | 14-column CSV, JPY spot executions | 🟡 implemented, unverified |
 | SBI VC Trade, bitTrade | JP | CSV (several may offer 業界標準フォーマット) | ⏳ |
 | Exchange API sync (Coinbase, Kraken, bitFlyer) | US/JP | Read-only API keys (ADR-0014) | ⏳ |
+| BTC mainnet wallet | all | Saved Esplora confirmed pages to canonical CSV | 🟡 experimental, unverified |
 | BTC, EVM (Ethereum, Base, Arbitrum, Optimism, Polygon), Solana | all | Address import via indexer | ⏳ |
 
 For canonical and exchange CSVs, a populated field beyond the final heading prevents that row from entering the ledger. The receipt identifies the source line. Quote a quantity such as `"1,234"` to keep it in one field. Empty trailing fields are accepted. For a Kraken trade, an invalid leg or fee-credit row with the same reference withholds the whole trade. Independent deposits and withdrawals are checked individually.
@@ -238,6 +239,14 @@ Download all unmatched rows as `svdt-kraken-unmatched.csv` or `svdt-earlier-krak
 | `time` | The spot withdrawal must come before or at the staking deposit, or the spot deposit at or after the unstaking withdrawal. The maximum gap is 14 days. |
 | `quantity` | No candidate in that window has a nonzero larger quantity and a difference of at most 2% of that larger quantity. |
 | `already_paired` | All compatible spot rows were already assigned. Suffix rows are processed in file order. The nearest eligible spot row wins, with file order breaking ties. |
+
+### Saved Bitcoin history
+
+**Preview Bitcoin history** converts saved [Esplora confirmed transaction pages](https://github.com/Blockstream/esplora/blob/master/API.md) locally. Supply one wallet’s public mainnet receive and change addresses and all of its UTF-8 JSON arrays from `/address/:address/txs/chain[/:last_seen_txid]`. Each page contains up to 25 transactions. Select up to 100 files totaling 4 MiB. The converter makes no address queries. Live sync, extended keys, checksum verification, chain verification and history completeness checks remain open. Only synthetic fixtures have been tested.
+
+The preview counts overlapping transactions once. It adds incoming outputs to the wallet, excludes owned change from payments and assigns network fees only to wallet-funded transfers. A transfer between owned addresses exports just the fee, or no row when free. Mixed funding, multiple external payments, conflicting records, unsupported transactions or invalid amounts block the entire download. Review every recipient before confirming. An omitted change address can turn an internal transfer into a withdrawal, and an omitted sending address can make it look like a deposit. Block timestamps may coincide and do not provide within-block ordering.
+
+Keep the original pages. The downloaded CSV contains public transaction IDs and omits addresses. Uploading the CSV separately preserves it as the import source. Reuse the same account ID so the transaction IDs stay stable. Check transfer matches, acquisition costs and same-time entries before using the ledger.
 
 ### Crypto.com App Token Wallet CSV
 

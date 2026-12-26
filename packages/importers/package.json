@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./bitcoin": "./src/bitcoin.ts",
     "./csv-cell": "./src/csv-cell.ts",
     "./accountant-csv": "./src/accountant-csv.ts"
   },
