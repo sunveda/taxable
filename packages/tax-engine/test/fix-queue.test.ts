@@ -1,7 +1,7 @@
 import { jp, us } from '@svdt/rule-packs';
 import { describe, expect, it } from 'vitest';
 import { calculate } from '../src';
-import { amt, buy, income, jpy, s, sell, usd } from './helpers';
+import { amt, buy, income, jpy, s, sell, transfer, usd } from './helpers';
 
 /**
  * Regression tests for fix-queue ordering (gap review 2026-10, D1): a missing price used to
@@ -130,5 +130,50 @@ describe('fix queue: fees paid in a traded asset', () => {
       ],
     });
     expect(s(r.disposals.find((d) => d.kind === 'fee')!.proceeds)).toBe('2000');
+  });
+});
+
+it('identifies the wallet whose basis ran short without attributing a pooled shortage', () => {
+  const at = '2025-01-09T12:00:00Z';
+  const events = [
+    sell(at, 'sale wallet', amt('0.1', 'BTC'), usd('35')),
+    transfer(at, 'from & 東京', 'destination', 'ETH', '1.25'),
+    {
+      id: 'out',
+      kind: 'external_withdrawal' as const,
+      timestamp: at,
+      accountId: 'cold',
+      sent: amt('2', 'SOL'),
+    },
+  ];
+  const usResult = calculate({ rulePack: us, taxYear: 2025, events });
+  const warnings = usResult.issues.filter((i) => i.kind === 'negative_balance');
+  expect(warnings).toHaveLength(3);
+  expect(warnings.map((i) => i.params)).toEqual(
+    expect.arrayContaining([
+      {
+        asset: 'BTC',
+        shortfall: '0.1',
+        accountId: 'sale wallet',
+        reason: 'account_basis_shortfall',
+      },
+      {
+        asset: 'ETH',
+        shortfall: '1.25',
+        accountId: 'from & 東京',
+        reason: 'account_basis_shortfall',
+      },
+      { asset: 'SOL', shortfall: '2', accountId: 'cold', reason: 'account_basis_shortfall' },
+    ]),
+  );
+  expect(s(usResult.disposals[0]!.gain)).toBe('35');
+  const pooled = calculate({
+    rulePack: jp,
+    taxYear: 2025,
+    events: [sell(at, 'seller', amt('0.1', 'BTC'), jpy('5000'))],
+  });
+  expect(pooled.issues.find((i) => i.kind === 'negative_balance')?.params).toEqual({
+    asset: 'BTC',
+    shortfall: '0.1',
   });
 });

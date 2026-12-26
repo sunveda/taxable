@@ -1,6 +1,6 @@
 import { TransferLeg, TransferFee } from '../transfer-evidence';
 import { copy as identificationCopy } from './identify/copy';
-import { IssueAssetLinks } from '../fixes/issue-assets';
+import { IssueAssetLinks, BalanceWalletLinks } from '../fixes/issue-groups';
 import { Holdings } from './holdings';
 import { AverageBasisEvidence } from './average-basis';
 import { CalculationInputLinks } from '../calculation-input-links';
@@ -94,6 +94,7 @@ export default async function Report({
               <p className="muted small">{tr.report.legacyDownload}</p>
             )}
             <IssueAssetLinks issues={calc.issues} lang={session.lang} />
+            <BalanceWalletLinks issues={calc.issues} lang={session.lang} />
           </section>
           <ReturnFigures calc={calc} lang={session.lang} />
           <Disposals calc={calc} lang={session.lang} />

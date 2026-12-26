@@ -43,7 +43,7 @@ import type {
 } from './types';
 import { Valuer } from './valuation';
 
-export const ENGINE_VERSION = '0.12.0';
+export const ENGINE_VERSION = '0.12.1';
 
 // Colons delimit opening lot IDs. Escape percent first to keep literal escape sequences distinct.
 const openingIdPart = (value: string) => value.replaceAll('%', '%25').replaceAll(':', '%3A');
@@ -320,6 +320,7 @@ export function calculate(input: CalculationInput): CalculationResult {
 
   const shortfallIssue = (
     item: Item,
+    accountId: AccountId,
     asset: AssetId,
     shortfall: Decimal,
     impactMin: Decimal | null,
@@ -334,7 +335,12 @@ export function calculate(input: CalculationInput): CalculationResult {
         impact: { min: impactMin ?? ZERO, max: ZERO },
         impactKnown: impactMin !== null,
         message: `${what} ${shortfall.toString()} ${asset} more than the history shows was held; that part is given a cost basis of 0. Import missing history or add an opening balance.`,
-        params: { asset, shortfall: shortfall.toString() },
+        params: {
+          asset,
+          shortfall: shortfall.toString(),
+          // A shared basis pool can run short independently of the disposing wallet.
+          ...(scope === 'per_account' && { accountId, reason: 'account_basis_shortfall' }),
+        },
       },
       `${item.id}:${asset}`,
     );
@@ -431,7 +437,14 @@ export function calculate(input: CalculationInput): CalculationResult {
         { asset: eff.asset, quantity: shortfall.toString() },
         item.timestamp,
       );
-      shortfallIssue(item, eff.asset, shortfall, market ? market.negated() : null, what);
+      shortfallIssue(
+        item,
+        eff.fromAccountId,
+        eff.asset,
+        shortfall,
+        market ? market.negated() : null,
+        what,
+      );
       dest.add(
         newLot(
           {
@@ -561,6 +574,7 @@ export function calculate(input: CalculationInput): CalculationResult {
                 );
             shortfallIssue(
               item,
+              eff.accountId,
               eff.asset,
               part.quantity,
               est ? est.negated() : null,
@@ -629,7 +643,8 @@ export function calculate(input: CalculationInput): CalculationResult {
           });
           adjustPhysical(eff.accountId, eff.asset, eff.quantity.negated());
           removedBasis = parts.reduce((acc, p) => acc.plus(p.costBasis), ZERO);
-          if (!shortfall.isZero()) shortfallIssue(item, eff.asset, shortfall, null, 'Sends');
+          if (!shortfall.isZero())
+            shortfallIssue(item, eff.accountId, eff.asset, shortfall, null, 'Sends');
         }
         if (eff.confirmedOwnWallet) return;
         const potentialGain = eff.marketValue ? eff.marketValue.minus(removedBasis) : ZERO;

@@ -589,6 +589,11 @@ const ja = {
     byAsset: '資産別の確認項目',
     allAssets: 'すべての資産',
     noAsset: '資産の指定なし',
+    byWallet: 'ウォレット別の残高不足',
+    balanceWallet: '残高不足のウォレット',
+    noWallet: 'ウォレットの記録なし',
+    walletHint:
+      'ウォレット別の件数は絞り込み前の残高不足のみを対象とします。全口座で合算した取得価額の不足など、ウォレットが記録されていない項目もあります。',
     typeCounts: '種類別・資産別の件数は、絞り込み前の全項目を対象にしています。',
     allImpacts: 'すべての影響額',
     amountImpact: '影響額あり',
@@ -1474,6 +1479,11 @@ const en: Dict = {
     byAsset: 'Review issues by asset',
     allAssets: 'All assets',
     noAsset: 'No asset specified',
+    byWallet: 'Balance warnings by wallet',
+    balanceWallet: 'Wallet with a balance warning',
+    noWallet: 'No wallet recorded',
+    walletHint:
+      'Wallet counts include only balance warnings before filters. Pooled shortages and older warnings may have no recorded wallet.',
     typeCounts: 'Type and asset counts include the full queue before filters.',
     allImpacts: 'All impacts',
     amountImpact: 'Nonzero estimate',

@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react';
 import { swing } from '../../lib/format';
 import { t } from '../../lib/i18n';
 import { IssueList } from '../issues';
-import { assetKey, issueAssets } from './issue-assets';
+import { groupKey, issueGroups } from './issue-groups';
 import { categoryOf, isCategory, issueTypes } from './issue-types';
 
 export type QueueParams = Record<string, string | string[] | undefined>;
@@ -23,9 +23,12 @@ export function FixQueue({
   const suggestion = ['yes', 'no'].find((value) => value === params.suggestion);
   const kind = isCategory(params.kind) ? params.kind : undefined;
   const asset = typeof params.asset === 'string' ? params.asset : undefined;
-  const filtered = !!(kind || asset || impact || suggestion);
+  const wallet = typeof params.wallet === 'string' ? params.wallet : undefined;
+  const wallets = issueGroups(issues, props.lang, 'wallet', wallet);
+  const filtered = !!(kind || asset || wallet || impact || suggestion);
   const matches = issues.filter((issue) => {
-    if (asset && assetKey(issue.asset) !== asset) return false;
+    if (asset && groupKey(issue, 'asset') !== asset) return false;
+    if (wallet && groupKey(issue, 'wallet') !== wallet) return false;
     if (kind && categoryOf(issue) !== kind) return false;
     if (suggestion && Boolean(issue.suggestedResolution) !== (suggestion === 'yes')) return false;
     if (!impact) return true;
@@ -46,6 +49,7 @@ export function FixQueue({
     if (eventId) query.set('eventId', eventId);
     if (kind) query.set('kind', kind);
     if (asset) query.set('asset', asset);
+    if (wallet) query.set('wallet', wallet);
     if (impact) query.set('impact', impact);
     if (suggestion) query.set('suggestion', suggestion);
     if (target > 1) query.set('page', String(target));
@@ -77,13 +81,26 @@ export function FixQueue({
             <option value="">
               {copy.allAssets} ({issues.length})
             </option>
-            {issueAssets(issues, props.lang, asset).map(({ key, count, label }) => (
+            {issueGroups(issues, props.lang, 'asset', asset).map(({ key, count, label }) => (
               <option key={key} value={key}>
                 {label} ({count})
               </option>
             ))}
           </select>
         </label>
+        {wallets.length > 0 && (
+          <label>
+            {copy.balanceWallet}
+            <select name="wallet" defaultValue={wallet ?? ''}>
+              <option value="">{copy.allIssues}</option>
+              {wallets.map(({ key, count, label }) => (
+                <option key={key} value={key}>
+                  {label} ({count})
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label>
           {copy.impact}
           <select name="impact" defaultValue={impact ?? ''}>
@@ -113,7 +130,9 @@ export function FixQueue({
           </Link>
         )}
       </form>
-      <p className="small muted">{eventId ? copy.sourceTypeCounts : copy.typeCounts}</p>
+      <p className="small muted">
+        {eventId ? copy.sourceTypeCounts : copy.typeCounts} {wallets.length > 0 && copy.walletHint}
+      </p>
       {shown.length === 0 ? (
         <p className="empty">{copy.noMatches}</p>
       ) : (

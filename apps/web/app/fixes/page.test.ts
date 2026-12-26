@@ -1,4 +1,4 @@
-import { IssueAssetLinks } from './issue-assets';
+import { IssueAssetLinks, BalanceWalletLinks } from './issue-groups';
 import { createElement } from 'react';
 import { IssueTypeLinks } from './issue-types';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -659,4 +659,95 @@ it('keeps the exact saved time, note, status and undo with each entry in newest-
   expect(ja).toContain('適用状況を確認できません');
   expect(ja).toContain('元の通貨は未記録');
   expect(ja).not.toContain('name="overrideId"');
+});
+
+function balance(id: string, accountId?: string, asset = 'ETH'): Issue {
+  return {
+    ...problem(id),
+    kind: 'negative_balance',
+    asset,
+    params: { asset, shortfall: '0.5', ...(accountId !== undefined && { accountId }) },
+  };
+}
+
+it('groups balance warnings by recorded wallet in rank order and keeps literal, pooled and legacy IDs distinct', async () => {
+  const links = () =>
+    renderToStaticMarkup(createElement(BalanceWalletLinks, { issues: data.issues, lang: 'en' }));
+  data.issues = [{ ...problem('other'), params: { accountId: 'private-other' } }];
+  expect(links()).toBe('');
+  const id = '東京 & +?#';
+  data.issues.push(
+    balance('first', id),
+    balance('pool'),
+    balance('literal', 'none'),
+    balance('second', id, 'BTC'),
+    balance('upper', 'NONE'),
+  );
+  const html = links();
+  expect(html).toContain('Balance warnings by wallet (5)');
+  expect(html).not.toContain('private-other');
+  expect([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual(
+    ['id:' + id, 'none', 'id:none', 'id:NONE'].map(
+      (wallet) => '/fixes?' + new URLSearchParams({ wallet }).toString(),
+    ),
+  );
+  for (const [wallet, expected] of [
+    ['id:' + id, ['Check first', 'Check second']],
+    ['none', ['Check pool']],
+    ['id:none', ['Check literal']],
+    ['id:NONE', ['Check upper']],
+  ] as const) {
+    const result = await queue({ wallet });
+    expect(result.match(/Check \w+/g)).toEqual(expected);
+    expect(result).toContain('東京 &amp; +?# (2)');
+    expect(result).toContain('No wallet recorded (1)');
+  }
+  data.lang = 'ja';
+  expect(await queue({ wallet: 'none' })).toContain('ウォレットの記録なし (1)');
+});
+
+it('keeps wallet, asset, source and impact filters together through pagination and a cleared queue', async () => {
+  data.readOnly = true;
+  const id = 'A=B & +#';
+  data.issues = Array.from({ length: 27 }, (_, i) => ({
+    ...balance('w' + i, id),
+    eventIds: ['source'],
+  }));
+  data.issues.push(
+    balance('unrelated', id),
+    { ...balance('other', 'other'), eventIds: ['source'] },
+    { ...balance('btc', id, 'BTC'), eventIds: ['source'] },
+  );
+  const params = {
+    eventId: 'source',
+    kind: 'negative_balance',
+    asset: 'id:ETH',
+    wallet: 'id:' + id,
+    impact: 'amount',
+  };
+  const first = await queue(params);
+  expect(first).toContain('A=B &amp; +# (28)');
+  expect(first).toContain(
+    'href="/fixes?' +
+      new URLSearchParams({ ...params, page: '2' }).toString().replaceAll('&', '&amp;') +
+      '"',
+  );
+  const last = await queue({ ...params, page: '55' });
+  expect(last.match(/Check \w+/g)).toEqual(['Check w25', 'Check w26']);
+  expect(last).toContain('href="/fixes?eventId=source"');
+  data.issues = [];
+  const empty = await queue(params);
+  expect(empty).toContain('A=B &amp; +# (0)');
+  expect(empty).toContain('No issues match these filters.');
+});
+
+it('rejects ambiguous wallet links before lookup and never broadens an unknown wallet selection', async () => {
+  data.issues = [balance('line', 'a\nb'), balance('literal', 'a\\nb')];
+  expect((await queue({ wallet: 'id:a\\nb' })).match(/Check \w+/g)).toEqual(['Check line']);
+  expect((await queue({ wallet: 'id:a\\\\nb' })).match(/Check \w+/g)).toEqual(['Check literal']);
+  expect(await queue({ wallet: 'id:missing' })).toContain('No issues match these filters.');
+  listOverrides.mockClear();
+  for (const wallet of [['none', 'id:a'], 'id:', 'id:a\nb', 'invalid'])
+    await expect(queue({ wallet })).rejects.toThrow(/404/);
+  expect(listOverrides).not.toHaveBeenCalled();
 });
