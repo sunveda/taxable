@@ -63,10 +63,18 @@ export function CorrectionForm({
       {error && !pending && !edited && (
         <p className="notice error" role="alert">
           {copy[error]}
-          {(error === 'targetUnavailable' || error === 'currencyChanged') && (
+          {(error === 'targetUnavailable' ||
+            error === 'currencyChanged' ||
+            error === 'matchChanged') && (
             <>
               {' '}
-              <a href="/fixes">{copy.openCurrentQueue}</a>
+              <a
+                href={
+                  error === 'matchChanged' ? '/report?transferPage=1#matched-transfers' : '/fixes'
+                }
+              >
+                {error === 'matchChanged' ? copy.reviewMatches : copy.openCurrentQueue}
+              </a>
             </>
           )}
         </p>

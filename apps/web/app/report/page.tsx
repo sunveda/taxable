@@ -18,7 +18,7 @@ import { getCalculation } from '../../lib/data';
 import { asset, date, money, qty } from '../../lib/format';
 import { describeValuation } from '../../lib/describe-valuation';
 import { t, type Lang } from '../../lib/i18n';
-import { SourceLinks } from '../source-links';
+import { canFilterFixes, SourceLinks } from '../source-links';
 import { basisKey } from './basis-key';
 import { RuleCitations } from './rule-citations';
 import { YearSwitcher } from '../year-switcher';
@@ -158,6 +158,16 @@ function MatchedTransfers({
                   </td>
                   <td>
                     <TransferFee match={match} lang={lang} />
+                    {canFilterFixes(match.withdrawalId) && (
+                      <div>
+                        <Link
+                          href={{ pathname: '/fixes', query: { eventId: match.withdrawalId } }}
+                          prefetch={false}
+                        >
+                          {t(lang).fixes.reviewPair}
+                        </Link>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}

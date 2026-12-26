@@ -1,16 +1,7 @@
 import Link from 'next/link';
 import type { Calculation } from '../lib/api-types';
 
-// Native GET forms normalize line breaks. Never silently switch to a different ID.
-export function canFilterFixes(id: unknown): id is string {
-  return (
-    typeof id === 'string' &&
-    id.length > 0 &&
-    !id.includes('\0') &&
-    !id.includes('\r') &&
-    !id.includes('\n')
-  );
-}
+export { canFilterFixes } from '../lib/fix-target';
 
 export function indexTransferMatches(matches: Calculation['transferMatches']) {
   const byTransfer = new Map<string, Calculation['transferMatches'][number]>();

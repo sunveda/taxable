@@ -581,6 +581,17 @@ td.gain-neg {
   overflow-wrap: anywhere;
 }
 
+.match-review section {
+  border-top: 1px solid var(--border);
+  padding-block: 12px;
+}
+
+.match-review label,
+.match-review input {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .manual form {
   margin-top: 8px;
 }

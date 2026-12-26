@@ -4,6 +4,8 @@ import { importAccount, maxImportBytes } from '../lib/upload-limits';
 
 import { csvImporters } from '@svdt/importers';
 import { formatLocalDate, localDate, overrideNoteMaxLength, parseInstant } from '@svdt/domain';
+import { redirect } from 'next/navigation';
+import { editableTransfer } from '../lib/matched-corrections';
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { ApiError, type ImportResult, type OverrideAction } from '../lib/api-types';
@@ -140,6 +142,8 @@ type CorrectionError =
   | 'invalidNote'
   | 'targetUnavailable'
   | 'acquiredAfterReceipt'
+  | 'matchChanged'
+  | 'matchUnavailable'
   | 'receiptUnavailable';
 
 export async function addOverride(
@@ -210,6 +214,29 @@ export async function addOverride(
       action.acquiredAt = acquiredAt;
     }
   }
+  const matched = form.has('matchedTransfer') || form.has('matchedReport');
+  if (matched) {
+    // A later import or correction may have paired either leg with a different movement.
+    if (form.get('reportCurrency') !== getRulePack(session.jurisdiction).reportingCurrency)
+      return 'currencyChanged';
+    const { reportForSession } = await import('../lib/data');
+    const current = await reportForSession(session).catch(() => null);
+    if (!current) return 'matchUnavailable';
+    const pair = current.transferMatches.find((m) => m.transferId === form.get('matchedTransfer'));
+    if (
+      !pair ||
+      !editableTransfer(current, pair) ||
+      current.provenance.reportId !== form.get('matchedReport') ||
+      current.reportingCurrency !== form.get('reportCurrency') ||
+      !(
+        (action.type === 'set_cost_basis' && eventId === pair.depositId) ||
+        (action.type === 'classify_withdrawal' &&
+          action.as === 'spent' &&
+          eventId === pair.withdrawalId)
+      )
+    )
+      return 'matchChanged';
+  }
   try {
     await backend.addOverride(session.userId, { eventId, action, ...(note && { note }) });
   } catch (error) {
@@ -218,6 +245,8 @@ export async function addOverride(
     throw error;
   }
   revalidatePath('/', 'layout');
+  // The original scope may have been the other leg, which now has a separate history.
+  if (matched) redirect('/fixes?' + new URLSearchParams({ eventId }));
   return null;
 }
 
