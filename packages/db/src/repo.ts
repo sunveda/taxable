@@ -104,12 +104,26 @@ export async function createUser(
 }
 
 /** Keep the owner present until a user-scoped immutable record has been written. */
-export async function lockSnapshotOwner(tx: Tx, tenantId: string, userId: string) {
+export function lockSnapshotOwner(tx: Tx, tenantId: string, userId: string) {
+  return lockOwner(tx, tenantId, userId, 'key share');
+}
+
+/** Serialize imports and corrections for one ledger while allowing snapshot writes. */
+export function lockLedgerOwner(tx: Tx, tenantId: string, userId: string) {
+  return lockOwner(tx, tenantId, userId, 'no key update');
+}
+
+async function lockOwner(
+  tx: Tx,
+  tenantId: string,
+  userId: string,
+  mode: 'key share' | 'no key update',
+) {
   const [owner] = await tx
     .select({ id: users.id })
     .from(users)
     .where(and(eq(users.tenantId, tenantId), eq(users.id, userId)))
-    .for('key share');
+    .for(mode);
   return Boolean(owner);
 }
 

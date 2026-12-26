@@ -1,4 +1,4 @@
-import type { DisposalPreview, ProposedSale } from '@svdt/tax-engine';
+import type { DisposalPreview, ProposedSale, TransferCorrectionGuard } from '@svdt/tax-engine';
 import 'server-only';
 import { checkDemoSettings } from './public-demo';
 import { matchesLedgerFilters, type LedgerEventFilters } from '@svdt/domain';
@@ -94,7 +94,12 @@ export interface Backend {
   listOverrides(userId: string): Promise<OverrideRow[]>;
   addOverride(
     userId: string,
-    input: { eventId: string; action: OverrideAction; note?: string },
+    input: {
+      eventId: string;
+      action: OverrideAction;
+      note?: string;
+      match?: TransferCorrectionGuard;
+    },
   ): Promise<OverrideRow>;
   listSavedCalculations(
     userId: string,
@@ -370,7 +375,10 @@ function httpBackend(base: string, key: string): Backend {
     },
     listOverrides: async (userId) =>
       (await call<{ data: OverrideRow[] }>('GET', `${u(userId)}/overrides`)).data,
-    addOverride: (userId, input) => call('POST', `${u(userId)}/overrides`, { json: input }),
+    addOverride: (userId, input) =>
+      call('POST', `${u(userId)}/overrides${input.match ? '/matched-transfer' : ''}`, {
+        json: input,
+      }),
     listSavedCalculations: (userId, cursor) =>
       call(
         'GET',

@@ -466,3 +466,27 @@ it('keeps a corrected deposit separate across reports, previews and transfer pri
   expect(after.transferMatches.some((m) => m.transferId === pair)).toBe(true);
   expect(after.overrides.map((o) => o.status)).toEqual(['revoked', 'applied']);
 });
+
+it('applies only the first matched source correction from a demo report', async () => {
+  const user = 'guarded-transfer-demo';
+  const report = await demoBackend.calculate(user, { jurisdiction: 'us', taxYear: 2026 });
+  const { ledger, overrides } = report.provenance!.inputs;
+  const { transferId, withdrawalId, depositId } = report.transferMatches[0]!;
+  const match = { transferId, ledger, overrides, currency: 'USD' } as const;
+  const write = () =>
+    demoBackend.addOverride(user, {
+      match,
+      eventId: depositId,
+      action: { type: 'set_cost_basis', costBasis: '0', currency: 'USD' },
+    });
+  const row = await write();
+  expect(row).not.toHaveProperty('match');
+  await expect(write()).rejects.toMatchObject({ status: 409, code: 'match_changed' });
+  await expect(
+    demoBackend.addOverride(user, {
+      match,
+      eventId: withdrawalId,
+      action: { type: 'classify_withdrawal', as: 'spent' },
+    }),
+  ).rejects.toMatchObject({ status: 409, code: 'match_changed' });
+});

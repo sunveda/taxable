@@ -332,6 +332,15 @@ export function isTimeZone(tz: string): boolean {
 }
 
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
+export const MatchedOverrideBody = CreateOverrideBody.extend({
+  match: z.strictObject({
+    transferId: z.string().min(1),
+    currency: z.enum(['USD', 'JPY']),
+    ledger: sha256,
+    overrides: sha256,
+  }),
+}).openapi('MatchedOverride');
+
 export const VerificationGroup = z.strictObject({ count: z.number().int().nonnegative(), sha256 });
 export const UploadVerification = z
   .strictObject({

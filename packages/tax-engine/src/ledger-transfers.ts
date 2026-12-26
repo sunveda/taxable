@@ -51,3 +51,40 @@ export function isCurrentLedgerTransfer(
     ),
   );
 }
+
+export type TransferCorrectionGuard = {
+  transferId: string;
+  currency: 'USD' | 'JPY';
+  ledger: string;
+  overrides: string;
+};
+
+/** Compare the complete mutable report inputs and recheck the source role before appending. */
+export function currentTransferCorrection(
+  events: readonly LedgerEvent[],
+  overrides: readonly Override[],
+  guard: TransferCorrectionGuard,
+  eventId: string,
+  action: {
+    type: Override['action']['type'];
+    currency?: CurrencyCode | undefined;
+    as?: 'spent' | 'own_wallet' | undefined;
+    proceeds?: string | undefined;
+  },
+  digest: (value: unknown) => string,
+): boolean {
+  if (digest(events) !== guard.ledger || digest(overrides) !== guard.overrides) return false;
+  const pair = matchLedgerTransfers(events, overrides, guard.currency).matches.find(
+    (m) => m.transferId === guard.transferId,
+  );
+  if (!pair) return false;
+  if (action.type === 'set_cost_basis')
+    return action.currency === guard.currency && pair.depositId === eventId;
+  return (
+    action.type === 'classify_withdrawal' &&
+    action.as === 'spent' &&
+    pair.withdrawalId === eventId &&
+    (action.currency === guard.currency ||
+      (action.currency === undefined && action.proceeds === undefined))
+  );
+}

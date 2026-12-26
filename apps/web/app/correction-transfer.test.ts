@@ -1,3 +1,4 @@
+import { ApiError } from '../lib/api-types';
 import { ENGINE_VERSION } from '@svdt/tax-engine';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { addOverride } from './actions';
@@ -22,10 +23,11 @@ const pair = {
   depositId: 'in',
   evidence: { asset: 'BTC' },
 };
+const inputs = { ledger: 'a'.repeat(64), overrides: 'b'.repeat(64) };
 const report = {
   engineVersion: ENGINE_VERSION,
   reportingCurrency: 'USD',
-  provenance: { reportId: 'seen' },
+  provenance: { reportId: 'seen', inputs },
   transferMatches: [pair],
 };
 beforeEach(() => {
@@ -52,6 +54,7 @@ it('records the spend against the exact withdrawal and follows its history after
   await submit({ proceeds: '0', note: '  Separate purchase ' });
   expect(calculate).toHaveBeenCalledWith(expect.objectContaining({ userId: 'owner' }));
   expect(write).toHaveBeenCalledWith('owner', {
+    match: { ...inputs, transferId: pair.transferId, currency: 'USD' },
     eventId: pair.withdrawalId,
     action: { type: 'classify_withdrawal', as: 'spent', proceeds: '0', currency: 'USD' },
     note: 'Separate purchase',
@@ -64,6 +67,7 @@ it('preserves the cross-report meaning of an unpriced spend but checks the repor
   expect(write).not.toHaveBeenCalled();
   await submit();
   expect(write).toHaveBeenCalledWith('owner', {
+    match: { ...inputs, transferId: pair.transferId, currency: 'USD' },
     eventId: pair.withdrawalId,
     action: { type: 'classify_withdrawal', as: 'spent' },
   });
@@ -83,6 +87,7 @@ it('checks the original receipt date and records a dated basis on the deposit on
   expect(write).not.toHaveBeenCalled();
   await submit({ ...fields, acquiredAt: '2025-01-01' });
   expect(write).toHaveBeenCalledWith('owner', {
+    match: { ...inputs, transferId: pair.transferId, currency: 'USD' },
     eventId: 'in',
     action: {
       type: 'set_cost_basis',
@@ -125,4 +130,26 @@ it('rejects wrong legs, incompatible actions and incomplete pair references', as
     expect(await submit(fields)).toBe('matchChanged');
   }
   expect(write).not.toHaveBeenCalled();
+});
+
+it('never retries a rejected correction through the ordinary endpoint', async () => {
+  for (const [status, code, expected] of [
+    [409, 'match_changed', 'matchChanged'],
+    [404, 'missing', 'matchUnavailable'],
+    [405, 'method', 'matchUnavailable'],
+  ] as const) {
+    write.mockRejectedValueOnce(new ApiError(status, code, 'rejected'));
+    expect(await submit({ ledger: 'forged', overrides: 'forged' })).toBe(expected);
+    expect(write).toHaveBeenCalledExactlyOnceWith(
+      'owner',
+      expect.objectContaining({
+        match: { ...inputs, transferId: pair.transferId, currency: 'USD' },
+      }),
+    );
+    write.mockClear();
+  }
+  calculate.mockResolvedValueOnce({ ...report, provenance: { reportId: 'seen' } });
+  expect(await submit()).toBe('matchUnavailable');
+  expect(write).not.toHaveBeenCalled();
+  expect(redirect).not.toHaveBeenCalled();
 });
