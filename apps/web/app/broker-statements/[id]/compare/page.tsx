@@ -3,19 +3,20 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ApiError } from '../../../../lib/api-types';
 import { getBackend } from '../../../../lib/backend';
-import { verifyStatementSource } from '../../../../lib/verify-statement-source';
+import {
+  comparisonFileStem,
+  sameStatementScope,
+  verifiedComparison,
+} from '../../../../lib/statement-comparison';
 import {
   matchesStatementId,
+  statementIdPattern,
   type Statement,
   type StatementMeta,
 } from '../../../../lib/broker-statements';
 import { dateTime } from '../../../../lib/format';
 import { getSession } from '../../../../lib/session';
-import {
-  compareStatementRows,
-  type StatementDifference,
-  type StatementField,
-} from '../../../../lib/statement-diff';
+import { type StatementDifference, type StatementField } from '@svdt/importers';
 import { brokerCopy } from '../../copy';
 import { pageRows, ReviewCell, ReviewPager } from '../statement-review';
 import type { Lang } from '../../../../lib/i18n';
@@ -83,7 +84,11 @@ export default async function CompareStatements({
   const query = await searchParams;
   const { other, cursor } = query;
   if (
-    (other !== undefined && (typeof other !== 'string' || !other || other === id)) ||
+    !statementIdPattern.test(id) ||
+    (other !== undefined &&
+      (typeof other !== 'string' ||
+        !statementIdPattern.test(other) ||
+        other.toLowerCase() === id.toLowerCase())) ||
     (cursor !== undefined && typeof cursor !== 'string')
   )
     notFound();
@@ -112,22 +117,11 @@ export default async function CompareStatements({
     );
   }
   if (!matchesStatementId(baseline, id)) notFound();
-  if (
-    other &&
-    (!selected ||
-      !matchesStatementId(selected, other) ||
-      selected.accountName !== baseline.accountName ||
-      selected.taxYear !== baseline.taxYear ||
-      selected.id === baseline.id)
-  )
-    notFound();
+  if (other && (!selected || !sameStatementScope(baseline, id, selected, other))) notFound();
+  let comparison: Awaited<ReturnType<typeof verifiedComparison>> | undefined;
   if (selected) {
     try {
-      await Promise.all(
-        [baseline, selected].map((statement) =>
-          verifyStatementSource(backend, session.userId, statement),
-        ),
-      );
+      comparison = await verifiedComparison(backend, session.userId, baseline, selected);
     } catch {
       return (
         <p role="alert" className="notice error">
@@ -144,7 +138,7 @@ export default async function CompareStatements({
     </>
   );
   const choices = page?.data.filter((s) => s.id !== baseline.id);
-  const diff = selected && compareStatementRows(baseline.lines, selected.lines);
+  const diff = comparison?.diff;
   return (
     <>
       <h1>{tr.compareVersions}</h1>
@@ -157,7 +151,7 @@ export default async function CompareStatements({
           {snapshotLabel(baseline)}
         </Link>
       </p>
-      {selected && diff ? (
+      {selected && comparison && diff ? (
         <>
           <p>
             {tr.otherVersion} ·{' '}
@@ -177,6 +171,24 @@ export default async function CompareStatements({
               {tr.swap}
             </Link>
           </div>
+          <details className="report-download">
+            <summary>{tr.compareDownload}</summary>
+            <p>{tr.compareContents}</p>
+            <a
+              href={
+                pathname +
+                '/package?' +
+                new URLSearchParams({ other: selected.id, sha256: comparison.sha256 })
+              }
+              download
+            >
+              {tr.compareZip}
+            </a>
+            <p>{tr.compareVerify}</p>
+            <pre className="verification-commands">
+              <code>{`files="$HOME/Downloads/${comparisonFileStem(comparison.sha256, backend.mode === 'demo')}"\npnpm --filter @svdt/api --silent report check-statement-comparison "$files" ${comparison.sha256}`}</code>
+            </pre>
+          </details>
           <section className="card">
             <p>{tr.comparisonRule}</p>
             <p>

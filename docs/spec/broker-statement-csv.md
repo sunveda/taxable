@@ -10,6 +10,15 @@ On a saved statement, choose **Compare saved versions** and select another snaps
 
 Use **Difference** to review changed sales, rows found on just one side, or a specific field changed in a paired sale. For example, a sale with both proceeds and basis changes appears under both fields and counts once in **All differences**. Rows that could not be paired never count as field changes. The table shows 25 differences per page. Each line link opens the corresponding row in that original statement. **Clear filters** keeps both statements selected. **Swap statements** reverses the comparison and shows all differences.
 
+To keep a comparison, open **Save and verify both statements offline**. Save the displayed command separately and download the ZIP. The download checks both original files again and includes every difference regardless of the selected filter or page. Keep these files private. Extract the archive into its own directory and run the saved command from the project root. Adjust the path if necessary.
+
+```sh
+files="$HOME/Downloads/broker-comparison-<first 12 checksum characters>"
+pnpm --filter @svdt/api --silent report check-statement-comparison "$files" EXPECTED_SHA256
+```
+
+The package includes the exact uploads as `baseline.csv` and `comparison.csv`. The SHA-256 shown in the command covers `comparison.json`, which records both file checksums, statement IDs, row counts, account, year and unchanged count. The `differences` list records both rows and changed field names for each paired sale. A one-sided row has only its own side. The offline command checks the saved digest and rebuilds the complete comparison from the CSVs. It prints counts on success. This verifies consistency with the separately saved checksum. It cannot establish who issued the files or which version to file.
+
 The comparison with the ledger runs a US calculation for the statement year and account evidence. It uses the US method and time zone from Settings when the active jurisdiction is US, or FIFO and the US rule pack's default zone otherwise. Check each source row's reported figures, ledger values and differences. Unpaired disposals refer to this statement only. Saved source rows are still visible if calculation fails.
 
 The comparison download includes the selected statement ID and calculation provenance. The accountant ZIP includes the normalized broker statement, its original upload digest, and CSVs for the reported source lines, the comparison, unpaired ledger disposals, and the draft worksheet when available. Rows that require review include their reason and leave worksheet amounts blank.
