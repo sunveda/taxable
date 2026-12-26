@@ -816,6 +816,7 @@ button.link {
 /* Allow for the language selector and navigation wrapping onto separate rows. */
 details.import-guide summary,
 #statement-review,
+#line-changes,
 #warning-changes,
 .opening-focus,
 tr[id^='broker-line-'],
@@ -830,6 +831,7 @@ tr[id^='worksheet-line-'],
 @media (max-width: 760px) {
   details.import-guide summary,
   #statement-review,
+  #line-changes,
   #warning-changes,
   .opening-focus,
   tr[id^='broker-line-'],
@@ -1121,4 +1123,32 @@ details.lot-balances summary {
     justify-content: space-between;
     text-align: right;
   }
+}
+
+.snapshot-line {
+  border-top: 1px solid var(--border);
+  padding-block: 1rem;
+}
+.snapshot-line :is(h3, h4, dl, dd) {
+  margin: 0;
+}
+.snapshot-line h3 {
+  font-size: 1rem;
+}
+.snapshot-sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.snapshot-sides section {
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.snapshot-sides dt {
+  margin-top: 0.5rem;
+  color: var(--muted);
+  font-size: 0.85rem;
 }

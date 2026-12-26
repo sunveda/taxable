@@ -12,6 +12,7 @@ import { confirmPriceChange } from '../price-snapshots/actions';
 import { getSession } from '../../lib/session';
 import { issueTypes } from '../fixes/issue-types';
 import { SnapshotForm } from '../snapshot-form';
+import { changedLines, LineChanges } from './line-changes';
 import { warningPage, WarningChanges } from './warning-changes';
 import { confirmOpeningChange } from '../opening-balances/actions';
 
@@ -41,7 +42,7 @@ export async function renderSnapshotPreview(
   { params, searchParams }: PreviewProps,
 ) {
   const { id } = await params;
-  const { mode, issuePage, from, to } = await searchParams;
+  const { mode, issuePage, linePage, from, to } = await searchParams;
   if (!snapshotIdPattern.test(id) || (mode !== 'apply' && mode !== 'clear')) notFound();
   const { lang } = await getSession();
   const prices = kind === 'prices';
@@ -63,9 +64,10 @@ export async function renderSnapshotPreview(
   const submit = prices ? confirmPriceChange : confirmOpeningChange;
   const action = mode === 'clear' ? input.clear : 'select' in input ? input.select : input.apply;
   const label = prices ? action : action + ' ' + currency;
-  const expanded = issuePage !== undefined || from !== undefined || to !== undefined;
+  const requested = issuePage ?? linePage;
+  const paged = requested !== undefined || from !== undefined || to !== undefined;
   const page =
-    typeof issuePage === 'string' && /^[1-9]\d*$/.test(issuePage) ? Number(issuePage) : NaN;
+    typeof requested === 'string' && /^[1-9]\d*$/.test(requested) ? Number(requested) : NaN;
   const stale = (
     <>
       <Link href={pathname + '?mode=' + mode} prefetch={false}>
@@ -74,10 +76,17 @@ export async function renderSnapshotPreview(
       <p role="alert">{tr.previewStale}</p>
     </>
   );
-  if (expanded && (!Number.isSafeInteger(page) || from !== beforeId || to !== afterId))
+  if (
+    paged &&
+    ((linePage !== undefined && issuePage !== undefined) ||
+      !Number.isSafeInteger(page) ||
+      from !== beforeId ||
+      to !== afterId)
+  )
     return stale;
-  const changes = warningPage(before.issues, after.issues, expanded ? page : 1);
-  if (expanded && page > changes.pages) return stale;
+  const changes = warningPage(before.issues, after.issues, issuePage !== undefined ? page : 1);
+  const lines = changedLines(before, after, linePage !== undefined ? page : 1);
+  if (paged && page > (linePage !== undefined ? lines.pages : changes.pages)) return stale;
   function financialRows(exact: boolean) {
     const next = amounts(after.summary, lang, exact);
     return amounts(before.summary, lang, exact).map(([label, value], i) =>
@@ -132,6 +141,16 @@ export async function renderSnapshotPreview(
           <p className="muted small">{currency === 'USD' ? tr.roundingUS : tr.roundingJP}</p>
           {financialRows(true)}
         </details>
+        <LineChanges
+          lines={lines}
+          lang={lang}
+          currency={currency}
+          pathname={pathname}
+          mode={mode}
+          from={beforeId}
+          to={afterId}
+          expanded={linePage !== undefined}
+        />
       </section>
       <section className="card">
         <h2>{tr.warnings}</h2>
@@ -151,7 +170,7 @@ export async function renderSnapshotPreview(
           pathname={pathname}
           mode={mode}
           lang={lang}
-          expanded={expanded}
+          expanded={issuePage !== undefined}
         />
         {after.issues.length > 0 && <p className="notice warn">{tr.remaining}</p>}
       </section>
