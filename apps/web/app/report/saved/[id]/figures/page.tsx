@@ -1,5 +1,6 @@
+import { TotalDetail, isContributor, completeContributorPage } from './total-detail';
 import Link from 'next/link';
-import { selectFigure } from '@svdt/tax-engine/figure-path';
+import { selectFigure, selectFormTotal, selectRecordTotal } from '@svdt/tax-engine/figure-path';
 import { OriginalRows } from '../../../../original-rows';
 import { getBackend } from '../../../../../lib/backend';
 import { snapshotIdPattern, type Calculation } from '../../../../../lib/api-types';
@@ -33,6 +34,8 @@ export default async function SavedFigures({
     section?: string;
     offset?: string;
     event?: string;
+    fromTotal?: string;
+    listOffset?: string;
     correction?: string | string[];
     history?: string | string[];
     historyPage?: string | string[];
@@ -45,6 +48,8 @@ export default async function SavedFigures({
     section,
     offset = '0',
     event,
+    fromTotal,
+    listOffset = '0',
     correction,
     history,
     historyPage,
@@ -325,12 +330,63 @@ export default async function SavedFigures({
       </>
     );
   }
-  const selected = typeof path === 'string' && path.length <= 160 ? selectFigure(path) : null;
+  // A direct link to a saved figure may have no originating list page.
+  const originOffset =
+    typeof listOffset === 'string' && /^(0|[1-9]\d{0,8})$/.test(listOffset) ? listOffset : '0';
+  if (typeof path !== 'string' || path.length > 160) return invalid;
+  const total = selectFormTotal(path);
+  const record = selectRecordTotal(path);
+  if (total || record) {
+    if (typeof offset !== 'string' || !/^(0|[1-9]\d{0,9})$/.test(offset)) return invalid;
+    const result = await backend.explainTotal(userId, id, path, offset).catch(() => null);
+    if (
+      !result ||
+      (total
+        ? result.kind !== 'form8949_total' || result.part !== (total.part === 'partI' ? 'I' : 'II')
+        : result.kind !== record?.kind ||
+          result.collection !== record.collection ||
+          (result.kind === 'us_term_total' && result.bucket !== record.bucket)) ||
+      result.reportId !== id ||
+      result.path !== path ||
+      !completeContributorPage(result, Number(offset))
+    )
+      return invalid;
+    return (
+      <>
+        {header}
+        <TotalDetail
+          result={result}
+          listOffset={originOffset}
+          field={total?.field ?? (record?.collection === 'disposals' ? record.field : 'value')}
+          pathname={pathname}
+          offset={Number(offset)}
+          lang={lang}
+        />
+      </>
+    );
+  }
+  const selected = selectFigure(path);
   if (!selected) return invalid;
   const figure = await backend.explainFigure(userId, id, path).catch(() => null);
   if (!figure || figure.reportId !== id || figure.path !== path) return invalid;
+  const returnContext =
+    typeof fromTotal === 'string' &&
+    fromTotal.length <= 160 &&
+    isContributor(fromTotal, selected) &&
+    typeof offset === 'string' &&
+    /^(0|[1-9]\d{0,9})$/.test(offset)
+      ? { fromTotal, offset, listOffset: originOffset }
+      : null;
   const sourceRef = figure.sourceTransactions.find((s) => s.eventId === event);
   const selectedSource = event && sourceRef?.archivedSourceHref ? await archivedRows(event) : null;
+  // A native fragment navigation restores keyboard focus to the amount as well as scrolling to it.
+  function returnHref(query: Record<string, string>, anchor: string) {
+    return pathname + '?' + new URLSearchParams(query) + '#' + anchor;
+  }
+  const listPage = {
+    section: selected.collection,
+    offset: String(Math.floor(selected.index / figurePageSize) * figurePageSize),
+  };
   const disposal = figure.disposal;
   const closingLot = selected.yearEnd ? figure.lotHistory.lots.at(-1) : undefined;
   const sourceById = new Map(figure.sourceTransactions.map((row) => [row.eventId, row]));
@@ -348,19 +404,25 @@ export default async function SavedFigures({
     <>
       {header}
       <p>
-        <Link
-          prefetch={false}
-          href={{
-            pathname,
-            query: {
-              section: selected.collection,
-              offset: Math.floor(selected.index / figurePageSize) * figurePageSize,
-            },
-          }}
-        >
-          {tr.figures}
-        </Link>{' '}
-        · <code className="figure-id">{id}</code>
+        {returnContext && (
+          <>
+            <a
+              href={returnHref(
+                {
+                  path: returnContext.fromTotal,
+                  offset: returnContext.offset,
+                  listOffset: returnContext.listOffset,
+                },
+                'contributor-' + path,
+              )}
+            >
+              {tr.backToTotal}
+            </a>
+            {' · '}
+          </>
+        )}
+        <a href={returnHref(listPage, 'figure-' + path)}>{tr.backToFigures}</a> ·{' '}
+        <code className="figure-id">{id}</code>
       </p>
       <section className="card">
         <h2>
@@ -370,12 +432,12 @@ export default async function SavedFigures({
               : tr.yearEndCostBasis
             : tr[selected.field]}
         </h2>
-        <p className="num">
+        <p className="num saved-value">
           <strong>
             {figure.value} {figure.unit}
           </strong>
         </p>
-        <code>{path}</code>
+        <code className="figure-id">{path}</code>
         <details>
           <summary>{tr.savedRow}</summary>
           <pre className="figure-json">{JSON.stringify(figure.row, null, 2)}</pre>
@@ -389,7 +451,7 @@ export default async function SavedFigures({
         {disposal && selected.collection === 'summary/form8949' && (
           <details>
             <summary>{tr.unroundedDisposal}</summary>
-            <dl className="breakdown">
+            <dl className="breakdown saved-amounts">
               {(['proceeds', 'sellingCosts', 'costBasis', 'gain'] as const).map((field) => (
                 <Fragment key={field}>
                   <dt>{tr[field]}</dt>
@@ -461,7 +523,7 @@ export default async function SavedFigures({
                       prefetch={false}
                       href={{
                         pathname,
-                        query: { path, event: row.eventId },
+                        query: { path, event: row.eventId, ...returnContext },
                         hash: 'original-rows',
                       }}
                     >

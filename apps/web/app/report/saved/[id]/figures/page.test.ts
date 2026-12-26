@@ -2,13 +2,20 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, expect, it, vi } from 'vitest';
 import SavedFigures from './page';
 
-const { downloadSavedCalculation, savedSource, explainFigure } = vi.hoisted(() => ({
+const { downloadSavedCalculation, savedSource, explainFigure, explainTotal } = vi.hoisted(() => ({
   downloadSavedCalculation: vi.fn(),
   savedSource: vi.fn(),
   explainFigure: vi.fn(),
+  explainTotal: vi.fn(),
 }));
 vi.mock('../../../../../lib/backend', () => ({
-  getBackend: () => ({ mode: 'api', downloadSavedCalculation, savedSource, explainFigure }),
+  getBackend: () => ({
+    mode: 'api',
+    downloadSavedCalculation,
+    savedSource,
+    explainFigure,
+    explainTotal,
+  }),
 }));
 vi.mock('../../../../../lib/session', () => ({
   getSession: async () => ({ userId: 'owner', lang: 'en', jurisdiction: 'us', taxYear: 2026 }),
@@ -543,4 +550,91 @@ it('filters before paging and rejects ambiguous source parameters before reading
   );
   expect(next).toContain('correction=deposit-fix');
   expect(next).not.toContain('correction=extra-');
+});
+
+const shortGain = '/summary/shortTerm/gain';
+const lastGain = {
+  kind: 'us_term_total',
+  reportId: id,
+  path: shortGain,
+  collection: 'disposals',
+  bucket: 'shortTerm',
+  offset: 100,
+  unit: 'USD',
+  value: '100',
+  lineSum: '101',
+  matchesRecordedLines: false,
+  totalLines: 101,
+  lines: [{ path: '/disposals/105/gain', recordId: 'receipt', description: 'BTC', value: '1' }],
+  nextOffset: null,
+};
+const openFigure = async (query: Record<string, string>) =>
+  renderToStaticMarkup(
+    await SavedFigures({ params: Promise.resolve({ id }), searchParams: Promise.resolve(query) }),
+  );
+
+it('keeps the figure page independent of the contributor page and marks inconsistent totals', async () => {
+  explainTotal.mockResolvedValueOnce(lastGain);
+  const html = await openFigure({ path: shortGain, offset: '100', listOffset: '25' });
+  expect(explainTotal).toHaveBeenCalledWith('owner', id, shortGain, '100');
+  expect(html).toContain('The saved total differs from the sum of its lines.');
+  expect(html).toContain('section=disposals&amp;offset=25#figure-' + shortGain);
+  expect(html).toContain(
+    'fromTotal=%2Fsummary%2FshortTerm%2Fgain&amp;offset=100&amp;listOffset=25',
+  );
+  expect(html).toContain('101–101 of 101');
+  expect(html).toContain('offset=0&amp;listOffset=25');
+  expect(html).toContain('offset=50&amp;listOffset=25');
+});
+
+it.each([
+  { reportId: 'b'.repeat(64) },
+  { path: '/summary/longTerm/gain' },
+  { bucket: 'longTerm' },
+  { offset: 0 },
+  { lines: [] },
+  { nextOffset: 150 },
+  { totalLines: 102 },
+  { lines: [{ ...lastGain.lines[0], path: '/income/105/value' }] },
+  { lines: [{ ...lastGain.lines[0], path: '/disposals/105/costBasis' }] },
+  { lines: [{ ...lastGain.lines[0], path: '/disposals/05/gain' }] },
+  { lines: [...lastGain.lines, ...lastGain.lines], totalLines: 102 },
+])('withholds inconsistent subtotal evidence %j', async (overrides) => {
+  explainTotal.mockResolvedValueOnce({ ...lastGain, ...overrides });
+  const html = await openFigure({ path: shortGain, offset: '100' });
+  expect(html).toContain('role="alert"');
+  expect(html).not.toContain('Contributing lines');
+});
+
+it('rejects a conflicting Form 8949 part and recovers from a bookmark beyond the final page', async () => {
+  const path = '/summary/form8949Totals/partI/gain';
+  const form = { ...lastGain, kind: 'form8949_total', path, part: 'II', offset: 900, lines: [] };
+  explainTotal.mockResolvedValueOnce(form).mockResolvedValueOnce({ ...form, part: 'I' });
+  const query = { path, offset: '900', listOffset: '25' };
+  expect(await openFigure(query)).not.toContain('Contributing lines');
+  const html = await openFigure(query);
+  expect(html).toContain('offset=100&amp;listOffset=25');
+  expect(html).not.toContain('offset=850');
+});
+
+it('preserves only compatible return targets when opening a CSV or a year-end balance', async () => {
+  for (const path of ['/disposals/105/gain', '/lots/105/yearEnd/costBasis']) {
+    explainFigure.mockResolvedValueOnce({
+      reportId: id,
+      path,
+      row: {},
+      value: '1',
+      unit: 'USD',
+      rules: [],
+      lotHistory: { status: 'not_applicable', lots: [] },
+      sourceTransactions: [{ eventId: event, archivedSourceHref: '/csv' }],
+    });
+    const html = await openFigure({ path, offset: '100', listOffset: '25', fromTotal: shortGain });
+    expect(html).toContain('offset=100#figure-' + path);
+    if (path.startsWith('/lots')) expect(html).not.toContain('#contributor-');
+    else {
+      expect(html).toContain('offset=100&amp;listOffset=25#contributor-' + path);
+      expect(html).toContain('offset=100&amp;listOffset=25#original-rows');
+    }
+  }
 });

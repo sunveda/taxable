@@ -309,6 +309,14 @@ For later years in the API, include earlier identifications through the report y
 
 The report records the selected rows and their order in both the settings fingerprint and the calculation output. The accountant ZIP includes `lot-identifications.csv` when selections were supplied. Match current-year rows to disposals using event ID and lot ID. Earlier selections can affect the current report without corresponding current-year disposal rows. The software does not verify the reference with a broker or establish the adequacy or timing of an identification.
 
+### Trace a saved total
+
+For a US Form 8949 part, select total proceeds, basis or gain to compare the saved total with the sum of its rounded lines. Open a contributing line to see its underlying disposal and source transactions. **Back to contributing lines** returns to the same row and page of the total, including after viewing its archived CSV. For US ordinary income, `/summary/ordinaryIncome` links the unrounded total to receipts marked taxable in the archive. The explanation also shows the rounded reporting amount when the archive contains it. Selecting a changed rounded amount in a comparison opens that value in its own saved report.
+
+For Japanese reports, the income total (`/summary/incomeTotal`) includes only receipts marked taxable in the saved report. Open a recorded category, such as `/summary/income/staking`, to see just its taxable receipts. An absent category has no saved subtotal. The expense total (`/summary/expenses`) includes all saved expense rows. Both totals link to their contributing, unrounded values in archive order. In a saved comparison each supported changed amount links to its own report. A preview links the saved side.
+
+Select the unrounded US short-term or long-term amounts, or Japanese disposal totals, to inspect proceeds, selling costs, cost basis and gain. Each page shows up to 50 contributors. The sum includes every matching row, even on later pages. A warning appears if that sum differs from the saved amount. Return links restore focus to the same amount in the original list.
+
 ### Verify the lot schedules offline
 
 Extract the original accountant ZIP into its own folder. Use the report ID retained separately when the calculation was saved. Run this from the repository root.

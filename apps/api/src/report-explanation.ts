@@ -1,11 +1,21 @@
+import {
+  explainJapaneseDisposalTotal,
+  explainUsTermTotal,
+  type UsTermTotalExplanation,
+  explainJapaneseTotal,
+  type JapaneseTotalExplanation,
+  explainUsOrdinaryIncome,
+  type UsOrdinaryIncomeExplanation,
+} from './record-total-explanation';
 import { z } from '@hono/zod-openapi';
 import { getRulePack } from '@svdt/rule-packs';
+import { type FormTotalExplanation, explainFormTotal } from './form-total-explanation';
 import type { LedgerEvent } from '@svdt/domain';
 import type { TransferMatch } from '@svdt/importers';
 import type { CalculationResult } from '@svdt/tax-engine';
 import { traceLotHistory } from '@svdt/tax-engine';
 import { correctionsBySource } from '@svdt/tax-engine/report-provenance';
-import { selectFigure } from '@svdt/tax-engine/figure-path';
+import { selectFigure, selectFormTotal, selectRecordTotal } from '@svdt/tax-engine/figure-path';
 import { savedLotBalance } from './report-lots';
 import { verifyReport } from './report-provenance';
 
@@ -79,16 +89,29 @@ export function collectReferencedSources(
   );
 }
 
-export const ExplainFigureQuery = z.object({
-  path: z
-    .string()
-    .max(160)
-    .refine(
-      (path) => selectFigure(path) !== null,
-      'Expected a JSON Pointer to a supported saved row amount',
-    )
-    .openapi({ example: '/summary/form8949/0/gain' }),
-});
+export const ExplainFigureQuery = z
+  .object({
+    path: z
+      .string()
+      .max(160)
+      .refine(
+        (path) =>
+          selectFigure(path) !== null ||
+          selectFormTotal(path) !== null ||
+          selectRecordTotal(path) !== null,
+        'Expected a JSON Pointer to a supported saved figure',
+      )
+      .openapi({ example: '/summary/form8949/0/gain' }),
+    offset: z
+      .string()
+      .regex(/^(0|[1-9][0-9]{0,9})$/)
+      .optional(),
+  })
+  .refine(
+    ({ path, offset }) =>
+      offset === undefined || selectFormTotal(path) !== null || selectRecordTotal(path) !== null,
+    'Only supported totals have paged contributors',
+  );
 
 export const FigureExplanation = z
   .object({
@@ -141,8 +164,25 @@ export function explainSavedFigure(
   userId: string,
   path: string,
   sourceRefs: Record<string, unknown> | null,
-): z.infer<typeof FigureExplanation> | null {
+  offset = 0,
+):
+  | z.infer<typeof FigureExplanation>
+  | z.infer<typeof FormTotalExplanation>
+  | z.infer<typeof UsOrdinaryIncomeExplanation>
+  | z.infer<typeof UsTermTotalExplanation>
+  | z.infer<typeof JapaneseTotalExplanation>
+  | null {
   const { payload } = verifyReport(raw, reportId);
+  const record = selectRecordTotal(path);
+  if (record?.kind === 'us_term_total')
+    return explainUsTermTotal(payload, reportId, path, record.bucket, record.field, offset);
+  if (record?.kind === 'us_ordinary_income')
+    return explainUsOrdinaryIncome(payload, reportId, path, offset);
+  if (record?.collection === 'disposals')
+    return explainJapaneseDisposalTotal(payload, reportId, path, record.field, offset);
+  if (record) return explainJapaneseTotal(payload, reportId, path, record.collection, offset);
+  const total = selectFormTotal(path);
+  if (total) return explainFormTotal(payload, reportId, path, total, offset);
   const report = archive.parse(payload);
   const target = selectFigure(path);
   if (!target) return null;

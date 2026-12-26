@@ -1,5 +1,12 @@
+import { Fragment } from 'react';
 import Link from 'next/link';
-import { fieldsByCollection, type FigureField } from '@svdt/tax-engine/figure-path';
+import {
+  disposalTotalFields,
+  usTermBuckets,
+  fieldsByCollection,
+  selectIncomeCategory,
+  type FigureField,
+} from '@svdt/tax-engine/figure-path';
 import type { Calculation } from '../../../../../lib/api-types';
 import { t, type Lang } from '../../../../../lib/i18n';
 
@@ -48,13 +55,45 @@ export function FigureList({
       { field: 'quantity', path: 'yearEnd/quantity', label: tr.yearEndQuantity, yearEnd: true },
     );
   }
+  const { summary } = report;
+  const disposalGroups =
+    summary.model === 'jp_miscellaneous_income'
+      ? [{ key: 'disposals', title: tr.savedDisposalTotals, amounts: summary.disposals }]
+      : usTermBuckets.map((key) => ({ key, title: tr[key], amounts: summary[key] }));
+  const recordedGroups = disposalGroups
+    .map((group) => ({
+      ...group,
+      fields: disposalTotalFields.filter((field) => typeof group.amounts?.[field] === 'string'),
+    }))
+    .filter((group) => group.fields.length > 0);
+
+  function totalLink(path: string) {
+    return {
+      id: 'figure-' + path,
+      prefetch: false as const,
+      href: { pathname, query: offset ? { path, listOffset: offset } : { path } },
+    };
+  }
 
   return (
     <>
       <nav className="figure-sections" aria-label={tr.figures}>
         <ul>
           {keys
-            .filter((key) => key === current || sections[key].rows.length)
+            .filter(
+              (key) =>
+                key === current ||
+                (key === 'disposals' && recordedGroups.length > 0) ||
+                (key === 'income' &&
+                  report.summary.model === 'us_capital_gains' &&
+                  typeof report.summary.ordinaryIncome === 'string') ||
+                (report.summary.model === 'jp_miscellaneous_income' &&
+                  (key === 'income' || key === 'expenses')) ||
+                sections[key].rows.length ||
+                (key === 'summary/form8949' &&
+                  report.summary.model === 'us_capital_gains' &&
+                  !!report.summary.form8949Totals),
+            )
             .map((key) => (
               <li key={key}>
                 <Link
@@ -68,6 +107,116 @@ export function FigureList({
             ))}
         </ul>
       </nav>
+      {current === 'summary/form8949' &&
+        report.summary.model === 'us_capital_gains' &&
+        report.summary.form8949Totals && (
+          <div className="table-wrap">
+            <table>
+              <caption>{tr.partTotals}</caption>
+              <thead>
+                <tr>
+                  <th>{tr.ledgerPart}</th>
+                  {fieldsByCollection['summary/form8949'].map((field) => (
+                    <th key={field}>{tr[field]}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {Object.entries(report.summary.form8949Totals).map(([part, amounts]) => (
+                  <tr key={part}>
+                    <th scope="row">{part === 'partI' ? tr.shortPart : tr.longPart}</th>
+                    {fieldsByCollection['summary/form8949'].map((field) => (
+                      <td key={field} className="num">
+                        <Link {...totalLink('/summary/form8949Totals/' + part + '/' + field)}>
+                          {amounts[field]} {report.reportingCurrency}
+                        </Link>
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      {current === 'disposals' &&
+        recordedGroups.map(({ key, title, amounts, fields }) => (
+          <section key={key}>
+            <h2>{title}</h2>
+            <dl className="breakdown saved-amounts">
+              {fields.map((field) => (
+                <Fragment key={field}>
+                  <dt>{tr[field]}</dt>
+                  <dd>
+                    <Link
+                      {...totalLink('/summary/' + key + '/' + field)}
+                      aria-label={
+                        (key === 'disposals' ? tr[field] : title + ' · ' + tr[field]) +
+                        ' · ' +
+                        amounts[field] +
+                        ' ' +
+                        report.reportingCurrency
+                      }
+                    >
+                      {amounts[field]} {report.reportingCurrency}
+                    </Link>
+                  </dd>
+                </Fragment>
+              ))}
+            </dl>
+          </section>
+        ))}
+      {current === 'income' &&
+        report.summary.model === 'us_capital_gains' &&
+        typeof report.summary.ordinaryIncome === 'string' && (
+          <p>
+            <Link {...totalLink('/summary/ordinaryIncome')}>
+              {tr.usOrdinaryIncome} · {report.summary.ordinaryIncome} {report.reportingCurrency}
+            </Link>
+          </p>
+        )}
+      {report.summary.model === 'jp_miscellaneous_income' &&
+        (current === 'income' || current === 'expenses') &&
+        typeof report.summary[current === 'income' ? 'incomeTotal' : 'expenses'] === 'string' && (
+          <p>
+            <Link
+              {...totalLink(current === 'income' ? '/summary/incomeTotal' : '/summary/expenses')}
+            >
+              {current === 'income' ? tr.taxableReceiptsTotal : tr.savedExpenseTotal} ·{' '}
+              {current === 'income' ? report.summary.incomeTotal : report.summary.expenses}{' '}
+              {report.reportingCurrency}
+            </Link>
+          </p>
+        )}
+      {current === 'income' &&
+        report.summary.model === 'jp_miscellaneous_income' &&
+        report.summary.income &&
+        Object.keys(report.summary.income).length > 0 && (
+          <table>
+            <caption>{tr.taxableReceiptsByCategory}</caption>
+            <tbody>
+              {Object.entries(report.summary.income).map(([category, amount]) => {
+                const path = '/summary/income/' + category;
+                const supported = selectIncomeCategory(path);
+                return (
+                  <tr key={category}>
+                    <th scope="row">{supported ? tr.incomeCategory[supported] : category}</th>
+                    <td>
+                      {supported ? (
+                        <Link {...totalLink(path)}>
+                          {amount} {report.reportingCurrency}
+                        </Link>
+                      ) : (
+                        <>
+                          {amount} {report.reportingCurrency}
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
       <h2>{sections[current].label}</h2>
       {offset >= rows.length ? (
         <p>{tr.noFigures}</p>
@@ -116,6 +265,7 @@ export function FigureList({
                         ? report.lots[index]?.yearEnd
                         : row;
                       const amount = amounts?.[field];
+                      const pointer = '/' + current + '/' + index + '/' + path;
                       const unit = field === 'quantity' ? row.asset : report.reportingCurrency;
                       return (
                         <td key={path} className="num">
@@ -124,10 +274,8 @@ export function FigureList({
                           ) : (
                             <Link
                               prefetch={false}
-                              href={{
-                                pathname,
-                                query: { path: '/' + current + '/' + index + '/' + path },
-                              }}
+                              id={'figure-' + pointer}
+                              href={{ pathname, query: { path: pointer } }}
                             >
                               {amount} {unit}
                             </Link>

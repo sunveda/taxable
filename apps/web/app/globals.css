@@ -824,6 +824,8 @@ tr[id^='worksheet-line-'],
 #saved-corrections,
 #correction-sources,
 #correction-rows,
+a[id^='figure-/'],
+a[id^='contributor-/'],
 #linked-corrections {
   scroll-margin-top: 4.5rem;
 }
@@ -839,6 +841,8 @@ tr[id^='worksheet-line-'],
   #saved-corrections,
   #correction-sources,
   #correction-rows,
+  a[id^='figure-/'],
+  a[id^='contributor-/'],
   #linked-corrections {
     scroll-margin-top: 9rem;
   }
@@ -852,6 +856,8 @@ tr[id^='disposal-'],
 
 tr[id^='broker-line-']:target,
 tr[id^='worksheet-line-']:target,
+a[id^='figure-/']:target,
+a[id^='contributor-/']:target,
 li[id^='warning-']:target,
 tr[id^='disposal-']:target,
 .correction-history > li:target {
@@ -941,6 +947,45 @@ code {
 .verification-commands {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.saved-contributors {
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+.saved-contributors :is(th, td) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.saved-contributors :is(th, td):last-child {
+  text-align: right;
+}
+.saved-contributors caption {
+  text-align: left;
+  color: var(--muted);
+}
+.saved-amounts {
+  grid-template-columns: minmax(30%, 1fr) minmax(0, auto);
+  overflow-wrap: anywhere;
+}
+.saved-value,
+a[id^='figure-/'] {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+td.num a[id^='figure-/'] {
+  display: inline-block;
+  max-width: min(16rem, 65vw);
+}
+@media (max-width: 480px) {
+  .saved-amounts {
+    grid-template-columns: 1fr;
+    row-gap: 2px;
+  }
+  .saved-amounts dd {
+    margin-bottom: 8px;
+    text-align: left;
+  }
 }
 
 .figure-id {
