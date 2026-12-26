@@ -5,15 +5,22 @@ import { openingCopy } from './opening-balances';
 import type { Session } from './session';
 
 /** Apply the selection for the calculation's currency, including US worksheets opened from JP settings. */
-export function selectedInputs(session: Session, request: CalculateRequest, mode: Backend['mode']) {
-  const currency = request.jurisdiction === 'us' ? 'USD' : 'JPY';
+export function selectedSnapshots(
+  session: Session,
+  jurisdiction: CalculateRequest['jurisdiction'],
+  mode: Backend['mode'],
+) {
+  const currency = jurisdiction === 'us' ? 'USD' : 'JPY';
   const opening = mode === 'api' ? session.openingIds[currency] : null;
   const prices = mode === 'api' ? session.priceId : null;
   return {
-    ...request,
     ...(prices ? { priceSnapshotId: prices } : {}),
     ...(opening ? { openingBalanceId: opening } : {}),
   };
+}
+
+export function selectedInputs(session: Session, request: CalculateRequest, mode: Backend['mode']) {
+  return { ...request, ...selectedSnapshots(session, request.jurisdiction, mode) };
 }
 
 export async function calculateForSession(

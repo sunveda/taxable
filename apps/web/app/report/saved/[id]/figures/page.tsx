@@ -1,3 +1,4 @@
+import { saleCopy } from '../../../../preview-sale/copy';
 import { TotalDetail, isContributor, completeContributorPage } from './total-detail';
 import Link from 'next/link';
 import { selectFigure, selectFormTotal, selectRecordTotal } from '@svdt/tax-engine/figure-path';
@@ -138,9 +139,15 @@ export default async function SavedFigures({
             <section className="card">
               <h2>{identificationCopy(lang).reuse}</h2>
               {jurisdiction === 'us' && taxYear === report.taxYear ? (
-                <Link prefetch={false} href={'/report/saved/' + id + '/preview?lots=saved'}>
-                  {identificationCopy(lang).replay}
-                </Link>
+                <>
+                  <Link prefetch={false} href={'/report/saved/' + id + '/preview?lots=saved'}>
+                    {identificationCopy(lang).replay}
+                  </Link>
+                  {' · '}
+                  <Link prefetch={false} href={{ pathname: '/preview-sale', query: { from: id } }}>
+                    {saleCopy(lang).useSchedule}
+                  </Link>
+                </>
               ) : jurisdiction === 'us' && taxYear > report.taxYear ? (
                 <Link prefetch={false} href={{ pathname: '/report/identify', query: { from: id } }}>
                   {identificationCopy(lang).carry} · {report.taxYear} → {taxYear}

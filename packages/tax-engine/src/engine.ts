@@ -43,7 +43,7 @@ import type {
 } from './types';
 import { Valuer } from './valuation';
 
-export const ENGINE_VERSION = '0.12.1';
+export const ENGINE_VERSION = '0.12.2';
 
 // Colons delimit opening lot IDs. Escape percent first to keep literal escape sequences distinct.
 const openingIdPart = (value: string) => value.replaceAll('%', '%25').replaceAll(':', '%3A');
@@ -430,7 +430,7 @@ export function calculate(input: CalculationInput): CalculationResult {
         },
         part.lotId ? `${part.lotId}>${baseId}` : `${baseId}#${seq}.${i}`,
       );
-      dest.add(lot);
+      dest.add(lot, part.inheritedShortfall);
     });
     if (!shortfall.isZero()) {
       const market = valuer.valueOrEstimate(
@@ -600,7 +600,7 @@ export function calculate(input: CalculationInput): CalculationResult {
             gain: p.minus(c).minus(part.costBasis),
             term,
             lotId: part.lotId,
-            basisShortfall: part.shortfall,
+            basisShortfall: part.shortfall || part.inheritedShortfall === true,
             ...(part.averageBasis && { averageBasis: part.averageBasis }),
             ruleRefs: dedupe([
               ...eff.ruleRefs,

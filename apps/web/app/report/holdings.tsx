@@ -1,3 +1,5 @@
+import { isFiat, dec } from '@svdt/domain';
+import { saleCopy } from '../preview-sale/copy';
 import Link from 'next/link';
 import { Fragment } from 'react';
 import { indexLotHistory } from '@svdt/tax-engine';
@@ -19,6 +21,7 @@ export function Holdings({
   lang: Lang;
 }) {
   const { report: tr, tx } = t(lang);
+  const previewLabel = saleCopy(lang).title;
   const cur = calc.reportingCurrency;
   const balances = new Map<string, Lot[]>();
   for (const lot of calc.lots) {
@@ -46,6 +49,7 @@ export function Holdings({
                   <th>{tr.account}</th>
                   <th className="num">{tr.quantity}</th>
                   <th className="num">{tr.costBasis}</th>
+                  <th scope="col">{previewLabel}</th>
                 </tr>
               </thead>
               <tbody>
@@ -75,10 +79,29 @@ export function Holdings({
                         <td>{h.accountId ?? tr.allWallets}</td>
                         <td className="num">{qty(h.quantity)}</td>
                         <td className="num">{money(h.costBasis, cur)}</td>
+                        <td>
+                          {!isFiat(h.asset) && dec(h.quantity).greaterThan(0) && (
+                            <Link
+                              prefetch={false}
+                              href={{
+                                pathname: '/preview-sale',
+                                query: {
+                                  asset: h.asset,
+                                  ...(h.accountId && { account: h.accountId }),
+                                },
+                              }}
+                              aria-label={[previewLabel, h.asset, h.accountId]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            >
+                              {previewLabel}
+                            </Link>
+                          )}
+                        </td>
                       </tr>
                       {lots && history && (
                         <tr>
-                          <td colSpan={4}>
+                          <td colSpan={5}>
                             <details className="explain lot-balances">
                               <summary>
                                 {tr.openLots(

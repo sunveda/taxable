@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { demoBackend } from './demo-backend';
 
 it('shows the actual number of withdrawn fees removed by a corrected demo import', async () => {
@@ -380,4 +380,36 @@ it('keeps the original CSV available only when the transaction detail asks for i
   const lookup = await demoBackend.listEvents(user, query);
   expect(lookup.data[0]?.event.timestamp).toBe('2025-02-01T00:00:00Z');
   expect(lookup.data[0]).not.toHaveProperty('sourceRows');
+});
+
+it('keeps a provisional sale out of the shared read-only demo ledger', async () => {
+  vi.stubEnv('SVDT_PUBLIC_DEMO', '1');
+  try {
+    const user = 'public-sale-example';
+    expect(demoBackend.readOnly).toBe(true);
+    const before = await demoBackend.getLedgerSummary(user);
+    const settings = { jurisdiction: 'us', taxYear: 2025 } as const;
+    const original = await demoBackend.calculate(user, settings);
+    const preview = await demoBackend.previewSale(user, {
+      jurisdiction: 'us',
+      currency: 'USD',
+      asOf: '2025-06-15T12:00:00Z',
+      quantity: '1',
+      proceeds: '110',
+      sellingFee: '2',
+      accountId: 'empty-wallet',
+      asset: 'UNHELD',
+    });
+    expect(preview).toMatchObject({
+      hypothetical: true,
+      replayedTrades: 0,
+      gain: '108',
+      basisShortfall: true,
+      holdingPeriodGains: { unknown: '108' },
+    });
+    expect(await demoBackend.getLedgerSummary(user)).toEqual(before);
+    expect(await demoBackend.calculate(user, settings)).toEqual(original);
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

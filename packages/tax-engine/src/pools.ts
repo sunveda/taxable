@@ -20,7 +20,7 @@ export interface Pool {
   readonly method: CostBasisMethod;
   quantity(): Decimal;
   costBasis(): Decimal;
-  add(lot: Lot): void;
+  add(lot: Lot, inheritedShortfall?: boolean): void;
   /**
    * Removes `quantity` units. Any units the pool can't cover come back as `shortfall`
    * and the caller decides how to treat them (negative balance).
@@ -31,6 +31,7 @@ export interface Pool {
 }
 
 interface OpenLot {
+  basisShortfall: boolean;
   lot: Lot;
   remaining: Decimal;
   remainingBasis: Decimal;
@@ -64,9 +65,10 @@ export class LotPool implements Pool {
     return this.lots.reduce((acc, l) => acc.plus(l.remainingBasis), ZERO);
   }
 
-  add(lot: Lot): void {
+  add(lot: Lot, inheritedShortfall = false): void {
     if (lot.quantity.isZero()) return;
     const open: OpenLot = {
+      basisShortfall: lot.origin === 'shortfall' || inheritedShortfall,
       lot,
       remaining: lot.quantity,
       remainingBasis: lot.costBasis,
@@ -121,6 +123,7 @@ export class LotPool implements Pool {
     }
     return {
       lotId: open.lot.id,
+      inheritedShortfall: open.basisShortfall,
       quantity: used,
       costBasis: basis,
       acquiredAt: open.lot.acquiredAt,
