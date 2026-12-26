@@ -149,7 +149,19 @@ On the writable Import page, choose two distinct accounts and one CSV per accoun
 
 The preview rejects identical text after normalizing line endings and trailing whitespace, mismatched account IDs, conflicting repeats and transaction IDs shared between files. Within a file it counts identical ID repeats once. Check skipped rows and warnings with the single-file preview before importing.
 
-The screen shows up to five examples per category. The optional CSV lists all possible pairs, unmatched withdrawals, unmatched deposits and excluded deposits. It contains only file letters, first source line numbers (blank if unavailable), status and flags for a shortfall or earlier deposit. Neither file is submitted. Editing a field cancels the check and clears the previous result. Closing the panel clears both files.
+The screen shows up to five examples per category. The optional CSV lists all possible pairs, unmatched withdrawals, unmatched deposits and excluded deposits. It contains only file letters, first source line numbers (blank if unavailable), status, flags for a shortfall or earlier deposit and an `unmatched_reason` code. Neither file is submitted. Editing a field cancels the check and clears the previous result. Closing the panel clears both files.
+
+For each unmatched line, the checker explains the closest stage reached across all same-asset movements in the other account. It considers rows already used in a possible pair. These checks never reassign a pair. The reason stays blank for matched pairs and deposits kept separate.
+
+| Code               | What to check                                                                 |
+| ------------------ | ----------------------------------------------------------------------------- |
+| `no_counterpart`   | Check whether the other export covers the opposite movement of this asset.     |
+| `protected_only`   | All deposits for this asset in the other account have acquisition details.     |
+| `outside_window`   | Check dates and time zones. No eligible counterpart is in the time window.     |
+| `received_more`    | Every comparison in the time window has a larger deposit than withdrawal.      |
+| `received_less`    | Every comparison in the time window has a shortfall over 2%.                   |
+| `quantity_range`   | Both quantity problems occur. Check the units and fees.                         |
+| `paired_elsewhere` | All eligible counterparts were used by other pairs. Review the possible pairs. |
 
 ## 4. On-chain decoding
 

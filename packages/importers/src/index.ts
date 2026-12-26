@@ -21,6 +21,8 @@ export { bitflyerAssetLockLines, bitflyerAssetLockReviews } from './formats/japa
 export { decodeText };
 export {
   matchTransfers,
+  explainTransferMatches,
+  type UnmatchedReason,
   isCurrentTransfer,
   reportTransferMatches,
   type MatchOptions,
