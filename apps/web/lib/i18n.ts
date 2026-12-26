@@ -778,6 +778,10 @@ const ja = {
     unchangedInputs: '入力項目のハッシュ値に変更はありません。',
     changedOutputs: (count: number) => `変更された出力値（${count}件）`,
     noChanges: '出力値はすべて一致しています。',
+    firstChanges: '最初の変更ページへ',
+    changedOutputRange: (first: number, last: number, total: number) =>
+      `変更された出力値（全${total}件のうち${first === last ? first : first + '〜' + last}件目）`,
+    lastChanges: '最後の変更ページへ',
     noPage: 'このページに変更項目はありません。',
     comparisonError: '両方の保存済みレポートを取得して検証できませんでした。',
     downloadPreview: 'プレビューの変更項目をすべてダウンロード（JSON）',
@@ -1677,6 +1681,10 @@ const en: Dict = {
     unchangedInputs: 'No input fingerprints changed.',
     changedOutputs: (count: number) => `Changed output values (${count})`,
     noChanges: 'The output values are identical.',
+    firstChanges: 'Go to the first page of changes',
+    changedOutputRange: (first: number, last: number, total: number) =>
+      `Changed output values (${first === last ? first : first + '–' + last} of ${total})`,
+    lastChanges: 'Go to the last page of changes',
     noPage: 'No changes on this page.',
     comparisonError: 'Could not retrieve and verify both saved reports.',
     downloadPreview: 'Download all preview changes (JSON)',

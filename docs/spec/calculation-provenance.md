@@ -234,7 +234,7 @@ Partners can add `?verify=1` to the saved calculation GET endpoint to verify bot
 
 ### Compare two archived reports
 
-In **Saved reports**, choose **Use as the before report**, then **Compare with this report** on the second version. The first selection carries over as you browse the archive pages. The comparison shows which input fingerprints changed and the exact values at each changed output path. **Reverse comparison** swaps the before and after reports.
+In **Saved reports**, choose **Use as the before report**, then **Compare with this report** on the second version. The first selection carries over as you browse the archive pages. The comparison shows which input fingerprints changed and the exact values at each changed output path. **Reverse comparison** swaps the before and after reports and keeps the same position in the changed output values. For long comparisons, use the first and last page links to skip intermediate pages. A link beyond the end offers a return to the last nonempty page. Preview navigation retains the reviewed calculation ID and any saved lot replay.
 
 The partner endpoint is `GET /v1/users/{userId}/calculations/{beforeId}/compare?after={afterId}`. It verifies each stored document against its requested ID and uses the same comparison as the offline command. The result contains `before`, `after`, `changedInputs`, `changes`, `totalChanges` and `nextOffset`. Read the next 50 changes by passing `nextOffset` as `offset` until it is null. An added field carries its new value, a removed field carries its previous value, and a modified field carries both. JSON null is a value distinct from an absent field. An unavailable report returns HTTP 404. An archived document that fails verification returns HTTP 409.
 
