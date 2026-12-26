@@ -1,6 +1,15 @@
 import type { Lang } from '../../lib/i18n';
 
 const en = {
+  compare: 'Compare with the same sale without saved lot selections',
+  unavailableComparison:
+    'The two estimates could not be verified together. Refresh the page and try again.',
+  withSelections: 'With saved lot selections',
+  withoutSelections: 'Without saved lot selections',
+  difference: 'Gain difference (with selections minus without)',
+  comparisonDetails: 'See allocations and issues without saved selections',
+  comparisonWarning:
+    'Review the issues and uncovered units in each estimate before using this comparison.',
   title: 'Preview a sale',
   useSchedule: 'Preview a sale with these lot selections',
   schedule: (year: number, count: number) =>
@@ -56,6 +65,15 @@ const en = {
   estimated: 'Proposed sale',
 };
 const ja: typeof en = {
+  compare: '保存したロット指定を使わない場合と同じ売却条件で比較する',
+  unavailableComparison:
+    '両方の試算結果を照合できませんでした。ページを再読み込みしてからやり直してください。',
+  withSelections: '保存したロット指定あり',
+  withoutSelections: '保存したロット指定なし',
+  difference: '損益の差額（指定あり − 指定なし）',
+  comparisonDetails: 'ロット指定なしの配分と確認事項を表示',
+  comparisonWarning:
+    '比較結果を使用する前に、両方の試算の確認事項と残高不足の数量をご確認ください。',
   title: '売却を試算',
   useSchedule: 'このロット指定で売却を試算',
   schedule: (year: number, count: number) =>

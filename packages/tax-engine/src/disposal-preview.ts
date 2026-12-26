@@ -11,10 +11,12 @@ export interface ProposedSale {
   proceeds: string;
   currency: string;
   sellingFee?: string | undefined;
+  compareWithoutSelections?: boolean | undefined;
   asOf: string;
 }
 
-export type DisposalPreview = ReturnType<typeof previewDisposal>;
+type Estimate = ReturnType<typeof estimateDisposal>;
+export type DisposalPreview = Estimate & { withoutSelections?: Estimate };
 
 function serializeAverageBasis(basis: AverageBasis): AverageBasis<string> {
   if (basis.method === 'MOVING_AVERAGE')
@@ -84,7 +86,24 @@ function lotAcquisitions(
 export function previewDisposal(
   input: CalculationInput,
   body: ProposedSale,
-  matchedTransfers: readonly { transferId: string; withdrawalId: string; depositId: string }[] = [],
+  matchedTransfers: readonly MatchedTransfer[] = [],
+): DisposalPreview {
+  if (!body.compareWithoutSelections) return estimateDisposal(input, body, matchedTransfers);
+  const { specificIdentifications, ...standard } = input;
+  if (!specificIdentifications?.length || input.rulePack.id !== 'us')
+    throw new IdentificationError('Comparison requires recorded US lot selections.');
+  // Evaluate the requested replay first. An invalid schedule must never fall back
+  // to a standard preview. Both paths use the very same prepared ledger.
+  const selected = estimateDisposal(input, body, matchedTransfers);
+  return { ...selected, withoutSelections: estimateDisposal(standard, body, matchedTransfers) };
+}
+
+type MatchedTransfer = { transferId: string; withdrawalId: string; depositId: string };
+
+function estimateDisposal(
+  input: CalculationInput,
+  body: ProposedSale,
+  matchedTransfers: readonly MatchedTransfer[],
 ) {
   // Put the proposed sale after existing events with the same instant and engine rank.
   const ids = new Set(input.events.map((event) => event.id));
