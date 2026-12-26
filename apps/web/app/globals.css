@@ -532,6 +532,24 @@ td.gain-neg {
   min-width: 0;
 }
 
+.outcome-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+}
+
+.outcome-pair dd {
+  margin: 4px 0 0;
+}
+
+.outcome-pair dd a {
+  display: block;
+  width: fit-content;
+  margin-top: 4px;
+}
+
 .correction-meta {
   display: flex;
   align-items: center;

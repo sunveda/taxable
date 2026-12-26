@@ -735,6 +735,15 @@ const ja = {
     beforeReport: '比較元のレポート',
     afterReport: '比較先のレポート',
     inputsChanged: '変更された入力項目',
+    outcomeTitle: '修正の適用結果',
+    outcomeScope:
+      '計算に記録された全期間の結果を修正IDと取引IDで照合します。メモや並び順の変更は含みません。',
+    outcomeCounts: (added: number, removed: number, changed: number) =>
+      `変更後のみ ${added}件・変更前のみ ${removed}件・適用結果または理由の変更 ${changed}件`,
+    outcomesSame: '修正の適用結果と理由に変更はありません。',
+    showOutcomes: (shown: number, total: number) => `差分を表示（全${total}件中${shown}件）`,
+    allOutcomes: 'すべての差分は比較結果のJSONで確認できます。',
+    previewOutcomes: 'すべての差分を取得するには、計算を保存して両方のレポートを比較してください。',
     unchangedInputs: '入力項目のハッシュ値に変更はありません。',
     changedOutputs: (count: number) => `変更された出力値（${count}件）`,
     noChanges: '出力値はすべて一致しています。',
@@ -1592,6 +1601,16 @@ const en: Dict = {
     beforeReport: 'Before report',
     afterReport: 'After report',
     inputsChanged: 'Changed inputs',
+    outcomeTitle: 'Correction outcomes',
+    outcomeScope:
+      'Matches correction and transaction IDs across all recorded years. Changes to notes or list order do not count.',
+    outcomeCounts: (added: number, removed: number, changed: number) =>
+      `After only ${added} · Before only ${removed} · ${changed} with a different status or reason`,
+    outcomesSame: 'All correction statuses and reasons match.',
+    showOutcomes: (shown: number, total: number) => `View differences (${shown} of ${total})`,
+    allOutcomes: 'Download all changes as JSON to see the full list.',
+    previewOutcomes:
+      'To download every difference, save this calculation and compare the two saved reports.',
     unchangedInputs: 'No input fingerprints changed.',
     changedOutputs: (count: number) => `Changed output values (${count})`,
     noChanges: 'The output values are identical.',

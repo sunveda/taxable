@@ -1,4 +1,70 @@
 import { verifyReport } from './report-provenance';
+import { z } from 'zod';
+import { ComparedOutcome, type ReportComparison } from './schemas';
+
+type OutcomeChanges = NonNullable<z.infer<typeof ReportComparison>['correctionOutcomes']>;
+const outcomes = z.array(
+  z.object({
+    ...ComparedOutcome.omit({ details: true }).shape,
+    overrideId: z.string().min(1),
+    eventId: z.string().min(1),
+  }),
+);
+const history = z.array(z.object({ id: z.string(), eventId: z.string() }));
+
+// Older reports can have outcomes without in-year correction details. Never
+// infer an evidence link from an outcome alone or include private annotations.
+function outcomeIndex(payload: Record<string, unknown>) {
+  const parsed = outcomes.safeParse(payload['overrides']);
+  if (!parsed.success) return;
+  const records = history.safeParse(payload['correctionHistory']);
+  const details = new Map<string, string | null>();
+  for (const { id, eventId } of records.data ?? []) {
+    details.set(id, details.has(id) ? null : eventId);
+  }
+  const index = new Map<string, { eventId: string; outcome: z.infer<typeof ComparedOutcome> }>();
+  for (const { overrideId, eventId, status, reason } of parsed.data) {
+    if (index.has(overrideId)) return;
+    index.set(overrideId, {
+      eventId,
+      outcome: {
+        status,
+        ...(reason !== undefined && { reason }),
+        details: overrideId === overrideId.trim() && details.get(overrideId) === eventId,
+      },
+    });
+  }
+  return index;
+}
+
+function compareOutcomes(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+  limit: number,
+): OutcomeChanges | undefined {
+  const left = outcomeIndex(before);
+  const right = outcomeIndex(after);
+  if (!left || !right || !(left.size || right.size)) return;
+  const summary: OutcomeChanges = { added: 0, removed: 0, changed: 0, rows: [] };
+  // Preserve after-report order, followed by removals in before-report order.
+  // A reused ID for a different event is not a change to the original decision.
+  for (const [overrideId, { eventId, outcome }] of right) {
+    const prior = left.get(overrideId);
+    const previous = prior?.eventId === eventId ? prior.outcome : null;
+    if (previous?.status === outcome.status && previous.reason === outcome.reason) continue;
+    if (previous) summary.changed++;
+    else summary.added++;
+    if (summary.rows.length < limit)
+      summary.rows.push({ overrideId, eventId, before: previous, after: outcome });
+  }
+  for (const [overrideId, { eventId, outcome }] of left) {
+    if (right.get(overrideId)?.eventId === eventId) continue;
+    summary.removed++;
+    if (summary.rows.length < limit)
+      summary.rows.push({ overrideId, eventId, before: outcome, after: null });
+  }
+  return summary;
+}
 
 type Change =
   | { path: string; change: 'added'; after: unknown }
@@ -43,9 +109,11 @@ function compare(
   after: unknown,
   emit: (change: Change) => void,
   expected?: { before: string; after: string },
+  outcomeLimit = Infinity,
 ) {
   const previous = verifyReport(before, expected?.before);
   const current = verifyReport(after, expected?.after);
+  const correctionOutcomes = compareOutcomes(previous.payload, current.payload, outcomeLimit);
   const keys = Object.keys(
     previous.provenance.inputs,
   ) as (keyof typeof previous.provenance.inputs)[];
@@ -67,6 +135,7 @@ function compare(
   return {
     before: previous.provenance.reportId,
     after: current.provenance.reportId,
+    ...(correctionOutcomes && { correctionOutcomes }),
     ...(oldCount || newCount
       ? { lotSelections: { before: oldCount, after: newCount, unchanged } }
       : {}),
@@ -99,6 +168,7 @@ export function compareSavedReports(
       totalChanges++;
     },
     expected,
+    pageOffset === null ? Infinity : 10,
   );
   const end = (pageOffset ?? 0) + changes.length;
   return { ...result, changes, totalChanges, nextOffset: end < totalChanges ? end : null };

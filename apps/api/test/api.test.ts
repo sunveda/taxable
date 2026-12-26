@@ -2485,6 +2485,30 @@ describe('saved calculation history', () => {
     expect(next.correctionHistory?.[1]).toMatchObject({ action });
     expect(next.correctionHistory?.[1]).not.toHaveProperty('note');
     expect(digest(next.correctionHistory)).toBe(next.provenance.inputs.overrides);
+    const saved = path + '/' + provenance.reportId;
+    const preview = await call('POST', saved + '/preview', { json: settings });
+    expect(preview.status).toBe(200);
+    const { correctionOutcomes } = ReportComparison.parse(await preview.json());
+    expect(correctionOutcomes).toMatchObject({ added: 1, removed: 0, changed: 1 });
+    expect(correctionOutcomes?.rows).toContainEqual({
+      overrideId: first.id,
+      eventId,
+      before: { status: 'applied', details: true },
+      after: { status: 'revoked', details: true },
+    });
+    expect(JSON.stringify(correctionOutcomes)).not.toContain('自分のウォレット');
+    expect(
+      (
+        await call('POST', path, {
+          json: { ...settings, archiveReportId: next.provenance.reportId },
+        })
+      ).status,
+    ).toBe(200);
+    const comparison = await call('GET', saved + '/compare?after=' + next.provenance.reportId);
+    expect(comparison.status).toBe(200);
+    expect(ReportComparison.parse(await comparison.json()).correctionOutcomes).toEqual(
+      correctionOutcomes,
+    );
     expect(await (await call('GET', path + '/' + provenance.reportId + '?verify=1')).text()).toBe(
       original,
     );

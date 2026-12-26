@@ -3,6 +3,7 @@ import type {
   AverageBasis,
   LotReduction,
   Override,
+  OverrideOutcome,
   SpecificIdentification,
   ValuationSource,
 } from '@svdt/tax-engine';
@@ -291,10 +292,23 @@ export interface ArchivedSourceRows {
   sourceRows: NonNullable<EventRow['sourceRows']>;
 }
 
+type ComparedOutcome = Pick<OverrideOutcome, 'status' | 'reason'> & { details: boolean };
+
 export interface SavedReportComparison {
   before: string;
   after: string;
   lotSelections?: { before: number; after: number; unchanged: boolean };
+  correctionOutcomes?: {
+    added: number;
+    removed: number;
+    changed: number;
+    rows: {
+      overrideId: string;
+      eventId: string;
+      before: ComparedOutcome | null;
+      after: ComparedOutcome | null;
+    }[];
+  };
   changedInputs: (
     'ledger' | 'overrides' | 'prices' | 'openingPositions' | 'settings' | 'brokerEvidence'
   )[];
