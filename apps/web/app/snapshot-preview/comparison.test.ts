@@ -579,3 +579,139 @@ it('does not calculate or change prices for malformed requests, demo mode or rea
   expect(mocks.set).not.toHaveBeenCalled();
   expect(mocks.delete).not.toHaveBeenCalled();
 });
+
+function rewards(c: Calculation, prices: string[], provider = 'Example') {
+  c.income = prices.map((value, i) => ({
+    id: 'reward-' + i + '#0',
+    eventId: 'reward-' + i,
+    receivedAt: '2025-01-05T01:00:00Z',
+    accountId: 'wallet',
+    asset: 'DOT',
+    quantity: '1',
+    taxable: true,
+    incomeType: 'staking',
+    ruleRefs: [],
+    value,
+    valueSource: {
+      kind: 'price_quote',
+      asset: 'DOT',
+      quote: {
+        asset: 'DOT',
+        currency: 'USD',
+        unitPrice: value,
+        source: provider,
+        timestamp: '2025-01-05T00:00:00Z',
+      },
+    },
+  }));
+}
+
+it('shows offsetting income changes at full precision including changed quote evidence', async () => {
+  const before = priceReport(empty, (c) => rewards(c, ['1', '1', '1']));
+  const after = priceReport(id, (c) => {
+    rewards(c, ['1.000000000000000001', '0.999999999999999999', '1'], '<script>provider</script>');
+    c.income.reverse();
+  });
+  mocks.calculate.mockResolvedValueOnce(before).mockResolvedValueOnce(after);
+  const html = await pricePage();
+  expect(html).toContain('Changed report lines · 3');
+  expect(html).toContain('Change in value · +0.000000000000000001');
+  expect(html).toContain('Change in value · −0.000000000000000001');
+  expect(html).toContain('Change in value · 0</strong>');
+  expect(html).toContain('1.000000000000000001 USD/DOT');
+  expect(html).toContain('0.999999999999999999 USD/DOT');
+  expect(html).toContain('&lt;script&gt;provider');
+  expect(html).not.toContain('<script>provider');
+  expect(html).toContain('reward-2#0');
+  expect(html).toContain('Example');
+  expect(mocks.set).not.toHaveBeenCalled();
+});
+
+it('distinguishes a replaced disposal lot from a repriced sale and an added expense', async () => {
+  const after = report(id, (c) => {
+    c.disposals[0]!.lotId = 'replacement-lot';
+    c.expenses.push({
+      id: 'fee#0',
+      eventId: 'fee',
+      accountId: 'wallet',
+      asset: 'DOT',
+      quantity: '1',
+      paidAt: '2025-01-03T03:04:05Z',
+      value: '0.00123',
+      ruleRefs: [],
+    });
+  });
+  mocks.calculate.mockResolvedValueOnce(report(empty)).mockResolvedValueOnce(after);
+  const html = await render();
+  expect(html).toContain('Changed report lines · 3');
+  expect(html).toContain('replacement-lot');
+  expect(html).toContain('Only in current');
+  expect(html).toContain('Only in preview');
+  expect(html).toContain('Cost basis');
+  expect(html).toContain('Transaction amount in USD');
+  expect(html).toContain('0.00123');
+});
+
+it('compares a changed basis and selling costs in Japanese on the same disposal', async () => {
+  session.lang = 'ja';
+  const after = report(id, (c) =>
+    Object.assign(c.disposals[0]!, { costBasis: '450', sellingCosts: '0.005', gain: '449.995' }),
+  );
+  mocks.calculate.mockResolvedValueOnce(report(empty)).mockResolvedValueOnce(after);
+  const html = await render();
+  expect(html).toContain('変更のある明細 · 1');
+  expect(html).toContain('売却手数料');
+  expect(html).toContain('損益の差額 · +52.495');
+  expect(html).toContain('449.995');
+  expect(html).toContain('397.5');
+});
+
+it('ignores reordered identical lines and never pairs ambiguous duplicate identities', async () => {
+  const before = priceReport(empty, (c) => rewards(c, ['1', '2']));
+  const after = priceReport(id, (c) => {
+    rewards(c, ['1', '2']);
+    c.income.reverse();
+  });
+  mocks.calculate.mockResolvedValueOnce(before).mockResolvedValueOnce(after);
+  expect(await pricePage()).toContain('No disposal, income or expense lines changed.');
+  const withDuplicate = (prices: string, value: string) =>
+    priceReport(prices, (c) => {
+      rewards(c, ['1']);
+      c.income.push({ ...c.income[0]!, value });
+    });
+  mocks.calculate
+    .mockResolvedValueOnce(withDuplicate(empty, '2'))
+    .mockResolvedValueOnce(withDuplicate(id, '3'));
+  expect(await pricePage()).toContain('Changed report lines · 2');
+});
+
+it('pins line pages to both reports and hides confirmation for stale or ambiguous navigation', async () => {
+  const before = priceReport(empty, (c) => rewards(c, Array(12).fill('1')));
+  const after = priceReport(id, (c) => rewards(c, Array(12).fill('2')));
+  const from = before.provenance.reportId,
+    to = after.provenance.reportId;
+  const show = (query: Record<string, string | string[]> = {}) => {
+    mocks.calculate.mockResolvedValueOnce(before).mockResolvedValueOnce(after);
+    return pricePage(query);
+  };
+  const first = await show();
+  expect(first).toContain('linePage=2&amp;from=' + from + '&amp;to=' + to + '#line-changes');
+  expect(first).not.toContain('reward-10#0');
+  const second = await show({ linePage: '2', from, to });
+  expect(second).toContain('reward-10#0');
+  expect(second).not.toContain('reward-0#0');
+  expect(second).toContain('id="line-changes" open=""');
+  expect(second).toContain('<form');
+  for (const invalid of [
+    { linePage: '3' },
+    { linePage: '0' },
+    { linePage: ['1', '2'] },
+    { issuePage: '1' },
+    { from: id },
+    { to: other },
+  ]) {
+    const stale = await show({ linePage: '2', from, to, ...invalid });
+    expect(stale).not.toContain('<form');
+    expect(stale).toContain('Open a fresh preview');
+  }
+});
