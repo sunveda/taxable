@@ -687,10 +687,34 @@ export const PreviewQuery = reportPairQuery
 export const PreviewBody = CalculateBody.omit({ archiveReportId: true })
   .strict()
   .openapi('PreviewCalculationRequest');
+export const ComparedOutcome = z.strictObject({
+  status: z.enum(['applied', 'superseded', 'revoked', 'event_not_found', 'not_applicable']),
+  reason: z.string().optional(),
+  details: z.boolean().describe('The saved history contains this correction and transaction pair.'),
+});
+const outcomeChanges = z.strictObject({
+  added: z.number().int().nonnegative(),
+  removed: z.number().int().nonnegative(),
+  changed: z.number().int().nonnegative(),
+  rows: z.array(
+    z.strictObject({
+      overrideId: z.string(),
+      eventId: z.string(),
+      before: ComparedOutcome.nullable(),
+      after: ComparedOutcome.nullable(),
+    }),
+  ),
+});
+
 export const ReportComparison = z
   .object({
     before: sha256,
     after: sha256,
+    correctionOutcomes: outcomeChanges
+      .optional()
+      .describe(
+        'All recorded correction outcomes matched by correction and transaction IDs. Counts cover both full reports. Paged responses show the first 10 differences. Downloads include all. Omitted for empty or ambiguous schedules.',
+      ),
     lotSelections: z
       .strictObject({
         before: z.number().int().nonnegative(),
