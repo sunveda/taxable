@@ -69,6 +69,7 @@ interface Row {
   txid: string;
   /** Kraken's staking/earn suffix, including the dot. Empty for spot assets. */
   assetSuffix: string;
+  fundingKey: string | null;
   refid: string;
   time: Timestamp;
   type: string;
@@ -108,11 +109,20 @@ export const krakenLedgersCsv: CsvImporter = {
     const parsedRows: Row[] = [];
     const tradeRefs = new Set<string>();
     const rejectedRefs = new Set<string>();
+    const creditedFunding = new Set<string>();
     for (const { line, legacyIdLine: idLine = line, cells, hasExtraValues } of table.rows) {
       const refid = cells['refid'] || cells['txid'] || `line${idLine}`;
       const type = (cells['type'] ?? '').toLowerCase();
       const rawAsset = (cells['asset'] ?? '').trim().toUpperCase();
       const asset = normalizeKrakenAsset(rawAsset);
+      const assetSuffix = rawAsset.match(/\..*$/)?.[0] ?? '';
+      // Only a shared ledger reference identifies twins. Record credits before
+      // validation so a malformed credit cannot promote its pending copy.
+      const fundingKey =
+        FUNDING.has(type) && cells['refid'] && asset
+          ? JSON.stringify([cells['refid'], type, asset, assetSuffix])
+          : null;
+      if (fundingKey && cells['txid']) creditedFunding.add(fundingKey);
       if (asset !== 'KFEE' && TRADE_TYPES.has(type)) tradeRefs.add(refid);
       if (hasExtraValues) {
         rejectedRefs.add(refid);
@@ -145,7 +155,8 @@ export const krakenLedgersCsv: CsvImporter = {
         line,
         idLine,
         txid: cells['txid'] ?? '',
-        assetSuffix: rawAsset.match(/\..*$/)?.[0] ?? '',
+        assetSuffix,
+        fundingKey,
         refid,
         time,
         type,
@@ -179,7 +190,9 @@ export const krakenLedgersCsv: CsvImporter = {
     });
 
     // 2. Rows that are not real arrivals or departures.
-    const pendingDuplicates = findPendingDuplicates(rows);
+    const pendingDuplicates = new Set(
+      rows.filter((r) => r.txid === '' && r.fundingKey && creditedFunding.has(r.fundingKey)),
+    );
     // A nonpositive receipt must not absorb the other side of a valid movement.
     // Suppress pending twins first so they cannot replace an invalid credited row.
     const eligible = rows.filter((row) => {
@@ -444,21 +457,6 @@ function feeEvent(id: string, r: Row, accountId: string, sourceRef: string): Led
 
 const FUNDING = new Set(['deposit', 'withdrawal']);
 const STAKING_WINDOW_MS = 14 * 24 * 3_600_000;
-
-/**
- * Kraken lists a funding movement twice: pending (blank txid) and credited (with txid).
- * The pending row is a duplicate whenever the same refid has a credited row of the same
- * type and asset.
- */
-function findPendingDuplicates(rows: readonly Row[]): Set<Row> {
-  const fundingKey = (r: Row) => `${r.refid}|${r.type}|${r.asset}${r.assetSuffix}`;
-  const credited = new Set(
-    rows.filter((r) => FUNDING.has(r.type) && r.txid !== '').map(fundingKey),
-  );
-  return new Set(
-    rows.filter((r) => FUNDING.has(r.type) && r.txid === '' && credited.has(fundingKey(r))),
-  );
-}
 
 /**
  * Moving coins between spot and staking shows up as a withdrawal of one form of the asset

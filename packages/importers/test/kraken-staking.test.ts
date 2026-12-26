@@ -80,3 +80,44 @@ it('respects the time and quantity windows and keeps the preview optional', () =
   expect(ordinary.events.map((e) => e.id)).toEqual(['kraken:wallet:U', 'kraken:wallet:W']);
   expect(ordinary).toEqual(parse(rows, false));
 });
+
+it.each([
+  ['C,S,broken,deposit,DOT.S,10,0', 'invalid_timestamp'],
+  ['C,S,2025-02-01 10:00:02,deposit,DOT.S,?,0', 'invalid_number'],
+  ['C,S,2025-02-01 10:00:02,deposit,DOT.S,10,0,extra', 'unrecognized_row'],
+])('rejects a malformed credit without using its pending staking twin (%s)', (credit, code) => {
+  const result = parse([
+    'W,H,2025-02-01 10:00:00,withdrawal,DOT,-10,0.01',
+    ',S,2025-02-01 10:00:01,deposit,DOT.S,10,0',
+    credit,
+  ]);
+  expect(result.warnings).toMatchObject([{ line: 4, code }]);
+  expect(result.events.map((e) => e.kind)).toEqual(['external_withdrawal', 'fee']);
+  expect(result.stakingPairs).toBeUndefined();
+  expect(result.stats).toEqual({ rows: 3, imported: 1, skipped: 1 });
+});
+
+it('suppresses only the matching pending funding row when a withdrawal fee is unreadable', () => {
+  const result = parse(
+    [
+      'C,S,2025-02-01 10:00:02,withdrawal,XETH,-10,broken',
+      ',S,2025-02-01 10:00:01,withdrawal,ETH,-10,0',
+      ',S,2025-02-01 10:00:01,deposit,ETH,2,0',
+      ',S,2025-02-01 10:00:01,withdrawal,DOT,-3,0',
+    ],
+    false,
+  );
+  expect(result.events.map((e) => e.sourceRef)).toEqual(['lines 4', 'lines 5']);
+  expect(result.warnings.map((w) => w.line)).toEqual([2, 4, 5]);
+});
+
+it('never treats fallback row IDs or transaction IDs as shared references', () => {
+  const result = parse([
+    ',,2025-02-01 10:00:01,deposit,DOT,2,0',
+    'C,line2,2025-02-01 10:00:02,deposit,DOT,3,0',
+    ',T,2025-02-01 10:00:03,deposit,DOT,4,0',
+    'T,,2025-02-01 10:00:04,deposit,DOT,5,0',
+  ]);
+  expect(result.events).toHaveLength(4);
+  expect(result.warnings.map((w) => w.line)).toEqual([2, 4]);
+});
