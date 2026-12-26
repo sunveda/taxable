@@ -570,6 +570,7 @@ async function compareExports(
       : importCsv(decodeText(input).text, {
           accountId,
           trackGeneratedIds: true,
+          trackStakingPairs: true,
           ...(importerId ? { importerId } : {}),
         });
     if (earlier.importer.id !== current.importer.id)
@@ -672,6 +673,7 @@ async function compareExports(
       new Blob([lines.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' });
     return {
       identical,
+      earlierStakingPairs: identical ? undefined : stakingReport(earlier.stakingPairs),
       ...(!identical &&
         history !== undefined && {
           fileMatches: await compareFile(bytes, history, accountId, earlier.importer.id),
@@ -720,6 +722,20 @@ async function compareExports(
   }
 }
 
+function stakingReport(pairs: ImportResult['stakingPairs']) {
+  if (!pairs?.length) return undefined;
+  const rows = pairs.map(({ direction, spotLine, stakingLine }) =>
+    [direction, spotLine, stakingLine].join(','),
+  );
+  return {
+    count: pairs.length,
+    examples: pairs.slice(0, 5),
+    file: new Blob(['direction,spot_line,staking_line\r\n', rows.join('\r\n'), '\r\n'], {
+      type: 'text/csv;charset=utf-8',
+    }),
+  };
+}
+
 export type CsvPreview =
   | {
       ok: false;
@@ -738,6 +754,7 @@ export type CsvPreview =
     }
   | ({
       ok: true;
+      stakingPairs?: ReturnType<typeof stakingReport>;
       fileMatches?: FileMatches | null;
       comparison?: Awaited<ReturnType<typeof compareExports>>;
       name: string;
@@ -765,6 +782,7 @@ export async function previewImport({
     const parsed = importCsv(text, {
       accountId,
       trackGeneratedIds: true,
+      trackStakingPairs: true,
       ...(importerId ? { importerId } : {}),
     });
     return {
@@ -787,6 +805,7 @@ export async function previewImport({
       encoding,
       stats: parsed.stats,
       events: parsed.events.length,
+      stakingPairs: stakingReport(parsed.stakingPairs),
       ...summarizeImportIssues(parsed),
     };
   } catch (cause) {

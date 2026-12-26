@@ -69,6 +69,7 @@ interface Row {
   txid: string;
   /** Kraken's staking/earn suffix, including the dot. Empty for spot assets. */
   assetSuffix: string;
+  fundingKey: string | null;
   refid: string;
   time: Timestamp;
   type: string;
@@ -108,11 +109,20 @@ export const krakenLedgersCsv: CsvImporter = {
     const parsedRows: Row[] = [];
     const tradeRefs = new Set<string>();
     const rejectedRefs = new Set<string>();
+    const creditedFunding = new Set<string>();
     for (const { line, legacyIdLine: idLine = line, cells, hasExtraValues } of table.rows) {
       const refid = cells['refid'] || cells['txid'] || `line${idLine}`;
       const type = (cells['type'] ?? '').toLowerCase();
       const rawAsset = (cells['asset'] ?? '').trim().toUpperCase();
       const asset = normalizeKrakenAsset(rawAsset);
+      const assetSuffix = rawAsset.match(/\..*$/)?.[0] ?? '';
+      // Only a shared ledger reference identifies twins. Record credits before
+      // validation so a malformed credit cannot promote its pending copy.
+      const fundingKey =
+        FUNDING.has(type) && cells['refid'] && asset
+          ? JSON.stringify([cells['refid'], type, asset, assetSuffix])
+          : null;
+      if (fundingKey && cells['txid']) creditedFunding.add(fundingKey);
       if (asset !== 'KFEE' && TRADE_TYPES.has(type)) tradeRefs.add(refid);
       if (hasExtraValues) {
         rejectedRefs.add(refid);
@@ -145,7 +155,8 @@ export const krakenLedgersCsv: CsvImporter = {
         line,
         idLine,
         txid: cells['txid'] ?? '',
-        assetSuffix: rawAsset.match(/\..*$/)?.[0] ?? '',
+        assetSuffix,
+        fundingKey,
         refid,
         time,
         type,
@@ -179,12 +190,29 @@ export const krakenLedgersCsv: CsvImporter = {
     });
 
     // 2. Rows that are not real arrivals or departures.
-    const pendingDuplicates = findPendingDuplicates(rows);
-    const internal = findStakingMoves(rows, pendingDuplicates);
+    const pendingDuplicates = new Set(
+      rows.filter((r) => r.txid === '' && r.fundingKey && creditedFunding.has(r.fundingKey)),
+    );
+    // A nonpositive receipt must not absorb the other side of a valid movement.
+    // Suppress pending twins first so they cannot replace an invalid credited row.
+    const eligible = rows.filter((row) => {
+      if (
+        row.type !== 'deposit' ||
+        pendingDuplicates.has(row) ||
+        row.asset === 'KFEE' ||
+        isFiat(row.asset)
+      )
+        return true;
+      if (row.amount.greaterThan(row.fee)) return true;
+      warnings.push(invalidReceipt(row));
+      return false;
+    });
+    const stakingPairs: ImportResult['stakingPairs'] = ctx.trackStakingPairs ? [] : undefined;
+    const internal = findStakingMoves(eligible, pendingDuplicates, stakingPairs);
 
     // 3. Group by refid, keeping file order.
     const groups = new Map<string, Row[]>();
-    for (const r of rows) {
+    for (const r of eligible) {
       const g = groups.get(r.refid) ?? [];
       g.push(r);
       groups.set(r.refid, g);
@@ -383,7 +411,12 @@ export const krakenLedgersCsv: CsvImporter = {
       skipped += group.length - real.length;
     }
 
-    return { events, warnings, stats: { rows: table.rows.length, imported, skipped } };
+    return {
+      events,
+      warnings,
+      stats: { rows: table.rows.length, imported, skipped },
+      ...(stakingPairs?.length ? { stakingPairs } : {}),
+    };
   },
 };
 
@@ -399,12 +432,16 @@ function notePendingFunding(row: Row, warnings: ImportWarning[]): void {
 function netReceipt(row: Row, warnings: ImportWarning[]): AssetAmount | null {
   const net = row.amount.minus(row.fee);
   if (net.greaterThan(0)) return { asset: row.asset, quantity: net.toFixed() };
-  warnings.push({
+  warnings.push(invalidReceipt(row));
+  return null;
+}
+
+function invalidReceipt(row: Row): ImportWarning {
+  return {
     line: row.line,
     code: 'invalid_number',
     message: `Kraken ${row.type} must have a positive received quantity after fees.`,
-  });
-  return null;
+  };
 }
 
 function feeEvent(id: string, r: Row, accountId: string, sourceRef: string): LedgerEvent {
@@ -422,28 +459,17 @@ const FUNDING = new Set(['deposit', 'withdrawal']);
 const STAKING_WINDOW_MS = 14 * 24 * 3_600_000;
 
 /**
- * Kraken lists a funding movement twice: pending (blank txid) and credited (with txid).
- * The pending row is a duplicate whenever the same refid has a credited row of the same
- * type and asset.
- */
-function findPendingDuplicates(rows: readonly Row[]): Set<Row> {
-  const fundingKey = (r: Row) => `${r.refid}|${r.type}|${r.asset}${r.assetSuffix}`;
-  const credited = new Set(
-    rows.filter((r) => FUNDING.has(r.type) && r.txid !== '').map(fundingKey),
-  );
-  return new Set(
-    rows.filter((r) => FUNDING.has(r.type) && r.txid === '' && credited.has(fundingKey(r))),
-  );
-}
-
-/**
  * Moving coins between spot and staking shows up as a withdrawal of one form of the asset
  * and a deposit of the other (DOT → DOT.S, or back). Both stay in the same account, so
  * neither is an arrival or departure. Rows on a staking asset are always internal; the
  * spot-side row is paired with the closest staking row of the same quantity (≤ 2% apart,
  * spot side first when staking, staking side first when unstaking, within 14 days).
  */
-function findStakingMoves(rows: readonly Row[], pendingDuplicates: ReadonlySet<Row>): Set<Row> {
+function findStakingMoves(
+  rows: readonly Row[],
+  pendingDuplicates: ReadonlySet<Row>,
+  pairs: ImportResult['stakingPairs'],
+): Set<Row> {
   const internal = new Set<Row>();
   const funding = rows.filter((r) => FUNDING.has(r.type) && !pendingDuplicates.has(r));
   const ms = new Map(funding.map((r) => [r, Date.parse(r.time)]));
@@ -466,7 +492,14 @@ function findStakingMoves(rows: readonly Row[], pendingDuplicates: ReadonlySet<R
         bestGap = gap;
       }
     }
-    if (best) internal.add(best);
+    if (best) {
+      internal.add(best);
+      pairs?.push({
+        direction: s.type === 'deposit' ? 'stake' : 'unstake',
+        spotLine: best.line,
+        stakingLine: s.line,
+      });
+    }
   }
   return internal;
 }

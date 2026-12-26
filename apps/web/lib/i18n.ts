@@ -308,6 +308,16 @@ const ja = {
     },
     previewEvents: (n: number) => `取引候補 ${n}件`,
     repeatedIds: (n: number) => `同じファイル内で取引IDが重複している候補が${n}件あります。`,
+    stakingPairs: (n: number) => '今回のCSV · Krakenのステーキング振替（' + n + '件）',
+    earlierStakingPairs: (n: number) => '前回のCSV · Krakenのステーキング振替（' + n + '件）',
+    stakingHint:
+      'Kraken内の振替と推定し、取り込みから除外した行です。取り込む前に元の明細と照合してください。ここには最大5件を表示します。CSVには全件の振替方向と行番号のみが含まれます。',
+    stakePair: (spot: number, staking: number) =>
+      '現物 ' + spot + '行目 → ステーキング ' + staking + '行目',
+    unstakePair: (staking: number, spot: number) =>
+      'ステーキング ' + staking + '行目 → 現物 ' + spot + '行目',
+    stakingDownload: '今回のステーキング振替をダウンロード（CSV）',
+    earlierStakingDownload: '前回のステーキング振替をダウンロード（CSV）',
     generatedIds: (n: number) => 'IDが自動生成される行は' + n + '件です。',
     normalizedRows: (n: number) =>
       'セルの内容は異なりますが、取引内容が一致する行は' + n + '件です。',
@@ -1152,6 +1162,16 @@ const en: Dict = {
       duplicateColumn: 'Fix the duplicate column name and check the file again.',
       ambiguousFormat: 'Several formats match. Choose one and check the file again.',
     },
+    stakingPairs: (n: number) => 'Current CSV · Kraken staking pairs (' + n + ')',
+    earlierStakingPairs: (n: number) => 'Earlier CSV · Kraken staking pairs (' + n + ')',
+    stakingHint:
+      'These rows were skipped as transfers within Kraken. Check the matches against your records before importing. Up to five pairs appear here. The CSV lists every pair by direction and line number only.',
+    stakePair: (spot: number, staking: number) =>
+      'Spot line ' + spot + ' → staking line ' + staking,
+    unstakePair: (staking: number, spot: number) =>
+      'Staking line ' + staking + ' → spot line ' + spot,
+    stakingDownload: 'Download current staking pairs (CSV)',
+    earlierStakingDownload: 'Download earlier staking pairs (CSV)',
     generatedIds: (n: number) =>
       n === 1 ? '1 row uses a generated ID' : n + ' rows use generated IDs',
     normalizedRows: (n: number) =>

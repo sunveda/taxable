@@ -866,6 +866,11 @@ details.import-guide summary {
   margin-block: 1rem;
 }
 
+.staking-pairs li {
+  text-wrap: balance;
+  word-break: keep-all;
+}
+
 .import-guide dt {
   font-weight: 600;
 }

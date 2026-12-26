@@ -28,9 +28,12 @@ export interface ImportContext {
   accountId: AccountId;
   /** Opt in to canonical source line diagnostics for local previews only. */
   trackGeneratedIds?: boolean;
+  /** Include source positions for inferred Kraken staking moves in local previews. */
+  trackStakingPairs?: boolean;
 }
 
 export interface ImportResult {
+  stakingPairs?: { direction: 'stake' | 'unstake'; spotLine: number; stakingLine: number }[];
   /** Accepted canonical rows without an ID, once per source row even for withdrawal fees. */
   generatedIdRows?: { line: number; firstLine?: number }[];
   /** Accepted canonical source rows with explicit IDs. Ledger exports represent individual events. */

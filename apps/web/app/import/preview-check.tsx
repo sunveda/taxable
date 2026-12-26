@@ -160,12 +160,49 @@ export function PreviewResult({
         <span className="badge">{tr.skipped(result.stats.skipped)}</span>
         <span className="badge">{tr.previewEvents(result.events)}</span>
       </p>
+      <StakingPairs report={result.stakingPairs} lang={lang} />
       {result.comparison && (
         <ExportComparison comparison={result.comparison} lang={lang} snapshot={snapshot} />
       )}
       <IssueDetails result={result} lang={lang} />
       <p className="small">{tr.checkLimit}</p>
     </section>
+  );
+}
+
+function StakingPairs({
+  report,
+  lang,
+  earlier = false,
+}: {
+  report: Extract<CsvPreview, { ok: true }>['stakingPairs'];
+  lang: Lang;
+  earlier?: boolean;
+}) {
+  if (!report) return null;
+  const tr = t(lang).importPage;
+  return (
+    <details className="explain import-guide">
+      <summary>
+        {earlier ? tr.earlierStakingPairs(report.count) : tr.stakingPairs(report.count)}
+      </summary>
+      <p className="small">{tr.stakingHint}</p>
+      <ul className="staking-pairs">
+        {report.examples.map(({ direction, spotLine, stakingLine }) => (
+          <li key={stakingLine}>
+            {direction === 'stake'
+              ? tr.stakePair(spotLine, stakingLine)
+              : tr.unstakePair(stakingLine, spotLine)}
+          </li>
+        ))}
+      </ul>
+      <IssueDownload
+        file={report.file}
+        lang={lang}
+        filename={earlier ? 'svdt-earlier-kraken-staking.csv' : 'svdt-kraken-staking.csv'}
+        label={earlier ? tr.earlierStakingDownload : tr.stakingDownload}
+      />
+    </details>
   );
 }
 
@@ -303,6 +340,7 @@ function ExportComparison({
         ))}
       </p>
       <p>{tr.earlierIssues(earlierWarnings, earlierRepeats, earlierSkipped)}</p>
+      <StakingPairs report={comparison.earlierStakingPairs} lang={lang} earlier />
       {feeChanges && (
         <div className="notice warn">
           <strong>{tr.feeChangesTitle}</strong>

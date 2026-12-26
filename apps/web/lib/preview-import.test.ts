@@ -1133,3 +1133,47 @@ it('still parses CSVs when prior receipts or browser hashing are unavailable', a
     vi.unstubAllGlobals();
   }
 });
+
+it('shows Kraken staking pairs in each file with bounded examples and private line-only downloads', async () => {
+  const head = 'txid,refid,time,type,asset,amount,fee';
+  const row = (id: number) => [
+    `private-W${id},out${id},2025-01-02 01:00:00,withdrawal,DOT,-${id},0`,
+    `private-S${id},in${id},2025-01-02 01:01:00,deposit,DOT.S,${id},0`,
+  ];
+  const text = [head, ...[1, 2, 3, 4, 5, 6].flatMap(row)].join('\n');
+  const prior = [
+    head,
+    'private-U,U,2025-01-02 01:00:00,withdrawal,DOT.S,-11,0',
+    'private-V,V,2025-01-02 01:01:00,deposit,DOT,11,0',
+  ].join('\n');
+  const result = await compare(text, file(prior));
+  if (
+    !result.ok ||
+    !result.stakingPairs ||
+    !result.comparison ||
+    !('identical' in result.comparison)
+  )
+    throw Error('missing pair preview');
+  expect(result.stakingPairs.count).toBe(6);
+  expect(result.stakingPairs.examples).toHaveLength(5);
+  expect(await result.stakingPairs.file.text()).toBe(
+    'direction,spot_line,staking_line\r\nstake,2,3\r\nstake,4,5\r\nstake,6,7\r\nstake,8,9\r\nstake,10,11\r\nstake,12,13\r\n',
+  );
+  expect(await result.comparison.earlierStakingPairs?.file.text()).toBe(
+    'direction,spot_line,staking_line\r\nunstake,3,2\r\n',
+  );
+  for (const lang of ['en', 'ja'] as const) {
+    const html = render(result, lang);
+    expect(html).toContain(
+      lang === 'en' ? 'Spot line 2 → staking line 3' : '現物 2行目 → ステーキング 3行目',
+    );
+    expect(html).toContain(
+      lang === 'en' ? 'Staking line 2 → spot line 3' : 'ステーキング 2行目 → 現物 3行目',
+    );
+    expect(html).not.toMatch(/private-|DOT|spot line 12|現物 12行目/i);
+  }
+  const same = await compare(text, file(text));
+  if (!same.ok || !same.comparison || !('identical' in same.comparison))
+    throw Error('missing comparison');
+  expect(same.comparison.earlierStakingPairs).toBeUndefined();
+});
