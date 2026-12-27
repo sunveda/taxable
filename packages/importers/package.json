@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./solana": "./src/solana.ts",
     "./ether": "./src/ether.ts",
     "./bitcoin": "./src/bitcoin.ts",
     "./csv-cell": "./src/csv-cell.ts",
@@ -15,6 +16,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@scure/base": "2.5.1",
     "@svdt/domain": "workspace:*"
   },
   "devDependencies": {

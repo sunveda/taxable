@@ -1188,23 +1188,23 @@ details.lot-balances summary {
   white-space: normal;
 }
 
-:is(.bitcoin-preview, .ether-preview) {
+:is(.bitcoin-preview, .ether-preview, .solana-preview) {
   overflow-wrap: anywhere;
 }
-:is(.bitcoin-preview, .ether-preview) textarea {
+:is(.bitcoin-preview, .ether-preview, .solana-preview) textarea {
   width: 100%;
   display: block;
   resize: vertical;
 }
-:is(.bitcoin-preview, .ether-preview) .confirm input {
+:is(.bitcoin-preview, .ether-preview, .solana-preview) .confirm input {
   display: inline;
   width: auto;
 }
-:is(.bitcoin-preview, .ether-preview) li {
+:is(.bitcoin-preview, .ether-preview, .solana-preview) li {
   border-top: 1px solid currentColor;
   padding-block: 0.75rem;
 }
-:is(.bitcoin-preview, .ether-preview) ol {
+:is(.bitcoin-preview, .ether-preview, .solana-preview) ol {
   padding-inline-start: 1.5rem;
   max-height: 24rem;
   overflow: auto;

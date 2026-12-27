@@ -194,6 +194,9 @@ importers:
 
   packages/importers:
     dependencies:
+      '@scure/base':
+        specifier: 2.5.1
+        version: 2.5.1
       '@svdt/domain':
         specifier: workspace:*
         version: link:../domain
