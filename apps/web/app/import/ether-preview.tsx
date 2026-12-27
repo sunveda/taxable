@@ -1,7 +1,8 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { EtherError, EtherHistory } from '@svdt/importers/ether';
 import type { Lang } from '../../lib/i18n';
+import { receiptBatches } from '../../lib/ether-requests';
 import { readWalletPages } from '../../lib/wallet-pages';
 import { downloadFile, downloadJson } from '../../lib/download-json';
 
@@ -28,6 +29,11 @@ const copy = {
     receiptSummary: (n: number, total: number) => 'Matched receipts: ' + n + ' of ' + total,
     receiptNote:
       'Matching files do not prove authenticity. Token logs can be misleading. Raw amounts use unscaled units per contract and never enter the import CSV. The JSON includes transaction hashes and contract addresses.',
+    requests: (count: number) => 'Prepare missing receipt requests (' + count + ')',
+    requestNote:
+      'Save up to 50 requests per file, including entries for review. Nothing is sent here. Sharing the file with a mainnet RPC provider lets it link the transaction hashes. Save the replies and preview them together with your original pages and any earlier replies.',
+    batch: (i: number, n: number) =>
+      'Save JSON batch ' + i + ' · ' + n + (n === 1 ? ' request' : ' requests'),
     receiptDownload: 'Save receipt comparison (.json)',
     receiptActivity: 'Receipt shows logs or nonstandard activity',
     missingReceipt: 'No matching receipt',
@@ -101,6 +107,10 @@ const copy = {
     receiptSummary: (n: number, total: number) => 'レシート照合済み ' + total + '件中 ' + n + '件',
     receiptNote:
       '照合してもデータの真正性は保証されません。ログには誤解を招くものもあります。トークンの数量はコントラクトごとの最小単位で表示し、取込用CSVには含めません。JSONには取引ハッシュとコントラクトアドレスが含まれます。',
+    requests: (count: number) => '未照合のレシート取得リクエストを作成（' + count + '件）',
+    requestNote:
+      '要確認の取引を含め、1ファイルに最大50件を保存します。ここから送信することはありません。メインネットのRPC事業者に渡すと、取引ハッシュ同士の関連が分かります。応答を保存し、元の履歴や取得済みの応答と一緒に再度確認してください。',
+    batch: (i: number, n: number) => '一括リクエスト ' + i + '（' + n + '件）をJSONで保存',
     receiptDownload: 'レシート照合結果を保存（.json）',
     receiptActivity: 'レシートにログまたは通常送金以外の情報があります',
     missingReceipt: '対応するレシートなし',
@@ -301,6 +311,7 @@ function Results({
   const [checked, setChecked] = useState(false);
   const [partial, setPartial] = useState(false);
   const [failed, setFailed] = useState(false);
+  const batches = useMemo(() => receiptBatches(history.entries), [history.entries]);
   const rows = reviewOnly ? history.entries.filter((r) => r.reason) : history.entries;
   const end = Math.min(rows.length, offset + pageSize);
   const list = useRef<HTMLOListElement>(null);
@@ -308,11 +319,12 @@ function Results({
     setOffset(start);
     if (list.current) list.current.scrollTop = 0;
   }
-  function save(name: string, csv?: string) {
+  function save(name: string, payload?: string | (typeof batches)[number]) {
     try {
       if (!validate()) return;
-      if (csv !== undefined)
-        downloadFile(name, new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      if (Array.isArray(payload)) downloadJson(name, payload);
+      else if (payload !== undefined)
+        downloadFile(name, new Blob([payload], { type: 'text/csv;charset=utf-8' }));
       else
         downloadJson(name, {
           format: 'ethereum-receipt-comparison-v1',
@@ -345,6 +357,22 @@ function Results({
           history.duplicates,
         )}
       </p>
+      {batches.length > 0 && (
+        <details>
+          <summary>{tr.requests(history.entries.length - history.receiptCount)}</summary>
+          <p className="small">{tr.requestNote}</p>
+          {batches.map((batch, i) => (
+            <button
+              type="button"
+              className="secondary"
+              key={i}
+              onClick={() => save('ethereum-receipt-requests-' + (i + 1) + '.json', batch)}
+            >
+              {tr.batch(i + 1, batch.length)}
+            </button>
+          ))}
+        </details>
+      )}
       {history.receiptCount > 0 && (
         <>
           <p>
