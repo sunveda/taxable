@@ -299,3 +299,104 @@ it('rejects malformed, unordered, oversized and non-final signature pages', () =
   ])
     expect(solanaHistory(owner, [page(rows), page(send(1))])).toHaveProperty('error');
 });
+
+const token = (amount: string, change = {}) => ({
+  accountIndex: 1,
+  mint: key(8),
+  programId: key(9),
+  owner,
+  uiTokenAmount: { amount, decimals: 6, uiAmount: 999, uiAmountString: 'not trusted' },
+  ...change,
+});
+function balances(pre: unknown[], post: unknown[]) {
+  const tx = send(9);
+  return { ...tx, meta: { ...tx.meta, preTokenBalances: pre, postTokenBalances: post } };
+}
+
+it('keeps exact token account evidence for review without adding any import rows', () => {
+  const tx = balances([token('18446744073709551615')], [token('0')]);
+  const h = read(page(tx, send(1), tx));
+  expect(h.csv).toBe(read(page(send(1))).csv);
+  expect(h.duplicates).toBe(1);
+  expect(h.excluded).toBe(1);
+  expect(h.entries[1]?.tokenBalances).toEqual({
+    incomplete: false,
+    accounts: [
+      {
+        account: other,
+        program: key(9),
+        mint: key(8),
+        decimals: 6,
+        beforeRaw: '18446744073709551615',
+        afterRaw: '0',
+        deltaRaw: '-18446744073709551615',
+      },
+    ],
+  });
+  expect(h.review).not.toContain(key(8));
+  expect(JSON.stringify(h)).not.toContain('not trusted');
+});
+
+it('resolves loaded writable and readonly accounts by index, ignoring other owners', () => {
+  const pre = token('9007199254740992', { accountIndex: 4 });
+  const post = token('9007199254740993', { accountIndex: 4 });
+  const foreign = token('3', { owner: other });
+  const a = token('7', { accountIndex: 3 });
+  const tx = balances([foreign, pre, a], [a, post, foreign]);
+  const versioned = {
+    ...tx,
+    version: 0,
+    meta: {
+      ...tx.meta,
+      loadedAddresses: { writable: [key(6)], readonly: [key(7)] },
+      preBalances: [...tx.meta.preBalances, 1, 1],
+      postBalances: [...tx.meta.postBalances, 1, 1],
+    },
+  };
+  const h = read(page(versioned));
+  expect(h.entries[0]?.tokenBalances?.accounts.map((a) => [a.account, a.deltaRaw])).toEqual([
+    [key(7), '1'],
+    [key(6), '0'],
+  ]);
+  expect(h.csv).toBe('');
+});
+
+it('leaves unpaired sides unknown, including reassigned accounts and absent ownership', () => {
+  const a = token('2');
+  for (const b of [[], [token('3', { owner: other })], [token('3', { owner: undefined })]]) {
+    for (const tx of [balances([a], b), balances(b, [a])]) {
+      const data = read(page(tx)).entries[0]?.tokenBalances;
+      expect(data?.incomplete).toBe(true);
+      expect(data?.accounts).toHaveLength(1);
+      expect(data?.accounts[0]?.deltaRaw).toBeUndefined();
+    }
+  }
+});
+
+it('withholds ambiguous token evidence without trusting UI fields or invalidating other replies', () => {
+  const a = token('2');
+  for (const bad of [
+    [a, a],
+    [{}],
+    [token('3', { mint: key(7) })],
+    [token('3', { programId: key(7) })],
+    [token('3', { uiTokenAmount: { amount: '3', decimals: 5 } })],
+    [token('3', { accountIndex: 99 })],
+    [token('3', { programId: undefined })],
+    [token('18446744073709551616')],
+    [token('1.0')],
+    [token('-1')],
+    [token('01')],
+  ]) {
+    const h = read(page(send(1), balances([a], bad)));
+    expect(h.entries[1]?.tokenBalances).toEqual({ accounts: [], incomplete: true });
+    expect(h.csv).toBe(read(page(send(1))).csv);
+  }
+  const tx = balances([a], [token('5')]);
+  for (const row of [
+    { ...tx, version: 1 },
+    { ...tx, meta: { ...tx.meta, err: 'failed' } },
+  ]) {
+    expect(read(page(row)).entries[0]?.tokenBalances).toBeUndefined();
+  }
+});

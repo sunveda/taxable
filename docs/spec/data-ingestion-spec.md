@@ -250,6 +250,12 @@ The preview accepts a single successful legacy [System Program transfer](https:/
 
 Check the address, mainnet origin, finality, amounts and fees before download. Verify completeness and transaction order independently. Within a slot, replies with a transaction index sort first by index, followed by unindexed replies in input order. These files do not prove the network, signatures or completeness. When review entries exist, acknowledge that the import CSV omits those entries and their fees. Both downloads contain public transaction signatures. Import the canonical CSV under a separate account for this address. Fixtures are synthetic and real provider exports remain unverified.
 
+#### Review Solana token balances
+
+Expand **Inspect reported token balances** on a review entry. For successful legacy and v0 transactions the preview reads the [reported token balances](https://solana.com/docs/rpc/json-structures) for accounts whose owner matches the entered address. It uses raw integer strings and shows the mint and decimal count separately. It never uses the rounded display amount. A change is shown only when the same account, mint, program, owner and decimal count appear on both sides. A missing side stays unknown, including when an account changes hands.
+
+**Save token balances for review** downloads JSON for the current set of replies, including public account addresses and signatures. Keep it private. The file preserves exact raw amounts as strings. An incomplete flag marks missing ownership, one-sided balances or inconsistent data. Ambiguous pairs and duplicate indexes suppress that transaction’s token details. Failed transactions and unsupported versions have no token breakdown. The file cannot establish wallet history or classify a trade. These entries stay out of the import CSV.
+
 #### Optional public Solana lookup
 
 Saved files are the default. Choose **Use a public Solana lookup**, enter one public address and consent for that lookup. [Solana’s public mainnet endpoint](https://solana.com/developers/docs/references/clusters) sees the IP address, wallet address and signatures it serves. It may restrict requests or omit history. Only synthetic replies have passed the end-to-end checks. No local files, private keys or cookies are sent. Editing the address, switching back to files or closing the panel stops outstanding work. Each new lookup needs fresh consent.

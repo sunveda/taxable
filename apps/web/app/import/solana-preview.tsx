@@ -83,6 +83,18 @@ const copy = {
       'Check network, finality, same-slot order and completeness separately. The preview cannot verify signatures. The CSV includes public transaction signatures. Import it under a dedicated account for this address.',
     reviewOnly: 'Show only entries for review',
     review: 'Save review list (.csv)',
+    tokens: 'Inspect reported token balances',
+    tokenHelp:
+      'Raw units for accounts attributed to this wallet. Changes do not identify transfers or trades. Token balances are excluded from imports.',
+    incompleteTokens:
+      'Some token balances could not be paired or verified. Check the original reply. Missing values remain unknown.',
+    tokenFile: 'Save token balances for review (.json)',
+    account: 'Token account',
+    mint: 'Mint',
+    decimals: 'Decimals',
+    before: 'Before',
+    after: 'After',
+    change: 'Change',
     confirm: 'I checked the address, mainnet origin, finality, amounts and fees.',
     partial: 'I understand that the import excludes all review entries and their fees.',
     csv: 'Download SOL import CSV',
@@ -162,6 +174,18 @@ const copy = {
       'ネットワーク、確定状況、同一スロット内の順序と履歴の網羅性は別途確認してください。署名の検証は行いません。CSVには公開取引署名が含まれます。このアドレス専用の口座に取り込んでください。',
     reviewOnly: '要確認の取引のみ表示',
     review: '確認用一覧を保存（.csv）',
+    tokens: '記録されたトークン残高を確認',
+    tokenHelp:
+      'このウォレットが所有者として記録された口座の最小単位での残高です。増減だけでは送金や売買を判定できません。トークン残高は取込対象外です。',
+    incompleteTokens:
+      '一部のトークン残高を照合できませんでした。元の応答をご確認ください。欠損値は不明として扱います。',
+    tokenFile: '確認用トークン残高を保存（.json）',
+    account: 'トークン口座',
+    mint: 'ミント',
+    decimals: '小数桁数',
+    before: '取引前',
+    after: '取引後',
+    change: '増減',
     confirm: 'アドレス、メインネット、確定状況、金額、手数料を確認しました。',
     partial: '要確認の取引とその手数料が取込対象外であることを確認しました。',
     csv: 'SOL取込用CSVをダウンロード',
@@ -231,6 +255,25 @@ function Results({
           ],
         }));
       downloadJson('solana-transactions-' + (index + 1) + '.json', requests);
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }
+  const tokenEntries = history.entries.filter((entry) => entry.tokenBalances);
+  function saveTokens() {
+    if (!validate()) return;
+    try {
+      downloadJson('solana-token-balances.json', {
+        reviewOnly: true,
+        units: 'raw',
+        entries: tokenEntries.map(({ signature, slot, timestamp, tokenBalances }) => ({
+          signature,
+          slot,
+          timestamp,
+          ...tokenBalances,
+        })),
+      });
       setFailed(false);
     } catch {
       setFailed(true);
@@ -322,6 +365,17 @@ function Results({
           </button>
         </>
       )}
+      {!!tokenEntries.length && (
+        <>
+          <p className="small">{tr.tokenHelp}</p>
+          {tokenEntries.some((e) => e.tokenBalances!.incomplete) && <p>{tr.incompleteTokens}</p>}
+          {tokenEntries.some((e) => e.tokenBalances!.accounts.length) && (
+            <button type="button" className="secondary" onClick={saveTokens}>
+              {tr.tokenFile}
+            </button>
+          )}
+        </>
+      )}
       {!!rows.length && (
         <>
           <p aria-live="polite">
@@ -345,6 +399,29 @@ function Results({
                   {tr.delta} {e.delta} SOL
                 </div>
                 <code>{e.signature}</code>
+                {e.tokenBalances && (
+                  <details>
+                    <summary>{tr.tokens}</summary>
+                    {e.tokenBalances.incomplete && <p>{tr.incompleteTokens}</p>}
+                    {e.tokenBalances.accounts.map((a) => (
+                      <div key={a.account}>
+                        {tr.account} <code>{a.account}</code>
+                        <div>
+                          {tr.mint} <code>{a.mint}</code>
+                        </div>
+                        <div>
+                          {tr.decimals} {a.decimals}
+                        </div>
+                        <div>
+                          {tr.before} {a.beforeRaw ?? '—'} · {tr.after} {a.afterRaw ?? '—'}
+                        </div>
+                        <div>
+                          {tr.change} {a.deltaRaw ?? '—'}
+                        </div>
+                      </div>
+                    ))}
+                  </details>
+                )}
               </li>
             ))}
           </ol>

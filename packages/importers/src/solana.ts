@@ -23,7 +23,17 @@ type Problem =
   | 'outside';
 type Reason = 'version' | 'failed' | 'activity';
 export type SolanaError = { error: Problem; page?: number; row?: number };
+type TokenBalance = {
+  account: string;
+  mint: string;
+  program: string;
+  decimals: number;
+  beforeRaw?: string;
+  afterRaw?: string;
+  deltaRaw?: string;
+};
 export type SolanaEntry = {
+  tokenBalances?: { accounts: TokenBalance[]; incomplete: boolean };
   signature: string;
   timestamp: string;
   slot: string;
@@ -144,6 +154,54 @@ function signatureInfo(item: unknown, owner: string) {
   };
 }
 
+// Review evidence only. A missing side can mean an account was created,
+// closed, or reassigned. Never infer zero or use the rounded UI amount.
+function tokenBalances(meta: Record<string, unknown>, all: string[], owner: string) {
+  if (empty(meta.preTokenBalances) && empty(meta.postTokenBalances)) return;
+  const accounts = new Map<string, TokenBalance>();
+  let incomplete = false;
+  try {
+    for (const [field, rows] of [
+      ['beforeRaw', meta.preTokenBalances],
+      ['afterRaw', meta.postTokenBalances],
+    ] as const) {
+      check(Array.isArray(rows) && rows.length <= all.length);
+      const used = new Set<string>();
+      for (const item of rows) {
+        const row = object(item);
+        const account = all[Number(uint(row.accountIndex))];
+        check(account && !used.has(account));
+        used.add(account);
+        if (row.owner === undefined) {
+          incomplete = true;
+          continue;
+        }
+        if (address(row.owner) !== owner) continue;
+        const mint = address(row.mint);
+        const program = address(row.programId);
+        const amount = object(row.uiTokenAmount);
+        const raw = amount.amount;
+        check(typeof raw === 'string' && /^(0|[1-9][0-9]{0,19})$/.test(raw));
+        uint(BigInt(raw));
+        const decimals = Number(uint(amount.decimals));
+        check(decimals <= 255);
+        const pair: TokenBalance = accounts.get(account) ?? { account, mint, program, decimals };
+        check(pair.mint === mint && pair.program === program && pair.decimals === decimals);
+        pair[field] = raw;
+        accounts.set(account, pair);
+      }
+    }
+  } catch {
+    // Ambiguous metadata cannot contaminate a separate, supported SOL transfer.
+    return { accounts: [], incomplete: true };
+  }
+  for (const pair of accounts.values()) {
+    if (pair.beforeRaw === undefined || pair.afterRaw === undefined) incomplete = true;
+    else pair.deltaRaw = String(BigInt(pair.afterRaw) - BigInt(pair.beforeRaw));
+  }
+  if (accounts.size || incomplete) return { accounts: [...accounts.values()], incomplete };
+}
+
 function decode(result: Record<string, unknown>, owner: string, page: number, row: number) {
   network(result);
   const slot = uint(result.slot);
@@ -244,6 +302,10 @@ function decode(result: Record<string, unknown>, owner: string, page: number, ro
         if (wallet === 0) entry.fee = sol(fee);
       }
     }
+  }
+  if (entry.reason && meta.err === null && (result.version === 'legacy' || result.version === 0n)) {
+    const evidence = tokenBalances(meta, all, owner);
+    if (evidence) entry.tokenBalances = evidence;
   }
   // Compare the entire provider result, including non-exported activity, but
   // allow different JSON-RPC envelope IDs on repeated downloads.
