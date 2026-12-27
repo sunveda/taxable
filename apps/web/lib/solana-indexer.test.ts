@@ -181,6 +181,89 @@ it('bounds streaming replies and reports access, rate and provider failures with
   }
 });
 
+// Run the real paced transport against synthetic replies, without waiting on the clock.
+async function interrupted(prefix: unknown[], stop: () => Response) {
+  const count = prefix.length + 1;
+  const request = vi.fn<typeof fetch>(async (): Promise<Response> => {
+    if (!prefix.length) return stop();
+    const body = envelope(request.mock.calls.length, prefix.shift())
+      .replace('2000005000', '10000001000005001')
+      .replace('[1000000000,', '[10000000000000001,');
+    return new Response(body);
+  });
+  vi.useFakeTimers();
+  try {
+    const result = lookupSolana(owner, vi.fn(), publicMainnet(request));
+    await vi.runAllTimersAsync();
+    const view = await result;
+    expect(request).toHaveBeenCalledTimes(count);
+    return view;
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+it('saves only checked replies after a rate limit and completes the same list offline', async () => {
+  const partial = await interrupted(
+    [genesis, signaturePage, transaction(2)],
+    () => new Response('private refusal', { status: 429 }),
+  );
+  if ('error' in partial) throw Error(partial.error);
+  expect(partial).toMatchObject({
+    interruption: 'limited',
+    entries: [],
+    csv: '',
+    review: '',
+    coverage: { total: 2, missing: [{ signature: key(1, 64), id: 2 }] },
+  });
+  expect(partial.archive).toContain('10000001000005001');
+  expect(partial.archive).not.toContain('private refusal');
+  expect(JSON.parse(partial.archive!)).toHaveLength(2);
+  expect(solanaHistory(owner, [partial.archive!])).toMatchObject({ csv: '' });
+  const complete = solanaHistory(owner, [partial.archive!, envelope(2, transaction(1))]);
+  expect(complete).toMatchObject({
+    coverage: { missing: [] },
+    entries: [{ slot: '1' }, { slot: '2' }],
+  });
+  expect(complete).toHaveProperty('csv', expect.stringContaining('withdrawal,SOL,1.000000000'));
+});
+
+it('offers recovery after a dropped request but never after invalid or unverified replies', async () => {
+  const stopped = () => {
+    throw new TypeError('private');
+  };
+  const prefix = [genesis, signaturePage, transaction(2)];
+  expect(await interrupted([...prefix], stopped)).toMatchObject({
+    interruption: 'unavailable',
+    csv: '',
+  });
+  for (const failure of [
+    () => new Response('busy', { status: 503 }),
+    () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.error(new TypeError('dropped'));
+          },
+        }),
+      ),
+  ]) {
+    expect(await interrupted([...prefix], failure)).toMatchObject({
+      interruption: 'unavailable',
+      csv: '',
+    });
+  }
+  expect(await interrupted([genesis, signaturePage], stopped)).toEqual({ error: 'unavailable' });
+  expect(await interrupted([...prefix, transaction(1)], stopped)).toEqual({ error: 'unavailable' });
+  expect(await interrupted([...prefix], () => new Response('private', { status: 403 }))).toEqual({
+    error: 'denied',
+  });
+  expect(await interrupted([...prefix], () => new Response('{'))).toEqual({ error: 'incomplete' });
+  expect(
+    await interrupted([genesis, signaturePage, { ...transaction(2), slot: 10 }], stopped),
+  ).toMatchObject({ error: 'conflict' });
+});
+
 it('replays a v0 payment to the loaded wallet with no fee attributed to the recipient', async () => {
   const tx = transaction(1);
   const msg = tx.transaction.message;

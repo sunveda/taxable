@@ -264,6 +264,8 @@ Saved files are the default. Choose **Use a public Solana lookup**, enter one pu
 
 The worker checks the [full mainnet genesis hash](https://solana.com/developers/docs/payments/agentic-payments/x402) before sending the public address. It requests finalized signatures, checks for overflow beyond 1,000 and reads one raw transaction per signature in order. It rechecks the list before releasing the preview. Missing, duplicate, mismatched, changing or oversized results stop the lookup. The 4 MiB budget includes the exported JSON array punctuation. The service cannot prove that the list is complete. For rate limits or refused access, use the saved-file workflow.
 
+If a request is rate limited, loses its connection or returns a server error after at least one transaction has arrived, **Save incomplete replies** can preserve the original listing and the replies already checked against it. Save before leaving or changing the address. The browser keeps no persistent copy. The listing has not been rechecked. Verify it independently, prepare requests for the missing signatures and select the incomplete file with the remaining replies in saved files mode. The interrupted lookup shows no transactions or CSV. There is no automatic retry. Access refusals, invalid replies, conflicting records and failures during the final list check produce no recovery file.
+
 **Save original replies** creates a single JSON file containing the signature page and raw transaction replies for offline preview, preserving original numeric precision and any memos. Keep the file private. The network identification and repeated checks are excluded. Offline and online previews share the same classification limits and CSV confirmations.
 
 #### Compare saved Solana signature pages

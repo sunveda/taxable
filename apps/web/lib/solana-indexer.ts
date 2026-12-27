@@ -14,13 +14,19 @@ type Method = 'getGenesisHash' | 'getSignaturesForAddress' | 'getTransaction';
 type Request = { id: number; method: Method; params: unknown[] };
 type Failure = 'denied' | 'limited' | 'unavailable' | 'incomplete' | 'oversize' | 'empty';
 export type LookupError = SolanaError | { error: Failure };
-export type LookupHistory = SolanaHistory & { archive?: string };
+type Interruption = 'limited' | 'unavailable';
+export type LookupHistory = SolanaHistory & { archive?: string; interruption?: Interruption };
 export type Progress = { progress: number; total: number };
 // One response per call. Preserve original number tokens across the transport.
 export type SolanaProvider = (message: Request, remaining: number) => Promise<string>;
 
 class FailureResponse {
   constructor(readonly error: Failure) {}
+}
+class TransportInterruption extends FailureResponse {
+  constructor(override readonly error: Interruption) {
+    super(error);
+  }
 }
 function fail(error: Failure): never {
   throw new FailureResponse(error);
@@ -41,16 +47,21 @@ export function publicMainnet(request: typeof fetch = fetch): SolanaProvider {
       redirect: 'error',
       cache: 'no-store',
       signal: AbortSignal.timeout(15000),
+    }).catch(() => {
+      throw new TransportInterruption('unavailable');
     });
     if (response.status === 403 || response.status === 401) fail('denied');
-    if (response.status === 429) fail('limited');
+    if (response.status === 429) throw new TransportInterruption('limited');
+    if (response.status >= 500) throw new TransportInterruption('unavailable');
     if (response.status !== 200 || !response.body) fail('unavailable');
     const reader = response.body.getReader();
     const decoder = new TextDecoder('utf-8', { fatal: true });
     let text = '';
     try {
       for (;;) {
-        const { done, value } = await reader.read();
+        const { done, value } = await reader.read().catch(() => {
+          throw new TransportInterruption('unavailable');
+        });
         if (done) return text + decoder.decode();
         remaining -= value.length;
         if (remaining < 0) fail('oversize');
@@ -127,14 +138,26 @@ export async function lookupSolana(
     let remaining = maxImportBytes - 2 - first.length;
     report({ progress: 0, total: coverage.total });
     for (const { signature, id } of coverage.missing) {
-      const reply = await read(
-        'getTransaction',
-        [
-          signature,
-          { commitment: 'finalized', encoding: 'json', maxSupportedTransactionVersion: 0 },
-        ],
-        remaining - 1,
-      );
+      let reply;
+      try {
+        reply = await read(
+          'getTransaction',
+          [
+            signature,
+            { commitment: 'finalized', encoding: 'json', maxSupportedTransactionVersion: 0 },
+          ],
+          remaining - 1,
+        );
+      } catch (error) {
+        if (!(error instanceof TransportInterruption) || replies.length === 1) throw error;
+        // Check the whole prefix against the listing. It was never rechecked
+        // online, so expose only the missing requests and the raw archive.
+        const archive = '[' + replies.join(',') + ']';
+        const partial = solanaHistory(address, [archive]);
+        if ('error' in partial) return partial;
+        if (!partial.coverage?.missing.length) fail('incomplete');
+        return { ...index, coverage: partial.coverage, archive, interruption: error.error };
+      }
       // Stop on a missing, swapped or unrelated reply before requesting more.
       const single = solanaHistory(address, [reply.text]);
       if ('error' in single) return single;
