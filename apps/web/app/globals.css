@@ -1210,6 +1210,29 @@ details.lot-balances summary {
   overflow: auto;
 }
 
+.ether-preview ol:has(details[open]) {
+  max-height: none;
+}
+.ether-preview details {
+  margin-block: 0.75rem;
+  padding: 0.6rem;
+  background: var(--surface-2);
+  border-radius: 0.5rem;
+}
+.ether-preview summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--accent);
+}
+.ether-preview details[open] summary {
+  margin-bottom: 0.5rem;
+}
+.ether-preview .movement {
+  padding-block: 0.5rem;
+  border-top: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+
 .opening-lot {
   max-width: 44rem;
   overflow-wrap: anywhere;

@@ -1,11 +1,18 @@
+import { compareReceipt, type ReceiptEvidence } from './ether-receipts';
+
 // Experimental. Public schema and synthetic fixtures only.
 // https://docs.etherscan.io/api-reference/endpoint/txlist
 export const etherSource = {
   status: 'unverified',
-  sources: ['https://docs.etherscan.io/api-reference/endpoint/txlist'],
+  sources: [
+    'https://docs.etherscan.io/api-reference/endpoint/txlist',
+    'https://ethereum.org/developers/docs/apis/json-rpc/#eth_gettransactionreceipt',
+    'https://eips.ethereum.org/EIPS/eip-20',
+  ],
 } as const;
 export type EtherError = {
   error:
+    | 'receipt'
     | 'address'
     | 'json'
     | 'provider'
@@ -18,7 +25,7 @@ export type EtherError = {
   page?: number;
   row?: number;
 };
-type Reason = 'failed' | 'interaction' | 'zero' | 'burn';
+type Reason = 'failed' | 'interaction' | 'zero' | 'burn' | 'missingReceipt' | 'receiptActivity';
 export interface EtherEntry {
   page: number;
   row: number;
@@ -29,10 +36,12 @@ export interface EtherEntry {
   fee: string;
   counterparty: string;
   reason?: Reason;
+  receipt?: ReceiptEvidence;
 }
 export interface EtherHistory {
   entries: EtherEntry[];
   duplicates: number;
+  receiptCount: number;
   excluded: number;
   csv: string;
   review: string;
@@ -75,14 +84,19 @@ function network(obj: Record<string, unknown>) {
   }
   if (['l1Fee', 'l1GasUsed', 'l1GasPrice', 'l1FeeScalar'].some((k) => k in obj)) reject('chain');
 }
-function pageRows(text: string): unknown[] {
+function pageRows(text: string): { receipts: boolean; rows: unknown[] } {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
     return reject('json');
   }
+  if (Array.isArray(parsed)) {
+    if (!parsed.length) reject('receipt');
+    return { receipts: true, rows: parsed };
+  }
   const p = record(parsed);
+  if ('jsonrpc' in p) return { receipts: true, rows: [p] };
   network(p);
   if (
     p['status'] === '0' &&
@@ -90,12 +104,23 @@ function pageRows(text: string): unknown[] {
     Array.isArray(p['result']) &&
     !p['result'].length
   )
-    return [];
+    return { receipts: false, rows: [] };
   if (p['status'] !== '1' || p['message'] !== 'OK' || !Array.isArray(p['result']))
     reject('provider');
-  return p['result'];
+  return { receipts: false, rows: p['result'] };
 }
-const supportedTypes = new Set<unknown>(['0', '1', '2', '0x0', '0x1', '0x2', 0, 1, 2]);
+function transactionType(value: unknown) {
+  if (value === undefined) return undefined;
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 127)
+    return value;
+  if (
+    typeof value === 'string' &&
+    /^(?:0x(?:0|[1-9a-f][0-9a-f]?)|0|[1-9][0-9]{0,2})$/i.test(value) &&
+    Number(value) <= 127
+  )
+    return Number(value);
+  return reject('record');
+}
 function transaction(input: unknown, wallet: string, page: number, row: number) {
   const tx = record(input);
   network(tx);
@@ -121,6 +146,7 @@ function transaction(input: unknown, wallet: string, page: number, row: number) 
   if (typeof data !== 'string' || !/^0x(?:[0-9a-f]{2})*$/i.test(data)) reject('record');
   const failed = tx['isError'] === '1' && tx['txreceipt_status'] === '0';
   if (!failed && !(tx['isError'] === '0' && tx['txreceipt_status'] === '1')) reject('record');
+  const txType = transactionType(tx['type']);
   const interaction =
     !to ||
     data !== '0x' ||
@@ -128,7 +154,7 @@ function transaction(input: unknown, wallet: string, page: number, row: number) 
     !!tx['contractAddress'] ||
     !!tx['functionName'] ||
     (!!tx['methodId'] && tx['methodId'] !== '0x') ||
-    ('type' in tx && !supportedTypes.has(tx['type'])) ||
+    (txType !== undefined && txType > 2) ||
     'blobGasUsed' in tx ||
     'blobGasPrice' in tx;
   let reason: Reason | undefined;
@@ -162,10 +188,31 @@ function transaction(input: unknown, wallet: string, page: number, row: number) 
     String(used),
     String(price),
     data,
+    txType,
     failed,
     reason,
   ]);
-  return { block, index, blockHash, entry, signature, senderNonce: from + ':' + nonce };
+  return {
+    block,
+    index,
+    blockHash,
+    from,
+    to,
+    failed,
+    used,
+    price,
+    entry,
+    txType,
+    signature,
+    senderNonce: from + ':' + nonce,
+  };
+}
+
+function withhold(entry: EtherEntry, reason: Reason) {
+  entry.type = 'unknown';
+  entry.reason = reason;
+  entry.fee = '';
+  entry.amount = '';
 }
 
 export function etherHistory(owner: string, pages: readonly string[]): EtherHistory | EtherError {
@@ -176,11 +223,17 @@ export function etherHistory(owner: string, pages: readonly string[]): EtherHist
     nonces = new Set<string>();
   const blocks = new Map<bigint, string>();
   const heights = new Map<string, bigint>();
+  const receipts: { page: number; row: number; item: unknown }[] = [];
   let duplicates = 0;
   for (const [i, text] of pages.entries()) {
     let row = 0;
     try {
-      for (const item of pageRows(text)) {
+      const page = pageRows(text);
+      for (const item of page.rows) {
+        if (page.receipts) {
+          receipts.push({ page: i + 1, row: ++row, item });
+          continue;
+        }
         const tx = transaction(item, wallet, i + 1, ++row);
         const old = seen.get(tx.entry.hash);
         if (old) {
@@ -211,6 +264,30 @@ export function etherHistory(owner: string, pages: readonly string[]): EtherHist
       };
     }
   }
+  // Match by transaction identity, never by file order or the RPC request ID.
+  // With receipts selected only matched, uncomplicated payments may be exported.
+  const occupied = new Set<string>();
+  for (const { page, row, item } of receipts) {
+    try {
+      const envelope = record(item);
+      network(envelope);
+      if (envelope.jsonrpc !== '2.0' || 'error' in envelope || 'status' in envelope)
+        reject('receipt');
+      const receipt = record(envelope.result);
+      network(receipt);
+      const tx = seen.get(hash(receipt.transactionHash));
+      if (!tx || tx.entry.receipt) reject('receipt');
+      const { evidence, needsReview } = compareReceipt(receipt, tx, wallet, page, row, occupied);
+      tx.entry.receipt = evidence;
+      if (needsReview && !tx.entry.reason) withhold(tx.entry, 'receiptActivity');
+    } catch (error) {
+      return {
+        error: error instanceof Invalid && error.code === 'chain' ? 'chain' : 'receipt',
+        page,
+        row,
+      };
+    }
+  }
   if (!seen.size) return { error: 'empty' };
   const entries = [...seen.values()]
     .sort((a, b) =>
@@ -222,6 +299,7 @@ export function etherHistory(owner: string, pages: readonly string[]): EtherHist
   ];
   const review = ['file_number,transaction_number,timestamp,transaction_hash,reason'];
   for (const e of entries) {
+    if (receipts.length && !e.receipt && !e.reason) withhold(e, 'missingReceipt');
     if (e.type === 'unknown') {
       review.push([e.page, e.row, e.timestamp, e.hash, e.reason].join(','));
       continue;
@@ -246,6 +324,7 @@ export function etherHistory(owner: string, pages: readonly string[]): EtherHist
   return {
     entries,
     duplicates,
+    receiptCount: receipts.length,
     excluded: review.length - 1,
     csv: render(csv),
     review: render(review),

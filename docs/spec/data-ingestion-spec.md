@@ -253,6 +253,14 @@ Use **Show only entries for review** to see failed transactions, contract activi
 
 Upload the import CSV separately under a consistent account dedicated to the address. IDs include the network and transaction hash. Review transfers and cost basis afterwards. Token transfers, internal transfers, contract balance changes, L2 fees and automatic sync remain open.
 
+#### Compare saved Ethereum receipts
+
+Select saved [eth_getTransactionReceipt](https://ethereum.org/developers/docs/apis/json-rpc/#eth_gettransactionreceipt) JSON-RPC 2.0 responses alongside the Etherscan pages in the same file picker. The combined selection shares the file and byte limits. Each receipt file can be one response or a nonempty batch. Include mined receipts with type, status, effective gas price and logs. Log entries must include their block and transaction positions and an explicit false removed flag. No RPC call is made.
+
+With receipts selected, a payment without a matching receipt stays in the review list. A duplicate, unmatched or contradictory receipt stops the preview. The comparison checks sender and recipient, transaction hash, block hash and number, transaction index, type when present on the history row, success status, gas used and effective gas price. The execution fee in wei is gas used multiplied by the effective price. Additional fee components, such as blob charges, are outside this calculation. Receiving ETH never assigns the sender's fee to this wallet.
+
+Expand a matched receipt to see execution charges. Any event log or unsupported transaction type keeps the transaction out of the import CSV. For logs shaped like an [ERC-20 Transfer](https://eips.ethereum.org/EIPS/eip-20), the preview summarizes received, sent and net raw units by Ethereum chain ID and contract. The first five contracts appear in each row. **Save receipt comparison** includes all matching contracts and source log indices in JSON. Self-transfers count in both directions. Other event shapes and the [system emitter](https://eips.ethereum.org/EIPS/eip-7708) are excluded from the token breakdown. Logs can be misleading or incomplete. These figures are unverified evidence for review. They establish neither actual balance changes nor asset identity beyond the reported contract. No token symbols, decimal scales, valuations or taxable classifications are inferred.
+
 ### Bitcoin address lookup
 
 On the writable import page, open **Preview Bitcoin history**. The default is **Saved JSON files**. To request confirmed history for one mainnet wallet, choose **Blockstream**, supply up to 20 public receive and change addresses, review the disclosure, consent and request the lookup. Blockstream can link the addresses and IP. Never enter secrets or extended keys. The browser validates every address and checksum before any lookup. Editing the list, switching modes or starting a request consumes the consent. Cancel stops further requests but cannot retract previous requests.

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { EtherError, EtherHistory } from '@svdt/importers/ether';
 import type { Lang } from '../../lib/i18n';
 import { readWalletPages } from '../../lib/wallet-pages';
-import { downloadFile } from '../../lib/download-json';
+import { downloadFile, downloadJson } from '../../lib/download-json';
 
 type Result =
   | EtherHistory
@@ -23,7 +23,22 @@ const copy = {
     source: 'Wallet address (checksum not verified)',
     party: 'Transaction address',
     hash: 'Transaction hash',
-    files: 'Saved pages (up to 100 files, 4 MiB total)',
+    optional:
+      'Optional: select saved eth_getTransactionReceipt JSON-RPC replies with your pages. Single replies and batches are accepted. When included, only payments with matching receipts can be exported.',
+    receiptSummary: (n: number, total: number) => 'Matched receipts: ' + n + ' of ' + total,
+    receiptNote:
+      'Matching files do not prove authenticity. Token logs can be misleading. Raw amounts use unscaled units per contract and never enter the import CSV. The JSON includes transaction hashes and contract addresses.',
+    receiptDownload: 'Save receipt comparison (.json)',
+    receiptActivity: 'Receipt shows logs or nonstandard activity',
+    missingReceipt: 'No matching receipt',
+    matched: 'Receipt matches',
+    walletPaid: 'Execution fee paid by this wallet (wei)',
+    otherPaid: 'Execution fee paid by sender (wei)',
+    logs: (n: number) => 'Logs: ' + n,
+    raw: 'Possible token movements (raw units)',
+    more: 'See the JSON for all contracts.',
+    net: 'Net',
+    files: 'Saved pages and receipts (up to 100 files, 4 MiB total)',
     preview: 'Preview locally',
     busy: 'Reading…',
     close: 'Clear and close',
@@ -64,6 +79,8 @@ const copy = {
       record: 'Invalid or incomplete transaction fields. Check the source.',
       unrelated: 'This transaction does not involve the entered address.',
       conflict: 'Conflicting transactions or block data. Check every page and retry.',
+      receipt:
+        'Check the saved receipt. It may be incomplete, duplicated, unmatched or inconsistent with its transaction.',
       empty: 'No transactions found.',
       unconfirmed: 'Only confirmed transactions are accepted.',
       changed: 'The address or files changed. Preview again before saving.',
@@ -79,7 +96,22 @@ const copy = {
     source: 'ウォレットアドレス（チェックサム未検証）',
     party: '取引先アドレス',
     hash: '取引ハッシュ',
-    files: '保存済みのJSON（最大100ファイル、合計4 MiBまで）',
+    optional:
+      '任意で eth_getTransactionReceipt のJSON-RPC応答（単独または一括）を履歴と一緒に選択できます。応答を含める場合は、レシートと一致する送金のみ取込対象となります。',
+    receiptSummary: (n: number, total: number) => 'レシート照合済み ' + total + '件中 ' + n + '件',
+    receiptNote:
+      '照合してもデータの真正性は保証されません。ログには誤解を招くものもあります。トークンの数量はコントラクトごとの最小単位で表示し、取込用CSVには含めません。JSONには取引ハッシュとコントラクトアドレスが含まれます。',
+    receiptDownload: 'レシート照合結果を保存（.json）',
+    receiptActivity: 'レシートにログまたは通常送金以外の情報があります',
+    missingReceipt: '対応するレシートなし',
+    matched: 'レシート一致',
+    walletPaid: 'このウォレットが負担した実行手数料（wei）',
+    otherPaid: '送信者が負担した実行手数料（wei）',
+    logs: (n: number) => 'ログ ' + n + '件',
+    raw: 'トークン移動の候補（最小単位）',
+    more: '全コントラクトの詳細はJSONで確認できます。',
+    net: '差引',
+    files: '履歴とレシートのJSON（最大100ファイル、合計4 MiBまで）',
     preview: 'ブラウザ内で確認',
     busy: '読み込み中…',
     close: '消去して閉じる',
@@ -121,6 +153,7 @@ const copy = {
       record: '取引情報に誤りや不足があります。元データを確認してください。',
       unrelated: '入力したアドレスに関係のない取引です。',
       conflict: '取引またはブロックの情報が一致しません。全ページを確認して再試行してください。',
+      receipt: 'レシートの欠落、重複、取引との不一致がないか確認してください。',
       empty: '取引が見つかりません。',
       unconfirmed: '確定済みの取引のみ使用できます。',
       changed: 'アドレスまたはファイルが変更されました。保存前に再度確認してください。',
@@ -204,6 +237,7 @@ function Panel({ lang, close }: { lang: Lang; close: () => void }) {
     <section className="card column-mapper ether-preview" aria-label={tr.title}>
       <h3>{tr.title}</h3>
       <p>{tr.help}</p>
+      <p>{tr.optional}</p>
       <p className="small">{tr.privacy}</p>
       <label>
         {tr.wallet}
@@ -274,10 +308,24 @@ function Results({
     setOffset(start);
     if (list.current) list.current.scrollTop = 0;
   }
-  function save(name: string, csv: string) {
+  function save(name: string, csv?: string) {
     try {
       if (!validate()) return;
-      downloadFile(name, new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      if (csv !== undefined)
+        downloadFile(name, new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      else
+        downloadJson(name, {
+          format: 'ethereum-receipt-comparison-v1',
+          chainId: 1,
+          entries: history.entries.map(({ page, row, hash, timestamp, reason, receipt }) => ({
+            page,
+            row,
+            hash,
+            timestamp,
+            reason: reason ?? null,
+            receipt: receipt ?? null,
+          })),
+        });
       setFailed(false);
     } catch {
       setFailed(true);
@@ -297,6 +345,21 @@ function Results({
           history.duplicates,
         )}
       </p>
+      {history.receiptCount > 0 && (
+        <>
+          <p>
+            <strong>{tr.receiptSummary(history.receiptCount, history.entries.length)}</strong>
+          </p>
+          <p className="small">{tr.receiptNote}</p>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => save('ethereum-receipts.json')}
+          >
+            {tr.receiptDownload}
+          </button>
+        </>
+      )}
       {history.review && (
         <>
           <p>{tr.reviewNote}</p>
@@ -331,6 +394,42 @@ function Results({
               {row.type === 'fee' ? tr.self : tr[row.type]} {row.amount && row.amount + ' ETH'}
             </strong>
             {row.reason && <div>{tr[row.reason]}</div>}
+            {row.receipt ? (
+              <details>
+                <summary>
+                  {tr.matched} · {tr.logs(row.receipt.logCount)}
+                </summary>
+                <div>{tr.position(row.receipt.page, row.receipt.row)}</div>
+                <div>{row.receipt.payer === 'wallet' ? tr.walletPaid : tr.otherPaid}</div>
+                <code>
+                  {row.receipt.gasUsed} × {row.receipt.effectiveGasPriceWei} ={' '}
+                  {row.receipt.executionFeeWei}
+                </code>
+                {row.receipt.movements.length > 0 && (
+                  <>
+                    <p>{tr.raw}</p>
+                    {row.receipt.movements.slice(0, 5).map((m) => (
+                      <div className="movement" key={m.asset}>
+                        <code>{m.asset}</code>
+                        <div>
+                          {tr.deposit} {m.receivedRaw}
+                        </div>
+                        <div>
+                          {tr.withdrawal} {m.sentRaw}
+                        </div>
+                        <strong>
+                          {tr.net} {m.netRaw}
+                        </strong>
+                      </div>
+                    ))}
+                    {row.receipt.movements.length > 5 && <p>{tr.more}</p>}
+                  </>
+                )}
+              </details>
+            ) : (
+              history.receiptCount > 0 &&
+              row.reason !== 'missingReceipt' && <div>{tr.missingReceipt}</div>
+            )}
             {row.fee && (
               <div>
                 {tr.fee} {row.fee} ETH
