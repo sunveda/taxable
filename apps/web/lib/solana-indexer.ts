@@ -122,18 +122,18 @@ export async function lookupSolana(
     if ('error' in index) return index;
     const coverage = index.coverage;
     if (!coverage || coverage.duplicates || index.entries.length) fail('incomplete');
-    if (coverage.total === size) {
+    const oldest = coverage.total === size ? coverage.missing.at(-1)!.signature : undefined;
+    async function checkBoundary() {
+      if (!oldest) return;
       const tail = await read(
         'getSignaturesForAddress',
-        [
-          address,
-          { limit: 1, commitment: 'finalized', before: coverage.missing.at(-1)!.signature },
-        ],
+        [address, { limit: 1, commitment: 'finalized', before: oldest }],
         16384,
       );
       if (!Array.isArray(tail.result)) fail('incomplete');
       if (tail.result.length) fail('oversize');
     }
+    await checkBoundary();
     const replies = [first.text];
     let remaining = maxImportBytes - 2 - first.length;
     report({ progress: 0, total: coverage.total });
@@ -176,6 +176,8 @@ export async function lookupSolana(
     const check = solanaHistory(address, [first.text, last.text]);
     if ('error' in check || JSON.stringify(first.result) !== JSON.stringify(last.result))
       fail('incomplete');
+    // The first thousand signatures can stay identical as older records appear.
+    await checkBoundary();
     return { ...history, archive };
   } catch (error) {
     return { error: error instanceof FailureResponse ? error.error : 'unavailable' };
