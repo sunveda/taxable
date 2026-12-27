@@ -1,6 +1,6 @@
 'use client';
 import { useRef, useState } from 'react';
-import type { SolanaHistory, SolanaError } from '@svdt/importers/solana';
+import type { LookupHistory, LookupError } from '../../lib/solana-indexer';
 import type { Lang } from '../../lib/i18n';
 import { downloadFile, downloadJson } from '../../lib/download-json';
 import { WalletPreview } from './wallet-preview';
@@ -8,6 +8,18 @@ import { WalletPreview } from './wallet-preview';
 const copy = {
   en: {
     title: 'Preview Solana history (experimental)',
+    lookup: {
+      enable: 'Use a public Solana lookup',
+      offline: 'Use saved files instead',
+      help: 'Experimental read-only lookup tested with synthetic replies only. Supports up to 1,000 finalized transactions and 4 MiB. The public Solana service sees your IP address, public wallet address and transaction signatures. It may refuse requests or omit history. Never enter a private key or recovery phrase. Clear and close to stop.',
+      consent:
+        'I agree to share this public address and its transaction signatures with api.mainnet.solana.com for this lookup.',
+      action: 'Look up SOL history',
+      progress: (n: number, total: number) => 'Checked ' + n + ' of ' + total + ' transactions',
+    },
+    archive: 'Save original replies (.json)',
+    archiveNote:
+      'Includes full public records and memos. Store privately. You can preview this file again offline.',
     help: 'Select saved mainnet getTransaction replies in raw JSON encoding, one per file or in batches. Only simple legacy SOL transfers are converted. Tested with synthetic data only.',
     optional:
       'Optionally add saved finalized getSignaturesForAddress pages for this address. The list cannot prove which address was requested. Check its origin before sharing any signatures.',
@@ -34,6 +46,13 @@ const copy = {
     close: 'Clear and close',
     position: (p: number, r?: number) => 'File ' + p + (r ? ' · reply ' + r : ''),
     errors: {
+      denied: 'The public endpoint refused access. Use saved files instead.',
+      limited: 'The public endpoint is rate-limiting requests. Try later or use saved files.',
+      unavailable: 'Could not reach the public Solana service. Try saved files.',
+      incomplete:
+        'The service returned incomplete or changing results. Check the address and try again.',
+      oversize: 'This history exceeds the lookup limit. Use smaller sets of saved files.',
+      empty: 'The provider returned no finalized signatures for this address.',
       files: 'Select 1–100 files totaling at most 4 MiB.',
       page: 'Choose a readable UTF-8 file.',
       json: 'Choose a valid JSON file.',
@@ -73,6 +92,18 @@ const copy = {
   },
   ja: {
     title: 'Solana履歴を確認（試験版）',
+    lookup: {
+      enable: 'Solana公開サービスで検索',
+      offline: '保存したファイルに切り替える',
+      help: '試験版の読み取り専用検索です。テスト用データのみで検証しています。確定済み取引1,000件、合計4 MiBまで取得できます。Solana公開サービスにIPアドレス、ウォレットの公開アドレス、取引署名が伝わります。アクセスが拒否されたり履歴が欠けたりする場合があります。秘密鍵や復元フレーズは入力しないでください。「消去して閉じる」で中止できます。',
+      consent:
+        '今回の検索で公開アドレスと取引署名をapi.mainnet.solana.comに送信することに同意します。',
+      action: 'SOL取引履歴を検索',
+      progress: (n: number, total: number) => total + '件中' + n + '件の取引を確認しました',
+    },
+    archive: '元の応答を保存（.json）',
+    archiveNote:
+      'メモを含む公開記録全体が含まれます。安全に保管してください。保存後はオフラインで再確認できます。',
     help: 'メインネットのgetTransaction応答を未解析のJSON形式で選択してください。単独・一括どちらも使用できます。変換対象は単純な従来形式のSOL送金のみです。テスト用データのみで検証しています。',
     optional:
       'このアドレスの確定済みgetSignaturesForAddress応答も追加できます。一覧だけでは照会先のアドレスは確認できません。署名を共有する前に出所を確認してください。',
@@ -93,6 +124,14 @@ const copy = {
     close: '消去して閉じる',
     position: (p: number, r?: number) => 'ファイル' + p + (r ? '・応答' + r : ''),
     errors: {
+      denied: '公開サービスがアクセスを拒否しました。保存したファイルを使用してください。',
+      limited:
+        '公開サービスの利用制限に達しました。後でもう一度試すか保存したファイルを使用してください。',
+      unavailable: 'Solana公開サービスに接続できませんでした。保存したファイルを使用してください。',
+      incomplete:
+        '応答が不完全か、検索中に履歴が変わりました。アドレスを確認して再度お試しください。',
+      oversize: '履歴が検索上限を超えました。保存したファイルを小分けにして使用してください。',
+      empty: 'このアドレスの確定済み署名は取得できませんでした。',
       files: '合計4 MiB以内のファイルを1〜100個選択してください。',
       page: '読み取れるUTF-8ファイルを選択してください。',
       json: '正しいJSONファイルを選択してください。',
@@ -133,7 +172,7 @@ const copy = {
 };
 export function SolanaPreview({ lang }: { lang: Lang }) {
   return (
-    <WalletPreview<SolanaHistory, SolanaError['error']>
+    <WalletPreview<LookupHistory, LookupError['error']>
       tr={copy[lang]}
       className="solana-preview"
       createWorker={() =>
@@ -153,7 +192,7 @@ function Results({
   validate,
 }: {
   lang: Lang;
-  history: SolanaHistory;
+  history: LookupHistory;
   address: string;
   validate: () => boolean;
 }) {
@@ -226,6 +265,29 @@ function Results({
           )}
       </p>
       <p className="small">{tr.guidance}</p>
+      {history.archive && (
+        <>
+          <p className="small">{tr.archiveNote}</p>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              if (!validate() || !history.archive) return;
+              try {
+                downloadFile(
+                  'solana-history.json',
+                  new Blob([history.archive], { type: 'application/json' }),
+                );
+                setFailed(false);
+              } catch {
+                setFailed(true);
+              }
+            }}
+          >
+            {tr.archive}
+          </button>
+        </>
+      )}
       {!!missing.length && (
         <>
           <p className="notice">{tr.pending}</p>

@@ -1,0 +1,182 @@
+import { base58 } from '@scure/base';
+import { expect, it, vi } from 'vitest';
+import { solanaHistory } from '@svdt/importers/solana';
+import { lookupSolana, publicMainnet, type SolanaProvider } from './solana-indexer';
+import { maxImportBytes } from './upload-limits';
+
+const genesis = '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d';
+function key(n: number, length = 32) {
+  const bytes = new Uint8Array(length).fill(7);
+  new DataView(bytes.buffer).setUint32(0, n);
+  return base58.encode(bytes);
+}
+const owner = key(1);
+function info(n: number) {
+  return {
+    signature: key(n, 64),
+    slot: n,
+    blockTime: 1735689600 + n,
+    confirmationStatus: 'finalized',
+    err: null,
+    memo: 'demo only',
+  };
+}
+function transaction(n: number) {
+  const { slot, blockTime, signature } = info(n);
+  return {
+    slot,
+    blockTime,
+    version: 'legacy',
+    transaction: {
+      signatures: [signature],
+      message: {
+        accountKeys: [owner, key(2), '1'.repeat(32)],
+        recentBlockhash: key(4),
+        header: {
+          numRequiredSignatures: 1,
+          numReadonlyUnsignedAccounts: 1,
+          numReadonlySignedAccounts: 0,
+        },
+        instructions: [{ accounts: [0, 1], programIdIndex: 2, data: '3Bxs3zzLZLuLQEYX' }],
+      },
+    },
+    meta: {
+      err: null,
+      fee: 5000,
+      preBalances: [2000005000, 17, 1],
+      postBalances: [1000000000, 1000000017, 1],
+      innerInstructions: [],
+      preTokenBalances: [],
+      postTokenBalances: [],
+      rewards: [],
+    },
+  };
+}
+function envelope(id: number, result: unknown) {
+  return JSON.stringify({ jsonrpc: '2.0', id, result });
+}
+function saved(...replies: unknown[]) {
+  return vi.fn<SolanaProvider>(async ({ id }) => envelope(id, replies.shift()));
+}
+const signaturePage = [info(2), info(1)];
+
+it('checks mainnet before disclosure, reads finalized transactions and rechecks the signature list', async () => {
+  const source = saved(genesis, signaturePage, transaction(2), transaction(1), signaturePage);
+  const progress = vi.fn();
+  const view = await lookupSolana(' ' + owner + ' ', progress, source);
+  if ('error' in view) throw Error(view.error);
+  const list = [owner, { limit: 1000, commitment: 'finalized' }];
+  const options = { encoding: 'json', commitment: 'finalized', maxSupportedTransactionVersion: 0 };
+  expect(source.mock.calls.map(([q]) => q)).toEqual([
+    { method: 'getGenesisHash', id: 1, params: [] },
+    { method: 'getSignaturesForAddress', id: 2, params: list },
+    { method: 'getTransaction', id: 3, params: [key(2, 64), options] },
+    { method: 'getTransaction', id: 4, params: [key(1, 64), options] },
+    { method: 'getSignaturesForAddress', id: 5, params: list },
+  ]);
+  expect(progress.mock.calls.map(([p]) => p.progress)).toEqual([0, 1, 2]);
+  expect(view.csv).toContain('withdrawal,SOL,1.000000000,,,SOL,0.000005000');
+  expect(view.csv).not.toContain('demo only');
+  expect(view.archive).toContain('demo only');
+  const { archive, ...history } = view;
+  expect(solanaHistory(owner, [archive!])).toEqual(history);
+  expect(JSON.parse(archive!)).toHaveLength(3);
+});
+it('keeps digits larger than safe integers in the archive', async () => {
+  const source = saved(genesis, [info(1)], transaction(1), [info(1)]);
+  const view = await lookupSolana(owner, vi.fn(), async (...args) =>
+    (await source(...args))
+      .replace('2000005000', '10000001000005001')
+      .replace('[1000000000,', '[10000000000000001,'),
+  );
+  expect(view).toHaveProperty('archive', expect.stringContaining('10000001000005001'));
+});
+it('never requests history for malformed input or an unexpected genesis hash', async () => {
+  const source = saved('testnet');
+  for (const value of ['', '1'.repeat(32), key(4, 64), owner + '0', 'private words'])
+    expect(await lookupSolana(value, vi.fn(), source)).toEqual({ error: 'address' });
+  expect(source).not.toHaveBeenCalled();
+  expect(await lookupSolana(owner, vi.fn(), source)).toEqual({ error: 'network' });
+  expect(source).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(source.mock.calls)).not.toContain(owner);
+});
+it('stops without an archive or CSV for empty, duplicated, swapped, conflicting and changed history', async () => {
+  for (const [reason, ...replies] of [
+    ['empty', []],
+    ['incomplete', [info(1), info(1)]],
+    ['incomplete', signaturePage, transaction(1)],
+    ['incomplete', signaturePage, transaction(2), null],
+    ['conflict', [info(1)], { ...transaction(1), slot: 2 }],
+    ['incomplete', [info(1)], transaction(1), signaturePage],
+    ['incomplete', [info(1)], transaction(1), []],
+    ['network', [{ ...info(1), confirmationStatus: 'processed' }]],
+  ]) {
+    const source = saved(genesis, ...replies);
+    expect(await lookupSolana(owner, vi.fn(), source)).toEqual(
+      expect.objectContaining({ error: reason }),
+    );
+    expect(source).toHaveBeenCalledTimes(replies.length + 1);
+  }
+});
+it('uses the oldest signature to check for overflow before starting a thousand requests', async () => {
+  const full = Array.from({ length: 1000 }, (_, i) => info(1001 - i));
+  const source = saved(genesis, full, [info(1)]);
+  expect(await lookupSolana(owner, vi.fn(), source)).toEqual({ error: 'oversize' });
+  expect(source.mock.calls[2]?.[0].params[1]).toEqual({
+    before: key(2, 64),
+    limit: 1,
+    commitment: 'finalized',
+  });
+  expect(source).toHaveBeenCalledTimes(3);
+});
+it('refuses misbound messages, error envelopes, invalid JSON and aggregate byte overflow', async () => {
+  for (const text of [
+    '{',
+    envelope(2, genesis),
+    JSON.stringify({ jsonrpc: '2.0', id: 1, error: {}, result: genesis }),
+  ]) {
+    expect(await lookupSolana(owner, vi.fn(), async () => text)).toEqual({ error: 'incomplete' });
+  }
+  const source = saved(genesis, [info(1)], transaction(1));
+  expect(
+    await lookupSolana(owner, vi.fn(), async (...args) => {
+      const raw = await source(...args);
+      return args[0].method === 'getTransaction' ? raw.padEnd(maxImportBytes - 1, ' ') : raw;
+    }),
+  ).toEqual({ error: 'oversize' });
+});
+it('uses a fixed endpoint without redirects, cookies or a referrer', async () => {
+  const request = vi.fn<typeof fetch>(async () => new Response(envelope(1, 'wrong')));
+  await lookupSolana(owner, vi.fn(), publicMainnet(request));
+  expect(request).toHaveBeenCalledWith(
+    'https://api.mainnet.solana.com',
+    expect.objectContaining({
+      method: 'POST',
+      cache: 'no-store',
+      redirect: 'error',
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      signal: expect.any(AbortSignal),
+    }),
+  );
+  expect(JSON.parse(String(request.mock.calls[0]?.[1]?.body))).toEqual({
+    id: 1,
+    method: 'getGenesisHash',
+    params: [],
+    jsonrpc: '2.0',
+  });
+});
+it('bounds streaming replies and reports access, rate and provider failures without leaking the body', async () => {
+  for (const [status, error] of [
+    [403, 'denied'],
+    [429, 'limited'],
+    [503, 'unavailable'],
+    [200, 'oversize'],
+  ] as const) {
+    const request = vi.fn<typeof fetch>(
+      async () => new Response('private'.repeat(1000), { status }),
+    );
+    expect(await lookupSolana(owner, vi.fn(), publicMainnet(request))).toEqual({ error });
+    expect(request).toHaveBeenCalledOnce();
+  }
+});
