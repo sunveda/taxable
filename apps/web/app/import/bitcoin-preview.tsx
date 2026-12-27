@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { readBitcoinPages, type BitcoinResult } from '../../lib/bitcoin-files';
+import type { BitcoinResult } from '../../lib/bitcoin-files';
+import { readWalletPages } from '../../lib/wallet-pages';
 import type { LookupProgress } from '../../lib/bitcoin-indexer';
 import { downloadFile } from '../../lib/download-json';
 import type { Lang } from '../../lib/i18n';
@@ -235,7 +236,7 @@ function Panel({ lang, close }: { lang: Lang; close: () => void }) {
         if (source.raw.length) original = archivePages(source.raw);
         pages = source.pages;
       } else {
-        const source = await readBitcoinPages(Array.from(files.current?.files ?? []));
+        const source = await readWalletPages(Array.from(files.current?.files ?? []));
         if (worker.current !== task) return;
         if ('error' in source) return finish(source);
         pages = source.pages;

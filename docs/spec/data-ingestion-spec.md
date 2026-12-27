@@ -208,6 +208,7 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 | SBI VC Trade, bitTrade | JP | CSV (several may offer 業界標準フォーマット) | ⏳ |
 | Exchange API sync (Coinbase, Kraken, bitFlyer) | US/JP | Read-only API keys (ADR-0014) | ⏳ |
 | BTC mainnet wallet | all | Saved Esplora pages or opt-in Blockstream lookup to canonical CSV | 🟡 experimental, unverified |
+| Ethereum mainnet | all | Saved Etherscan V2 normal transactions to canonical CSV | 🟡 experimental, unverified |
 | BTC, EVM (Ethereum, Base, Arbitrum, Optimism, Polygon), Solana | all | Address import via indexer | ⏳ |
 
 For canonical and exchange CSVs, a populated field beyond the final heading prevents that row from entering the ledger. The receipt identifies the source line. Quote a quantity such as `"1,234"` to keep it in one field. Empty trailing fields are accepted. For a Kraken trade, an invalid leg or fee-credit row with the same reference withholds the whole trade. Independent deposits and withdrawals are checked individually.
@@ -239,6 +240,18 @@ Download all unmatched rows as `svdt-kraken-unmatched.csv` or `svdt-earlier-krak
 | `time` | The spot withdrawal must come before or at the staking deposit, or the spot deposit at or after the unstaking withdrawal. The maximum gap is 14 days. |
 | `quantity` | No candidate in that window has a nonzero larger quantity and a difference of at most 2% of that larger quantity. |
 | `already_paired` | All compatible spot rows were already assigned. Suffix rows are processed in file order. The nearest eligible spot row wins, with file order breaking ties. |
+
+### Saved Ethereum mainnet history
+
+Choose **Preview Ethereum history** on the writable import page. Enter one public address and select the original UTF-8 JSON responses from [Etherscan V2 normal transactions](https://docs.etherscan.io/api-reference/endpoint/txlist) for chain ID 1. Use only mainnet pages for that address, up to 100 files and 4 MiB combined. The browser reads them locally. Keep the originals. No API key is needed. Synthetic fixtures are the only verification so far.
+
+The preview checks address shape and transaction membership, explicit network hints, confirmation counts, block positions and sender nonces. A conflicting record stops the whole conversion. Identical transactions count once even as confirmations increase. Most pages lack a chain identifier. Address checksums, network origin and history completeness require independent verification.
+
+The converter accepts successful simple ETH payments with empty input and 21,000 gas used. It reads integer wei and calculates sender fees from the reported gas price times gas used. Compare fees with transaction receipts before importing. [Ethereum transaction reference](https://ethereum.org/developers/docs/transactions/). A payment back to the same address records only the gas fee. Incoming payments exclude sender fees.
+
+Use **Show only entries for review** to see failed transactions, contract activity, zero-value or zero-fee rows and zero-address transfers. The review CSV contains the source file and row numbers, UTC time, public transaction hash and reason. The separate import CSV excludes these entries and all their fees. Confirm that exclusion before downloading. If every row needs review, only the review CSV is available.
+
+Upload the import CSV separately under a consistent account dedicated to the address. IDs include the network and transaction hash. Review transfers and cost basis afterwards. Token transfers, internal transfers, contract balance changes, L2 fees and automatic sync remain open.
 
 ### Bitcoin address lookup
 
