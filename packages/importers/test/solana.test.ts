@@ -400,3 +400,106 @@ it('withholds ambiguous token evidence without trusting UI fields or invalidatin
     expect(read(page(row)).entries[0]?.tokenBalances).toBeUndefined();
   }
 });
+
+function paymentV0(n: number, reverse = false, lookup = true) {
+  const tx = send(n, reverse);
+  const msg = tx.transaction.message;
+  const [payer, recipient] = msg.accountKeys;
+  const balances = (values: number[]) => (lookup ? [values[0]!, values[2]!, values[1]!] : values);
+  return {
+    ...tx,
+    version: 0,
+    transaction: {
+      ...tx.transaction,
+      message: {
+        ...msg,
+        accountKeys: lookup ? [payer!, program] : msg.accountKeys,
+        instructions: lookup
+          ? [{ ...msg.instructions[0]!, accounts: [0, 2], programIdIndex: 1 }]
+          : msg.instructions,
+        addressTableLookups: lookup
+          ? [{ accountKey: key(7), writableIndexes: [255], readonlyIndexes: [] as number[] }]
+          : [],
+      },
+    },
+    meta: {
+      ...tx.meta,
+      loadedAddresses: { writable: lookup ? [recipient!] : [], readonly: [] as string[] },
+      preBalances: balances(tx.meta.preBalances),
+      postBalances: balances(tx.meta.postBalances),
+    },
+  };
+}
+it('round-trips static and lookup v0 payments with exact payer fees and unchanged legacy CSV', () => {
+  const reference = read(page(send(1), send(2, true)));
+  for (const lookup of [false, true]) {
+    const sent = paymentV0(1, false, lookup),
+      received = paymentV0(2, true, lookup);
+    const data = read(page(received, sent), page(received));
+    expect(data.csv).toBe(reference.csv);
+    expect(data.review).toBe('');
+    expect(data.duplicates).toBe(1);
+    expect(data.entries.map((e) => [e.delta, e.fee])).toEqual([
+      ['-1.000005000', '0.000005000'],
+      ['1.000000000', ''],
+    ]);
+    const imported = importCsv(data.csv, { accountId: 'wallet' });
+    expect(imported.warnings).toEqual([]);
+    expect(imported.events.map((event) => event.kind)).toEqual([
+      'external_withdrawal',
+      'fee',
+      'external_deposit',
+    ]);
+  }
+});
+it('keeps incomplete, inconsistent or multi-account v0 layouts out of the import', () => {
+  const v = paymentV0(1, true);
+  const msg = v.transaction.message;
+  const table = msg.addressTableLookups[0]!;
+  const ix = msg.instructions[0]!;
+  const change = (fields: object) => ({
+    ...v,
+    transaction: { ...v.transaction, message: { ...msg, ...fields } },
+  });
+  for (const tx of [
+    { ...v, version: 'legacy' },
+    { ...v, version: '0' },
+    { ...v, version: 1 },
+    change({ addressTableLookups: undefined }),
+    change({ addressTableLookups: [] }),
+    change({ addressTableLookups: [table, table] }),
+    ...[
+      { accountKey: 'missing' },
+      { writableIndexes: [256] },
+      { writableIndexes: [1, 1] },
+      { writableIndexes: ['0'] },
+      { writableIndexes: [] },
+      { readonlyIndexes: [0] },
+    ].map((fields) => change({ addressTableLookups: [{ ...table, ...fields }] })),
+    change({ instructions: [{ ...ix, accounts: [0, 1] }] }),
+    change({ instructions: [{ ...ix, programIdIndex: 2 }] }),
+    change({ accountKeys: [other, key(9)] }),
+    { ...v, meta: { ...v.meta, loadedAddresses: { writable: [], readonly: [owner] } } },
+    { ...v, meta: { ...v.meta, postTokenBalances: [{}] } },
+    { ...v, meta: { ...v.meta, err: 'failed' } },
+    { ...paymentV0(1, false, false), meta: { ...send(1).meta, loadedAddresses: undefined } },
+  ]) {
+    const data = read(page(tx));
+    expect(data.excluded).toBe(1);
+    expect(data.csv).toBe('');
+  }
+});
+it('rejects swapped, missing or conflicting resolved balances for a v0 payment', () => {
+  const tx = paymentV0(1);
+  for (const postBalances of [
+    [1000000000, 1000000017, 1],
+    [1000000000, 2, 1000000017],
+    [1000000000, 1, 1000000018],
+    [1000000000, 1],
+  ]) {
+    expect(
+      solanaHistory(owner, [page({ ...tx, meta: { ...tx.meta, postBalances } })]),
+    ).toMatchObject({ error: 'balances' });
+  }
+  expect(solanaHistory(owner, [page(tx, send(1))])).toMatchObject({ error: 'conflict' });
+});

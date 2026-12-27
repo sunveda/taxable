@@ -5,6 +5,7 @@ export const solanaSource = {
   sources: [
     'https://solana.com/docs/rpc/http/gettransaction',
     'https://solana.com/docs/rpc/json-structures',
+    'https://solana.com/docs/core/transactions/versioned-transactions',
     'https://solana.com/docs/rpc/http/getsignaturesforaddress',
     'https://github.com/solana-program/system/blob/main/clients/js/src/generated/instructions/transferSol.ts',
   ],
@@ -202,6 +203,47 @@ function tokenBalances(meta: Record<string, unknown>, all: string[], owner: stri
   if (accounts.size || incomplete) return { accounts: [...accounts.values()], incomplete };
 }
 
+// In a three-account v0 payment the payer and System Program are static.
+// Only the writable recipient may follow them as a resolved lookup address.
+function transferLayout(
+  version: unknown,
+  lookups: unknown,
+  accounts: string[],
+  loaded: Record<string, unknown>,
+) {
+  if (
+    accounts.length === 3 &&
+    accounts[2] === system &&
+    (empty(lookups) || (version === 'legacy' && lookups === undefined))
+  )
+    return { recipient: 1, program: 2 };
+  if (
+    version !== 0n ||
+    accounts.length !== 2 ||
+    accounts[1] !== system ||
+    !Array.isArray(lookups) ||
+    lookups.length !== 1 ||
+    !Array.isArray(loaded.writable) ||
+    loaded.writable.length !== 1 ||
+    !empty(loaded.readonly)
+  )
+    return;
+  const lookup = object(lookups[0]);
+  const indexes = lookup.writableIndexes;
+  if (
+    !Array.isArray(indexes) ||
+    indexes.length !== 1 ||
+    !empty(lookup.readonlyIndexes) ||
+    typeof indexes[0] !== 'bigint' ||
+    indexes[0] < 0n ||
+    indexes[0] > 255n ||
+    typeof lookup.accountKey !== 'string' ||
+    !validSolanaAddress(lookup.accountKey)
+  )
+    return;
+  return { recipient: 2, program: 1 };
+}
+
 function decode(result: Record<string, unknown>, owner: string, page: number, row: number) {
   network(result);
   const slot = uint(result.slot);
@@ -253,23 +295,29 @@ function decode(result: Record<string, unknown>, owner: string, page: number, ro
   const instructions = message.instructions;
   check(Array.isArray(instructions) && 'err' in meta);
   if (meta.err !== null) entry.reason = 'failed';
-  else if (result.version !== 'legacy') entry.reason = 'version';
+  else if (
+    result.version !== 'legacy' &&
+    (result.version !== 0n ||
+      !Array.isArray(message.addressTableLookups) ||
+      meta.loadedAddresses === undefined)
+  )
+    entry.reason = 'version';
   else {
+    const layout = transferLayout(result.version, message.addressTableLookups, accounts, loaded);
     const ix = instructions.length === 1 ? object(instructions[0]) : undefined;
     const status = meta.status === undefined ? undefined : object(meta.status);
     if (status) check(status.Ok === null && Object.keys(status).length === 1);
     if (
+      !layout ||
       !ix ||
       'parsed' in ix ||
       !Array.isArray(ix.accounts) ||
       ix.accounts.length !== 2 ||
       ix.accounts[0] !== 0n ||
-      ix.accounts[1] !== 1n ||
-      ix.programIdIndex !== 2n ||
+      ix.accounts[1] !== BigInt(layout.recipient) ||
+      ix.programIdIndex !== BigInt(layout.program) ||
       (ix.stackHeight !== undefined && ix.stackHeight !== 1n) ||
       all.length !== 3 ||
-      accounts.length !== 3 ||
-      accounts[2] !== system ||
       header.numRequiredSignatures !== 1n ||
       header.numReadonlySignedAccounts !== 0n ||
       header.numReadonlyUnsignedAccounts !== 1n ||
@@ -277,7 +325,6 @@ function decode(result: Record<string, unknown>, owner: string, page: number, ro
       !empty(meta.preTokenBalances) ||
       !empty(meta.postTokenBalances) ||
       !empty(meta.rewards) ||
-      ('addressTableLookups' in message && !empty(message.addressTableLookups)) ||
       'returnData' in meta ||
       !fee ||
       typeof ix.data !== 'string' ||
@@ -293,8 +340,8 @@ function decode(result: Record<string, unknown>, owner: string, page: number, ro
       else {
         check(
           before[0]! - after[0]! === value + fee &&
-            after[1]! - before[1]! === value &&
-            before[2] === after[2],
+            after[layout.recipient]! - before[layout.recipient]! === value &&
+            before[layout.program] === after[layout.program],
           'balances',
         );
         entry.type = wallet === 0 ? 'withdrawal' : 'deposit';
