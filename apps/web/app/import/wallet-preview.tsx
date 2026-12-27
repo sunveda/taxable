@@ -9,6 +9,14 @@ type Issue<Code extends string> = {
 type Props<History extends object, Code extends string> = {
   tr: {
     title: string;
+    lookup?: {
+      enable: string;
+      offline: string;
+      help: string;
+      consent: string;
+      action: string;
+      progress: (current: number, total: number) => string;
+    };
     help: string;
     optional?: string;
     privacy: string;
@@ -57,6 +65,10 @@ function Panel<History extends object, Code extends string>({
   const owner = useRef<HTMLInputElement>(null),
     files = useRef<HTMLInputElement>(null);
   const task = useRef<Worker | null>(null);
+  const [online, setOnline] = useState(false);
+  const lookup = online ? tr.lookup : undefined;
+  const [consent, setConsent] = useState<string>();
+  const [progress, setProgress] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Preview>();
   useEffect(
@@ -69,6 +81,8 @@ function Panel<History extends object, Code extends string>({
   function reset() {
     task.current?.terminate();
     task.current = null;
+    setConsent(undefined);
+    setProgress(undefined);
     setBusy(false);
     setResult(undefined);
   }
@@ -76,13 +90,17 @@ function Panel<History extends object, Code extends string>({
     const current = files.current?.files;
     return (
       owner.current?.value === address &&
-      current?.length === selected.length &&
-      selected.every((file, index) => current[index] === file)
+      (lookup
+        ? !current
+        : current?.length === selected.length &&
+          selected.every((file, index) => current[index] === file))
     );
   }
   async function preview() {
-    reset();
+    if (busy) return;
     const address = owner.current?.value ?? '';
+    reset();
+    if (lookup && (consent !== address || !address.trim())) return;
     const selected = Array.from(files.current?.files ?? []);
     let worker: Worker | undefined;
     try {
@@ -95,8 +113,20 @@ function Panel<History extends object, Code extends string>({
         if (!matches(address, selected)) return setResult({ error: 'changed' });
         setResult('error' in value ? value : { history: value, address, files: selected });
       }
-      worker.onmessage = ({ data }: MessageEvent<Result>) => finish(data);
+      worker.onmessage = ({ data }: MessageEvent<Result | { progress: number; total: number }>) => {
+        if (worker !== task.current) return;
+        if ('progress' in data && 'total' in data) {
+          if (!matches(address, selected)) return finish({ error: 'changed' });
+          if (lookup) setProgress(lookup.progress(Number(data.progress), Number(data.total)));
+          return;
+        }
+        finish(data);
+      };
       worker.onerror = worker.onmessageerror = () => finish({ error: 'failed' });
+      if (lookup) {
+        worker.postMessage({ owner: address, online: true });
+        return;
+      }
       const source = await readWalletPages(selected);
       if (worker !== task.current) return;
       if ('error' in source) return finish(source);
@@ -110,9 +140,15 @@ function Panel<History extends object, Code extends string>({
   return (
     <section className={'card column-mapper ' + className} aria-label={tr.title}>
       <h3>{tr.title}</h3>
-      <p>{tr.help}</p>
-      {tr.optional && <p>{tr.optional}</p>}
-      <p className="small">{tr.privacy}</p>
+      {lookup ? (
+        <p>{lookup.help}</p>
+      ) : (
+        <>
+          <p>{tr.help}</p>
+          {tr.optional && <p>{tr.optional}</p>}
+          <p className="small">{tr.privacy}</p>
+        </>
+      )}
       <label>
         {tr.wallet}
         <input
@@ -125,16 +161,47 @@ function Panel<History extends object, Code extends string>({
           onChange={reset}
         />
       </label>
-      <label>
-        {tr.files}
-        <input type="file" accept=".json,application/json" multiple ref={files} onChange={reset} />
-      </label>
-      <button type="button" onClick={preview} disabled={busy}>
-        {busy ? tr.busy : tr.preview}
+      {lookup ? (
+        <label className="confirm">
+          <input
+            type="checkbox"
+            checked={consent !== undefined}
+            disabled={busy}
+            onChange={(e) => setConsent(e.target.checked ? owner.current?.value : undefined)}
+          />{' '}
+          {lookup.consent}
+        </label>
+      ) : (
+        <label>
+          {tr.files}
+          <input
+            type="file"
+            accept=".json,application/json"
+            multiple
+            ref={files}
+            onChange={reset}
+          />
+        </label>
+      )}
+      <button type="button" onClick={preview} disabled={busy || (!!lookup && !consent?.trim())}>
+        {busy ? tr.busy : (lookup?.action ?? tr.preview)}
       </button>
       <button type="button" onClick={close} className="secondary">
         {tr.close}
       </button>
+      {tr.lookup && (
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => {
+            reset();
+            setOnline(!online);
+          }}
+        >
+          {lookup ? lookup.offline : tr.lookup.enable}
+        </button>
+      )}
+      {progress && <p role="status">{progress}</p>}
       {result &&
         ('error' in result ? (
           <p role="alert" className="notice error">

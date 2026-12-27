@@ -253,17 +253,20 @@ function decode(result: Record<string, unknown>, owner: string, page: number, ro
   return { entry, slot, index, fingerprint };
 }
 
+export function validSolanaAddress(value: string) {
+  try {
+    return address(value) !== system;
+  } catch {
+    return false;
+  }
+}
+
 export function solanaHistory(
   owner: string,
   files: readonly string[],
 ): SolanaHistory | SolanaError {
   const wallet = owner.trim();
-  try {
-    address(wallet);
-    check(wallet !== system);
-  } catch {
-    return { error: 'address' };
-  }
+  if (!validSolanaAddress(wallet)) return { error: 'address' };
   const seen = new Map<string, ReturnType<typeof decode>>();
   const slots = new Map<bigint, string>(),
     positions = new Set<string>();

@@ -209,7 +209,7 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 | Exchange API sync (Coinbase, Kraken, bitFlyer) | US/JP | Read-only API keys (ADR-0014) | ⏳ |
 | BTC mainnet wallet | all | Saved Esplora pages or opt-in Blockstream lookup to canonical CSV | 🟡 experimental, unverified |
 | Ethereum mainnet | all | Saved Etherscan V2 normal transactions to canonical CSV | 🟡 experimental, unverified |
-| Solana mainnet | all | Saved raw `getTransaction` replies for legacy SOL transfers | 🟡 experimental, unverified |
+| Solana mainnet | all | Saved raw `getTransaction` replies or opt-in public RPC lookup for legacy SOL transfers | 🟡 experimental, unverified |
 | BTC, EVM (Ethereum, Base, Arbitrum, Optimism, Polygon), Solana | all | Address import via indexer | ⏳ |
 
 For canonical and exchange CSVs, a populated field beyond the final heading prevents that row from entering the ledger. The receipt identifies the source line. Quote a quantity such as `"1,234"` to keep it in one field. Empty trailing fields are accepted. For a Kraken trade, an invalid leg or fee-credit row with the same reference withholds the whole trade. Independent deposits and withdrawals are checked individually.
@@ -249,6 +249,14 @@ In **Import → Preview Solana history**, enter one public wallet address and ch
 The preview accepts a single successful legacy [System Program transfer](https://github.com/solana-program/system/blob/main/clients/js/src/generated/instructions/transferSol.ts) between two accounts, with the sender paying the fee. It checks the raw instruction and both balance changes against the [transaction metadata](https://solana.com/docs/rpc/json-structures). A recipient records only the receipt. A sender records the payment and fee separately on import. Failed, versioned and complex activity stays on a separate review list with the signed SOL balance change. Missing evidence, conflicting positions, incompatible network or finality hints and inconsistent payment balances stop conversion. Identical results with the same signature count once, even across different request IDs.
 
 Check the address, mainnet origin, finality, amounts and fees before download. Verify completeness and transaction order independently. Within a slot, replies with a transaction index sort first by index, followed by unindexed replies in input order. These files do not prove the network, signatures or completeness. When review entries exist, acknowledge that the import CSV omits those entries and their fees. Both downloads contain public transaction signatures. Import the canonical CSV under a separate account for this address. Fixtures are synthetic and real provider exports remain unverified.
+
+#### Optional public Solana lookup
+
+Saved files are the default. Choose **Use a public Solana lookup**, enter one public address and consent for that lookup. [Solana’s public mainnet endpoint](https://solana.com/developers/docs/references/clusters) sees the IP address, wallet address and signatures it serves. It may restrict requests or omit history. Only synthetic replies have passed the end-to-end checks. No local files, private keys or cookies are sent. Editing the address, switching back to files or closing the panel stops outstanding work. Each new lookup needs fresh consent.
+
+The worker checks the [full mainnet genesis hash](https://solana.com/developers/docs/payments/agentic-payments/x402) before sending the public address. It requests finalized signatures, checks for overflow beyond 1,000 and reads one raw transaction per signature in order. It rechecks the list before releasing the preview. Missing, duplicate, mismatched, changing or oversized results stop the lookup. The 4 MiB budget includes the exported JSON array punctuation. The service cannot prove that the list is complete. For rate limits or refused access, use the saved-file workflow.
+
+**Save original replies** creates a single JSON file containing the signature page and raw transaction replies for offline preview, preserving original numeric precision and any memos. Keep the file private. The network identification and repeated checks are excluded. Offline and online previews share the same classification limits and CSV confirmations.
 
 #### Compare saved Solana signature pages
 
