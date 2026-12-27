@@ -29,6 +29,11 @@ const copy = {
     receiptSummary: (n: number, total: number) => 'Matched receipts: ' + n + ' of ' + total,
     receiptNote:
       'Matching files do not prove authenticity. Token logs can be misleading. Raw amounts use unscaled units per contract and never enter the import CSV. The JSON includes transaction hashes and contract addresses.',
+    gaps: (n: number) => 'Gaps in outgoing nonces (' + n + ')',
+    gapNote:
+      'Check the original pages between these transactions. Missing pages or account authorizations can explain a jump. The count is skipped sequence numbers, not a count of payments. Incoming transfers are outside this check.',
+    gapCount: (n: string) => 'Skipped numbers: ' + n,
+    gapDownload: 'Save all nonce gaps (.json)',
     requests: (count: number) => 'Prepare missing receipt requests (' + count + ')',
     requestNote:
       'Save up to 50 requests per file, including entries for review. Nothing is sent here. Sharing the file with a mainnet RPC provider lets it link the transaction hashes. Save the replies and preview them together with your original pages and any earlier replies.',
@@ -107,6 +112,11 @@ const copy = {
     receiptSummary: (n: number, total: number) => 'レシート照合済み ' + total + '件中 ' + n + '件',
     receiptNote:
       '照合してもデータの真正性は保証されません。ログには誤解を招くものもあります。トークンの数量はコントラクトごとの最小単位で表示し、取込用CSVには含めません。JSONには取引ハッシュとコントラクトアドレスが含まれます。',
+    gaps: (n: number) => '送信元のnonceの飛び（' + n + 'か所）',
+    gapNote:
+      'この取引間の元の履歴を確認してください。ページの不足やアカウントの認可で番号が飛ぶ場合があります。飛んだ番号の数は送金件数を示すものではありません。入金は確認対象外です。',
+    gapCount: (n: string) => '飛んだ番号の数：' + n,
+    gapDownload: 'nonceの飛びをすべて保存（.json）',
     requests: (count: number) => '未照合のレシート取得リクエストを作成（' + count + '件）',
     requestNote:
       '要確認の取引を含め、1ファイルに最大50件を保存します。ここから送信することはありません。メインネットのRPC事業者に渡すと、取引ハッシュ同士の関連が分かります。応答を保存し、元の履歴や取得済みの応答と一緒に再度確認してください。',
@@ -319,7 +329,10 @@ function Results({
     setOffset(start);
     if (list.current) list.current.scrollTop = 0;
   }
-  function save(name: string, payload?: string | (typeof batches)[number]) {
+  function save(
+    name: string,
+    payload?: string | (typeof batches)[number] | EtherHistory['nonceGaps'],
+  ) {
     try {
       if (!validate()) return;
       if (Array.isArray(payload)) downloadJson(name, payload);
@@ -357,6 +370,27 @@ function Results({
           history.duplicates,
         )}
       </p>
+      {history.nonceGaps.length > 0 && (
+        <details>
+          <summary>{tr.gaps(history.nonceGaps.length)}</summary>
+          <p className="small">{tr.gapNote}</p>
+          {history.nonceGaps.slice(0, 5).map(({ after, before, skipped }) => (
+            <p key={after.nonce}>
+              {tr.position(after.page, after.row)} · nonce {after.nonce}
+              <br />→ {tr.position(before.page, before.row)} · nonce {before.nonce}
+              <br />
+              <strong>{tr.gapCount(skipped)}</strong>
+            </p>
+          ))}
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => save('ethereum-nonce-gaps.json', history.nonceGaps)}
+          >
+            {tr.gapDownload}
+          </button>
+        </details>
+      )}
       {batches.length > 0 && (
         <details>
           <summary>{tr.requests(history.entries.length - history.receiptCount)}</summary>
