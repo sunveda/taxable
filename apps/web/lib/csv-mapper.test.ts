@@ -246,6 +246,27 @@ describe('mapping an external CSV on the device', () => {
       /private|secret|BTC|ETH|0\.123/,
     );
   });
+  it('maps unit conflicts back through omitted multiline notes without exposing source headings', async () => {
+    const result = await convert(
+      [
+        headings,
+        row.replace('secret, ignored', 'one\r\ntwo'),
+        row.replace('0.1234567890123456789', '42 ETH'),
+      ].join('\r\n'),
+    );
+    if (result.kind !== 'error' || !result.issues?.unitConflicts)
+      throw Error('missing mapped conflicts');
+    expect(result).toMatchObject({ reason: 'invalid', line: 4 });
+    const report = result.issues.unitConflicts;
+    expect(report.examples).toEqual([
+      { line: 4, pairs: [['received_quantity', 'received_asset']] },
+    ]);
+    expect(await report.file.text()).toBe(
+      'source_line,amount_column,unit_column\r\n4,received_quantity,received_asset\r\n',
+    );
+    expect(JSON.stringify(result)).not.toMatch(/private|Units|Symbol|ETH|BTC|42 ETH/);
+  });
+
   it('returns only a checksum, choices and version in a reusable mapping', async () => {
     const built = await convert(sample);
     if (built.kind !== 'ready' || !built.recipe) throw Error('missing recipe');

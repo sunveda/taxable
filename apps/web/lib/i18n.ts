@@ -399,6 +399,10 @@ const ja = {
     downloadIssues: '警告と重複の全件をダウンロード（CSV）',
     issueContents: '種類と行番号だけを保存します。口座名、取引ID、元の値は含まれません。',
     issueDownloadError: 'ダウンロードを開始できませんでした。もう一度お試しください。',
+    unitConflicts: (rows: number) => `単位が一致しない行が${rows}件あります`,
+    unitConflictHint:
+      '元のファイルで、数値の末尾の単位と資産・通貨の列を照合してください。先頭の5件まで表示します。CSVには元の行番号と変換先の列名だけが含まれます。',
+    unitConflictDownload: '単位が一致しない列の一覧をダウンロード（CSV）',
     exampleLines: '警告の種類ごとに、該当する行を最大5件表示します。',
     checkLimit:
       '台帳との照合は取り込み時に行うため、実際に保存される取引数は変わる場合があります。',
@@ -1349,6 +1353,11 @@ const en: Dict = {
     issueContents:
       'Only issue codes and line numbers are included. Account names, transaction IDs and source values stay out of the file.',
     issueDownloadError: 'Could not start the download. Try again.',
+    unitConflicts: (rows: number) =>
+      `Conflicting units on ${rows} ${rows === 1 ? 'line' : 'lines'}`,
+    unitConflictHint:
+      'Compare the code after each amount with its asset or currency in the original file. The first five lines appear here. The CSV lists all affected source lines and template column pairs only.',
+    unitConflictDownload: 'Download all conflicting unit pairs (CSV)',
     exampleLines: 'Up to five source lines are shown for each warning type.',
     checkLimit: 'Import checks against the existing ledger, so the number saved may differ.',
     format: 'Format',

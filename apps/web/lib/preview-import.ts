@@ -176,7 +176,7 @@ export function startLine(ref?: string) {
 
 type ParsedRows = Pick<
   ImportResult,
-  'events' | 'warnings' | 'generatedIdRows' | 'canonicalSourceRows'
+  'events' | 'warnings' | 'generatedIdRows' | 'canonicalSourceRows' | 'unitConflicts'
 >;
 
 function canonicalRowContents(events: Candidate[], include?: ReadonlyMap<number, unknown>) {
@@ -274,6 +274,24 @@ function generatedIdReport(
   };
 }
 
+function unitConflictReport(
+  conflicts: NonNullable<ParsedRows['unitConflicts']>,
+  original: (line: number) => number | null,
+) {
+  // Only importer-defined column names may cross the worker boundary. Never
+  // include a mapped source heading, free-text warning, ticker or amount.
+  const lines = ['source_line,amount_column,unit_column'];
+  for (const { line, pairs } of conflicts) {
+    const source = original(line);
+    for (const [amount, unit] of pairs) lines.push(`${source ?? ''},${amount},${unit}`);
+  }
+  return {
+    count: conflicts.length,
+    examples: conflicts.slice(0, 5).map(({ line, pairs }) => ({ line: original(line), pairs })),
+    file: new Blob([lines.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' }),
+  };
+}
+
 export function summarizeImportIssues(
   parsed: ParsedRows,
   sourceLines?: ReadonlyMap<number, number>,
@@ -285,6 +303,9 @@ export function summarizeImportIssues(
     ? parsed.warnings.map(({ code, line }) => ({ code, line: original(line), message: '' }))
     : parsed.warnings;
   return {
+    ...(parsed.unitConflicts?.length
+      ? { unitConflicts: unitConflictReport(parsed.unitConflicts, original) }
+      : {}),
     ...(parsed.generatedIdRows?.length
       ? {
           generatedIds: {
@@ -806,6 +827,7 @@ export async function previewImport({
     const parsed = importCsv(text, {
       accountId,
       trackGeneratedIds: true,
+      trackUnitConflicts: true,
       trackStakingPairs: true,
       ...(importerId ? { importerId } : {}),
     });

@@ -8,7 +8,13 @@ import {
 import { ledgerCsvColumns, ledgerExportFormat, ledgerTextEncoding } from '../ledger-export';
 import { normalizeTicker, normalizeValueCurrency } from '../assets';
 import { assertUniqueColumns, extraValuesWarning, type CsvTable } from '../csv';
-import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from '../types';
+import {
+  amountUnits,
+  type CsvImporter,
+  type ImportContext,
+  type ImportResult,
+  type ImportWarning,
+} from '../types';
 import { amountCode, parseAmount, parseTimestamp, RowIds } from '../values';
 
 /**
@@ -25,16 +31,6 @@ const INCOME_TYPES: readonly IncomeType[] = [
 ];
 
 const canonicalColumns: ReadonlySet<string> = new Set(ledgerCsvColumns);
-
-const amountUnits = [
-  ['sent_quantity', 'sent_asset'],
-  ['received_quantity', 'received_asset'],
-  ['fee_quantity', 'fee_asset'],
-  ['value', 'value_currency'],
-  ['cost_basis', 'cost_basis_currency'],
-  ['sent_value', 'sent_value_currency'],
-  ['fee_value', 'fee_value_currency'],
-] as const;
 
 // Populated transaction fields that the corresponding ledger event cannot retain.
 const acquisition = ['cost_basis', 'cost_basis_currency', 'acquired_at'];
@@ -66,6 +62,7 @@ export const canonicalCsv = {
     const warnings: ImportWarning[] = [];
     const canonicalSourceRows: NonNullable<ImportResult['canonicalSourceRows']> = [];
     const ids = new RowIds(`canonical:${ctx.accountId}`);
+    const unitConflicts: NonNullable<ImportResult['unitConflicts']> = [];
     const generatedIdRows: NonNullable<ImportResult['generatedIdRows']> = [];
     const firstByContent = ctx.trackGeneratedIds ? new Map<string, number>() : null;
     let skipped = 0;
@@ -109,7 +106,7 @@ export const canonicalCsv = {
       if (purpose === 'import') {
         // Earlier imports discarded amount suffixes. Keep that behavior only when
         // looking up fees that were already generated from an archived withdrawal.
-        const conflict = amountUnits.find(([column, unit]) => {
+        const conflicts = amountUnits.filter(([column, unit]) => {
           const code = amountCode(cells[column]);
           const declared = cells[unit];
           if (!code || !declared) return false; // Missing pairs are checked below.
@@ -118,12 +115,15 @@ export const canonicalCsv = {
           const fiat = fiatCurrency(asset);
           return fiat ? code !== fiat : normalizeTicker(code) !== asset;
         });
-        if (conflict) {
-          const [column, unit] = conflict;
-          warn(
-            'invalid_number',
-            `The unit in ${column} differs from ${unit}. Check both columns before importing.`,
-          );
+        if (conflicts.length) {
+          if (ctx.trackUnitConflicts) unitConflicts.push({ line, pairs: conflicts });
+          const columns = conflicts.map(([column, unit]) => `${column} / ${unit}`).join(', ');
+          warnings.push({
+            line,
+            code: 'invalid_number',
+            message: `Conflicting units in ${columns}. Check each pair before importing.`,
+            messageJa: `${columns} の単位が一致しません。取り込む前にそれぞれの列を確認してください。`,
+          });
           continue;
         }
         if (raw['ledger_format'] && raw['ledger_format'] !== ledgerExportFormat) {
@@ -397,6 +397,7 @@ export const canonicalCsv = {
     }
     return {
       events,
+      ...(unitConflicts.length ? { unitConflicts } : {}),
       ...(generatedIdRows.length ? { generatedIdRows } : {}),
       ...(canonicalSourceRows.length ? { canonicalSourceRows } : {}),
       warnings,

@@ -653,6 +653,30 @@ export function IssueDetails({
           )}
         </div>
       )}
+      {result.unitConflicts && (
+        <div className="notice warn">
+          <strong>{tr.unitConflicts(result.unitConflicts.count)}</strong>
+          <p className="small">{tr.unitConflictHint}</p>
+          <ul className="small">
+            {result.unitConflicts.examples.map(({ line, pairs }, index) => (
+              <li key={index} style={{ overflowWrap: 'anywhere' }}>
+                <strong>{tr.line(line)}</strong>
+                {pairs.map(([amount, unit]) => (
+                  <div key={amount}>
+                    <code>{amount}</code> / <code>{unit}</code>
+                  </div>
+                ))}
+              </li>
+            ))}
+          </ul>
+          <IssueDownload
+            file={result.unitConflicts.file}
+            lang={lang}
+            filename="svdt-unit-conflicts.csv"
+            label={tr.unitConflictDownload}
+          />
+        </div>
+      )}
       {result.warnings.length ? (
         <>
           <h3>{tr.warnings}</h3>

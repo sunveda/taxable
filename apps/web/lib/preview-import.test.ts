@@ -664,6 +664,46 @@ it('keeps separate warnings on one line and places file warnings last without le
   ]);
 });
 
+it('shows up to five unit conflict lines and exports all pairs without source values', async () => {
+  const header = 'timestamp,type,sent_asset,sent_quantity,value,value_currency,id';
+  const row = '2026-01-02T00:00:00Z,withdrawal,BTC,12345 ETH,43210 USD,JPY,private-';
+  const result = await check(
+    [
+      header,
+      ...Array.from({ length: 6 }, (_, i) => row + i),
+      row.replace('12345 ETH', 'bad').replace('43210 USD', '0') + 'x',
+    ].join('\n'),
+  );
+  if (!result.ok || !result.unitConflicts) throw new Error('missing conflict summary');
+  expect(result.warnings).toMatchObject([{ code: 'invalid_number', count: 7 }]);
+  expect(result.unitConflicts.count).toBe(6);
+  expect(result.unitConflicts.examples.map((e) => e.line)).toEqual([2, 3, 4, 5, 6]);
+  const list = await result.unitConflicts.file.text();
+  expect(list).toBe(
+    [
+      'source_line,amount_column,unit_column',
+      ...[2, 3, 4, 5, 6, 7].flatMap((line) => [
+        line + ',sent_quantity,sent_asset',
+        line + ',value,value_currency',
+      ]),
+      '',
+    ].join('\r\n'),
+  );
+  const en = render(result, 'en'),
+    ja = render(result, 'ja');
+  expect(en).toContain('Conflicting units on 6 lines');
+  expect(en).toContain('Download all conflicting unit pairs');
+  expect(ja).toContain('単位が一致しない行が6件あります');
+  expect(ja).toContain('sent_quantity');
+  expect(JSON.stringify(result) + en + ja + list).not.toMatch(/private-|BTC|ETH|12345|43210/);
+  const clean = await check(
+    header + '\n' + row.replace('12345 ETH', '12345 XBT').replace('43210 USD', '43210 JPY'),
+  );
+  expect(clean).toMatchObject({ ok: true, warnings: [] });
+  expect(clean).not.toHaveProperty('unitConflicts');
+  expect(render(clean, 'en')).not.toContain('Download all conflicting unit pairs');
+});
+
 it('caps examples while counting every warning with physical line numbers', async () => {
   const rows = csv.split('\n');
   const result = await check([rows[0], '', ...Array(9).fill(rows[4])].join('\r\n'));

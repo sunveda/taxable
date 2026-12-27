@@ -26,7 +26,12 @@ describe('canonical amount units', () => {
     row[header.split(',').indexOf(column)] = raw;
     const r = importCsv([header, row.join(','), trade].join('\n'), { accountId: 'wallet' });
     expect(r.warnings).toEqual([
-      { line: 2, code: 'invalid_number', message: expect.stringContaining(column) },
+      {
+        line: 2,
+        code: 'invalid_number',
+        message: expect.stringContaining(column),
+        messageJa: expect.stringContaining(column),
+      },
     ]);
     expect(r.warnings[0]?.message).not.toContain(raw);
     expect(r.events).toMatchObject([
@@ -34,6 +39,28 @@ describe('canonical amount units', () => {
         sent: { asset: 'BTC', quantity: '1', value: { amount: '15000', currency: 'JPY' } },
         received: { asset: 'ETH', quantity: '2', value: { amount: '100', currency: 'USD' } },
         fee: { asset: 'BTC', quantity: '0.01', value: { amount: '1', currency: 'USD' } },
+      },
+    ]);
+  });
+
+  it('keeps a single warning per row and collects every conflicting pair only on request', () => {
+    const source = header + '\n' + trade.replace('1 BTC', '1 ETH').replace('100 usd', '100 EUR');
+    const receipt = importCsv(source, { accountId: 'wallet' });
+    expect(receipt.unitConflicts).toBeUndefined();
+    expect(receipt.stats).toEqual({ rows: 1, imported: 0, skipped: 0 });
+    expect(receipt.warnings).toHaveLength(1);
+    expect(receipt.warnings[0]?.messageJa).toContain(
+      'sent_quantity / sent_asset, value / value_currency',
+    );
+    expect(
+      importCsv(source, { accountId: 'wallet', trackUnitConflicts: true }).unitConflicts,
+    ).toEqual([
+      {
+        line: 2,
+        pairs: [
+          ['sent_quantity', 'sent_asset'],
+          ['value', 'value_currency'],
+        ],
       },
     ]);
   });
