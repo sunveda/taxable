@@ -538,7 +538,12 @@ function differentIdMatches(
 // A parser exception can contain a column name from the uploaded file.
 function syntaxIssue(cause: CsvInputError) {
   return {
-    error: cause.code === 'duplicate_csv_column' ? 'duplicateColumn' : 'unclosedQuote',
+    error:
+      cause.code === 'duplicate_csv_column'
+        ? 'duplicateColumn'
+        : cause.code === 'invalid_csv_quote'
+          ? 'invalidQuote'
+          : 'unclosedQuote',
     line: cause.line,
   } as const;
 }
@@ -764,6 +769,7 @@ export type CsvPreview =
         | 'ambiguousFormat'
         | 'duplicateColumn'
         | 'unclosedQuote'
+        | 'invalidQuote'
         | 'checkFailed';
       line?: number;
       matches?: string[];

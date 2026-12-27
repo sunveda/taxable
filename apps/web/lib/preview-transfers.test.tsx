@@ -158,6 +158,12 @@ it('validates both inputs before reading either file', async () => {
   expect(read).not.toHaveBeenCalled();
 });
 it('returns only safe parser diagnostics for the correct side', async () => {
+  const malformed = await previewTransfers(files(header + '\n"private"12'));
+  expect(malformed).toEqual({
+    ok: false,
+    side: 'A',
+    problem: { ok: false, error: 'invalidQuote', line: 2 },
+  });
   const bad = await previewTransfers(files(undefined, header + '\n"private'));
   expect(bad).toMatchObject({ ok: false, side: 'B', problem: { error: 'unclosedQuote', line: 2 } });
   expect(JSON.stringify(bad)).not.toContain('private');

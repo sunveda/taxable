@@ -969,6 +969,22 @@ describe('auth', () => {
 });
 
 describe('import → fix queue → override → recalculate', () => {
+  it('rejects a malformed quoted amount atomically, reports its record line and permits a corrected retry', async () => {
+    const userId = await newUser();
+    const body = CSV.replace('BTC,0.01,,,,,t3', 'BTC,"0.0"1,,,,,private-value');
+    const result = await importCsv(userId, body);
+    expect(result.status).toBe(422);
+    const issue = await result.json();
+    expect(issue).toMatchObject({ error: { code: 'invalid_csv_quote', line: 4 } });
+    expect(JSON.stringify(issue)).not.toContain('private-value');
+    for (const collection of ['imports', 'events']) {
+      const list = await call('GET', `/v1/users/${userId}/${collection}`);
+      expect(list.status).toBe(200);
+      expect(await list.json()).toMatchObject({ data: [] });
+    }
+    expect((await importCsv(userId, CSV)).status).toBe(201);
+  });
+
   it('rejects a truncated quoted record without saving the preceding transactions', async () => {
     const userId = await newUser();
     const result = await importCsv(userId, CSV + '"unfinished\nfollowing,row');

@@ -35,6 +35,22 @@ it('uses the latest submitted destination for both local and backend failures', 
   );
 });
 
+it('preserves the selected account and format after misplaced quotes', async () => {
+  const form = new FormData();
+  const importerId = 'kraken.ledgers.csv.v1';
+  form.set('account', 'wallet');
+  form.set('importerId', importerId);
+  form.set('file', new File(['"private"23'], 'ledger.csv'));
+  importCsv.mockRejectedValueOnce(new ApiError(422, 'invalid_csv_quote', 'private-value', 3));
+  expect(await importFile({ status: 'idle' }, form)).toEqual({
+    status: 'error',
+    error: 'invalidQuote',
+    account: 'wallet',
+    importerId,
+    line: 3,
+  });
+});
+
 it('still enforces the transaction size limit for submissions that bypass the browser check', async () => {
   importCsv.mockClear();
   const form = new FormData();

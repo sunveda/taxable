@@ -311,6 +311,7 @@ const ja = {
     uncheckedFiles: (count: number) => '照合できなかった履歴が' + count + '件あります。',
     fileCheckUnavailable: '以前のファイルと照合できませんでした。このCSVの確認結果を表示します。',
     checkErrors: {
+      invalidQuote: '引用符は項目全体を囲み、項目内の引用符は二重にしてください。',
       unclosedQuote: '閉じていない引用符を修正して、もう一度確認してください。',
       duplicateColumn: '重複している列名を修正して、もう一度確認してください。',
       ambiguousFormat: '複数の形式に一致します。形式を選んでもう一度確認してください。',
@@ -489,6 +490,8 @@ const ja = {
       noFile: 'ファイルを選んでください。',
       badAccount: '口座名は英数字・ドット・ハイフン・下線（64文字以内）で入力してください。',
       tooLarge: 'ファイルが大きすぎます（4MBまで）。',
+      invalidQuote:
+        '引用符の位置が正しくありません。項目全体を引用符で囲み、項目内の引用符は二重にしてから、もう一度取り込んでください。',
       unclosedQuote: '引用符が閉じていません。CSVを修正してから、もう一度取り込んでください。',
       duplicateColumn: '同じ列名が複数あります。重複する列を整理して、もう一度取り込んでください。',
       ambiguousFormat:
@@ -1251,6 +1254,7 @@ const en: Dict = {
     fileCheckUnavailable:
       'Previous files could not be checked. The CSV preview is still available.',
     checkErrors: {
+      invalidQuote: 'Quote the entire field and double any quotes inside it.',
       unclosedQuote: 'Close the quoted field and check the file again.',
       duplicateColumn: 'Fix the duplicate column name and check the file again.',
       ambiguousFormat: 'Several formats match. Choose one and check the file again.',
@@ -1439,6 +1443,8 @@ const en: Dict = {
       noFile: 'Choose a file.',
       badAccount: 'Use letters, digits, dots, hyphens or underscores (up to 64).',
       tooLarge: 'The file is too large (4 MB maximum).',
+      invalidQuote:
+        'Quote the entire field and double any quotes inside it. Then upload the corrected CSV.',
       unclosedQuote:
         'A quoted field is missing its closing quote. Correct the CSV and upload it again.',
       duplicateColumn:

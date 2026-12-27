@@ -72,6 +72,7 @@ export type ImportState =
         | 'badAccount'
         | 'tooLarge'
         | 'unclosedQuote'
+        | 'invalidQuote'
         | 'duplicateColumn'
         | 'ambiguousFormat'
         | 'unknownFormat'
@@ -110,11 +111,18 @@ export async function importFile(_prev: ImportState, form: FormData): Promise<Im
   } catch (e) {
     if (
       e instanceof ApiError &&
-      (e.code === 'unclosed_csv_quote' || e.code === 'duplicate_csv_column')
+      (e.code === 'unclosed_csv_quote' ||
+        e.code === 'invalid_csv_quote' ||
+        e.code === 'duplicate_csv_column')
     ) {
       return {
         ...retry,
-        error: e.code === 'duplicate_csv_column' ? 'duplicateColumn' : 'unclosedQuote',
+        error:
+          e.code === 'duplicate_csv_column'
+            ? 'duplicateColumn'
+            : e.code === 'invalid_csv_quote'
+              ? 'invalidQuote'
+              : 'unclosedQuote',
         ...(e.column ? { detail: e.column } : {}),
         ...(e.line !== undefined ? { line: e.line } : {}),
       };
