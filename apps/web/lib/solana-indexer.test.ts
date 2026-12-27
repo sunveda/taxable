@@ -129,6 +129,37 @@ it('uses the oldest signature to check for overflow before starting a thousand r
   });
   expect(source).toHaveBeenCalledTimes(3);
 });
+it.each([
+  ['stable', [], null],
+  ['older history appears', [info(1)], 'oversize'],
+  ['invalid final page', {}, 'incomplete'],
+] as const)(
+  'checks beyond the last signature again after a full lookup (%s)',
+  async (_, tail, error) => {
+    const full = Array.from({ length: 1000 }, (_, i) => info(1001 - i));
+    const source = saved(
+      genesis,
+      full,
+      [],
+      ...full.map(({ slot }) => transaction(slot)),
+      full,
+      tail,
+    );
+    const result = await lookupSolana(owner, vi.fn(), source);
+    if (error) expect(result).toEqual({ error });
+    else {
+      if ('error' in result) throw Error(result.error);
+      expect(result.entries).toHaveLength(1000);
+      expect(JSON.parse(result.archive!)).toHaveLength(1001);
+    }
+    expect(source).toHaveBeenCalledTimes(1005);
+    expect(source.mock.calls.at(-1)?.[0]).toEqual({
+      method: 'getSignaturesForAddress',
+      id: 1005,
+      params: [owner, { before: key(2, 64), limit: 1, commitment: 'finalized' }],
+    });
+  },
+);
 it('refuses misbound messages, error envelopes, invalid JSON and aggregate byte overflow', async () => {
   for (const text of [
     '{',
