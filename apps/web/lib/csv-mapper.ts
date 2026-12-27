@@ -190,6 +190,7 @@ export async function mapCsv(input: MappingInput): Promise<MappingResult> {
       // explicitly named account can never match this placeholder by accident.
       accountId: '\0preview',
       trackGeneratedIds: true,
+      trackUnitConflicts: true,
       importerId: 'svdt.canonical.v1',
     });
     const issues = summarizeImportIssues(result, sourceLines);

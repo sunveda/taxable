@@ -23,16 +23,29 @@ export interface ImportWarning {
   messageJa?: string;
 }
 
+export const amountUnits = [
+  ['sent_quantity', 'sent_asset'],
+  ['received_quantity', 'received_asset'],
+  ['fee_quantity', 'fee_asset'],
+  ['value', 'value_currency'],
+  ['cost_basis', 'cost_basis_currency'],
+  ['sent_value', 'sent_value_currency'],
+  ['fee_value', 'fee_value_currency'],
+] as const;
+
 export interface ImportContext {
   /** The user's name for this account, e.g. `coinbase` or `bitflyer-main`. */
   accountId: AccountId;
   /** Opt in to canonical source line diagnostics for local previews only. */
   trackGeneratedIds?: boolean;
+  /** Collect conflicting canonical column pairs for on-device checks. */
+  trackUnitConflicts?: boolean;
   /** Include paired and unmatched Kraken staking rows in local previews. */
   trackStakingPairs?: boolean;
 }
 
 export interface ImportResult {
+  unitConflicts?: { line: number; pairs: (typeof amountUnits)[number][] }[];
   unmatchedStaking?: {
     direction: 'stake' | 'unstake';
     stakingLine: number;
