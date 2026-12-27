@@ -252,6 +252,12 @@ For [version 0 transactions](https://solana.com/docs/core/transactions/versioned
 
 Check the address, mainnet origin, finality, amounts and fees before download. Verify completeness and transaction order independently. Within a slot, replies with a transaction index sort first by index, followed by unindexed replies in input order. These files do not prove the network, signatures or completeness. When review entries exist, acknowledge that the import CSV omits those entries and their fees. Both downloads contain public transaction signatures. Import the canonical CSV under a separate account for this address. Fixtures are synthetic and real provider exports remain unverified.
 
+#### Compare SOL balances between replies
+
+After sorting and removing duplicates, the preview compares the selected wallet’s balance after each transaction with its balance before the next. Failed and review-only entries participate. If any listed replies are missing, the comparison waits. When multiple replies share a slot and any lacks a transaction index, the comparison skips every pair touching that slot.
+
+Expand **SOL balance differences between replies** to see up to five differences. The signed difference is the next opening balance minus the preceding closing balance. The JSON download includes all nonzero differences in SOL, original file and reply positions, slots and balances. It omits addresses, signatures and memos. Verify the original records independently. A mismatch does not establish missing activity, and matching balances cannot prove that the history is complete. The comparison never creates transactions or changes either CSV.
+
 #### Review Solana token balances
 
 Expand **Inspect reported token balances** on a review entry. For successful legacy and v0 transactions the preview reads the [reported token balances](https://solana.com/docs/rpc/json-structures) for accounts whose owner matches the entered address. It uses raw integer strings and shows the mint and decimal count separately. It never uses the rounded display amount. A change is shown only when the same account, mint, program, owner and decimal count appear on both sides. A missing side stays unknown, including when an account changes hands.

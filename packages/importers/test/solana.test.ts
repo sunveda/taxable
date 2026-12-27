@@ -503,3 +503,55 @@ it('rejects swapped, missing or conflicting resolved balances for a v0 payment',
   }
   expect(solanaHistory(owner, [page(tx, send(1))])).toMatchObject({ error: 'conflict' });
 });
+
+it('shows exact wallet balance differences after sorting and deduplication, including reviewed rows', () => {
+  const later = send(3, true);
+  const tx = send(2);
+  const earlier = {
+    ...tx,
+    meta: {
+      ...tx.meta,
+      err: 'failed',
+      status: { Err: 'failed' },
+      preBalances: [1000005000, 17, 1],
+      postBalances: [1000000000, 17, 1],
+    },
+  };
+  const data = read(page(later, earlier), page(earlier));
+  expect(data.balanceDifferences).toEqual([
+    {
+      after: { page: 1, row: 2, slot: '102', balance: '1.000000000' },
+      before: { page: 1, row: 1, slot: '103', balance: '0.000000017' },
+      difference: '-0.999999983',
+    },
+  ]);
+  expect(data.csv).toEqual(read(page(later)).csv);
+  expect(data.excluded).toBe(1);
+  expect(data.duplicates).toBe(1);
+});
+
+it('does not compare across incomplete signature coverage or unknown same-slot order', () => {
+  const a = send(2);
+  const b = { ...send(3), slot: a.slot, blockTime: a.blockTime, transactionIndex: 1 };
+  const incomplete = read(page([listed(4), listed(2), listed(1)], send(2), send(1)));
+  expect(incomplete.balanceDifferences).toEqual([]);
+  const unknown = { ...a, transactionIndex: undefined };
+  expect(read(page(send(1), unknown, b, send(4))).balanceDifferences).toEqual([]);
+  expect(read(page(send(1), b, a, send(4))).balanceDifferences).toHaveLength(3);
+  expect(
+    read(page({ ...send(1), transactionIndex: undefined }, unknown)).balanceDifferences,
+  ).toHaveLength(1);
+});
+
+it('compares wallet balances above the safe integer range without rounding a one-lamport step', () => {
+  const reply = (n: number, before: string, after: string) =>
+    page(send(n))
+      .replace('2000005000', before)
+      .replace('[1000000000,', '[' + after + ',');
+  const first = reply(1, '10000001000005000', '10000000000000000');
+  const next = reply(2, '10000000000000001', '9999998999995001');
+  expect(read(first, next).balanceDifferences).toMatchObject([{ difference: '0.000000001' }]);
+  expect(read(first, reply(2, '10000000000000000', '9999998999995000')).balanceDifferences).toEqual(
+    [],
+  );
+});

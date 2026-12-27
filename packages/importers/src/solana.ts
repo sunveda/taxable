@@ -46,7 +46,9 @@ export type SolanaEntry = {
   delta: string;
   reason?: Reason;
 };
+type BalancePoint = Pick<SolanaEntry, 'page' | 'row' | 'slot'> & { balance: string };
 export type SolanaHistory = {
+  balanceDifferences: { after: BalancePoint; before: BalancePoint; difference: string }[];
   entries: SolanaEntry[];
   coverage?: { total: number; duplicates: number; missing: { signature: string; id: number }[] };
   duplicates: number;
@@ -359,7 +361,39 @@ function decode(result: Record<string, unknown>, owner: string, page: number, ro
   const fingerprint = JSON.stringify(result, (_k, v: unknown) =>
     typeof v === 'bigint' ? 'u' + v : typeof v === 'string' ? 's' + v : v,
   );
-  return { entry, slot, index, fingerprint };
+  return { entry, slot, index, fingerprint, opening: before[wallet]!, closing: after[wallet]! };
+}
+
+// Input order is a display fallback, never evidence of which balance came first.
+function compareBalances(rows: ReturnType<typeof decode>[]) {
+  const differences: SolanaHistory['balanceDifferences'] = [];
+  const unordered = new Set<bigint>();
+  for (const [i, row] of rows.entries()) {
+    if (
+      row.index === undefined &&
+      (rows[i - 1]?.slot === row.slot || rows[i + 1]?.slot === row.slot)
+    )
+      unordered.add(row.slot);
+  }
+  const point = ({ page, row, slot }: SolanaEntry, amount: bigint) => ({
+    page,
+    row,
+    slot,
+    balance: sol(amount),
+  });
+  for (const [i, next] of rows.entries()) {
+    const prior = rows[i - 1];
+    if (!prior || unordered.has(prior.slot) || unordered.has(next.slot)) continue;
+    const difference = next.opening - prior.closing;
+    if (difference !== 0n) {
+      differences.push({
+        after: point(prior.entry, prior.closing),
+        before: point(next.entry, next.opening),
+        difference: sol(difference),
+      });
+    }
+  }
+  return differences;
 }
 
 export function validSolanaAddress(value: string) {
@@ -453,14 +487,13 @@ export function solanaHistory(
     seen.has(signature) ? [] : [{ signature, id: i + 1 }],
   );
 
-  const entries = [...seen.values()]
-    .sort((a, b) => {
-      if (a.slot !== b.slot) return a.slot < b.slot ? -1 : 1;
-      if (a.index === undefined && b.index === undefined) return 0;
-      if (a.index === undefined) return 1;
-      return b.index === undefined || a.index < b.index ? -1 : 1;
-    })
-    .map((x) => x.entry);
+  const ordered = [...seen.values()].sort((a, b) => {
+    if (a.slot !== b.slot) return a.slot < b.slot ? -1 : 1;
+    if (a.index === undefined && b.index === undefined) return 0;
+    if (a.index === undefined) return 1;
+    return b.index === undefined || a.index < b.index ? -1 : 1;
+  });
+  const entries = ordered.map((x) => x.entry);
   const csv = [
     'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,fee_asset,fee_quantity,id',
   ];
@@ -489,6 +522,7 @@ export function solanaHistory(
   const render = (lines: string[]) => (lines.length > 1 ? lines.join('\r\n') + '\r\n' : '');
   return {
     entries,
+    balanceDifferences: missing.length ? [] : compareBalances(ordered),
     duplicates,
     excluded: review.length - 1,
     ...(expected.size
