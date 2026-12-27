@@ -38,7 +38,9 @@ export interface EtherEntry {
   reason?: Reason;
   receipt?: ReceiptEvidence;
 }
+type NoncePosition = { page: number; row: number; nonce: string };
 export interface EtherHistory {
+  nonceGaps: { after: NoncePosition; before: NoncePosition; skipped: string }[];
   entries: EtherEntry[];
   duplicates: number;
   receiptCount: number;
@@ -204,6 +206,7 @@ function transaction(input: unknown, wallet: string, page: number, row: number) 
     entry,
     txType,
     signature,
+    nonce,
     senderNonce: from + ':' + nonce,
   };
 }
@@ -289,11 +292,29 @@ export function etherHistory(owner: string, pages: readonly string[]): EtherHist
     }
   }
   if (!seen.size) return { error: 'empty' };
-  const entries = [...seen.values()]
-    .sort((a, b) =>
-      a.block !== b.block ? (a.block < b.block ? -1 : 1) : a.index < b.index ? -1 : 1,
-    )
-    .map((t) => t.entry);
+  const ordered = [...seen.values()].sort((a, b) =>
+    a.block !== b.block ? (a.block < b.block ? -1 : 1) : a.index < b.index ? -1 : 1,
+  );
+  // An account may also spend nonces on authorizations (EIP-7702).
+  // Describe the interval without assuming transactions or enumerating its contents.
+  const nonceGaps: EtherHistory['nonceGaps'] = [];
+  let previous: NoncePosition | undefined;
+  for (const {
+    from,
+    nonce,
+    entry: { page, row },
+  } of ordered) {
+    if (from !== wallet) continue;
+    const current = { page, row, nonce: String(nonce) };
+    if (previous) {
+      const distance = nonce - BigInt(previous.nonce);
+      if (distance <= 0n) return { error: 'conflict', page, row };
+      if (distance > 1n)
+        nonceGaps.push({ after: previous, before: current, skipped: String(distance - 1n) });
+    }
+    previous = current;
+  }
+  const entries = ordered.map((t) => t.entry);
   const csv = [
     'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,fee_asset,fee_quantity,id',
   ];
@@ -323,6 +344,7 @@ export function etherHistory(owner: string, pages: readonly string[]): EtherHist
   const render = (lines: string[]) => (lines.length > 1 ? lines.join('\r\n') + '\r\n' : '');
   return {
     entries,
+    nonceGaps,
     duplicates,
     receiptCount: receipts.length,
     excluded: review.length - 1,

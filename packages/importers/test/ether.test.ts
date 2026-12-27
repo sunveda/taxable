@@ -72,6 +72,45 @@ describe('Etherscan normal transaction pages (synthetic)', () => {
       { kind: 'fee', id: prefix + hash(3), fee: { asset: 'ETH', quantity: '0.000210000000021' } },
     ]);
   });
+  it('checks only the selected sender in block order, across pages and review rows', () => {
+    const first = tx(1, { nonce: '21' });
+    const inbox = tx(2, { from: external, to: owner, nonce: '22' });
+    const failed = tx(3, { nonce: '23', isError: '1', txreceipt_status: '0' });
+    const interaction = tx(4, { nonce: '24', input: '0x01' });
+    const last = tx(5, { to: owner, nonce: '27' });
+    const result = read(page(last, failed), page(first, inbox, interaction, failed));
+    expect(result.nonceGaps).toEqual([
+      {
+        after: { page: 2, row: 1, nonce: '21' },
+        before: { page: 1, row: 2, nonce: '23' },
+        skipped: '1',
+      },
+      {
+        after: { page: 2, row: 3, nonce: '24' },
+        before: { page: 1, row: 1, nonce: '27' },
+        skipped: '2',
+      },
+    ]);
+    expect(result.duplicates).toBe(1);
+    expect(result.excluded).toBe(2);
+    expect(result.csv).toBe(read(page(first, inbox, last)).csv);
+    expect(result.review).toBe(read(page(last, failed), page(first, inbox, interaction)).review);
+    expect(JSON.stringify(result.nonceGaps)).not.toContain('0x');
+  });
+  it('represents a large nonce jump once without expanding the range or rounding', () => {
+    const first = tx(1, { nonce: '9007199254740993' });
+    const later = tx(2, { nonce: '10000000000000000' });
+    expect(read(page(first)).nonceGaps).toEqual([]);
+    expect(read(page(first, later)).nonceGaps).toMatchObject([{ skipped: '992800745259006' }]);
+    expect(
+      read(page(incoming, tx(2, { from: external, to: owner, nonce: '99' }))).nonceGaps,
+    ).toEqual([]);
+  });
+  it('rejects backwards wallet nonces in block order at the later transaction', () => {
+    expect(etherHistory(owner, [page(tx(7, { nonce: '2' })), page(tx(5, { nonce: '3' }))])).toEqual(
+      { error: 'conflict', page: 1, row: 1 },
+    );
+  });
   it('does not lose precision for very large sums or during gas multiplication', () => {
     const data = read(
       page(tx(5, { value: '98765432109876543210987654321', gasPrice: '99000000000000001' })),
