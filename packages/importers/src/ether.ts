@@ -135,7 +135,7 @@ function transaction(input: unknown, wallet: string, page: number, row: number) 
   if (failed) reason = 'failed';
   else if (interaction) reason = 'interaction';
   else if (to === zero) reason = 'burn';
-  else if (!value || (sent && !price)) reason = 'zero';
+  else if (!value || !price) reason = 'zero';
   const type = reason ? 'unknown' : !sent ? 'deposit' : from === to ? 'fee' : 'withdrawal';
   const entry: EtherEntry = {
     page,

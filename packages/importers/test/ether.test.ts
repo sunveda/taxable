@@ -141,6 +141,12 @@ describe('Etherscan normal transaction pages (synthetic)', () => {
       row: 1,
     });
   });
+  it('withholds incoming zero-price transactions without assigning sender fees to the recipient', () => {
+    const result = read(page({ ...incoming, gasPrice: '0' }, outgoing));
+    expect(result.csv).toBe(read(page(outgoing)).csv);
+    expect(result.entries[0]).toMatchObject({ type: 'unknown', reason: 'zero', fee: '' });
+    expect(result.review).toContain(incoming.hash + ',zero');
+  });
   it('reports bad input without echoing provider text or secrets', () => {
     for (const value of [
       '0x123',
