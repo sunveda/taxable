@@ -4122,6 +4122,8 @@ describe('saved calculation history', () => {
 
   it.each([
     [',USD,,', 'invalid_number', ''],
+    ['3000 JPY,USD,,', 'invalid_number', ''],
+    ['3000,USD,BTC,0 ETH', 'invalid_number', ''],
     ['3000,USD,,,unexpected', 'unrecognized_row', ''],
     ['3000,USD,,,svdt-ledger-v2', 'unrecognized_row', ',ledger_format'],
     ['3000,USD,,,future-encoding', 'unrecognized_row', ',text_encoding'],

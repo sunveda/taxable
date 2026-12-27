@@ -8,6 +8,64 @@ import { bitflyerAssetLockLines, generatedWithdrawalFees, importCsv, readSourceR
  */
 const kinds = (r: ReturnType<typeof importCsv>) => r.events.map((e) => e.kind);
 
+describe('canonical amount units', () => {
+  const header =
+    'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,fee_asset,fee_quantity,value,value_currency,sent_value,sent_value_currency,fee_value,fee_value_currency';
+  const trade =
+    '2025-01-01T00:00:00Z,trade,XBT,1 BTC,ETH,2 eth,BTC,0.01 XBT,100 usd,fiat:USD,15000 JPY,JPY,1 USD,USD';
+
+  it.each([
+    ['sent_quantity', '1 ETH'],
+    ['received_quantity', '2 BTC'],
+    ['fee_quantity', '0 USD'],
+    ['value', '100 USDC'],
+    ['sent_value', '15000 EUR'],
+    ['fee_value', '1 JPY'],
+  ])('flags only the conflicting %s row and accepts matching aliases', (column, raw) => {
+    const row = trade.split(',');
+    row[header.split(',').indexOf(column)] = raw;
+    const r = importCsv([header, row.join(','), trade].join('\n'), { accountId: 'wallet' });
+    expect(r.warnings).toEqual([
+      { line: 2, code: 'invalid_number', message: expect.stringContaining(column) },
+    ]);
+    expect(r.warnings[0]?.message).not.toContain(raw);
+    expect(r.events).toMatchObject([
+      {
+        sent: { asset: 'BTC', quantity: '1', value: { amount: '15000', currency: 'JPY' } },
+        received: { asset: 'ETH', quantity: '2', value: { amount: '100', currency: 'USD' } },
+        fee: { asset: 'BTC', quantity: '0.01', value: { amount: '1', currency: 'USD' } },
+      },
+    ]);
+  });
+
+  it('checks basis codes and honors explicit fiat codes that also name tokens', () => {
+    const r = importCsv(
+      [
+        'timestamp,type,received_asset,received_quantity,cost_basis,cost_basis_currency',
+        '2025-01-01T00:00:00Z,deposit,fiat:MNT,1 MNT,0 EUR,USD',
+        '2025-01-02T00:00:00Z,deposit,fiat:MNT,1 mnt,0 USD,fiat:USD',
+      ].join('\n'),
+      { accountId: 'wallet' },
+    );
+    expect(r.warnings).toMatchObject([
+      { line: 2, code: 'invalid_number', message: expect.stringContaining('cost_basis') },
+    ]);
+    expect(r.events).toMatchObject([{ received: { asset: 'fiat:MNT', quantity: '1' } }]);
+  });
+
+  it('can still identify a withdrawal fee created before unit validation', () => {
+    const csv =
+      'timestamp,type,id,sent_asset,sent_quantity,fee_asset,fee_quantity\n2025-01-01T00:00:00Z,withdrawal,out,BTC,1 ETH,BTC,0.01';
+    expect(importCsv(csv, { accountId: 'wallet' }).events).toEqual([]);
+    expect([
+      ...generatedWithdrawalFees(
+        Uint8Array.from(csv, (ch) => ch.charCodeAt(0)),
+        'wallet',
+      ),
+    ]).toEqual([['line 2', 'canonical:wallet:out:fee']]);
+  });
+});
+
 describe('canonical CSV column names', () => {
   it.each([
     'timestamp',
