@@ -1,18 +1,10 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { EtherError, EtherHistory } from '@svdt/importers/ether';
 import type { Lang } from '../../lib/i18n';
 import { receiptBatches } from '../../lib/ether-requests';
-import { readWalletPages } from '../../lib/wallet-pages';
+import { WalletPreview } from './wallet-preview';
 import { downloadFile, downloadJson } from '../../lib/download-json';
-
-type Result =
-  | EtherHistory
-  | EtherError
-  | { error: 'files' | 'page' | 'failed' | 'changed'; page?: number; row?: number };
-
-type Preview =
-  Exclude<Result, EtherHistory> | { history: EtherHistory; address: string; files: File[] };
 
 const copy = {
   en: {
@@ -182,124 +174,18 @@ const copy = {
   },
 };
 export function EtherPreview({ lang }: { lang: Lang }) {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const clear = () => setOpen(false);
-    window.addEventListener('pagehide', clear);
-    return () => window.removeEventListener('pagehide', clear);
-  }, []);
   return (
-    <div className="import-guide">
-      {open ? (
-        <Panel lang={lang} close={() => setOpen(false)} />
-      ) : (
-        <button type="button" className="secondary" onClick={() => setOpen(true)}>
-          {copy[lang].title}
-        </button>
-      )}
-    </div>
-  );
-}
-function Panel({ lang, close }: { lang: Lang; close: () => void }) {
-  const tr = copy[lang];
-  const owner = useRef<HTMLInputElement>(null),
-    files = useRef<HTMLInputElement>(null);
-  const task = useRef<Worker | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<Preview>();
-  useEffect(
-    () => () => {
-      task.current?.terminate();
-      task.current = null;
-    },
-    [],
-  );
-  function reset() {
-    task.current?.terminate();
-    task.current = null;
-    setBusy(false);
-    setResult(undefined);
-  }
-  function matches(address: string, selected: File[]) {
-    const current = files.current?.files;
-    return (
-      owner.current?.value === address &&
-      current?.length === selected.length &&
-      selected.every((file, index) => current[index] === file)
-    );
-  }
-  async function preview() {
-    reset();
-    const address = owner.current?.value ?? '';
-    const selected = Array.from(files.current?.files ?? []);
-    try {
-      const worker = new Worker(new URL('./ether.worker.ts', import.meta.url), { type: 'module' });
-      task.current = worker;
-      setBusy(true);
-      function finish(value: Result) {
-        if (worker !== task.current) return;
-        reset();
-        if (!matches(address, selected)) return setResult({ error: 'changed' });
-        setResult('error' in value ? value : { history: value, address, files: selected });
+    <WalletPreview<EtherHistory, EtherError['error']>
+      className="ether-preview"
+      tr={copy[lang]}
+      createWorker={() =>
+        new Worker(new URL('./ether.worker.ts', import.meta.url), { type: 'module' })
       }
-      worker.onmessage = ({ data }: MessageEvent<Result>) => finish(data);
-      worker.onerror = worker.onmessageerror = () => finish({ error: 'failed' });
-      const source = await readWalletPages(selected);
-      if (worker !== task.current) return;
-      if ('error' in source) return finish(source);
-      worker.postMessage({ owner: address, pages: source.pages });
-    } catch {
-      reset();
-      setResult({ error: 'failed' });
-    }
-  }
-  return (
-    <section className="card column-mapper ether-preview" aria-label={tr.title}>
-      <h3>{tr.title}</h3>
-      <p>{tr.help}</p>
-      <p>{tr.optional}</p>
-      <p className="small">{tr.privacy}</p>
-      <label>
-        {tr.wallet}
-        <input
-          ref={owner}
-          type="text"
-          autoCapitalize="none"
-          autoComplete="off"
-          autoCorrect="off"
-          spellCheck={false}
-          onChange={reset}
-        />
-      </label>
-      <label>
-        {tr.files}
-        <input type="file" accept=".json,application/json" multiple ref={files} onChange={reset} />
-      </label>
-      <button type="button" onClick={preview} disabled={busy}>
-        {busy ? tr.busy : tr.preview}
-      </button>
-      <button type="button" onClick={close} className="secondary">
-        {tr.close}
-      </button>
-      {result &&
-        ('error' in result ? (
-          <p role="alert" className="notice error">
-            {result.page && tr.position(result.page, result.row) + ' — '}
-            {tr.errors[result.error]}
-          </p>
-        ) : (
-          <Results
-            lang={lang}
-            history={result.history}
-            address={result.address.trim()}
-            validate={() => {
-              if (matches(result.address, result.files)) return true;
-              setResult({ error: 'changed' });
-              return false;
-            }}
-          />
-        ))}
-    </section>
+    >
+      {(history, address, validate) => (
+        <Results lang={lang} history={history} address={address} validate={validate} />
+      )}
+    </WalletPreview>
   );
 }
 
