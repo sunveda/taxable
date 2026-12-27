@@ -5,12 +5,22 @@ export const solanaSource = {
   sources: [
     'https://solana.com/docs/rpc/http/gettransaction',
     'https://solana.com/docs/rpc/json-structures',
+    'https://solana.com/docs/rpc/http/getsignaturesforaddress',
     'https://github.com/solana-program/system/blob/main/clients/js/src/generated/instructions/transferSol.ts',
   ],
 } as const;
 
 type Problem =
-  'address' | 'precision' | 'network' | 'record' | 'balances' | 'unrelated' | 'conflict' | 'json';
+  | 'address'
+  | 'precision'
+  | 'network'
+  | 'record'
+  | 'balances'
+  | 'unrelated'
+  | 'conflict'
+  | 'json'
+  | 'index'
+  | 'outside';
 type Reason = 'version' | 'failed' | 'activity';
 export type SolanaError = { error: Problem; page?: number; row?: number };
 export type SolanaEntry = {
@@ -27,6 +37,7 @@ export type SolanaEntry = {
 };
 export type SolanaHistory = {
   entries: SolanaEntry[];
+  coverage?: { total: number; duplicates: number; missing: { signature: string; id: number }[] };
   duplicates: number;
   excluded: number;
   csv: string;
@@ -91,15 +102,52 @@ function keys(value: unknown) {
   check(Array.isArray(value) && value.length <= 256);
   return value.map(address);
 }
-function decode(item: unknown, owner: string, page: number, row: number) {
+function response(item: unknown, owner: string) {
   const envelope = object(item);
   network(envelope);
+  if ('address' in envelope) check(envelope.address === owner, 'unrelated');
   check(envelope.jsonrpc === '2.0' && !('error' in envelope));
-  const result = object(envelope.result);
+  return envelope.result;
+}
+function timestamp(value: unknown) {
+  const time = uint(value);
+  check(time > 0n && time <= 253402300799n);
+  return new Date(Number(time) * 1000).toISOString();
+}
+
+function signatureInfo(item: unknown, owner: string) {
+  const info = object(item);
+  network(info);
+  check(info.confirmationStatus === 'finalized', 'index');
+  if ('address' in info) check(info.address === owner, 'unrelated');
+  check(
+    bytes(info.signature, 64).some((b) => b !== 0),
+    'index',
+  );
+  const slot = uint(info.slot);
+  check(slot > 0n, 'index');
+  const failed = info.err !== null;
+  if (failed)
+    check(
+      (typeof info.err === 'string' && info.err.length > 0) ||
+        (info.err &&
+          typeof info.err === 'object' &&
+          !Array.isArray(info.err) &&
+          Object.keys(info.err).length),
+      'index',
+    );
+  return {
+    signature: info.signature as string,
+    slot,
+    failed,
+    time: info.blockTime === null ? null : timestamp(info.blockTime),
+  };
+}
+
+function decode(result: Record<string, unknown>, owner: string, page: number, row: number) {
   network(result);
-  const slot = uint(result.slot),
-    time = uint(result.blockTime);
-  check(slot > 0n && time > 0n && time <= 253402300799n);
+  const slot = uint(result.slot);
+  check(slot > 0n);
   const index = result.transactionIndex === undefined ? undefined : uint(result.transactionIndex);
   const tx = object(result.transaction),
     message = object(tx.message),
@@ -138,7 +186,7 @@ function decode(item: unknown, owner: string, page: number, row: number) {
     row,
     signature,
     slot: String(slot),
-    timestamp: new Date(Number(time) * 1000).toISOString(),
+    timestamp: timestamp(result.blockTime),
     type: 'unknown',
     delta: sol(delta),
     amount: '',
@@ -219,6 +267,13 @@ export function solanaHistory(
   const seen = new Map<string, ReturnType<typeof decode>>();
   const slots = new Map<bigint, string>(),
     positions = new Set<string>();
+  const expected = new Map<string, ReturnType<typeof signatureInfo>>();
+  let indexDuplicates = 0;
+  function rememberTime(slot: bigint, time: string | null) {
+    if (time === null) return;
+    check(!slots.has(slot) || slots.get(slot) === time, 'conflict');
+    slots.set(slot, time);
+  }
   let duplicates = 0;
   for (const [i, text] of files.entries()) {
     let row = 0;
@@ -226,7 +281,27 @@ export function solanaHistory(
       const items = read(text);
       check(items.length);
       for (const item of items) {
-        const data = decode(item, wallet, i + 1, ++row);
+        row++;
+        const result = response(item, wallet);
+        if (Array.isArray(result)) {
+          // The saved page has no intrinsic proof of the requested address.
+          // Never convert a listing to an event without its transaction.
+          check(result.length > 0 && result.length <= 1000, 'index');
+          let last: bigint | undefined;
+          for (const record of result) {
+            const info = signatureInfo(record, wallet);
+            check(last === undefined || info.slot <= last, 'index');
+            last = info.slot;
+            rememberTime(info.slot, info.time);
+            const prior = expected.get(info.signature);
+            if (prior) {
+              check(prior.slot === info.slot && prior.failed === info.failed, 'conflict');
+              indexDuplicates++;
+            } else expected.set(info.signature, info);
+          }
+          continue;
+        }
+        const data = decode(object(result), wallet, i + 1, row);
         const { entry, slot, index } = data;
         const previous = seen.get(entry.signature);
         if (previous) {
@@ -234,8 +309,7 @@ export function solanaHistory(
           duplicates++;
           continue;
         }
-        check(!slots.has(slot) || slots.get(slot) === entry.timestamp, 'conflict');
-        slots.set(slot, entry.timestamp);
+        rememberTime(slot, entry.timestamp);
         if (index !== undefined) {
           const pos = slot + ':' + index;
           check(!positions.has(pos), 'conflict');
@@ -251,7 +325,22 @@ export function solanaHistory(
       };
     }
   }
-  if (!seen.size) return { error: 'record' };
+  if (!seen.size && !expected.size) return { error: 'record' };
+  if (expected.size) {
+    for (const { entry, slot } of seen.values()) {
+      const info = expected.get(entry.signature);
+      const { page, row } = entry;
+      if (!info) return { error: 'outside', page, row };
+      if (info.slot !== slot || info.failed !== (entry.reason === 'failed'))
+        return { error: 'conflict', page, row };
+    }
+  }
+  // Stable ordinals come from all listed signatures in file order, so adding
+  // replies never shifts a remaining request's ID.
+  const missing = [...expected.keys()].flatMap((signature, i) =>
+    seen.has(signature) ? [] : [{ signature, id: i + 1 }],
+  );
+
   const entries = [...seen.values()]
     .sort((a, b) => {
       if (a.slot !== b.slot) return a.slot < b.slot ? -1 : 1;
@@ -290,7 +379,10 @@ export function solanaHistory(
     entries,
     duplicates,
     excluded: review.length - 1,
-    csv: render(csv),
+    ...(expected.size
+      ? { coverage: { total: expected.size, duplicates: indexDuplicates, missing } }
+      : {}),
+    csv: missing.length ? '' : render(csv),
     review: render(review),
   };
 }

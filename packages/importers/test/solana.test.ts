@@ -216,3 +216,86 @@ it('withholds an ambiguous instruction and checks repeated results without type 
     error: 'conflict',
   });
 });
+
+function listed(n: number) {
+  const { slot, blockTime } = send(n);
+  return {
+    slot,
+    blockTime,
+    signature: key(n, 64),
+    err: null,
+    memo: 'private memo',
+    confirmationStatus: 'finalized',
+  };
+}
+it('builds a checklist from finalized signature pages without inventing payments', () => {
+  const first = page([listed(3), listed(2)]);
+  const second = page([listed(2), listed(1)]);
+  const waiting = read(first, second);
+  expect(waiting.entries).toEqual([]);
+  expect(waiting.csv + waiting.review).toBe('');
+  expect(waiting.coverage).toMatchObject({ total: 3, duplicates: 1 });
+  expect(JSON.stringify(waiting)).not.toContain('private memo');
+  const partial = read(page(send(2)), first, second);
+  expect(partial.csv).toBe('');
+  expect(partial.coverage?.missing).toEqual([
+    { signature: key(3, 64), id: 1 },
+    { signature: key(1, 64), id: 3 },
+  ]);
+  const rows = page(send(1), send(2), send(3));
+  const complete = read(first, rows, second);
+  expect(complete.coverage?.missing).toEqual([]);
+  expect(complete.csv).toBe(read(rows).csv);
+});
+it('checks slots, known times, membership and outcomes in either file order', () => {
+  for (const listing of [
+    { ...listed(1), slot: 102 },
+    { ...listed(1), blockTime: 123 },
+    { ...listed(1), err: { InstructionError: [0, 'failure'] } },
+  ])
+    for (const files of [
+      [page([listing]), page(send(1))],
+      [page(send(1)), page([listing])],
+    ])
+      expect(solanaHistory(owner, files)).toMatchObject({ error: 'conflict' });
+  expect(solanaHistory(owner, [page([listed(3)]), page(send(1))])).toEqual({
+    error: 'outside',
+    page: 2,
+    row: 1,
+  });
+  expect(solanaHistory(owner, [page([listed(3)], [{ ...listed(3), slot: 102 }])])).toMatchObject({
+    error: 'conflict',
+  });
+  const a = send(1);
+  const fail = { InstructionError: [0, 'failure'] };
+  const data = read(
+    page([{ ...listed(1), blockTime: null, err: fail }], {
+      ...a,
+      meta: { ...a.meta, err: fail, status: { Err: fail } },
+    }),
+  );
+  expect(data.coverage?.missing).toEqual([]);
+  expect(data.excluded).toBe(1);
+  expect(data.csv).toBe('');
+});
+it('rejects malformed, unordered, oversized and non-final signature pages', () => {
+  expect(
+    solanaHistory(owner, [JSON.stringify({ ...rpc([listed(1)]), address: other })]),
+  ).toMatchObject({ error: 'unrelated' });
+  for (const rows of [
+    [],
+    [listed(1), listed(2)],
+    Array(1001).fill(listed(1)),
+    ...[
+      { signature: key(0, 64) },
+      { slot: 0 },
+      { confirmationStatus: 'confirmed' },
+      { confirmationStatus: undefined },
+      { err: undefined },
+      { err: false },
+      { cluster: 'testnet' },
+      { address: other },
+    ].map((fields) => [{ ...listed(1), ...fields }]),
+  ])
+    expect(solanaHistory(owner, [page(rows), page(send(1))])).toHaveProperty('error');
+});

@@ -250,6 +250,12 @@ The preview accepts a single successful legacy [System Program transfer](https:/
 
 Check the address, mainnet origin, finality, amounts and fees before download. Verify completeness and transaction order independently. Within a slot, replies with a transaction index sort first by index, followed by unindexed replies in input order. These files do not prove the network, signatures or completeness. When review entries exist, acknowledge that the import CSV omits those entries and their fees. Both downloads contain public transaction signatures. Import the canonical CSV under a separate account for this address. Fixtures are synthetic and real provider exports remain unverified.
 
+#### Compare saved Solana signature pages
+
+To check for missing transaction replies, include one or more saved [getSignaturesForAddress](https://solana.com/docs/rpc/http/getsignaturesforaddress) JSON-RPC replies for the same address. Each page must list 1–1,000 finalized signatures, newest slot first. Pages can overlap. The preview checks slot, success or failure and available block time, and stops on discrepancies or a transaction outside the supplied list. A signature page alone cannot establish the requested address or prove that the history is complete. Check the origin of every file.
+
+**Prepare missing transaction requests** creates local JSON-RPC batches of up to 50 unresolved signatures, including failed transactions. IDs refer to the first appearance of each distinct signature in the selected page order. No memos or address fields are copied. A provider can link signatures you send together. Save the raw replies and preview them with the original pages and earlier replies. The import CSV stays unavailable until every listed signature has a transaction reply. The original conversion and review rules still apply. For large histories, work in smaller complete sets within the selection limits.
+
 ### Saved Ethereum mainnet history
 
 Choose **Preview Ethereum history** on the writable import page. Enter one public address and select the original UTF-8 JSON responses from [Etherscan V2 normal transactions](https://docs.etherscan.io/api-reference/endpoint/txlist) for chain ID 1. Use only mainnet pages for that address, up to 100 files and 4 MiB combined. The browser reads them locally. Keep the originals. No API key is needed. Synthetic fixtures are the only verification so far.
