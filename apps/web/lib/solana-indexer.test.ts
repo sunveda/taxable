@@ -180,3 +180,34 @@ it('bounds streaming replies and reports access, rate and provider failures with
     expect(request).toHaveBeenCalledOnce();
   }
 });
+
+it('replays a v0 payment to the loaded wallet with no fee attributed to the recipient', async () => {
+  const tx = transaction(1);
+  const msg = tx.transaction.message;
+  const payment = {
+    ...tx,
+    version: 0,
+    transaction: {
+      ...tx.transaction,
+      message: {
+        ...msg,
+        accountKeys: [key(2), '1'.repeat(32)],
+        addressTableLookups: [{ accountKey: key(9), writableIndexes: [0], readonlyIndexes: [] }],
+        instructions: [{ ...msg.instructions[0], accounts: [0, 2], programIdIndex: 1 }],
+      },
+    },
+    meta: {
+      ...tx.meta,
+      loadedAddresses: { writable: [owner], readonly: [] },
+      preBalances: [2000005000, 1, 17],
+      postBalances: [1000000000, 1, 1000000017],
+    },
+  };
+  const listing = [info(1)];
+  const result = await lookupSolana(owner, vi.fn(), saved(genesis, listing, payment, listing));
+  if ('error' in result) throw Error(result.error);
+  const { archive, ...view } = result;
+  expect(view.entries[0]).toMatchObject({ type: 'deposit', fee: '', amount: '1.000000000' });
+  expect(view.excluded).toBe(0);
+  expect(solanaHistory(owner, [archive!])).toEqual(view);
+});

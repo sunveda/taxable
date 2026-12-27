@@ -20,7 +20,7 @@ const copy = {
     archive: 'Save original replies (.json)',
     archiveNote:
       'Includes full public records and memos. Store privately. You can preview this file again offline.',
-    help: 'Select saved mainnet getTransaction replies in raw JSON encoding, one per file or in batches. Only simple legacy SOL transfers are converted. Tested with synthetic data only.',
+    help: 'Select saved mainnet getTransaction replies in raw JSON encoding, one per file or in batches. Only simple legacy and v0 SOL transfers are converted. Tested with synthetic data only.',
     optional:
       'Optionally add saved finalized getSignaturesForAddress pages for this address. The list cannot prove which address was requested. Check its origin before sharing any signatures.',
     coverage: (found: number, total: number, duplicates: number) =>
@@ -76,7 +76,7 @@ const copy = {
     withdrawal: 'Sent',
     fee: 'Fee paid',
     delta: 'Wallet change including fees',
-    version: 'Versioned or unknown transaction format',
+    version: 'Unsupported version or incomplete v0 metadata',
     activity: 'Complex or unsupported activity',
     failed: 'Failed transaction',
     guidance:
@@ -116,7 +116,7 @@ const copy = {
     archive: '元の応答を保存（.json）',
     archiveNote:
       'メモを含む公開記録全体が含まれます。安全に保管してください。保存後はオフラインで再確認できます。',
-    help: 'メインネットのgetTransaction応答を未解析のJSON形式で選択してください。単独・一括どちらも使用できます。変換対象は単純な従来形式のSOL送金のみです。テスト用データのみで検証しています。',
+    help: 'メインネットのgetTransaction応答を未解析のJSON形式で選択してください。単独・一括どちらも使用できます。変換対象は従来形式またはv0形式の単純なSOL送金のみです。テスト用データのみで検証しています。',
     optional:
       'このアドレスの確定済みgetSignaturesForAddress応答も追加できます。一覧だけでは照会先のアドレスは確認できません。署名を共有する前に出所を確認してください。',
     coverage: (found: number, total: number, duplicates: number) =>
@@ -167,7 +167,7 @@ const copy = {
     withdrawal: '送金',
     fee: '支払手数料',
     delta: '手数料を含む残高変化',
-    version: 'バージョン付きまたは不明な取引形式',
+    version: '未対応のバージョンまたはv0のメタデータ不足',
     activity: '複雑または未対応の取引',
     failed: '失敗した取引',
     guidance:
