@@ -11,12 +11,19 @@ function toHalfWidth(s: string): string {
   return s.replace(FULL_WIDTH, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
 }
 
+const TRAILING_CODE = /\s+([A-Za-z]{3,5})$/;
+
+/** The optional unit parseAmount removes. A format with a separate unit can verify it first. */
+export function amountCode(raw: string | undefined): string | undefined {
+  return TRAILING_CODE.exec(raw?.trimEnd() ?? '')?.[1]?.toUpperCase();
+}
+
 /**
  * Parses a decimal cell: tolerates thousands separators, currency symbols ($, ¥, ￥),
  * surrounding spaces, full-width digits and a trailing currency code (`12.5 USD`).
  */
 export function parseAmount(raw: string | undefined): Decimal | null {
-  return parseNumericCell(raw?.trimEnd().replace(/\s+[A-Za-z]{3,5}$/, ''));
+  return parseNumericCell(raw?.trimEnd().replace(TRAILING_CODE, ''));
 }
 
 /** Parse the numeric portion of a cell once its format-specific unit has been removed. */

@@ -1,9 +1,15 @@
-import { parseInstant, type AssetAmount, type IncomeType, type LedgerEvent } from '@svdt/domain';
+import {
+  fiatCurrency,
+  parseInstant,
+  type AssetAmount,
+  type IncomeType,
+  type LedgerEvent,
+} from '@svdt/domain';
 import { ledgerCsvColumns, ledgerExportFormat, ledgerTextEncoding } from '../ledger-export';
 import { normalizeTicker, normalizeValueCurrency } from '../assets';
 import { assertUniqueColumns, extraValuesWarning, type CsvTable } from '../csv';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from '../types';
-import { parseAmount, parseTimestamp, RowIds } from '../values';
+import { amountCode, parseAmount, parseTimestamp, RowIds } from '../values';
 
 /**
  * svdt canonical CSV: our own documented format (docs/spec/canonical-csv.md). Users and
@@ -19,6 +25,16 @@ const INCOME_TYPES: readonly IncomeType[] = [
 ];
 
 const canonicalColumns: ReadonlySet<string> = new Set(ledgerCsvColumns);
+
+const amountUnits = [
+  ['sent_quantity', 'sent_asset'],
+  ['received_quantity', 'received_asset'],
+  ['fee_quantity', 'fee_asset'],
+  ['value', 'value_currency'],
+  ['cost_basis', 'cost_basis_currency'],
+  ['sent_value', 'sent_value_currency'],
+  ['fee_value', 'fee_value_currency'],
+] as const;
 
 // Populated transaction fields that the corresponding ledger event cannot retain.
 const acquisition = ['cost_basis', 'cost_basis_currency', 'acquired_at'];
@@ -91,6 +107,25 @@ export const canonicalCsv = {
       }
       // Historical fee lookup must replay the marker handling used by earlier imports.
       if (purpose === 'import') {
+        // Earlier imports discarded amount suffixes. Keep that behavior only when
+        // looking up fees that were already generated from an archived withdrawal.
+        const conflict = amountUnits.find(([column, unit]) => {
+          const code = amountCode(cells[column]);
+          const declared = cells[unit];
+          if (!code || !declared) return false; // Missing pairs are checked below.
+          if (unit.endsWith('_currency')) return code !== normalizeValueCurrency(declared);
+          const asset = exported ? declared : normalizeTicker(declared);
+          const fiat = fiatCurrency(asset);
+          return fiat ? code !== fiat : normalizeTicker(code) !== asset;
+        });
+        if (conflict) {
+          const [column, unit] = conflict;
+          warn(
+            'invalid_number',
+            `The unit in ${column} differs from ${unit}. Check both columns before importing.`,
+          );
+          continue;
+        }
         if (raw['ledger_format'] && raw['ledger_format'] !== ledgerExportFormat) {
           warn(
             'unrecognized_row',
