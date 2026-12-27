@@ -9,6 +9,7 @@ import { WarningRows, WARNINGS_PER_PAGE } from './warning-rows';
 import { UploadFileInput } from '../upload-file-input';
 import { SubmitButton } from '../submit-button';
 import { TransferCheck } from './transfer-check';
+import { EtherPreview } from './ether-preview';
 import { BitcoinPreview } from './bitcoin-preview';
 import { CsvMapper } from './csv-mapper';
 import { PreviewCheck, type PreviewHistory } from './preview-check';
@@ -150,6 +151,7 @@ export function ImportForm({
       <TransferCheck lang={lang} formats={formats} />
       <CsvMapper lang={lang} />
       <BitcoinPreview lang={lang} />
+      <EtherPreview lang={lang} />
       <details
         ref={guide}
         className="explain import-guide"
