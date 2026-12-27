@@ -9,6 +9,47 @@ import {
 } from '../src';
 import { parseAmount, parseTimestamp } from '../src/values';
 
+it.each(['"1"23', '1"23', '"1" 23', '"1"\t'])(
+  'never joins fragments of a malformed quantity %s',
+  (quantity) => {
+    const text = [
+      '"private\rpreamble"',
+      'timestamp,type,sent_asset,sent_quantity',
+      '2026-01-01T00:00:00Z,withdrawal,BTC,' + quantity,
+    ].join('\r\n');
+    for (const context of [
+      { accountId: 'demo' },
+      { accountId: 'demo', importerId: 'svdt.canonical.v1' },
+    ]) {
+      expect(() => importCsv(text, context)).toThrow(
+        expect.objectContaining({ code: 'invalid_csv_quote', line: 4 }),
+      );
+    }
+  },
+);
+
+it('rejects a malformed Kraken export without breaking legacy source lookup', () => {
+  const input =
+    'txid,refid,time,type,asset,amount,fee\nabc,ref,2026-01-01 12:00:00,deposit,XBT,"1"23,0';
+  expect(() => importCsv(input, { accountId: 'exchange' })).toThrow(
+    expect.objectContaining({ code: 'invalid_csv_quote', line: 2 }),
+  );
+  const legacy = readSourceRows(
+    Uint8Array.from(input, (ch) => ch.charCodeAt(0)),
+    'kraken.ledgers.csv.v1',
+    'line 2',
+  );
+  expect(legacy?.rows[0]?.line).toBe(2);
+});
+
+it('accepts doubled quotes, delimiters and line breaks inside complete quoted fields', () => {
+  const text =
+    'timestamp,type,sent_asset,sent_quantity,notes\n2026-01-01T00:00:00Z,withdrawal,BTC,"1.23","a, ""quoted""\nline"';
+  expect(importCsv(text, { accountId: 'demo' }).events).toMatchObject([
+    { sent: { quantity: '1.23' }, sourceRef: 'line 2' },
+  ]);
+});
+
 it('reports only accepted canonical rows with derived IDs when requested, without changing events', () => {
   const withdrawal = '2026-01-01T00:00:00Z,withdrawal,BTC,1,BTC,0.01,';
   const text = [

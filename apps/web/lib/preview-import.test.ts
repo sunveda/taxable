@@ -451,6 +451,7 @@ it('locates errors in the earlier file without copying a private column or break
   for (const [contents, line, error] of [
     ['private-label\ntimestamp,type,id,id', 2, 'duplicateColumn'],
     [csv + '\n"private-value', 6, 'unclosedQuote'],
+    [csv + '\n"private-value"9', 6, 'invalidQuote'],
   ] as const) {
     const result = await compare(csv, file(contents));
     expect(result).toMatchObject({ ok: true, events: 4, comparison: { line, error } });
@@ -759,6 +760,14 @@ it('suggests supported formats for a tied header and honors the selection', asyn
   expect(wrong).toMatchObject({ ok: false, error: 'unknownFormat' });
   expect(render(wrong, 'ja')).toContain('取引日時');
   expect(await check('private-heading')).toEqual({ ok: false, error: 'unknownFormat' });
+});
+
+it('reports a misplaced quote without returning a preview or exposing source contents', async () => {
+  const bad = await check(csv.replace('1000', '"10"00'));
+  expect(bad).toEqual({ ok: false, error: 'invalidQuote', line: 2 });
+  expect(render(bad, 'en')).toContain('Quote the entire field');
+  expect(render(bad, 'ja')).toContain('項目全体');
+  expect(render(bad, 'ja')).not.toContain('private');
 });
 
 it('omits CSV contents from malformed file errors', async () => {

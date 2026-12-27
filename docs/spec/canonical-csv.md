@@ -13,6 +13,7 @@ Copy the 19-column header without changing it. The template includes optional fe
 ## Rules
 - UTF-8, comma-separated, RFC 4180 quoting, first row is the header. Column order doesn't matter; unknown columns are ignored.
 - A populated field past the last header column produces an `unrecognized_row` warning on that record’s starting line. Other records still import. For example, write the quantity `"1,234"` in a single quoted field. Empty trailing cells are allowed.
+- Quote the whole field when it contains a comma, a newline or a double quote. Write a literal quote twice inside that field. A misplaced quote rejects the entire upload with HTTP 422 (`invalid_csv_quote`) and the record’s starting line.
 - Each recognized column name may appear once. A duplicate returns HTTP 422 (`duplicate_csv_column`) with the header line and column name before any events are saved. This includes ledger-export headings such as `sent_value_currency`, `ledger_format`, and `text_encoding`. The importer ignores repeated unknown headings and empty header cells. Previously archived rows retain their original fields. A file with ambiguous headings cannot establish ownership of an earlier withdrawal fee.
 - `timestamp`: ISO-8601. An offset is recommended (`2025-01-02T10:00:00Z`, `2025-01-02T19:00:00+09:00`); if it's missing, UTC is assumed.
 - **Quantities are positive.** The direction comes from the column (`sent_*` vs `received_*`).

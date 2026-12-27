@@ -39,7 +39,7 @@ interface RawRecord extends RecordPosition {
 
 export class CsvInputError extends Error {
   constructor(
-    readonly code: 'unclosed_csv_quote' | 'duplicate_csv_column',
+    readonly code: 'unclosed_csv_quote' | 'invalid_csv_quote' | 'duplicate_csv_column',
     message: string,
     readonly line: number,
     readonly column?: string,
@@ -60,9 +60,13 @@ export class UnclosedCsvQuoteError extends CsvInputError {
   }
 }
 
-export class InvalidCsvQuoteError extends Error {
-  constructor(readonly line: number) {
-    super(`Unexpected character next to a quote in the CSV record starting on line ${line}.`);
+export class InvalidCsvQuoteError extends CsvInputError {
+  constructor(line: number) {
+    super(
+      'invalid_csv_quote',
+      `Unexpected character next to a quote in the CSV record starting on line ${line}.`,
+      line,
+    );
     this.name = 'InvalidCsvQuoteError';
   }
 }
