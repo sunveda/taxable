@@ -18,6 +18,15 @@ const copy = {
       progress: (n: number, total: number) => 'Checked ' + n + ' of ' + total + ' transactions',
     },
     archive: 'Save original replies (.json)',
+    recovery: 'Save incomplete replies (.json)',
+    stopped: {
+      limited: 'Rate limit reached.',
+      unavailable: 'Connection interrupted.',
+    },
+    interrupted:
+      'Import paused. Save before leaving or trying again. The signature list could not be rechecked.',
+    resume:
+      'Verify the list independently. Choose “Use saved files instead” and preview the incomplete file together with the remaining replies.',
     archiveNote:
       'Includes full public records and memos. Store privately. You can preview this file again offline.',
     help: 'Select saved mainnet getTransaction replies in raw JSON encoding, one per file or in batches. Only simple legacy and v0 SOL transfers are converted. Tested with synthetic data only.',
@@ -114,6 +123,15 @@ const copy = {
       progress: (n: number, total: number) => total + '件中' + n + '件の取引を確認しました',
     },
     archive: '元の応答を保存（.json）',
+    recovery: '取得済みの応答を保存（未完了・.json）',
+    stopped: {
+      limited: 'リクエスト回数の上限に達しました。',
+      unavailable: '接続が中断されました。',
+    },
+    interrupted:
+      '取り込みを一時停止しました。画面を閉じる前や再試行する前に保存してください。署名一覧を再確認できませんでした。',
+    resume:
+      '署名一覧を別途確認し、「保存したファイルに切り替える」を選んで、取得済みのファイルと残りの応答を一緒に読み込んでください。',
     archiveNote:
       'メモを含む公開記録全体が含まれます。安全に保管してください。保存後はオフラインで再確認できます。',
     help: 'メインネットのgetTransaction応答を未解析のJSON形式で選択してください。単独・一括どちらも使用できます。変換対象は従来形式またはv0形式の単純なSOL送金のみです。テスト用データのみで検証しています。',
@@ -307,9 +325,14 @@ function Results({
             history.duplicates,
           )}
       </p>
-      <p className="small">{tr.guidance}</p>
+      {!history.interruption && <p className="small">{tr.guidance}</p>}
       {history.archive && (
         <>
+          {history.interruption && (
+            <p className="notice" role="alert">
+              {tr.stopped[history.interruption]} {tr.interrupted}
+            </p>
+          )}
           <p className="small">{tr.archiveNote}</p>
           <button
             type="button"
@@ -318,7 +341,7 @@ function Results({
               if (!validate() || !history.archive) return;
               try {
                 downloadFile(
-                  'solana-history.json',
+                  history.interruption ? 'solana-incomplete.json' : 'solana-history.json',
                   new Blob([history.archive], { type: 'application/json' }),
                 );
                 setFailed(false);
@@ -327,13 +350,13 @@ function Results({
               }
             }}
           >
-            {tr.archive}
+            {history.interruption ? tr.recovery : tr.archive}
           </button>
         </>
       )}
       {!!missing.length && (
         <>
-          <p className="notice">{tr.pending}</p>
+          <p className="notice">{history.interruption ? tr.resume : tr.pending}</p>
           <details>
             <summary>{tr.prepare}</summary>
             <p>{tr.notice}</p>
