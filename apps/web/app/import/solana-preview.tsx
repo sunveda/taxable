@@ -98,6 +98,13 @@ const copy = {
     incompleteTokens:
       'Some token balances could not be paired or verified. Check the original reply. Missing values remain unknown.',
     tokenFile: 'Save token balances for review (.json)',
+    differences: (n: number) => 'SOL balance differences between replies (' + n + ')',
+    differenceHelp:
+      'Compare these balances with the original records. A difference alone cannot identify a missing transaction. No entries are added to the CSV. Slots with uncertain order are skipped. Up to five differences appear here.',
+    afterBalance: 'Closing balance',
+    beforeNext: 'Next opening balance',
+    difference: 'Difference',
+    saveDifferences: 'Save all balance differences (.json)',
     account: 'Token account',
     mint: 'Mint',
     decimals: 'Decimals',
@@ -198,6 +205,13 @@ const copy = {
     incompleteTokens:
       '一部のトークン残高を照合できませんでした。元の応答をご確認ください。欠損値は不明として扱います。',
     tokenFile: '確認用トークン残高を保存（.json）',
+    differences: (n: number) => '応答間のSOL残高の差（' + n + '件）',
+    differenceHelp:
+      '元の記録と照合してください。差額だけで取引の欠落は判断できません。CSVに取引は追加されません。順序が不明なスロットを除き、最大5件を表示します。',
+    afterBalance: '取引後の残高',
+    beforeNext: '次の取引前の残高',
+    difference: '差額',
+    saveDifferences: 'すべての残高差を保存（.json）',
     account: 'トークン口座',
     mint: 'ミント',
     decimals: '小数桁数',
@@ -279,6 +293,20 @@ function Results({
     }
   }
   const tokenEntries = history.entries.filter((entry) => entry.tokenBalances);
+  const differences = history.balanceDifferences;
+  function saveDifferences() {
+    if (!validate()) return;
+    try {
+      downloadJson('solana-balance-differences.json', {
+        reviewOnly: true,
+        unit: 'SOL',
+        differences,
+      });
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }
   function saveTokens() {
     if (!validate()) return;
     try {
@@ -326,6 +354,34 @@ function Results({
           )}
       </p>
       {!history.interruption && <p className="small">{tr.guidance}</p>}
+      {differences.length > 0 && (
+        <details>
+          <summary>{tr.differences(differences.length)}</summary>
+          <p className="small">{tr.differenceHelp}</p>
+          {differences.slice(0, 5).map(({ after, before, difference }) => (
+            <div className="movement" key={after.page + ':' + after.row}>
+              <div className="small">
+                {tr.position(after.page, after.row)} · Slot {after.slot}
+              </div>
+              <div>
+                {tr.afterBalance} {after.balance} SOL
+              </div>
+              <div className="small">
+                {tr.position(before.page, before.row)} · Slot {before.slot}
+              </div>
+              <div>
+                {tr.beforeNext} {before.balance} SOL
+              </div>
+              <strong>
+                {tr.difference} {difference} SOL
+              </strong>
+            </div>
+          ))}
+          <button type="button" className="secondary" onClick={saveDifferences}>
+            {tr.saveDifferences}
+          </button>
+        </details>
+      )}
       {history.archive && (
         <>
           {history.interruption && (
