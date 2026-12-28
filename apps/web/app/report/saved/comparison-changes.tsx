@@ -196,8 +196,20 @@ export function ComparisonChanges({
       </Link>
     );
   }
-  function value(id: string | undefined, path: string, amount: unknown) {
-    const text = <code>{JSON.stringify(amount)}</code>;
+  function value(id: string | undefined, path: string, amount: unknown, side: string) {
+    const raw = JSON.stringify(amount);
+    if (amount !== null && typeof amount === 'object' && raw.length > 160) {
+      const label = Array.isArray(amount)
+        ? tr.listItems(amount.length)
+        : tr.recordFields(Object.keys(amount).length);
+      return (
+        <details className="comparison-json">
+          <summary aria-label={[label, side, path].join(' · ')}>{label}</summary>
+          <code>{JSON.stringify(amount, null, 2)}</code>
+        </details>
+      );
+    }
+    const text = <code>{raw}</code>;
     if (!id || typeof amount !== 'string') return text;
     const roundedIncome = path === '/summary/reportedOrdinaryIncome';
     const evidencePath = roundedIncome ? '/summary/ordinaryIncome' : path;
@@ -239,39 +251,56 @@ export function ComparisonChanges({
         <p>{tr.unchangedInputs}</p>
       )}
       <CorrectionChanges result={result} savedAfter={savedAfter} lang={lang} />
-      <h2>
+      <h2 id="changed-outputs">
         {count > 0 && count < result.totalChanges
           ? tr.changedOutputRange(start + 1, start + count, result.totalChanges)
           : tr.changedOutputs(result.totalChanges)}
       </h2>
       {result.changes.length ? (
         <div className="table-wrap comparison-table">
-          <table>
-            <thead>
-              <tr>
-                <th>{tr.path}</th>
-                <th>{tr.beforeValue}</th>
-                <th>{tr.afterValue}</th>
+          <table role="table" aria-labelledby="changed-outputs">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader" scope="col">
+                  {tr.path}
+                </th>
+                <th role="columnheader" scope="col">
+                  {tr.beforeValue}
+                </th>
+                <th role="columnheader" scope="col">
+                  {tr.afterValue}
+                </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {result.changes.map((change) => (
-                <tr key={change.path}>
-                  <th scope="row">
+                <tr key={change.path} role="row">
+                  <th scope="row" role="rowheader">
                     <code>{change.path}</code>
                   </th>
-                  <td>
+                  <td role="cell">
+                    <span className="comparison-label" aria-hidden="true">
+                      {tr.beforeValue}
+                    </span>
                     {change.change === 'added' ? (
                       <em>{tr.absent}</em>
                     ) : (
-                      value(result.before, change.path, change.before)
+                      value(result.before, change.path, change.before, tr.beforeValue)
                     )}
                   </td>
-                  <td>
+                  <td role="cell">
+                    <span className="comparison-label" aria-hidden="true">
+                      {tr.afterValue}
+                    </span>
                     {change.change === 'removed' ? (
                       <em>{tr.absent}</em>
                     ) : (
-                      value(savedAfter ? result.after : undefined, change.path, change.after)
+                      value(
+                        savedAfter ? result.after : undefined,
+                        change.path,
+                        change.after,
+                        tr.afterValue,
+                      )
                     )}
                   </td>
                 </tr>
