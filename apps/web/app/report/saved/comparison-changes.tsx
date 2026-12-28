@@ -1,5 +1,6 @@
 import { selectFigure, selectFormTotal, selectRecordTotal } from '@svdt/tax-engine/figure-path';
 import Link from 'next/link';
+import { amountAnchor, comparisonToken } from './comparison-return';
 import type { ComparedPeriod, SavedReportComparison } from '../../../lib/api-types';
 import { correctionReason, t, type Lang } from '../../../lib/i18n';
 import { copy } from '../identify/copy';
@@ -207,7 +208,8 @@ export function ComparisonChanges({
           pageLink(last, tr.lastChanges)}
       </nav>
     ) : null;
-  function value(id: string | undefined, path: string, amount: unknown, side: string) {
+  function value(side: 'before' | 'after', path: string, amount: unknown) {
+    const id = side === 'before' ? result.before : savedAfter ? result.after : undefined;
     const raw = JSON.stringify(amount);
     if (amount !== null && typeof amount === 'object' && raw.length > 160) {
       const label = Array.isArray(amount)
@@ -215,7 +217,13 @@ export function ComparisonChanges({
         : tr.recordFields(Object.keys(amount).length);
       return (
         <details className="comparison-json">
-          <summary aria-label={[label, side, path].join(' · ')}>{label}</summary>
+          <summary
+            aria-label={[label, side === 'before' ? tr.beforeValue : tr.afterValue, path].join(
+              ' · ',
+            )}
+          >
+            {label}
+          </summary>
           <code>{JSON.stringify(amount, null, 2)}</code>
         </details>
       );
@@ -230,12 +238,19 @@ export function ComparisonChanges({
       !selectRecordTotal(evidencePath)
     )
       return text;
+    const comparison = comparisonToken(
+      savedAfter ? side : query.lots === 'saved' ? 'replay' : 'preview',
+      side === 'before' ? result.after : result.before,
+      offset,
+      roundedIncome,
+    );
     return (
       <Link
+        id={amountAnchor(side, path)}
         prefetch={false}
         href={{
           pathname: '/report/saved/' + id + '/figures',
-          query: { path: evidencePath },
+          query: { path: evidencePath, comparison },
           hash: roundedIncome ? 'reported-ordinary-income' : '',
         }}
       >
@@ -297,7 +312,7 @@ export function ComparisonChanges({
                     {change.change === 'added' ? (
                       <em>{tr.absent}</em>
                     ) : (
-                      value(result.before, change.path, change.before, tr.beforeValue)
+                      value('before', change.path, change.before)
                     )}
                   </td>
                   <td role="cell">
@@ -307,12 +322,7 @@ export function ComparisonChanges({
                     {change.change === 'removed' ? (
                       <em>{tr.absent}</em>
                     ) : (
-                      value(
-                        savedAfter ? result.after : undefined,
-                        change.path,
-                        change.after,
-                        tr.afterValue,
-                      )
+                      value('after', change.path, change.after)
                     )}
                   </td>
                 </tr>

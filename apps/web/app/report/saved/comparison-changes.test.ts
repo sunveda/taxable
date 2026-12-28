@@ -137,10 +137,19 @@ it.each([true, false])(
     );
     for (const id of [result.before, result.after]) {
       for (const path of paths) {
+        const rounded = path === '/summary/reportedOrdinaryIncome';
+        const origin = !savedAfter ? 'preview' : id === result.before ? 'before' : 'after';
+        const other = id === result.before ? result.after : result.before;
         const pointer =
-          path === '/summary/reportedOrdinaryIncome'
-            ? encodeURIComponent('/summary/ordinaryIncome') + '#reported-ordinary-income'
-            : encodeURIComponent(path);
+          encodeURIComponent(rounded ? '/summary/ordinaryIncome' : path) +
+          '&amp;comparison=' +
+          encodeURIComponent(origin + ':' + other + ':0' + (rounded ? ':rounded' : '')) +
+          (rounded ? '#reported-ordinary-income' : '');
+        expect(
+          html.includes(
+            'id="changed-' + (id === result.before ? 'before' : 'after') + '-' + path + '"',
+          ),
+        ).toBe((id === result.before || savedAfter) && path !== '/summary/unknown');
         const href = '/report/saved/' + id + '/figures?path=' + pointer;
         expect(html.includes(href)).toBe(
           (id === result.before || savedAfter) && path !== '/summary/unknown',
