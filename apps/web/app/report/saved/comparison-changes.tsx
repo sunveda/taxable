@@ -177,12 +177,13 @@ function CorrectionChanges({
 }
 
 const pageSize = 50;
+const changePattern = '[1-9][0-9]{0,9}';
+const validChange = new RegExp('^' + changePattern + '$');
 
 // A jump is one-based and mutually exclusive with the API's zero-based offset.
 export function comparisonOffset(offset: unknown, change: unknown) {
   if (change !== undefined) {
-    if (offset !== undefined || typeof change !== 'string' || !/^[1-9][0-9]{0,9}$/.test(change))
-      return;
+    if (offset !== undefined || typeof change !== 'string' || !validChange.test(change)) return;
     return String(Math.floor((Number(change) - 1) / pageSize) * pageSize);
   }
   if (offset === undefined) return '0';
@@ -323,14 +324,7 @@ export function ComparisonChanges({
           ))}
           <label>
             {tr.changeNumber(result.totalChanges)}
-            <input
-              type="number"
-              name="change"
-              inputMode="numeric"
-              min={1}
-              max={result.totalChanges}
-              required
-            />
+            <input type="text" name="change" inputMode="numeric" pattern={changePattern} required />
           </label>
           <button type="submit">{tr.goToChange}</button>
         </form>

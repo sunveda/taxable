@@ -148,6 +148,7 @@ it.each([
   const html = await jump(String(n));
   expect(compareSavedReports).toHaveBeenLastCalledWith('owner', before, after, String(offset));
   expect(html).toContain('action="/report/saved/compare#selected-change"');
+  expect(html).toContain('pattern="[1-9][0-9]{0,9}"');
   expect(html).toContain('name="before" value="' + before + '"');
   expect(html).toContain('name="after" value="' + after + '"');
   expect(html.match(/id="selected-change"/g)).toHaveLength(1);
@@ -168,6 +169,9 @@ it('rejects ambiguous and invalid jump requests before reading a comparison', as
     { change: ['1', '2'] },
     { change: '0' },
     { change: '1.2' },
+    { change: '01' },
+    { change: '1.0' },
+    { change: '1e2' },
     { change: '10000000000' },
     { change: '-3' },
   ]) {
