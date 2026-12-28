@@ -928,6 +928,10 @@ const ja = {
       '比較先で追加された項目または影響額の有無が変わった項目を最大10件、比較元のみにある項目を最大10件表示します。保存時の順位から詳細を確認できます。',
     issueEventMissing: 'この項目には取引が記録されていません。',
     issueNoSource: 'この取引の保存済みCSV行を確認できません。',
+    issueSourcePosition: (index: number, total: number) => `根拠取引 ${index} / ${total}`,
+    issueTransfer: '照合された振替',
+    issueSourcePrev: '前の根拠取引',
+    issueSourceNext: '次の根拠取引',
     issueSource: '保存時のCSV行を確認',
     verifyIssueFiles:
       'CSV行と検証済みレポートをダウンロードし、元のCSVを内容を変えずに original.csv として同じダウンロードフォルダに置きます。プロジェクトのルートで以下を実行し、選択した順位、取引、元の行を確認します。コマンドはファイルと別に保管してください。',
@@ -2042,6 +2046,10 @@ const en: Dict = {
       'Up to 10 new issues or changes in impact availability in the second queue, then up to 10 issues found only in the first. Open a saved rank to check the recorded details.',
     issueEventMissing: 'No transaction is recorded for this issue.',
     issueNoSource: 'No archived CSV rows could be verified for this transaction.',
+    issueSourcePosition: (index: number, total: number) => `Source ${index} of ${total}`,
+    issueTransfer: 'Matched transfer',
+    issueSourcePrev: 'Previous source',
+    issueSourceNext: 'Next source',
     issueSource: 'Check archived CSV rows',
     verifyIssueFiles:
       'Download the rows and verified report. Put both files and the unchanged original CSV (original.csv) in Downloads. Run this command from the project root. It checks the selected rank, transaction and original rows. Keep the command separately from the files.',
