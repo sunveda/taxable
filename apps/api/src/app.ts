@@ -4,7 +4,7 @@ import {
   UsOrdinaryIncomeExplanation,
   UsTermTotalExplanation,
 } from './record-total-explanation';
-import { localDate } from '@svdt/domain';
+import { importConflictCsv, localDate } from '@svdt/domain';
 import { FormTotalExplanation } from './form-total-explanation';
 import { hash } from 'node:crypto';
 import { ledgerExportRoute, selectionExportRoute, exportLedger } from './ledger-export';
@@ -49,6 +49,7 @@ import {
   getUser,
   getLedgerSummary,
   countLedgerEvents,
+  getImportConflictLocations,
   getImportWarningLines,
   getImportWarnings,
   listEvents,
@@ -665,6 +666,39 @@ export function createApp(database: Database) {
       if (!summary) return c.json(noUser, 404);
       c.header('Cache-Control', 'private, no-store');
       return c.json(summary, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/v1/users/{userId}/imports/{importId}/conflicts.csv',
+      security,
+      description:
+        'Download recorded ID conflicts by source line, without transaction identifiers or raw values.',
+      request: { params: ImportIdParams, query: z.object({}).strict() },
+      responses: {
+        200: {
+          description: 'All recorded conflict locations',
+          content: { 'text/csv': { schema: { type: 'string' } } },
+        },
+        400: err('Invalid request'),
+        401: err('Missing or invalid API key'),
+        404: err('No recorded conflict report'),
+      },
+    }),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      const { userId, importId } = c.req.valid('param');
+      const locations = await tenant(c, (tx) =>
+        getImportConflictLocations(tx, c.var.caller.tenantId, userId, importId),
+      );
+      if (!locations) return c.json(errorBody('not_found', 'No recorded conflict report'), 404);
+      return c.body(importConflictCsv(locations), 200, {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="svdt-import-conflicts.csv"',
+        'X-Content-Type-Options': 'nosniff',
+      });
     },
   );
 

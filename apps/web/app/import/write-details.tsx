@@ -27,3 +27,11 @@ export function WriteDetails({
     </div>
   );
 }
+
+export function ConflictDownload({ importId, lang }: { importId: string; lang: Lang }) {
+  return (
+    <a className="small" download href={`/import/conflicts/${encodeURIComponent(importId)}/export`}>
+      {t(lang).importPage.downloadRecordedConflicts}
+    </a>
+  );
+}

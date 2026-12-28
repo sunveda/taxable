@@ -129,6 +129,7 @@ export const ImportSchema = z
       description:
         'Previously generated withdrawal fees removed from the current ledger by this import.',
     }),
+    hasConflictReport: z.literal(true).optional(),
     conflicts: z.array(z.string()).openapi({
       description: 'Event IDs repeated in the file or already used by another account.',
     }),
@@ -157,6 +158,7 @@ export const ImportListSchema = z
           description:
             'Transactions inserted or updated during this upload. Omitted for older receipts.',
         }),
+        hasConflictReport: z.literal(true).optional(),
         writeDetails: z
           .object({
             conflictCount: z.number().int().nonnegative().openapi({

@@ -69,6 +69,7 @@ export interface ImportResult {
   skippedWithdrawalPairs: number;
   supersededWithdrawalFees: number;
   conflicts: string[];
+  hasConflictReport?: true;
 }
 
 export interface ImportSummary {
@@ -79,6 +80,7 @@ export interface ImportSummary {
   importerId: string;
   stats: { rows: number; imported: number; skipped: number };
   upserted?: number;
+  hasConflictReport?: true;
   writeDetails?: {
     conflictCount: number;
     skippedWithdrawalPairs: number;

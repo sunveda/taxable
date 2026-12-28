@@ -89,6 +89,7 @@ export default async function ImportPage() {
           <ImportHistory
             key={imports.length === 0 ? 'empty' : 'populated'}
             imports={imports.map((entry) => ({
+              hasConflictReport: entry.hasConflictReport === true,
               receipt: {
                 id: entry.id,
                 accountName: entry.accountName,

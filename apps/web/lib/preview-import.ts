@@ -1,3 +1,4 @@
+import { importSourceLine as startLine } from '@svdt/domain';
 import {
   AmbiguousFormatError,
   CsvInputError,
@@ -180,12 +181,7 @@ function changedFields(
   return fields;
 }
 
-// Grouped transactions can span multiple records. Use the first referenced record only.
-export function startLine(ref?: string) {
-  const match = /^lines? ([1-9]\d*)(?:,|$)/.exec(ref ?? '');
-  const line = Number(match?.[1]);
-  return Number.isSafeInteger(line) ? line : null;
-}
+export { startLine };
 
 type ParsedRows = Pick<
   ImportResult,

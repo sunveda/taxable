@@ -34,6 +34,15 @@ it('only writes a generated withdrawal fee with its original row in the demo', a
   expect(restore.upserted).toBe(1);
   const blocked = await upload([header, out.replace('ETH,1', 'ETH,8') + 'BTC,0.1'].join('\n'));
   expect(blocked).toMatchObject({ upserted: 0, skippedWithdrawalPairs: 1, conflicts: [feeId] });
+  const receipt = (await demoBackend.listImports(user)).find((row) => row.id === blocked.importId);
+  expect(receipt?.hasConflictReport).toBe(true);
+  expect(receipt).not.toHaveProperty('conflictLocations');
+  expect(await (await demoBackend.exportImportConflicts(user, blocked.importId)).text()).toBe(
+    'issue,source_line,first_id_line,pair_member\r\nother_account,2,,fee\r\n',
+  );
+  await expect(
+    demoBackend.exportImportConflicts(user + '-other', blocked.importId),
+  ).rejects.toMatchObject({ status: 404 });
   expect(
     (await demoBackend.listEvents(user, { eventId: 'canonical:wallet:move', limit: 1 })).data,
   ).toMatchObject([{ importId: first.importId, event: { sent: { quantity: '1' } } }]);
@@ -82,6 +91,7 @@ it('shows the actual number of withdrawn fees removed by a corrected demo import
   const archive = await (await demoBackend.exportLedger(user, 'json')).json();
   expect(archive).not.toHaveProperty('imports.0.upserted');
   expect(archive).not.toHaveProperty('imports.0.writeDetails');
+  expect(archive).not.toHaveProperty('imports.0.hasConflictReport');
   expect(history.find((row) => row.id === duplicate.importId)?.writeDetails).toEqual({
     conflictCount: 1,
     skippedWithdrawalPairs: 0,

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { WriteDetails } from './write-details';
+import { WriteDetails, ConflictDownload } from './write-details';
 import { useRef, useState } from 'react';
 import { matchImportHistory } from '../../lib/import-history';
 import { downloadJson } from '../../lib/download-json';
@@ -15,7 +15,7 @@ export function ImportHistory({
   accounts,
   lang,
 }: {
-  imports: { receipt: ImportSummary; displayDate: string }[];
+  imports: { receipt: ImportSummary; displayDate: string; hasConflictReport: boolean }[];
   accounts: string[];
   lang: Lang;
 }) {
@@ -184,7 +184,7 @@ export function ImportHistory({
               </tr>
             </thead>
             <tbody role="rowgroup">
-              {visible.map(({ receipt, displayDate }) => (
+              {visible.map(({ receipt, displayDate, hasConflictReport }) => (
                 <tr key={receipt.id} role="row">
                   <td role="cell">
                     <span className="receipt-label" aria-hidden="true">
@@ -205,6 +205,11 @@ export function ImportHistory({
                     </Link>
                     <div className="small muted">{receipt.filename ?? '—'}</div>
                     <WriteDetails details={receipt.writeDetails} lang={lang} />
+                    {hasConflictReport && (
+                      <div>
+                        <ConflictDownload importId={receipt.id} lang={lang} />
+                      </div>
+                    )}
                     <Link
                       className="small"
                       href={{ pathname: '/transactions', query: { importId: receipt.id } }}

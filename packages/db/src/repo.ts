@@ -182,6 +182,7 @@ export interface SaveImportResult {
   supersededWithdrawalFees: number;
   /** Ids already used by another account of this user, or repeated in the file; not written. */
   conflicts: string[];
+  hasConflictReport?: true;
 }
 
 const CHUNK = 500;
@@ -246,6 +247,8 @@ export async function saveImport(tx: Tx, input: SaveImportInput): Promise<SaveIm
     accepted: unique,
     seen,
     conflicts,
+    conflictLocations,
+    recordConflict,
     pairedIds,
     skippedWithdrawalPairs,
   } = planImportWrites(input.events, input.pairedWithdrawals, (id) => foreign.has(id));
@@ -286,7 +289,7 @@ export async function saveImport(tx: Tx, input: SaveImportInput): Promise<SaveIm
       if (ok.has(e.id)) continue;
       // Even a caller that omitted the owner lock must not commit half a pair.
       if (pairedIds.has(e.id)) throw new Error('Withdrawal fee ownership changed during import');
-      conflicts.push(e.id);
+      recordConflict(e);
     }
   }
   let supersededWithdrawalFees = 0;
@@ -308,6 +311,7 @@ export async function saveImport(tx: Tx, input: SaveImportInput): Promise<SaveIm
     importId,
     upserted,
     conflictCount: conflicts.length,
+    ...(conflictLocations.length && { conflictLocations }),
     skippedWithdrawalPairs,
     supersededWithdrawalFees,
   });
@@ -317,6 +321,7 @@ export async function saveImport(tx: Tx, input: SaveImportInput): Promise<SaveIm
     upserted,
     skippedWithdrawalPairs,
     supersededWithdrawalFees,
+    ...(conflictLocations.length && { hasConflictReport: true as const }),
     conflicts,
   };
 }
@@ -565,6 +570,7 @@ export interface ImportRow {
   importerId: string;
   stats: { rows: number; imported: number; skipped: number };
   upserted?: number;
+  hasConflictReport?: true;
   writeDetails?: {
     conflictCount: number;
     skippedWithdrawalPairs: number;
@@ -577,6 +583,38 @@ export interface ImportRow {
 // Older or incomplete imports can have a JSON null in the warnings column.
 const warningArray = sql`case when jsonb_typeof(${imports.warnings}) = 'array' then ${imports.warnings} else '[]'::jsonb end`;
 const warningCount = sql<number>`jsonb_array_length(${warningArray})`;
+
+export async function getImportConflictLocations(
+  tx: Tx,
+  tenantId: string,
+  userId: string,
+  importId: string,
+) {
+  const [row] = await tx
+    .select({
+      locations: importWriteCounts.conflictLocations,
+      count: importWriteCounts.conflictCount,
+    })
+    .from(imports)
+    .innerJoin(
+      importWriteCounts,
+      and(
+        eq(importWriteCounts.tenantId, imports.tenantId),
+        eq(importWriteCounts.importId, imports.id),
+      ),
+    )
+    .where(
+      and(eq(imports.tenantId, tenantId), eq(imports.userId, userId), eq(imports.id, importId)),
+    );
+  if (
+    !row?.locations ||
+    !Array.isArray(row.locations) ||
+    !row.locations.length ||
+    row.locations.length !== row.count
+  )
+    return undefined;
+  return row.locations;
+}
 
 /** Project only the two export columns in one read. No source file or event lookup. */
 export async function getImportWarningLines(
@@ -675,6 +713,7 @@ export async function listImports(
       stats: imports.stats,
       upserted: importWriteCounts.upserted,
       conflictCount: importWriteCounts.conflictCount,
+      hasLocations: sql<boolean>`${importWriteCounts.conflictLocations} is not null`,
       skippedWithdrawalPairs: importWriteCounts.skippedWithdrawalPairs,
       supersededWithdrawalFees: importWriteCounts.supersededWithdrawalFees,
       warningCount,
@@ -695,6 +734,7 @@ export async function listImports(
       stats,
       upserted,
       conflictCount,
+      hasLocations,
       skippedWithdrawalPairs,
       supersededWithdrawalFees,
       createdAt,
@@ -702,6 +742,7 @@ export async function listImports(
     }) => ({
       ...r,
       ...(upserted !== null && { upserted }),
+      ...(hasLocations && { hasConflictReport: true as const }),
       ...(conflictCount !== null &&
         skippedWithdrawalPairs !== null &&
         supersededWithdrawalFees !== null && {

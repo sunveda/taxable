@@ -79,7 +79,7 @@ export const LedgerExport = z
     ),
     imports: z.array(
       ImportListSchema.shape.data.element
-        .omit({ upserted: true, writeDetails: true, sha256: true })
+        .omit({ upserted: true, writeDetails: true, hasConflictReport: true, sha256: true })
         .extend({ id: z.string() }),
     ),
     overrides: z.array(
@@ -173,6 +173,7 @@ export async function exportLedger(
         ({
           upserted: _upserted,
           writeDetails: _writeDetails,
+          hasConflictReport: _hasConflictReport,
           sha256: _sha256,
           ...archiveReceipt
         }) => archiveReceipt,
