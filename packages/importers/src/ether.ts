@@ -8,6 +8,7 @@ export const etherSource = {
     'https://docs.etherscan.io/api-reference/endpoint/txlist',
     'https://ethereum.org/developers/docs/apis/json-rpc/#eth_gettransactionreceipt',
     'https://eips.ethereum.org/EIPS/eip-20',
+    'https://ethereum.org/developers/docs/gas/',
   ],
 } as const;
 export type EtherError = {
@@ -37,6 +38,8 @@ export interface EtherEntry {
   counterparty: string;
   reason?: Reason;
   receipt?: ReceiptEvidence;
+  /** Separate opt-in export only. A failed transaction remains a review entry. */
+  failedFeeEth?: string;
 }
 type NoncePosition = { page: number; row: number; nonce: string };
 export interface EtherHistory {
@@ -149,6 +152,19 @@ function transaction(input: unknown, wallet: string, page: number, row: number) 
   const failed = tx['isError'] === '1' && tx['txreceipt_status'] === '0';
   if (!failed && !(tx['isError'] === '0' && tx['txreceipt_status'] === '1')) reject('record');
   const txType = transactionType(tx['type']);
+  // A failed call may have input and use more than the simple transfer gas.
+  // Do not treat a partial fee or creation result as a complete execution charge.
+  const feeCandidate =
+    failed &&
+    sent &&
+    price > 0n &&
+    !tx['contractAddress'] &&
+    !(
+      'blobGasUsed' in tx ||
+      'blobGasPrice' in tx ||
+      'maxFeePerBlobGas' in tx ||
+      'blobVersionedHashes' in tx
+    );
   const interaction =
     !to ||
     data !== '0x' ||
@@ -192,6 +208,7 @@ function transaction(input: unknown, wallet: string, page: number, row: number) 
     data,
     txType,
     failed,
+    feeCandidate,
     reason,
   ]);
   return {
@@ -201,6 +218,7 @@ function transaction(input: unknown, wallet: string, page: number, row: number) 
     from,
     to,
     failed,
+    feeCandidate,
     used,
     price,
     entry,
@@ -216,6 +234,36 @@ function withhold(entry: EtherEntry, reason: Reason) {
   entry.reason = reason;
   entry.fee = '';
   entry.amount = '';
+}
+
+const header =
+  'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,fee_asset,fee_quantity,id';
+
+/** Use the deduplicated history order, never selection order. Do not emit the attempted transfer. */
+export function selectedFailedFees(entries: readonly EtherEntry[], selected: ReadonlySet<string>) {
+  const rows = [header];
+  let wei = 0n;
+  for (const entry of entries) {
+    if (
+      !entry.failedFeeEth ||
+      !selected.has(entry.hash) ||
+      entry.reason !== 'failed' ||
+      entry.receipt?.payer !== 'wallet'
+    )
+      continue;
+    const amount = BigInt(entry.receipt.executionFeeWei);
+    wei += amount;
+    rows.push(
+      [entry.timestamp, 'fee', '', '', '', '', 'ETH', ether(amount), 'eth-1-' + entry.hash].join(
+        ',',
+      ),
+    );
+  }
+  return {
+    count: rows.length - 1,
+    totalEth: ether(wei),
+    csv: rows.length > 1 ? rows.join('\r\n') + '\r\n' : '',
+  };
 }
 
 export function etherHistory(owner: string, pages: readonly string[]): EtherHistory | EtherError {
@@ -282,6 +330,12 @@ export function etherHistory(owner: string, pages: readonly string[]): EtherHist
       if (!tx || tx.entry.receipt) reject('receipt');
       const { evidence, needsReview } = compareReceipt(receipt, tx, wallet, page, row, occupied);
       tx.entry.receipt = evidence;
+      if (
+        tx.feeCandidate &&
+        !needsReview &&
+        !('maxFeePerBlobGas' in receipt || 'blobVersionedHashes' in receipt)
+      )
+        tx.entry.failedFeeEth = ether(BigInt(evidence.executionFeeWei));
       if (needsReview && !tx.entry.reason) withhold(tx.entry, 'receiptActivity');
     } catch (error) {
       return {
@@ -315,9 +369,7 @@ export function etherHistory(owner: string, pages: readonly string[]): EtherHist
     previous = current;
   }
   const entries = ordered.map((t) => t.entry);
-  const csv = [
-    'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,fee_asset,fee_quantity,id',
-  ];
+  const csv = [header];
   const review = ['file_number,transaction_number,timestamp,transaction_hash,reason'];
   for (const e of entries) {
     if (receipts.length && !e.receipt && !e.reason) withhold(e, 'missingReceipt');

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { etherHistory } from '../src/ether';
+import { etherHistory, selectedFailedFees } from '../src/ether';
 import { importCsv } from '../src';
 
 const owner = '0x' + 'a'.repeat(40),
@@ -133,7 +133,110 @@ it('keeps unsupported shapes and unrelated logs out of the fungible breakdown', 
   });
   expect(data.csv).toBe('');
 });
-it('shows execution fees for a failed transaction only in review evidence', () => {
+const failedTx = { ...tx, isError: '1', txreceipt_status: '0', input: '0x1234' };
+const failedReceipt = { status: '0x0' };
+
+it('exports only selected failed gas in block order, preserving the original review and payment CSVs', () => {
+  const pages = page(failedTx, incoming);
+  const history = read(
+    pages,
+    pages,
+    receipt(failedReceipt),
+    receipt({
+      from: other,
+      to: owner,
+      transactionHash: incoming.hash,
+      transactionIndex: '0x6',
+    }),
+  );
+  expect(history.csv).toBe(read(page(incoming)).csv);
+  expect(history.review).toBe(read(pages).review);
+  expect(history.entries[0]?.failedFeeEth).toBe('0.000210000000021000');
+  expect(selectedFailedFees(history.entries, new Set())).toEqual({
+    csv: '',
+    count: 0,
+    totalEth: '0.000000000000000000',
+  });
+  const fees = selectedFailedFees(history.entries, new Set([id, incoming.hash]));
+  expect(fees).toMatchObject({ count: 1, totalEth: '0.000210000000021000' });
+  expect(fees.csv).not.toContain(owner);
+  expect(fees.csv).not.toContain(other);
+  expect(fees.csv).not.toContain(incoming.hash);
+  const imported = importCsv(fees.csv, { accountId: 'mainnet' });
+  expect(imported.warnings).toEqual([]);
+  expect(imported.events).toMatchObject([
+    {
+      kind: 'fee',
+      id: 'canonical:mainnet:eth-1-' + id,
+      fee: { asset: 'ETH', quantity: '0.000210000000021' },
+    },
+  ]);
+  expect(imported.events[0]).not.toHaveProperty('sent');
+  expect(imported.events[0]).not.toHaveProperty('received');
+});
+
+it('keeps exact totals over the safe integer range and selected subsets across receipt batches', () => {
+  const large = 9007199254740993n;
+  const second = {
+    ...failedTx,
+    hash: word(8n),
+    transactionIndex: '7',
+    nonce: '6',
+    gasPrice: String(large),
+  };
+  const data = read(
+    page(second, failedTx),
+    JSON.stringify([
+      rpc({
+        ...result,
+        ...failedReceipt,
+        transactionHash: second.hash,
+        transactionIndex: '0x7',
+        effectiveGasPrice: '0x' + large.toString(16),
+      }),
+      rpc({ ...result, ...failedReceipt }),
+    ]),
+  );
+  const all = selectedFailedFees(data.entries, new Set([second.hash, id]));
+  expect(all.count).toBe(2);
+  expect(all.csv.indexOf(id)).toBeLessThan(all.csv.indexOf(second.hash));
+  expect(all.totalEth.replace('.', '')).toBe(String((large + 10000000001n) * 21000n));
+  const one = selectedFailedFees(data.entries, new Set([second.hash]));
+  expect(one.csv).not.toContain(id);
+  expect(one.totalEth.replace('.', '')).toBe(String(large * 21000n));
+});
+
+it('keeps unsupported or unpaid failures out of the fee export', () => {
+  const fromOther = { from: other, to: owner };
+  for (const history of [
+    read(page(failedTx)),
+    read(page(tx), receipt()),
+    read(page({ ...failedTx, ...fromOther }), receipt({ ...failedReceipt, ...fromOther })),
+    read(
+      page({ ...failedTx, gasPrice: '0' }),
+      receipt({ ...failedReceipt, effectiveGasPrice: '0x0' }),
+    ),
+    read(page(failedTx), receipt({ ...failedReceipt, type: '0x3' })),
+    read(page(failedTx), receipt({ ...failedReceipt, blobGasPrice: '0x1' })),
+    read(page({ ...failedTx, blobGasUsed: '0' }), receipt(failedReceipt)),
+    read(page({ ...failedTx, blobVersionedHashes: [] }), receipt(failedReceipt)),
+    read(page(failedTx), receipt({ ...failedReceipt, contractAddress: contract })),
+    read(page({ ...failedTx, contractAddress: contract }), receipt(failedReceipt)),
+  ]) {
+    expect(history.entries[0]?.failedFeeEth).toBeUndefined();
+    expect(selectedFailedFees(history.entries, new Set([id])).csv).toBe('');
+  }
+  for (const conflicting of [failedTx, { ...failedTx, blobGasUsed: '0' }]) {
+    const otherCopy = conflicting === failedTx ? { ...failedTx, blobGasUsed: '0' } : failedTx;
+    expect(etherHistory(owner, [page(conflicting, otherCopy), receipt(failedReceipt)])).toEqual({
+      error: 'conflict',
+      page: 1,
+      row: 2,
+    });
+  }
+});
+
+it('keeps failed transactions and their fees out of the standard payment CSV', () => {
   const data = read(
     page({ ...tx, isError: '1', txreceipt_status: '0' }),
     receipt({ status: '0x0' }),
