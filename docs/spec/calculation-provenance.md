@@ -261,6 +261,18 @@ Open **Inspect affected issues** to see up to ten additions or changes in impact
 
 Choose a saved rank or open **Saved fix queue** in the report history. Jump to any rank to see the original issue ID, asset when present, year and recorded impact range in the report currency. Unknown impact stays unknown. Choose **Check archived CSV rows** for a transaction to load that report’s source evidence, including individual matched transfer legs where applicable. Some issues have no transaction, and some events have no archived rows. The view never substitutes current ledger rows. If rows are available, download their JSON for verification.
 
+### Verify a saved issue’s transaction offline
+
+On a saved issue, choose a transaction and open **Verify the evidence offline**. Download the evidence and verified calculation. Keep the displayed command separately from the files, then use the original, unmodified CSV. From the repository root run the command with the filenames and selection values shown on the page.
+
+```sh
+pnpm --filter @svdt/api --silent report check-issue-source evidence.json calculation.json original.csv EXPECTED_REPORT_ID RANK SOURCE_NUMBER EXPECTED_SELECTION_SHA256
+```
+
+Both numbers start at one. A matched transfer contributes its withdrawal and then its deposit. Repeated source events keep their first position. The command checks the calculation and report ID, resolves the recorded issue and transaction, and compares a SHA-256 of the canonical JSON object `{format: "svdt-issue-source-v1", rank, source, evidence}` with the separately retained value. This binds the rank even if several issues refer to the same event. It also verifies the original CSV hash, header and selected physical records. The result includes the source role and start lines. This checks consistency with the saved selection. It cannot authenticate a replacement set of files and command or independently confirm the original import decision.
+
+### Navigate output changes
+
 For more than 50 output changes, enter a **Change number** and choose **Go to change**. The numbers follow the order of the complete changes file, starting at 1. The browser opens the corresponding page and focuses the numbered path. A jump retains the report pair or pinned preview and any saved lot selections. A number is a position within that comparison, not a transaction ID.
 
 Open a linked saved amount and choose **Back to compared amount** to return to that side of the same change. This also works through contributing lines and their original rows. The comparison keeps its own page position independently of the contributing lines. A preview retains its calculation ID and any saved lot selection mode. If the calculation changed, restart the preview to review the new result.

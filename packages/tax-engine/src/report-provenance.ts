@@ -88,6 +88,51 @@ export function correctionSourceRows(report: CorrectionSourceReport, correctionI
   });
 }
 
+/** Preserve issue event order and expand matched transfers withdrawal first.
+ * A repeated source keeps its first position, even when referenced by two events. */
+export function issueSourceRows(
+  eventIds: readonly string[],
+  matches: CorrectionSourceReport['transferMatches'],
+) {
+  const rows: {
+    eventId: string;
+    sourceEventId: string;
+    sourceRole: 'direct' | 'withdrawal' | 'deposit';
+  }[] = [];
+  const seen = new Set<string>();
+  const referenced = new Set(eventIds);
+  const pairs = new Map<string, (typeof matches)[number]>();
+  for (const match of matches) {
+    if (!referenced.has(match.transferId)) continue;
+    if (pairs.has(match.transferId) || match.withdrawalId === match.depositId) return null;
+    pairs.set(match.transferId, match);
+  }
+  for (const eventId of eventIds) {
+    const match = pairs.get(eventId);
+    const sources = match ? [match.withdrawalId, match.depositId] : [eventId];
+    for (const sourceEventId of sources) {
+      if (typeof sourceEventId !== 'string' || !sourceEventId.trim()) return null;
+      if (seen.has(sourceEventId)) continue;
+      seen.add(sourceEventId);
+      rows.push({
+        eventId,
+        sourceEventId,
+        sourceRole: !match
+          ? 'direct'
+          : sourceEventId === match.withdrawalId
+            ? 'withdrawal'
+            : 'deposit',
+      });
+    }
+  }
+  return rows;
+}
+
+// The same transaction may back several different ranks in a queue.
+export function issueSourceSelection(rank: number, source: number, evidence: unknown) {
+  return { format: 'svdt-issue-source-v1', rank, source, evidence };
+}
+
 export function correctionSourceIds(report: CorrectionSourceReport, correctionId: string) {
   return correctionId
     ? correctionSourceRows(report, correctionId).map((row) => row.sourceEventId)

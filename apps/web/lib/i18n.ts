@@ -928,6 +928,8 @@ const ja = {
     issueEventMissing: 'この項目には取引が記録されていません。',
     issueNoSource: 'この取引の保存済みCSV行を確認できません。',
     issueSource: '保存時のCSV行を確認',
+    verifyIssueFiles:
+      'CSV行と検証済みレポートをダウンロードし、元のCSVを内容を変えずに original.csv として同じダウンロードフォルダに置きます。プロジェクトのルートで以下を実行し、選択した順位、取引、元の行を確認します。コマンドはファイルと別に保管してください。',
     issuePresence: (left: number, both: number, right: number) =>
       `比較元のみ ${left} 件 · 両方 ${both} 件 · 比較先のみ ${right} 件`,
     issueUnknown: (left: number, right: number) =>
@@ -2039,6 +2041,8 @@ const en: Dict = {
     issueEventMissing: 'No transaction is recorded for this issue.',
     issueNoSource: 'No archived CSV rows could be verified for this transaction.',
     issueSource: 'Check archived CSV rows',
+    verifyIssueFiles:
+      'Download the rows and verified report. Put both files and the unchanged original CSV (original.csv) in Downloads. Run this command from the project root. It checks the selected rank, transaction and original rows. Keep the command separately from the files.',
     issuePresence: (left: number, both: number, right: number) =>
       `Before only ${left} · Both ${both} · After only ${right}`,
     issueUnknown: (left: number, right: number) =>
