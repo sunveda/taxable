@@ -951,6 +951,9 @@ const ja = {
     downloadPreview: 'プレビューの変更項目をすべてダウンロード（JSON）',
     previewDownloadUnsupported:
       'プレビュー全体のファイルを確認できませんでした。プレビューに戻るとページごとに変更項目を確認できます。',
+    verifyComparison: '差分ファイルをオフラインで検証する',
+    verifyComparisonFiles:
+      '上の2つのレポートIDから各計算結果をダウンロードし、すべての差分も保存してください。IDを別途保管した記録と照合してください。必要に応じて保存先やファイル名を変更し、リポジトリのルートで実行してください。全件が一致すると、両方のIDと件数が表示されます。',
     downloadComparison: 'すべての差分をダウンロード（JSON）',
     comparisonDownloadError:
       '差分ファイルをダウンロードできませんでした。保存済みレポートに戻り、比較する2件をもう一度開いてください。',
@@ -2038,6 +2041,9 @@ const en: Dict = {
     downloadPreview: 'Download all preview changes (JSON)',
     previewDownloadUnsupported:
       'The API could not confirm a complete preview file. Return to the preview to review changes by page.',
+    verifyComparison: 'Verify the comparison offline',
+    verifyComparisonFiles:
+      'Download both calculations using the report IDs above and save all changes. Check the IDs against your own records. Adjust the folder or filenames if needed and run from the repository root. A match prints both IDs and counts for the entire comparison.',
     downloadComparison: 'Download all changes (JSON)',
     comparisonDownloadError:
       'The complete comparison could not be downloaded. Go back to Saved reports and open the two reports again.',

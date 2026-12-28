@@ -1,5 +1,6 @@
 import { ComparisonReports, ComparisonChanges, comparisonOffset } from '../comparison-changes';
 import Link from 'next/link';
+import { savedReportFilename } from '../[id]/download-filenames';
 import { snapshotIdPattern } from '../../../../lib/api-types';
 import { getBackend } from '../../../../lib/backend';
 import { getSession } from '../../../../lib/session';
@@ -62,6 +63,21 @@ export default async function CompareReports({
               {tr.downloadComparison}
             </a>
           </p>
+          <details>
+            <summary>{tr.verifyComparison}</summary>
+            <p>{tr.verifyComparisonFiles}</p>
+            <pre className="verification-commands">
+              <code>
+                {[
+                  'files="$HOME/Downloads"',
+                  `before="$files/${savedReportFilename(result.before)}"`,
+                  `after="$files/${savedReportFilename(result.after)}"`,
+                  `changes="$files/svdt-comparison-${result.before}-${result.after}.json"`,
+                  `pnpm --filter @svdt/api --silent report check-report-comparison "$before" "$after" "$changes" ${result.before} ${result.after}`,
+                ].join('\n')}
+              </code>
+            </pre>
+          </details>
           <ComparisonChanges
             expandOutcomes={outcomes === 'open'}
             savedAfter={true}

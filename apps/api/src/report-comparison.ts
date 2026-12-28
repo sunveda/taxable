@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { isTimeZone } from '@svdt/domain';
 import { verifyReport } from './report-provenance';
 import { z } from 'zod';
@@ -196,4 +197,23 @@ export function compareSavedReports(
   );
   const end = (pageOffset ?? 0) + changes.length;
   return { ...result, changes, totalChanges, nextOffset: end < totalChanges ? end : null };
+}
+
+/** Recompute the full attachment, including unpaged correction outcomes. */
+export function checkReportComparison(
+  before: unknown,
+  after: unknown,
+  download: unknown,
+  expected: { before: string; after: string },
+) {
+  const result = compareSavedReports(before, after, expected, null);
+  if (!isDeepStrictEqual(download, result))
+    throw new Error('The comparison does not match the complete changes for these reports.');
+  return {
+    before: result.before,
+    after: result.after,
+    totalChanges: result.totalChanges,
+    changedInputCount: result.changedInputs.length,
+    correctionOutcomeCount: result.correctionOutcomes?.rows.length ?? 0,
+  };
 }

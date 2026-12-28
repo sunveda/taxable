@@ -1,7 +1,15 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { hash } from 'node:crypto';
 import { fingerprintReport } from '@svdt/tax-engine/report-provenance';
 import { expect, it } from 'vitest';
-import { compareReports, compareSavedReports } from '../src/report-comparison';
+import {
+  checkReportComparison,
+  compareReports,
+  compareSavedReports,
+} from '../src/report-comparison';
 import { ReportComparison } from '../src/schemas';
 
 const applied = { overrideId: 'a', eventId: 'trade', status: 'applied' };
@@ -161,3 +169,100 @@ it('withholds links for duplicate history entries or IDs that cannot round-trip 
     compareReports(report([]), right).correctionOutcomes?.rows.map((r) => r.after?.details),
   ).toEqual([false, false]);
 });
+
+it('checks all downloaded pages, correction details, input changes and lot selection counts', () => {
+  const before = report([], { values: [], specificIdentifications: [] });
+  const after = report(
+    Array.from({ length: 12 }, (_, i) => ({ ...applied, overrideId: String(i) })),
+    {
+      values: Array.from({ length: 51 }, (_, i) => (i === 50 ? null : i)),
+      specificIdentifications: [{ lotId: 'lot' }],
+    },
+  );
+  const expected = { before: before.provenance.reportId, after: after.provenance.reportId };
+  const all = compareSavedReports(before, after, expected, null);
+  const check = (value: unknown) => checkReportComparison(before, after, value, expected);
+  expect(check(JSON.parse(JSON.stringify(all)))).toEqual({
+    ...expected,
+    totalChanges: 64,
+    correctionOutcomeCount: 12,
+    changedInputCount: 0,
+  });
+  for (const value of [
+    compareSavedReports(before, after, expected, 0),
+    compareReports(before, after),
+    { ...all, changes: all.changes.slice(0, -1) },
+    { ...all, changes: [...all.changes].reverse() },
+    {
+      ...all,
+      correctionOutcomes: {
+        ...all.correctionOutcomes,
+        rows: all.correctionOutcomes?.rows.slice(0, 10),
+      },
+    },
+    { ...all, periods: null },
+    { ...all, nextOffset: 50 },
+    { ...all, changedInputs: ['ledger'] },
+    { ...all, lotSelections: { ...all.lotSelections, unchanged: true } },
+    { ...all, unexpected: true },
+  ])
+    expect(() => check(value)).toThrow(/complete changes/);
+  expect(() => checkReportComparison(after, before, all, expected)).toThrow(/expected ID/);
+  expect(() => checkReportComparison(before, { ...after, values: [] }, all, expected)).toThrow(
+    /output hash/,
+  );
+  const same = { before: expected.before, after: expected.before };
+  expect(
+    checkReportComparison(before, before, compareSavedReports(before, before, same, null), same),
+  ).toMatchObject({ totalChanges: 0 });
+});
+
+it('checks the downloaded JSON from local files and never prints private values or paths', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'svdt-check-'));
+  try {
+    const before = report([], { note: 'sensitive-record' });
+    const after = report([], { note: null });
+    const expected = { before: before.provenance.reportId, after: after.provenance.reportId };
+    const download = compareSavedReports(before, after, expected, null);
+    const files = ['before', 'after', 'private-changes'].map((name) => join(root, name + '.json'));
+    await Promise.all(
+      [before, after, download].map((data, index) =>
+        writeFile(files[index]!, JSON.stringify(data, null, 2)),
+      ),
+    );
+    const run = () =>
+      spawnSync(
+        process.execPath,
+        [
+          '--import',
+          'tsx',
+          'src/report-cli.ts',
+          'check-report-comparison',
+          ...files,
+          expected.before,
+          expected.after,
+        ],
+        { encoding: 'utf8' },
+      );
+    const valid = run();
+    expect(valid.status).toBe(0);
+    expect(JSON.parse(valid.stdout)).toEqual({
+      ...expected,
+      totalChanges: 1,
+      changedInputCount: 0,
+      correctionOutcomeCount: 0,
+    });
+    for (const bad of [
+      JSON.stringify({ ...download, extra: 'sensitive-record' }),
+      Buffer.from([255]),
+    ]) {
+      await writeFile(files[2]!, bad);
+      const failed = run();
+      expect(failed.status).toBe(1);
+      expect(failed.stdout).toBe('');
+      expect(failed.stderr).not.toMatch(/sensitive-record|private-changes/);
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 30000);

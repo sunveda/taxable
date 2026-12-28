@@ -245,6 +245,14 @@ In **Saved reports**, choose **Use as the before report**, then **Compare with t
 
 The partner endpoint is `GET /v1/users/{userId}/calculations/{beforeId}/compare?after={afterId}`. It verifies each stored document against its requested ID and uses the same comparison as the offline command. The result contains `before`, `after`, `changedInputs`, `changes`, `totalChanges` and `nextOffset`. Read the next 50 changes by passing `nextOffset` as `offset` until it is null. An added field carries its new value, a removed field carries its previous value, and a modified field carries both. JSON null is a value distinct from an absent field. An unavailable report returns HTTP 404. An archived document that fails verification returns HTTP 409.
 
+To verify **Download all changes (JSON)** offline, download both calculations using their IDs and open **Verify the comparison offline**. Run the displayed command from the repository root after checking the IDs against independently retained copies. Adjust the paths to the three local files if needed.
+
+```sh
+pnpm --filter @svdt/api --silent report check-report-comparison before.json after.json changes.json "$expected_before_id" "$expected_after_id"
+```
+
+The command verifies both calculation manifests in the selected direction and recomputes the full attachment. It compares parsed JSON, including change order, periods, lot selections, all correction outcomes and pagination fields. Whitespace and object key order can differ. A match prints both IDs and counts for outputs, changed inputs and changed correction outcomes. A mismatch or unreadable file exits unsuccessfully with no standard output. A partial page, the shorter output of `report compare` or a preview without two saved reports cannot substitute for this evidence. This checks content only. Keep the files private.
+
 For long comparisons, use the links above or below the changes to move between pages. Each link returns to the changed output heading and keeps the same saved reports or pinned preview, including the saved lot selection mode. A one-row page or an empty page with a recovery link shows a single set of links.
 
 For more than 50 output changes, enter a **Change number** and choose **Go to change**. The numbers follow the order of the complete changes file, starting at 1. The browser opens the corresponding page and focuses the numbered path. A jump retains the report pair or pinned preview and any saved lot selections. A number is a position within that comparison, not a transaction ID.
