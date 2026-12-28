@@ -71,6 +71,39 @@ it.each([
   expect(html).toContain('<td style="white-space:pre-wrap">AssetLock Start</td>');
 });
 
+it.each([
+  ['en', 'CSV line 7 has a negative increase', 'multiple increase columns'],
+  ['ja', 'CSVの7行目の増加数量が負', '増加数量の列が複数'],
+] as const)(
+  'flags historical Japanese negative increases without rewriting source cells in %s',
+  (lang, message, ambiguous) => {
+    const show = (importerId: string, header: string[]) =>
+      renderToStaticMarkup(
+        <OriginalRows
+          lang={lang}
+          row={{
+            filename: 'old.csv',
+            importerId,
+            sourceRows: {
+              header,
+              rows: [
+                { line: 7, fields: ['2', '－０．５'] },
+                { line: 9, fields: ['0', '-0'] },
+              ],
+            },
+          }}
+        />,
+      );
+    const columns = ['減少数量', ' 増加数量 '];
+    const html = show('jp.industry-standard.csv.v1', columns);
+    expect(html).toContain(message);
+    expect(html).toContain('－０．５</td>');
+    expect(html.match(/class="notice warn"/g)).toHaveLength(1);
+    expect(show('jp.industry-standard.csv.v1', ['増加数量', '増加数量'])).toContain(ambiguous);
+    expect(show('bitflyer.trade-history.csv.v1', columns)).not.toContain(message);
+  },
+);
+
 const valuationHeader = [
   ' Price  Currency ',
   'Asset',

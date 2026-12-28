@@ -1,5 +1,6 @@
 import {
   bitflyerAssetLockReviews,
+  jpIncreaseReviews,
   coinbaseConversionReviewLines,
   coinbaseDuplicateColumns,
   coinbaseMissingValuationCurrencyLines,
@@ -27,6 +28,14 @@ export function OriginalRows({
       {repeated.length > 0 && (
         <p className="notice warn">{tr.coinbaseDuplicateColumns(repeated.join(', '))}</p>
       )}
+      {source &&
+        jpIncreaseReviews(row.importerId, source).map(({ line, code }) => (
+          <p className="notice warn" key={line}>
+            {code === 'jp_ambiguous_increase'
+              ? tr.ambiguousIncrease(line)
+              : tr.negativeIncrease(line)}
+          </p>
+        ))}
       {source &&
         bitflyerAssetLockReviews(row.importerId, source).map(({ line, code }) => (
           <p className="notice warn" key={line}>
