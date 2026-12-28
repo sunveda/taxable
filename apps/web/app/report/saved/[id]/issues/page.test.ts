@@ -76,11 +76,14 @@ it('looks up only the selected transfer leg and binds the evidence to the same r
   expect(savedSource).toHaveBeenCalledWith('owner', id, 'b/&');
   expect(html).toContain('0.98765');
   expect(html).toContain(id + '/source-evidence?eventId=b%2F%26&amp;version=2');
+  expect(html).toContain(id + '/download?verify=1');
+  expect(html).toMatch(/check-issue-source .* [a-f0-9]{64} 1 2 [a-f0-9]{64}/);
+  expect(html).toContain('-v2.json');
   for (const bad of [{ ...source, eventId: 'a' }, { ...source, sha256: 'x' }, null]) {
     savedSource.mockResolvedValueOnce(bad);
     const unavailable = await view({ source: '2' });
     expect(unavailable).toContain('No archived CSV');
-    expect(unavailable).not.toMatch(/source-evidence|0.98765/);
+    expect(unavailable).not.toMatch(/source-evidence|0.98765|check-issue-source/);
   }
 });
 it('rejects invalid indices, unrelated reports and missing archives before reading any CSV', async () => {

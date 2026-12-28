@@ -1,3 +1,11 @@
+import { hash } from 'node:crypto';
+import {
+  canonicalJson,
+  issueSourceRows,
+  issueSourceSelection,
+} from '@svdt/tax-engine/report-provenance';
+import { savedReportFilename, sourceEvidenceFilename } from '../download-filenames';
+import { sourceEvidenceDocument } from '../source-evidence/document';
 import Link from 'next/link';
 import { issueLabel } from '../../../../fixes/issue-types';
 import { OriginalRows } from '../../../../original-rows';
@@ -89,20 +97,28 @@ export default async function SavedQueue({
     return invalid;
 
   // Resolve only positions in this verified issue. Transfer rows belong to their original legs.
-  const events = [
-    ...new Set(
-      issue.eventIds.flatMap((event) => {
-        const pair = report.transferMatches?.find((match) => match.transferId === event);
-        return pair ? [pair.withdrawalId, pair.depositId] : [event];
-      }),
-    ),
-  ];
+  const sources = issueSourceRows(issue.eventIds, report.transferMatches ?? []);
+  if (!sources) return invalid;
+  const events = sources.map((row) => row.sourceEventId);
   const event = selected ? events[selected - 1] : undefined;
   if (selected && !event) return invalid;
   const evidence = event ? await backend.savedSource(userId, id, event).catch(() => null) : null;
   const verified =
     evidence && evidence.eventId === event && snapshotIdPattern.test(evidence.sha256)
       ? evidence
+      : null;
+  const selection =
+    verified && selected
+      ? hash(
+          'sha256',
+          canonicalJson(
+            issueSourceSelection(
+              number,
+              selected,
+              sourceEvidenceDocument(id, verified, undefined, '2'),
+            ),
+          ),
+        )
       : null;
   return (
     <>
@@ -190,6 +206,24 @@ export default async function SavedQueue({
               >
                 {tr.downloadSource}
               </a>
+              {selection && (
+                <details>
+                  <summary>{tr.verifyOffline}</summary>
+                  <p>{tr.verifyIssueFiles}</p>
+                  <a href={'/report/saved/' + id + '/download?verify=1'}>{tr.downloadSaved}</a>
+                  <pre className="verification-commands">
+                    <code>
+                      {[
+                        'files="$HOME/Downloads"',
+                        'csv="$files/original.csv"',
+                        `evidence="$files/${sourceEvidenceFilename(id, event, undefined, '2')}"`,
+                        `report="$files/${savedReportFilename(id)}"`,
+                        `pnpm --filter @svdt/api --silent report check-issue-source "$evidence" "$report" "$csv" ${id} ${number} ${selected} ${selection}`,
+                      ].join('\n')}
+                    </code>
+                  </pre>
+                </details>
+              )}
             </>
           ) : (
             <p role="alert">{tr.issueNoSource}</p>
