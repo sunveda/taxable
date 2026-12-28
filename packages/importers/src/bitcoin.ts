@@ -27,6 +27,8 @@ export interface BitcoinRow {
 export interface BitcoinHistory {
   rows: BitcoinRow[];
   duplicates: number;
+  walletInputs: number;
+  missingInputs: { spendingId: string; parentId: string; outputIndex: number; amount: string }[];
   csv: string;
 }
 class Invalid {
@@ -220,18 +222,32 @@ export function bitcoinHistory(
     }
   }
   if (!rows.length) return { error: 'empty' };
-  // A saved parent provides an independent check on the supplied previous output.
-  for (const tx of history.values()) {
+  rows.sort((a, b) =>
+    a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : a.id < b.id ? -1 : 1,
+  );
+  // Count only wallet inputs, once per outpoint, in the same order as the preview.
+  let walletInputs = 0;
+  const missingInputs: BitcoinHistory['missingInputs'] = [];
+  for (const row of rows) {
+    const tx = history.get(row.id)!;
     for (const i of tx.inputs) {
       const parent = history.get(i.parent);
-      if (!parent) continue;
+      const walletInput = owned.has(i.owner);
+      if (walletInput) walletInputs++;
+      if (!parent) {
+        if (walletInput)
+          missingInputs.push({
+            spendingId: row.id,
+            parentId: i.parent,
+            outputIndex: i.position,
+            amount: btc(i.amount),
+          });
+        continue;
+      }
       const original = parent.outputs[i.position];
       if (parent === tx || !original || original.owner !== i.owner || original.amount !== i.amount)
         return { error: 'conflict' };
     }
   }
-  rows.sort((a, b) =>
-    a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : a.id < b.id ? -1 : 1,
-  );
-  return { rows, duplicates, csv: csv(rows) };
+  return { rows, duplicates, csv: csv(rows), walletInputs, missingInputs };
 }
