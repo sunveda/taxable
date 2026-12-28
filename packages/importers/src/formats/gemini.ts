@@ -68,6 +68,24 @@ function columns(header: string[]) {
   return { fields, unknown, incomplete };
 }
 
+// The workbook converter must not forward unidentified cells. Flag populated
+// financial columns for local review instead of silently dropping potential fees.
+export function geminiWorkbookFields(header: string[]) {
+  const { fields, unknown } = columns(header);
+  const allowed = new Set([
+    ...geminiCsv.requiredColumns,
+    'Deposit Tx Output',
+    'Withdrawal Tx Output',
+    ...fields.map(({ key }) => key),
+  ]);
+  const review = new Set(unknown);
+  return {
+    hasAmount: fields.some((field) => !field.fee),
+    keep: header.flatMap((name, i) => (allowed.has(name) ? [i] : [])),
+    review: header.flatMap((name, i) => (review.has(name) ? [i] : [])),
+  };
+}
+
 // CSV copies may preserve accounting parentheses and currency display formats.
 function leg(raw: string, unit: string): Leg | null {
   const parentheses = raw.startsWith('(') && raw.endsWith(')');

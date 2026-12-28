@@ -20,6 +20,7 @@ export {
   coinbaseUnitConflictReviews,
 } from './formats/coinbase';
 export { bitflyerAssetLockLines, bitflyerAssetLockReviews } from './formats/japan';
+export { geminiWorkbookFields } from './formats/gemini';
 export { decodeText };
 export {
   matchTransfers,

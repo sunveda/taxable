@@ -187,6 +187,8 @@ const ja = {
       'ファイルを読み取れませんでした。元の.xlsxファイルを選ぶか、手動でCSVを作成してください。',
     workbookLayout:
       '元の英語の見出しを含む取引履歴シート1枚を使用してください。手動で変換する場合は日付とIDを確認してください。',
+    workbookColumns:
+      '未対応の金額または手数料の列に値があります。変換を中止しました。元のファイルで金額と手数料を確認してください。',
     workbookFormula: '数式が含まれています。値のみの元のファイルを選んでください。',
     geminiInstructions:
       '手動で変換する場合は元のファイルを保管し、Exchange Transaction History のシートをUTF-8のCSV形式で保存します。日付はYYYY-MM-DD、UTC時刻はHH:MM:SS.000で表示し、取引IDと数量の桁数を元のファイルと照合してください。手数料の列は削除しないでください。対応するのは一部の現物取引と入出金です。送信前にCSVを確認してください。',
@@ -1178,6 +1180,8 @@ const en: Dict = {
       'The workbook could not be read. Try the original .xlsx file or prepare a CSV manually.',
     workbookLayout:
       'Use one visible exchange history sheet with the original English headings. Check dates and IDs before converting manually.',
+    workbookColumns:
+      'An unfamiliar amount or fee column contains data. Conversion stopped. Check all amounts and fees in the original workbook.',
     workbookFormula: 'This sheet contains formulas. Choose an original export with values only.',
     geminiInstructions:
       'For manual conversion, keep the original workbook. Export the Exchange Transaction History sheet as UTF-8 CSV with YYYY-MM-DD dates and HH:MM:SS.000 UTC times. Keep all fee columns. Compare every digit of trade IDs and quantities with the original. Only selected spot trades and transfers are supported. Check the CSV before uploading.',

@@ -309,3 +309,42 @@ it('requires the current format to be Gemini before reading an earlier workbook'
     comparison: { error: 'earlierWorkbook', reason: 'workbookMismatch' },
   });
 });
+
+it.each(['Commission notes', 'Fee Destination', 'Total Amount', 'Fee (USD) BTC', 'BTC Amount ETH'])(
+  'stops before returning a CSV with populated unrecognized column %s',
+  async (name) => {
+    const data = workbook({ header: columns.replace('API Session', name) });
+    expect(prepareGeminiWorkbook(data)).toEqual({ ok: false, error: 'workbookColumns' });
+    const result = await previewImport({ ...currentGemini(), earlierFile: earlierWorkbook(data) });
+    expect(result).toMatchObject({
+      ok: true,
+      events: 1,
+      comparison: { error: 'earlierWorkbook', reason: 'workbookColumns' },
+    });
+    expect(JSON.stringify(result)).not.toContain('privateSession');
+  },
+);
+
+it('omits the informational rate and empty unknown headings but keeps both output indices', () => {
+  const header =
+    columns
+      .replace('API Session', 'Trading Fee Rate (bps)')
+      .replace('Deposit Destination', 'Deposit Tx Output')
+      .replace('USD Balance USD', 'Withdrawal Tx Output') +
+    '<c r="P1" t="str"><v>Custom Commission</v></c>';
+  const cells = purchase.replace('privateAddress', '000045').replace('5555.56', '7');
+  const result = prepareGeminiWorkbook(workbook({ header, cells }));
+  if (!result.ok) throw Error(result.error);
+  expect(result.csv).not.toMatch(/privateSession|Trading Fee Rate|Commission/);
+  expect(result.csv).toContain('Deposit Tx Output,Withdrawal Tx Output');
+  expect(result.csv).toContain(',000045,7\r\n');
+});
+
+it('rejects an unfamiliar fee even when its first value appears late or is zero', () => {
+  const extra = '<row r="7"><c r="P7"><v>0</v></c></row>';
+  const header = columns + '<c r="P1" t="str"><v>Extra fee</v></c>';
+  expect(prepareGeminiWorkbook(workbook({ header, extra }))).toEqual({
+    ok: false,
+    error: 'workbookColumns',
+  });
+});
