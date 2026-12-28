@@ -1,6 +1,7 @@
 'use client';
+import { bitcoinMatches, type BitcoinSearchEntry } from '../../lib/bitcoin-search';
 import { ReviewedCsv } from './reviewed-csv';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { BitcoinBatch, BitcoinHistory, BitcoinMixed } from '@svdt/importers/bitcoin';
 import type { BitcoinResult } from '../../lib/bitcoin-files';
 import { readWalletPages } from '../../lib/wallet-pages';
@@ -56,15 +57,19 @@ const copy = {
     inspectHelp:
       'Compare each address and amount with your wallet records. Output numbers start at zero. Enter only addresses you independently verify as yours, then preview again. If several payments remain, review this transaction separately.',
     itemRange: (first: number, last: number, total: number) =>
-      'Showing ' + first + '–' + last + ' of ' + total,
+      'Showing ' + (first === last ? String(first) : first + '–' + last) + ' of ' + total,
+    findPayment: 'Find a transaction ID or recipient address',
+    findOutput: 'Find an output address',
+    findMixed: 'Find an input address or earlier transaction ID',
+    findGap: 'Find an earlier or spending transaction ID',
+    noMatches: 'No matches. Clear the search or check the text you entered.',
+    allRows: 'Search only filters the preview. Download and import use the full CSV.',
     gaps: 'Review unmatched inputs',
     gapHelp:
       'Look for the earlier transaction ID in your records. Add any missing pages and preview again. Each amount is the value of one output before spending, including any portion returned as change.',
     parent: 'Earlier transaction ID',
     output: 'Output index',
     spend: 'Spending transaction ID',
-    range: (first: number, last: number, total: number) =>
-      (first === last ? 'Input ' + first : 'Inputs ' + first + '–' + last) + ' of ' + total,
     previous: 'Previous',
     next: 'Next',
     deposit: 'Received',
@@ -163,15 +168,19 @@ const copy = {
     inspectHelp:
       '各アドレスと金額をウォレットの記録と照合してください。出力番号は0から始まります。ご自身のものと確認できたアドレスだけを追加し、再度確認してください。外部への支払いが複数残る場合は、この取引を個別に確認してください。',
     itemRange: (first: number, last: number, total: number) =>
-      '全' + total + '件中 ' + first + '〜' + last + '件目',
+      '全' + total + '件中 ' + (first === last ? String(first) : first + '〜' + last) + '件目',
+    findPayment: '取引IDまたは送金先アドレスで検索',
+    findOutput: '出力先アドレスで検索',
+    findMixed: '入力元アドレスまたは過去の取引IDで検索',
+    findGap: '過去の取引IDまたは使用した取引IDで検索',
+    noMatches: '該当する項目はありません。検索欄を空にするか、入力内容を確認してください。',
+    allRows: '検索の対象はプレビューのみです。ダウンロードと取り込みにはCSV全体が使われます。',
     gaps: '未照合の入力を確認',
     gapHelp:
       '過去の取引IDを手元の記録で探し、不足しているページを追加して再確認してください。金額は使用前の出力額で、お釣りとして戻る分も含みます。',
     parent: '過去の取引ID',
     output: '出力番号',
     spend: 'この出力を使用した取引ID',
-    range: (first: number, last: number, total: number) =>
-      '全' + total + '件中 ' + (first === last ? first + '件目' : first + '〜' + last + '件目'),
     previous: '前へ',
     next: '次へ',
     deposit: '入金',
@@ -237,32 +246,53 @@ export function BitcoinPreview({ lang }: { lang: Lang }) {
   );
 }
 
-function OutsideReview({ lang, details }: { lang: Lang; details: BitcoinBatch | BitcoinMixed }) {
-  const mixed = 'inputs' in details;
-  const items: Array<BitcoinMixed['inputs'][number] | BitcoinBatch['outputs'][number]> = mixed
-    ? details.inputs
-    : details.outputs;
-  const tr = copy[lang];
+function SearchResults<T extends BitcoinSearchEntry>({
+  lang,
+  items,
+  label,
+  children,
+  history = false,
+}: {
+  lang: Lang;
+  items: readonly T[];
+  label: string;
+  children: (page: readonly T[], first: number) => ReactNode;
+  history?: boolean;
+}) {
+  const [query, setQuery] = useState('');
   const [start, setStart] = useState(0);
-  const size = 5;
-  const count = items.length;
-  const end = Math.min(count, start + size);
+  const tr = copy[lang];
+  const size = history ? 25 : 5;
+  const term = query.trim();
+  const matches = term ? items.filter((item) => bitcoinMatches(item, term)) : items;
+  const count = matches.length;
+  const end = Math.min(start + size, count);
   return (
-    <details>
-      <summary>
-        {mixed ? tr.mixedReview : tr.inspect} ({count})
-      </summary>
-      <p>{mixed ? tr.mixedHelp : tr.inspectHelp}</p>
-      <div>
-        {tr.id} <code>{details.id}</code>
-      </div>
+    <>
+      <label>
+        {label}
+        <input
+          type="search"
+          value={query}
+          autoComplete="off"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          maxLength={128}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setStart(0);
+          }}
+        />
+      </label>
+      {history && term && <p className="small">{tr.allRows}</p>}
+      <p role="status">{count ? tr.itemRange(start + 1, end, count) : tr.noMatches}</p>
       {count > size && (
         <>
-          <p role="status">{tr.itemRange(start + 1, end, count)}</p>
           <button
             type="button"
             className="secondary"
-            disabled={!start}
+            disabled={start === 0}
             onClick={() => setStart(start - size)}
           >
             {tr.previous}
@@ -277,24 +307,48 @@ function OutsideReview({ lang, details }: { lang: Lang; details: BitcoinBatch | 
           </button>
         </>
       )}
-      {items.slice(start, end).map((item) => (
-        <div className="movement" key={item.index}>
-          <div>
-            {mixed ? tr.input : tr.output} {item.index} · <strong>{item.amount} BTC</strong>
-          </div>
-          <code>{item.address}</code>
-          {'parentId' in item && (
-            <>
+      {count > 0 && children(matches.slice(start, end), start + 1)}
+    </>
+  );
+}
+
+function OutsideReview({ lang, details }: { lang: Lang; details: BitcoinBatch | BitcoinMixed }) {
+  const mixed = 'inputs' in details;
+  const items: Array<BitcoinMixed['inputs'][number] | BitcoinBatch['outputs'][number]> = mixed
+    ? details.inputs
+    : details.outputs;
+  const tr = copy[lang];
+  return (
+    <details>
+      <summary>
+        {mixed ? tr.mixedReview : tr.inspect} ({items.length})
+      </summary>
+      <p>{mixed ? tr.mixedHelp : tr.inspectHelp}</p>
+      <div>
+        {tr.id} <code>{details.id}</code>
+      </div>
+      <SearchResults lang={lang} items={items} label={mixed ? tr.findMixed : tr.findOutput}>
+        {(page) =>
+          page.map((item) => (
+            <div className="movement" key={item.index}>
               <div>
-                {tr.parent} <code>{item.parentId}</code>
+                {mixed ? tr.input : tr.output} {item.index} · <strong>{item.amount} BTC</strong>
               </div>
-              <div>
-                {tr.output} {item.outputIndex}
-              </div>
-            </>
-          )}
-        </div>
-      ))}
+              <code>{item.address}</code>
+              {'parentId' in item && (
+                <>
+                  <div>
+                    {tr.parent} <code>{item.parentId}</code>
+                  </div>
+                  <div>
+                    {tr.output} {item.outputIndex}
+                  </div>
+                </>
+              )}
+            </div>
+          ))
+        }
+      </SearchResults>
     </details>
   );
 }
@@ -340,13 +394,10 @@ function AddressCoverage({ lang, history }: { lang: Lang; history: BitcoinHistor
 }
 
 function InputCoverage({ lang, history }: { lang: Lang; history: BitcoinHistory }) {
-  const [start, setStart] = useState(0);
   const tr = copy[lang];
   const { walletInputs, missingInputs } = history;
   if (!walletInputs) return null;
   const count = missingInputs.length;
-  const size = 5;
-  const end = Math.min(start + size, count);
   return (
     <>
       <p>{tr.matchedInputs(walletInputs - count, walletInputs)}</p>
@@ -356,41 +407,24 @@ function InputCoverage({ lang, history }: { lang: Lang; history: BitcoinHistory 
             {tr.gaps} ({count})
           </summary>
           <p>{tr.gapHelp}</p>
-          {count > size && (
-            <>
-              <p role="status">{tr.range(start + 1, end, count)}</p>
-              <button
-                className="secondary"
-                type="button"
-                disabled={start === 0}
-                onClick={() => setStart(start - size)}
-              >
-                {tr.previous}
-              </button>{' '}
-              <button
-                className="secondary"
-                type="button"
-                disabled={end === count}
-                onClick={() => setStart(end)}
-              >
-                {tr.next}
-              </button>
-            </>
-          )}
-          {missingInputs.slice(start, end).map((input) => (
-            <div className="movement" key={input.parentId + ':' + input.outputIndex}>
-              <strong>{input.amount} BTC</strong>
-              <div>
-                {tr.parent} <code>{input.parentId}</code>
-              </div>
-              <div>
-                {tr.output} {input.outputIndex}
-              </div>
-              <div>
-                {tr.spend} <code>{input.spendingId}</code>
-              </div>
-            </div>
-          ))}
+          <SearchResults lang={lang} items={missingInputs} label={tr.findGap}>
+            {(page) =>
+              page.map((input) => (
+                <div className="movement" key={input.parentId + ':' + input.outputIndex}>
+                  <strong>{input.amount} BTC</strong>
+                  <div>
+                    {tr.parent} <code>{input.parentId}</code>
+                  </div>
+                  <div>
+                    {tr.output} {input.outputIndex}
+                  </div>
+                  <div>
+                    {tr.spend} <code>{input.spendingId}</code>
+                  </div>
+                </div>
+              ))
+            }
+          </SearchResults>
         </details>
       )}
     </>
@@ -603,30 +637,34 @@ function Panel({ lang, close }: { lang: Lang; close: () => void }) {
             <AddressCoverage lang={lang} history={result} />
             <InputCoverage lang={lang} history={result} />
             <p>{tr.warning}</p>
-            <ol tabIndex={0} aria-label={tr.title}>
-              {result.rows.map((row) => (
-                <li key={row.id}>
-                  <div className="small">{row.timestamp}</div>
-                  <strong>
-                    {tr[row.type]} {row.amount && row.amount + ' BTC'}
-                  </strong>
-                  {row.recipient && (
-                    <div>
-                      {tr.recipient} <code>{row.recipient}</code>
-                    </div>
-                  )}
-                  {row.fee && (
-                    <div>
-                      {row.type !== 'fee' && tr.fee + ' '}
-                      {row.fee} BTC
-                    </div>
-                  )}
-                  <div className="small">
-                    {tr.id} <code>{row.id}</code>
-                  </div>
-                </li>
-              ))}
-            </ol>
+            <SearchResults lang={lang} items={result.rows} label={tr.findPayment} history>
+              {(page, first) => (
+                <ol start={first} key={page[0]?.id} tabIndex={0} aria-label={tr.title}>
+                  {page.map((row) => (
+                    <li key={row.id}>
+                      <div className="small">{row.timestamp}</div>
+                      <strong>
+                        {tr[row.type]} {row.amount && row.amount + ' BTC'}
+                      </strong>
+                      {row.recipient && (
+                        <div>
+                          {tr.recipient} <code>{row.recipient}</code>
+                        </div>
+                      )}
+                      {row.fee && (
+                        <div>
+                          {row.type !== 'fee' && tr.fee + ' '}
+                          {row.fee} BTC
+                        </div>
+                      )}
+                      <div className="small">
+                        {tr.id} <code>{row.id}</code>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </SearchResults>
             {result.csv && (
               <>
                 <p>{tr.guide}</p>
