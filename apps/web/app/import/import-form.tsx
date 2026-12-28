@@ -99,6 +99,10 @@ export function ImportForm({
           </select>
         </label>
         <details className="explain import-guide">
+          <summary>{tr.geminiGuide}</summary>
+          <p className="small">{tr.geminiInstructions}</p>
+        </details>
+        <details className="explain import-guide">
           <summary>{hasEarlier ? tr.earlierSelected : tr.compareEarlier}</summary>
           <p className="small">{tr.earlierHint}</p>
           <label>

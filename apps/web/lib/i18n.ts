@@ -170,6 +170,9 @@ const ja = {
     account: '口座名',
     accountHint: '例: bitflyer, coincheck, wallet',
     earlierSelected: '比較用のCSVを選択済み',
+    geminiGuide: 'GeminiのExcelファイルをCSVに変換するには',
+    geminiInstructions:
+      '元のファイルは保管し、Exchange Transaction History のシートをUTF-8のCSV形式で保存します。日付はYYYY-MM-DD、UTC時刻はHH:MM:SS.000で表示し、取引IDと数量の桁数を元のファイルと照合してください。手数料の列は削除しないでください。対応するのは一部の現物取引と入出金です。送信前にCSVを確認してください。',
     compareEarlier: '以前のCSVと比較',
     earlierFile: '比較専用の以前のCSV',
     earlierHint:
@@ -1136,6 +1139,9 @@ const en: Dict = {
     account: 'Account name',
     accountHint: 'e.g. bitflyer, coincheck, wallet',
     earlierSelected: 'Earlier CSV selected for comparison',
+    geminiGuide: 'How to prepare a Gemini workbook',
+    geminiInstructions:
+      'Keep the original workbook. Export the Exchange Transaction History sheet as UTF-8 CSV with YYYY-MM-DD dates and HH:MM:SS.000 UTC times. Keep all fee columns. Compare every digit of trade IDs and quantities with the original. Only selected spot trades and transfers are supported. Check the CSV before uploading.',
     compareEarlier: 'Compare with an earlier CSV',
     earlierFile: 'Earlier CSV for comparison only',
     earlierHint:
