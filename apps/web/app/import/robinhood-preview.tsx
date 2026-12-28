@@ -1,0 +1,293 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import type { RobinhoodReport, RobinhoodError } from '@svdt/importers/robinhood';
+import { downloadFile } from '../../lib/download-json';
+import type { Lang } from '../../lib/i18n';
+import { readWalletPages } from '../../lib/wallet-pages';
+
+const copy = {
+  en: {
+    title: 'Preview Robinhood Crypto orders (experimental)',
+    help: 'Choose saved Get Crypto Orders JSON pages for one account. USD pairs only. This checks executed trades, including fills from canceled orders. Transfers and rewards are outside this preview.',
+    private:
+      'Files stay on this device. Never select credentials. Tested with synthetic orders only.',
+    files: 'Saved order pages (up to 100 files, 4 MiB total)',
+    clear: 'Clear and close',
+    busy: 'Checking saved orders…',
+    preview: 'Check orders locally',
+    orders: 'Distinct orders',
+    trades: 'Executions',
+    duplicates: 'Repeated orders removed',
+    empty: 'Unfilled orders excluded',
+    partial: 'Canceled orders with fills included',
+    linked:
+      'A page refers to other pages. This tool never follows those links. Check that you included all pages you need.',
+    detail: 'Execution detail in UTC',
+    unit: 'Unit price',
+    total: 'Total',
+    next: 'Next executions',
+    previous: 'Previous executions',
+    buy: 'Buy',
+    sell: 'Sell',
+    cost: 'USD amount equals executed quantity × effective price. Check the totals against your records. The CSV includes order IDs and omits account numbers. The ledger uses millisecond precision.',
+    confirmed: 'I checked the selected pages, quantities and USD amounts against my records.',
+    download: 'Download trades as CSV',
+    guide: 'To import, select this CSV above and use the same account label for future imports.',
+    at: (page: number, row?: number) => 'File ' + page + (row ? ' · order ' + row : '') + ' — ',
+    errors: {
+      size: 'Select 1–100 files totaling up to 4 MiB. Split large batches if the resulting CSV exceeds 4 MiB.',
+      page: 'Select UTF-8 JSON pages from Get Crypto Orders.',
+      order: 'Check the order ID, account, USD pair, side, execution timestamps and fields.',
+      state: 'Use final orders. Open, pending or inconsistent orders cannot be converted.',
+      charges: 'Fees or withholding are present. Review this order separately before importing.',
+      mixed: 'These orders belong to different accounts. Use one account per batch.',
+      amount:
+        'Check the price and quantities. Positive decimal fills must sum to the reported filled quantity.',
+      precision:
+        'This browser cannot read numeric amounts exactly. Try a browser that preserves JSON number text.',
+      conflict: 'Two copies of an order disagree. Check which export is current.',
+      empty: 'No executions were found. No CSV was created.',
+      failed: 'The local check failed. Select the files again.',
+    },
+  },
+  ja: {
+    title: 'Robinhood Cryptoの注文を確認（試験版）',
+    help: '1つの口座の「Get Crypto Orders」の応答を保存したJSONファイルを選択してください。米ドル建ての約定が対象です。取消前の一部約定も含めます。送受金や報酬は対象外です。',
+    private:
+      'ファイルはこの端末内で処理します。認証情報を選択しないでください。サンプルデータのみで動作確認しています。',
+    files: '保存した注文ページ（100ファイル、合計4 MiBまで）',
+    clear: '消去して閉じる',
+    busy: '注文を確認中…',
+    preview: 'この端末で注文を確認',
+    orders: '重複を除いた注文数',
+    trades: '約定数',
+    duplicates: '除外した重複注文',
+    empty: '除外した未約定の注文',
+    partial: '一部約定を含む取消注文',
+    linked:
+      '別のページへのリンクがあります。自動取得は行いません。必要なページがすべて含まれているか確認してください。',
+    detail: '約定明細（UTC）',
+    unit: '約定単価',
+    total: '合計',
+    next: '次の約定',
+    previous: '前の約定',
+    buy: '買い',
+    sell: '売り',
+    cost: '米ドル金額は約定数量と約定単価の積です。取引記録と照合してください。CSVには注文IDを含め、口座番号を除外します。台帳では時刻をミリ秒単位で記録します。',
+    confirmed: '選択したページ、数量、米ドル金額を取引記録と照合しました。',
+    download: '約定をCSVで保存',
+    guide: '取り込むには、上でこのCSVを選択してください。次回も同じ口座名を使ってください。',
+    at: (page: number, row?: number) => 'ファイル' + page + (row ? ' ・ 注文' + row : '') + ' — ',
+    errors: {
+      size: '1～100ファイル、合計4 MiB以内で選択してください。変換後のCSVが4 MiBを超える場合は分割してください。',
+      page: '「Get Crypto Orders」の応答を保存したUTF-8のJSONを選択してください。',
+      order: '注文ID、口座、米ドル建ての通貨ペア、売買区分、約定日時と各項目を確認してください。',
+      state: '処理が完了した注文を使ってください。処理中や状態に矛盾のある注文は変換できません。',
+      charges: '手数料または源泉徴収があります。取り込み前にこの注文を別途確認してください。',
+      mixed: '複数の口座の注文が含まれています。口座ごとに確認してください。',
+      amount:
+        '約定単価と数量を確認してください。各約定数量は正の数とし、合計が注文の約定済み数量と一致する必要があります。',
+      precision:
+        'このブラウザでは数値を正確に読み取れません。JSONの数値表記を保持できるブラウザをお試しください。',
+      conflict: '同じ注文IDの内容が異なります。最新の取引記録を確認してください。',
+      empty: '約定が見つからないため、CSVを作成できませんでした。',
+      failed: '端末内での確認に失敗しました。ファイルを選び直してください。',
+    },
+  },
+};
+type Outcome = RobinhoodReport | RobinhoodError | { error: 'failed'; page?: never; row?: never };
+
+export function RobinhoodPreview({ lang }: { lang: Lang }) {
+  const tr = copy[lang];
+  const [open, setOpen] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [result, setResult] = useState<Outcome>();
+  const [busy, setBusy] = useState(false);
+  const [offset, setOffset] = useState(0);
+  const limit = 25;
+  const [checked, setChecked] = useState(false);
+  const files = useRef<HTMLInputElement>(null);
+  const worker = useRef<Worker | null>(null);
+  function reset() {
+    worker.current?.terminate();
+    worker.current = null;
+    setResult(undefined);
+    setOffset(0);
+    setChecked(false);
+    setBusy(false);
+  }
+  function close() {
+    reset();
+    setReady(false);
+    setOpen(false);
+  }
+  useEffect(() => {
+    window.addEventListener('pagehide', close);
+    return () => {
+      window.removeEventListener('pagehide', close);
+      worker.current?.terminate();
+      worker.current = null;
+    };
+  }, []);
+  async function preview() {
+    const selected = Array.from(files.current?.files ?? []);
+    reset();
+    setBusy(true);
+    let task: Worker;
+    try {
+      task = new Worker(new URL('./robinhood.worker.ts', import.meta.url), { type: 'module' });
+    } catch {
+      setBusy(false);
+      setResult({ error: 'failed' });
+      return;
+    }
+    worker.current = task;
+    const finish = (value: Outcome) => {
+      if (worker.current !== task) return;
+      reset();
+      setResult(value);
+    };
+    task.onerror = task.onmessageerror = () => finish({ error: 'failed' });
+    task.onmessage = ({ data }: MessageEvent<Outcome>) => finish(data);
+    try {
+      const read = await readWalletPages(selected);
+      if (worker.current !== task) return;
+      if ('error' in read) return finish(read.error === 'files' ? { error: 'size' } : read);
+      task.postMessage(read.pages);
+    } catch {
+      finish({ error: 'failed' });
+    }
+  }
+  return (
+    <div className="import-guide">
+      {!open ? (
+        <button className="secondary" type="button" onClick={() => setOpen(true)}>
+          {tr.title}
+        </button>
+      ) : (
+        <section className="card column-mapper robinhood-preview" aria-label={tr.title}>
+          <h3>{tr.title}</h3>
+          <p>{tr.help}</p>
+          <p className="small">{tr.private}</p>
+          <label>
+            {tr.files}
+            <input
+              type="file"
+              ref={files}
+              accept=".json,application/json"
+              multiple
+              onChange={(e) => {
+                reset();
+                setReady(Boolean(e.currentTarget.files?.length));
+              }}
+            />
+          </label>
+          <button type="button" onClick={preview} disabled={!ready || busy}>
+            {busy ? tr.busy : tr.preview}
+          </button>
+          <button type="button" className="secondary" onClick={close}>
+            {tr.clear}
+          </button>
+          {result &&
+            ('error' in result ? (
+              <p role="alert" className="notice error">
+                {result.page && tr.at(result.page, result.row)}
+                {tr.errors[result.error]}
+              </p>
+            ) : (
+              <>
+                <p role="status">
+                  <strong>
+                    {tr.orders} · {result.orders} / {tr.trades} · {result.rows.length}
+                  </strong>
+                </p>
+                <ul>
+                  <li>
+                    {tr.duplicates} · {result.duplicates}
+                  </li>
+                  <li>
+                    {tr.empty} · {result.unfilled}
+                  </li>
+                  <li>
+                    {tr.partial} · {result.canceledWithFills}
+                  </li>
+                </ul>
+                {result.paginated && <p className="notice warn">{tr.linked}</p>}
+                <p>{tr.cost}</p>
+                <details>
+                  <summary>{tr.detail}</summary>
+                  {result.rows.length > limit && (
+                    <>
+                      <p role="status">
+                        {offset + 1}–{Math.min(offset + limit, result.rows.length)} /{' '}
+                        {result.rows.length}
+                      </p>
+                      <button
+                        type="button"
+                        className="secondary"
+                        disabled={!offset}
+                        onClick={() => setOffset(offset - limit)}
+                      >
+                        {tr.previous}
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary"
+                        disabled={offset + limit >= result.rows.length}
+                        onClick={() => setOffset(offset + limit)}
+                      >
+                        {tr.next}
+                      </button>
+                    </>
+                  )}
+                  <ol start={offset + 1} key={offset}>
+                    {result.rows.slice(offset, offset + limit).map((r, i) => (
+                      <li key={i}>
+                        <strong>
+                          {tr[r.side]} · {r.asset}
+                        </strong>
+                        <time dateTime={r.time} className="small">
+                          {r.time.slice(0, 10)} {r.time.slice(11, -1).replace(/\.?0+$/, '')} UTC
+                        </time>
+                        <div>
+                          {r.quantity} {r.asset}
+                        </div>
+                        <div>
+                          {tr.unit} · {r.price} USD
+                        </div>
+                        <strong>
+                          {tr.total} · {r.usd} USD
+                        </strong>
+                      </li>
+                    ))}
+                  </ol>
+                </details>
+                <label className="confirm">
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={(e) => setChecked(e.currentTarget.checked)}
+                  />{' '}
+                  {tr.confirmed}
+                </label>
+                <button
+                  type="button"
+                  disabled={!checked}
+                  onClick={() =>
+                    downloadFile(
+                      'robinhood-crypto-trades.csv',
+                      new Blob([result.csv], { type: 'text/csv;charset=utf-8' }),
+                    )
+                  }
+                >
+                  {tr.download}
+                </button>
+                <p className="small">{tr.guide}</p>
+              </>
+            ))}
+        </section>
+      )}
+    </div>
+  );
+}

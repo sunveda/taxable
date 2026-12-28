@@ -12,6 +12,7 @@ import { SubmitButton } from '../submit-button';
 import { TransferCheck } from './transfer-check';
 import { SolanaPreview } from './solana-preview';
 import { EtherPreview } from './ether-preview';
+import { RobinhoodPreview } from './robinhood-preview';
 import { BitcoinPreview } from './bitcoin-preview';
 import { GeminiWorkbook } from './gemini-workbook';
 import { CsvMapper } from './csv-mapper';
@@ -178,6 +179,7 @@ export function ImportForm({
 
       <TransferCheck lang={lang} formats={formats} />
       <CsvMapper lang={lang} />
+      <RobinhoodPreview lang={lang} />
       <BitcoinPreview lang={lang} />
       <EtherPreview lang={lang} timeZone={timeZone} />
       <SolanaPreview lang={lang} timeZone={timeZone} />
