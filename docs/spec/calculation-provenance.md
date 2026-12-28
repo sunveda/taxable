@@ -261,6 +261,8 @@ Open **Inspect affected issues** to see up to ten additions or changes in impact
 
 Choose a saved rank or open **Saved fix queue** in the report history. Jump to any rank to see the original issue ID, asset when present, year and recorded impact range in the report currency. Unknown impact stays unknown. Choose **Check archived CSV rows** for a transaction to load that report’s source evidence, including individual matched transfer legs where applicable. Some issues have no transaction, and some events have no archived rows. The view never substitutes current ledger rows. If rows are available, download their JSON for verification.
 
+Each source has a one-based position within the issue. A matched transfer lists the withdrawal before the deposit and shows the transfer ID when you select a leg. A repeated source keeps its first position. Use **Previous source** or **Next source** to stay on the issue, including when a CSV is unavailable. Check the source position and role against the offline verification result.
+
 If you opened a saved rank from **Inspect affected issues**, choose **Back to compared issue** to reopen that comparison at its original side and rank. This link stays with you through CSV rows, other ranks and direct rank jumps. It keeps the comparison page and any saved lot replay. Access and preview freshness are checked again. Opening the queue directly from history has no comparison link.
 
 ### Verify a saved issue’s transaction offline

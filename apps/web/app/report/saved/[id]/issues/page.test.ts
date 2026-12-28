@@ -71,6 +71,37 @@ it('preserves saved rank, currency and precision, with no automatic CSV read', a
   expect(last).toContain('issues?rank=1');
   expect(savedSource).not.toHaveBeenCalled();
 });
+it('identifies each transfer leg and keeps the issue and comparison when changing sources', async () => {
+  const fromIssue = '1:before:' + 'b'.repeat(64) + ':50';
+  const query = '&amp;fromIssue=' + encodeURIComponent(fromIssue) + '#saved-rows';
+  const list = await view({ fromIssue });
+  expect(list).toContain('Source 1 of 2 · Transfer withdrawal');
+  expect(list).toContain('Source 2 of 2 · Transfer deposit');
+  expect(list).not.toContain('Next source');
+  expect(savedSource).not.toHaveBeenCalled();
+  savedSource.mockResolvedValueOnce(null);
+  const first = await view({ fromIssue, source: '1' });
+  expect(first).toContain('No archived CSV');
+  expect(first).toContain('Matched transfer · <code>match</code>');
+  expect(first).toContain('issues?rank=1&amp;source=2' + query + '">Next source');
+  expect(first).not.toContain('Previous source');
+  const second = await view({ fromIssue, source: '2' });
+  expect(second).toContain('issues?rank=1&amp;source=1' + query + '">Previous source');
+  expect(second).not.toContain('Next source');
+  expect(second).toContain('Source 2 of 2 · Transfer deposit · <code>b/&amp;</code></h2>');
+  expect(savedSource.mock.calls).toEqual([
+    ['owner', id, 'a'],
+    ['owner', id, 'b/&'],
+  ]);
+});
+it('keeps the first source position and never labels a direct event as a correction', async () => {
+  serve({ ...report, issues: [{ ...issue, eventIds: ['b/&', 'b/&'] }] });
+  const html = await view({ source: '1' });
+  expect(html).toContain('Source 1 of 1 · Source transaction');
+  expect(html).not.toMatch(/Matched transfer|Next source|Previous source|Direct correction/);
+  expect(await view({ source: '2' })).toContain('role="alert"');
+  expect(savedSource).toHaveBeenCalledTimes(1);
+});
 it('looks up only the selected transfer leg and binds the evidence to the same report', async () => {
   const html = await view({ rank: '1', source: '2' });
   expect(savedSource).toHaveBeenCalledWith('owner', id, 'b/&');

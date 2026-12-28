@@ -111,8 +111,14 @@ export default async function SavedQueue({
   // Resolve only positions in this verified issue. Transfer rows belong to their original legs.
   const sources = issueSourceRows(issue.eventIds, report.transferMatches ?? []);
   if (!sources) return invalid;
-  const events = sources.map((row) => row.sourceEventId);
-  const event = selected ? events[selected - 1] : undefined;
+  const chosen = selected ? sources[selected - 1] : undefined;
+  const event = chosen?.sourceEventId;
+  const sourceHref = (index: number) =>
+    path + '?rank=' + number + '&source=' + index + context + '#saved-rows';
+  const sourceLabel = (index: number, role: 'direct' | 'withdrawal' | 'deposit') =>
+    tr.issueSourcePosition(index, sources.length) +
+    ' · ' +
+    (role === 'direct' ? tr.sourceTransaction : tr.correctionSourceRole[role]);
   if (selected && !event) return invalid;
   const evidence = event ? await backend.savedSource(userId, id, event).catch(() => null) : null;
   const verified =
@@ -183,26 +189,42 @@ export default async function SavedQueue({
             fixes.unknown
           )}
         </p>
-        {!events.length ? (
+        {!sources.length ? (
           <p>{tr.issueEventMissing}</p>
         ) : (
           <ul>
-            {events.map((key, i) => (
+            {sources.map(({ sourceEventId: key, sourceRole }, i) => (
               <li key={key}>
                 <Link
                   prefetch={false}
                   aria-current={event === key ? 'location' : undefined}
-                  href={path + '?rank=' + number + '&source=' + (i + 1) + context + '#saved-rows'}
+                  href={sourceHref(i + 1)}
                 >
-                  {tr.issueSource} · <code>{key}</code>
+                  {sourceLabel(i + 1, sourceRole)} · <code>{key}</code> · {tr.issueSource}
                 </Link>
               </li>
             ))}
           </ul>
         )}
       </section>
-      {event && (
-        <div id="saved-rows">
+      {event && chosen && selected && (
+        <div id="saved-rows" tabIndex={-1}>
+          <h2 id="selected-source" className="figure-id">
+            {sourceLabel(selected, chosen.sourceRole)} · <code>{event}</code>
+          </h2>
+          {chosen.sourceRole !== 'direct' && (
+            <p className="figure-id">
+              {tr.issueTransfer} · <code>{chosen.eventId}</code>
+            </p>
+          )}
+          {sources.length > 1 && (
+            <nav className="comparison-pages" aria-labelledby="selected-source">
+              {selected > 1 && <a href={sourceHref(selected - 1)}>{tr.issueSourcePrev}</a>}
+              {selected < sources.length && (
+                <a href={sourceHref(selected + 1)}>{tr.issueSourceNext}</a>
+              )}
+            </nav>
+          )}
           {verified ? (
             <>
               <OriginalRows row={verified} lang={lang} />
