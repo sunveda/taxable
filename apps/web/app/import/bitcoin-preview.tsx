@@ -256,7 +256,7 @@ function SearchResults<T extends BitcoinSearchEntry>({
   lang: Lang;
   items: readonly T[];
   label: string;
-  children: (page: readonly T[]) => ReactNode;
+  children: (page: readonly T[], first: number) => ReactNode;
   history?: boolean;
 }) {
   const [query, setQuery] = useState('');
@@ -307,7 +307,7 @@ function SearchResults<T extends BitcoinSearchEntry>({
           </button>
         </>
       )}
-      {count > 0 && children(matches.slice(start, end))}
+      {count > 0 && children(matches.slice(start, end), start + 1)}
     </>
   );
 }
@@ -638,8 +638,8 @@ function Panel({ lang, close }: { lang: Lang; close: () => void }) {
             <InputCoverage lang={lang} history={result} />
             <p>{tr.warning}</p>
             <SearchResults lang={lang} items={result.rows} label={tr.findPayment} history>
-              {(page) => (
-                <ol key={page[0]?.id} tabIndex={0} aria-label={tr.title}>
+              {(page, first) => (
+                <ol start={first} key={page[0]?.id} tabIndex={0} aria-label={tr.title}>
                   {page.map((row) => (
                     <li key={row.id}>
                       <div className="small">{row.timestamp}</div>

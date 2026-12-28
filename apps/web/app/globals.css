@@ -1269,6 +1269,9 @@ details.lot-balances summary {
   display: block;
   margin-top: 0.6rem;
 }
+.bitcoin-preview > ol[start] {
+  padding-inline-start: 6ch;
+}
 .bitcoin-preview input[type='search'] {
   display: block;
   width: 100%;
