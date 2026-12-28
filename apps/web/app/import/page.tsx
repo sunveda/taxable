@@ -62,6 +62,7 @@ export default async function ImportPage() {
                     warningCount,
                     upserted,
                     writeDetails,
+                    hasConflictReport,
                   }) => ({
                     id,
                     accountName,
@@ -70,6 +71,7 @@ export default async function ImportPage() {
                     warningCount,
                     ...(upserted !== undefined && { upserted }),
                     ...(writeDetails && { writeDetails }),
+                    ...(hasConflictReport && { hasConflictReport }),
                     ...(sha256 && { sha256 }),
                   }),
                 ) ?? null

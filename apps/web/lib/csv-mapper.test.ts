@@ -340,6 +340,31 @@ describe('mapping an external CSV on the device', () => {
   ] as const)('rejects bad input, case %#', async (text, reason) => {
     expect(await convert(text)).toMatchObject({ kind: 'error', reason });
   });
+  it('maps both prior ID lines back through ignored multiline fields on a skipped pair', async () => {
+    const choices = [
+      'timestamp',
+      'type',
+      'sent_asset',
+      'sent_quantity',
+      'fee_asset',
+      'fee_quantity',
+      'id',
+      'skip',
+    ];
+    const text = [
+      choices.join(','),
+      '2026-01-02T00:00:00Z,withdrawal,BTC,0.02,,,private,"ignored\nnote"',
+      '2026-01-02T00:00:00Z,fee,,,BTC,0.001,private:fee,"more\nnotes"',
+      '2026-01-02T00:00:00Z,withdrawal,BTC,0.02,BTC,0.001,private,ignored',
+    ].join('\n');
+    const result = await mapCsv({ file: file(text), action: 'convert', choices });
+    if (result.kind !== 'error' || result.reason !== 'repeat' || !result.issues?.pairConflicts)
+      throw Error('expected mapped pair');
+    expect(await result.issues.pairConflicts.file.text()).toBe(
+      'source_line,repeated_member,first_withdrawal_id_line,first_fee_id_line\r\n6,both,2,4\r\n',
+    );
+  });
+
   it('counts fee events separately from imported and deliberately ignored rows', async () => {
     const choices = [
       'timestamp',

@@ -630,6 +630,52 @@ it('distinguishes withdrawals that differ only by an attached fee without exposi
   expect(await check([header, without, standalone].join('\n'))).not.toHaveProperty('skippedPairs');
 });
 
+it('traces each skipped withdrawal row once, including two independently reserved IDs', async () => {
+  const csv = [
+    'timestamp,type,id,sent_asset,sent_quantity,fee_asset,fee_quantity',
+    '2026-01-01T00:00:00Z,withdrawal,private-out,ETH,1,,',
+    '2026-01-01T00:00:00Z,fee,private-out:fee,,,BTC,0.031',
+    ...Array(6).fill('2026-01-01T00:00:00Z,withdrawal,private-out,ETH,1,BTC,0.031'),
+  ].join('\n');
+  const result = await check(csv);
+  if (!result.ok || !result.pairConflicts) throw Error('expected a local pair report');
+  expect(result.repeats).toBe(12);
+  expect(result.skippedPairs).toBe(6);
+  expect(result.pairConflicts.examples).toHaveLength(5);
+  expect(await result.pairConflicts.file.text()).toBe(
+    'source_line,repeated_member,first_withdrawal_id_line,first_fee_id_line\r\n' +
+      '4,both,2,3\r\n5,both,2,3\r\n6,both,2,3\r\n7,both,2,3\r\n8,both,2,3\r\n9,both,2,3\r\n',
+  );
+  const html = render(result, 'en');
+  expect(html).toContain('Line 4');
+  expect(html).toContain('Withdrawal ID first used on line 2');
+  expect(html).toContain('Fee ID first used on line 3');
+  expect(html).toContain('Download skipped withdrawal lines');
+  expect(render(result, 'ja')).toContain('手数料IDの初出は3行目');
+  expect(JSON.stringify(result) + html).not.toMatch(/private-out|0\.031|BTC/);
+});
+
+it('keeps a skipped first use when only the other member of a later pair repeats', async () => {
+  const header = 'timestamp,type,id,sent_asset,sent_quantity,fee_asset,fee_quantity';
+  const row = '2026-01-01T00:00:00Z,withdrawal,private-out,ETH,1,';
+  const paired = row + 'BTC,0.01';
+  const standalone = '2026-01-01T00:00:00Z,fee,private-out:fee,,,BTC,0.031';
+  for (const [first, expected] of [
+    [row + ',', 'withdrawal,2,'],
+    [standalone, 'fee,,2'],
+  ] as const) {
+    const result = await check([header, first, paired, paired].join('\n'));
+    if (!result.ok || !result.pairConflicts) throw Error('missing preview');
+    expect(await result.pairConflicts.file.text()).toBe(
+      'source_line,repeated_member,first_withdrawal_id_line,first_fee_id_line\r\n3,' +
+        expected +
+        '\r\n' +
+        (first === standalone ? '4,both,3,2\r\n' : '4,both,2,3\r\n'),
+    );
+  }
+  expect(await check([header, paired, row + ','].join('\n'))).not.toHaveProperty('pairConflicts');
+});
+
 it('counts source rows separately from generated fees and repeated event IDs', async () => {
   const result = await check(csv);
   expect(result).toEqual({
@@ -1024,6 +1070,7 @@ it('checks exact original bytes against history without returning private fields
         warningCount: i === 5 ? 1 : 0,
         ...(i === 2 && {
           upserted: 0,
+          hasConflictReport: true as const,
           writeDetails: {
             conflictCount: 2,
             skippedWithdrawalPairs: 1,
@@ -1041,6 +1088,8 @@ it('checks exact original bytes against history without returning private fields
   expect(html).toContain('Ledger transactions saved · 0');
   expect(html).toContain('Ledger transactions saved · Not recorded');
   expect(html).toContain('ID conflicts · 2');
+  expect(html).toContain('/import/conflicts/match-2/export');
+  expect(html.match(/\/import\/conflicts\//g)).toHaveLength(1);
   expect(html).toContain('Withdrawal and fee pairs skipped · 1');
   expect(html).toContain('ID conflicts · Not recorded');
   expect(html).toContain('/transactions?importId=match-5');
