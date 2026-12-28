@@ -266,3 +266,77 @@ it('checks the downloaded JSON from local files and never prints private values 
     await rm(root, { recursive: true, force: true });
   }
 }, 30000);
+
+it('matches the entire fix queue across pages independently of rank and preserves downloads', () => {
+  const item = {
+    id: 'one',
+    kind: 'basis',
+    asset: 'BTC',
+    eventIds: ['a', 'b'],
+    taxYear: 2025,
+    impactKnown: false,
+    message: 'private',
+  };
+  const other = { ...item, id: 'two', asset: null, eventIds: [], impactKnown: true };
+  const reused = { ...item, id: 'three' };
+  const old = report([], { issues: [item, other, reused], data: Array(60).fill(0) });
+  const current = report([], {
+    issues: [
+      { ...other, impactKnown: false },
+      { ...item, impactKnown: true },
+      { ...reused, eventIds: ['b', 'a'], impactKnown: true },
+    ],
+    data: Array(60).fill(1),
+  });
+  const expected = { before: old.provenance.reportId, after: current.provenance.reportId };
+  for (const offset of [0, 50, 100])
+    expect(
+      ReportComparison.parse(compareSavedReports(old, current, expected, offset)).issueCounts,
+    ).toEqual({
+      beforeOnly: 1,
+      both: 2,
+      afterOnly: 1,
+      unknownBefore: 2,
+      unknownAfter: 1,
+      becameKnown: 1,
+      becameUnknown: 1,
+    });
+  const file = compareSavedReports(old, current, expected, null);
+  expect(file).not.toHaveProperty('issueCounts');
+  expect(checkReportComparison(old, current, file, expected).totalChanges).toBeGreaterThan(60);
+  expect(compareReports(old, current)).not.toHaveProperty('issueCounts');
+});
+
+it('distinguishes absent, ambiguous and recorded empty queues', () => {
+  const item = {
+    id: 'x',
+    kind: 'price',
+    asset: 'JPY',
+    eventIds: [],
+    taxYear: 2025,
+    impactKnown: false,
+  };
+  const a = report([], { issues: [] });
+  function counts(b: ReturnType<typeof report>) {
+    return compareSavedReports(
+      a,
+      b,
+      { before: a.provenance.reportId, after: b.provenance.reportId },
+      0,
+    ).issueCounts;
+  }
+  expect(counts(a)).toMatchObject({ beforeOnly: 0, afterOnly: 0, both: 0 });
+  expect(counts(report([], { issues: [item] }))).toMatchObject({
+    afterOnly: 1,
+    unknownAfter: 1,
+    becameUnknown: 0,
+  });
+  expect(counts(report([]))).toBeUndefined();
+  for (const issues of [
+    [item, { ...item, kind: 'other' }],
+    [{ ...item, id: ' ' }],
+    [{ ...item, impactKnown: 'no' }],
+    null,
+  ])
+    expect(counts(report([], { issues }))).toBeUndefined();
+});

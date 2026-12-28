@@ -358,6 +358,15 @@ export interface SavedReportComparison {
   before: string;
   after: string;
   lotSelections?: { before: number; after: number; unchanged: boolean };
+  issueCounts?: {
+    beforeOnly: number;
+    both: number;
+    afterOnly: number;
+    unknownBefore: number;
+    unknownAfter: number;
+    becameKnown: number;
+    becameUnknown: number;
+  };
   correctionOutcomes?: {
     added: number;
     removed: number;
