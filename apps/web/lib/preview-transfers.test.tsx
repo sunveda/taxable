@@ -33,6 +33,7 @@ it('matches both directions at the inclusive time and fee limits without exposin
     ].join('\n'),
   );
   expect(r.groups.matched.count).toBe(2);
+  expect(r.competition).toBeNull();
   const report = await r.report!.text();
   expect(report.split('\r\n').sort()).toEqual([
     '',
@@ -63,6 +64,10 @@ it('uses the closest eligible pair once, preserving deposits with acquisition de
     { deposit: { side: 'B', line: 4 }, reason: 'paired_elsewhere' },
   ]);
   expect(await r.report!.text()).toContain('excluded,,,B,2,,');
+  expect((await r.competition!.report.text()).split('\r\n').slice(1)).toEqual([
+    'deposit,B,4,1,A,2,B,5',
+    '',
+  ]);
 });
 it.each([
   ['BTC,1', 'BTC,0.979999', 'received_less'],
@@ -98,11 +103,36 @@ it('limits examples but includes every eligible line in the download', async () 
     header + '\n' + incoming,
   );
   expect(r.groups.withdrawal.count).toBe(7);
+  expect(r.competition?.examples).toHaveLength(5);
+  expect(r.competition?.count).toBe(7);
+  const rows = (await r.competition!.report.text()).split('\r\n');
+  expect(rows).toHaveLength(9);
+  expect(rows.at(-2)).toBe('withdrawal,A,9,1,A,2,B,2');
   expect(r.groups.withdrawal.examples).toHaveLength(5);
   expect(await r.report!.text()).toContain('withdrawal,A,9,,,,,paired_elsewhere');
   expect(renderToStaticMarkup(<TransferResult lang="en" result={r} />)).toContain(
     'Showing the first five',
   );
+});
+it('traces the earliest eligible counterpart to its actual pair in a separate private report', async () => {
+  const r = await check(
+    [header, out + '2', out + '1', out + '3', out + '1'].join('\n'),
+    [header, incoming + '1', incoming.replace('00:00:00', '00:02:00') + '2'].join('\n'),
+  );
+  const report = await r.competition!.report.text();
+  expect(report).toContain('withdrawal,A,4,2,A,3,B,2');
+  expect(r.competition?.examples[0]).toEqual({
+    kind: 'withdrawal',
+    unmatched: { side: 'A', line: 4 },
+    eligible: 2,
+    withdrawal: { side: 'A', line: 3 },
+    deposit: { side: 'B', line: 2 },
+  });
+  const en = renderToStaticMarkup(<TransferResult lang="en" result={r} />);
+  const ja = renderToStaticMarkup(<TransferResult lang="ja" result={r} />);
+  expect(en).toContain('Download competing lines');
+  expect(ja).toContain('競合する行');
+  expect(ja + en + report + JSON.stringify(r)).not.toMatch(/private|BTC|2025|00:02/);
 });
 it('does not report trades or explicit transfers and flags skipped rows safely', async () => {
   const r = await check(

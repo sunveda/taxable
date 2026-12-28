@@ -26,6 +26,13 @@ type Entry = {
   gap?: boolean;
   early?: boolean;
 };
+type Competition = {
+  kind: 'withdrawal' | 'deposit';
+  unmatched: Location;
+  eligible: number;
+  withdrawal: Location;
+  deposit: Location;
+};
 type FileStats = {
   name: string;
   verified: boolean;
@@ -41,6 +48,7 @@ export type TransferPreview =
       files: Record<Side, FileStats>;
       groups: Record<'matched' | 'withdrawal' | 'deposit' | 'excluded', Group>;
       report: Blob | null;
+      competition: { examples: Competition[]; count: number; report: Blob } | null;
     };
 
 function readExport(text: string, input: TransferInput[Side]) {
@@ -82,12 +90,16 @@ function summarize(a: Parsed, b: Parsed): TransferPreview {
       locations.set(event.id, { side, line: startLine(event.sourceRef) });
     }
   }
-  const { matches, events, reasons } = explainTransferMatches([
+  const { matches, events, reasons, competition } = explainTransferMatches([
     ...a.first.values(),
     ...b.first.values(),
   ]);
   const groups = { matched: group(), withdrawal: group(), deposit: group(), excluded: group() };
-  // Only constant labels, source positions and flags may leave the worker.
+  // Only constant labels, counts, source positions and flags may leave the worker.
+  const competing: Competition[] = [];
+  const trace = [
+    'unmatched_kind,unmatched_file,unmatched_line,eligible_count,paired_withdrawal_file,paired_withdrawal_line,paired_deposit_file,paired_deposit_line',
+  ];
   const rows = [
     'status,withdrawal_file,withdrawal_line,deposit_file,deposit_line,quantity_gap,deposit_earlier,unmatched_reason',
   ];
@@ -107,6 +119,27 @@ function summarize(a: Parsed, b: Parsed): TransferPreview {
     });
   }
   for (const event of events) {
+    const alternative = competition.get(event.id);
+    if (alternative) {
+      const kind = event.kind === 'external_withdrawal' ? 'withdrawal' : 'deposit';
+      const unmatched = locations.get(event.id)!;
+      const { eligible, withdrawalId, depositId } = alternative;
+      const withdrawal = locations.get(withdrawalId)!;
+      const deposit = locations.get(depositId)!;
+      if (competing.length < 5) competing.push({ kind, unmatched, eligible, withdrawal, deposit });
+      trace.push(
+        [
+          kind,
+          unmatched.side,
+          unmatched.line,
+          eligible,
+          withdrawal.side,
+          withdrawal.line,
+          deposit.side,
+          deposit.line,
+        ].join(','),
+      );
+    }
     if (event.kind === 'external_withdrawal')
       add('withdrawal', { withdrawal: locations.get(event.id)!, reason: reasons.get(event.id)! });
     if (event.kind === 'external_deposit')
@@ -119,6 +152,13 @@ function summarize(a: Parsed, b: Parsed): TransferPreview {
     ok: true,
     files: { A: a.stats, B: b.stats },
     groups,
+    competition: competing.length
+      ? {
+          examples: competing,
+          count: trace.length - 1,
+          report: new Blob([trace.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' }),
+        }
+      : null,
     report:
       rows.length > 1
         ? new Blob([rows.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' })

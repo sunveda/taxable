@@ -180,6 +180,10 @@ For each unmatched line, the checker explains the closest stage reached across a
 | `quantity_range`   | Both quantity problems occur. Check the units and fees.                         |
 | `paired_elsewhere` | All eligible counterparts were used by other pairs. Review the possible pairs. |
 
+For `paired_elsewhere` lines, expand **Which pair used the other transaction?** to see how many eligible counterparts each unmatched line had and the pair that used the earliest one. Tied times use ascending transaction ID. This example helps locate the relevant records in both files. The original matching order and results stay unchanged.
+
+**Download competing lines (CSV)** includes every such line, with its movement type, file letter, first source line, eligible count and the two file letters and source lines for the example pair. A missing source line stays blank. The separate download omits names, account IDs, transaction IDs, timestamps, assets and amounts.
+
 ## 4. On-chain decoding
 
 - Use an indexer provider abstraction (e.g. a commercial indexer for EVM and Solana) behind an interface. This avoids lock-in and lets providers be swapped per chain.
