@@ -25,7 +25,17 @@ interface PageReview {
   unfilled: number;
   repeats: { row: number; first: Position }[];
 }
+interface OrderDifference {
+  fields: ('asset' | 'side' | 'state' | 'count')[];
+  fill?: {
+    sequence: number;
+    first: number | null;
+    other: number | null;
+    fields: ('time' | 'price' | 'quantity')[];
+  };
+}
 export interface RobinhoodError {
+  difference?: OrderDifference;
   first?: Position;
   error: Problem;
   page?: number;
@@ -205,6 +215,38 @@ function order(o: Record<string, unknown>): { current: Order; positions: number[
 // batch limit leaves fewer than 10^7 fills, even before parsing.
 const Total = Decimal.clone({ precision: 80 });
 
+// Explain an already rejected pair without copying any identifiers or raw values.
+function describeConflict(
+  first: Order,
+  other: Order,
+  trace: FillTrace[],
+  positions: number[],
+): OrderDifference {
+  const fields: OrderDifference['fields'] = (['asset', 'side', 'state'] as const).filter(
+    (key) => first[key] !== other[key],
+  );
+  if (first.fills.length !== other.fills.length) fields.push('count');
+  for (let i = 0; i < Math.max(first.fills.length, other.fills.length); i++) {
+    const left = first.fills[i],
+      right = other.fills[i];
+    const changed =
+      left && right
+        ? (['time', 'price', 'quantity'] as const).filter((key) => left[key] !== right[key])
+        : [];
+    if (!left || !right || changed.length)
+      return {
+        fields,
+        fill: {
+          sequence: i + 1,
+          first: trace[i]?.source.execution ?? null,
+          other: positions[i] ?? null,
+          fields: changed,
+        },
+      };
+  }
+  return { fields };
+}
+
 export function robinhoodHistory(pages: string[]): RobinhoodReport | RobinhoodError {
   if (
     !pages.length ||
@@ -247,7 +289,13 @@ export function robinhoodHistory(pages: string[]): RobinhoodReport | RobinhoodEr
         const prior = seen.get(current.id);
         if (prior) {
           if (JSON.stringify(prior.order) !== JSON.stringify(current))
-            return { error: 'conflict', page: review.page, row, first: prior.first };
+            return {
+              error: 'conflict',
+              page: review.page,
+              row,
+              first: prior.first,
+              difference: describeConflict(prior.order, current, prior.trace, positions),
+            };
           review.repeats.push({ row, first: prior.first });
           positions.forEach((execution, i) => prior.trace[i]!.repeats.push({ ...at, execution }));
           duplicates++;
