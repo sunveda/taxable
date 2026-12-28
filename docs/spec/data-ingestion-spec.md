@@ -48,6 +48,12 @@ The preview reports incomplete history when an earlier receipt lacks a usable ch
 
 The authenticated imports endpoint returns original byte checksums only with `includeChecksums=true`. These values stay out of the history download, ledger archive and warning files. The public demo does not request them.
 
+### Use a reviewed CSV without a download
+
+On the writable Import page, the Robinhood Crypto, Bitcoin, Ethereum and Solana previews offer **Use this CSV in the import form** beside the main CSV download. Complete the same checks as for download, including the separate partial-history confirmation where required. The 4 MiB import limit applies. Original JSON pages, wallet addresses and separate review files stay outside the form.
+
+This action replaces the selected CSV, chooses the canonical format, cancels any Gemini preparation and clears the previous check. It keeps the account label and any earlier comparison file. Confirm both before choosing **Check CSV before upload**. Closing the source panel leaves the selected CSV in place. Use **Clear selected CSV** to remove it. A page hide also clears this generated selection. Only submitting the form sends the CSV. If your browser cannot select the generated file, download it and select it manually.
+
 ### Compare overlapping CSV exports
 
 On the writable import page, choose the current file, its account and format. Expand **Compare with an earlier CSV or Gemini workbook** and choose an earlier export from the same account. Select **Check CSV before upload**. Each file has a 4 MB limit. The browser uses the same account and format setting for both files. With automatic detection, both files must resolve to the same importer. The earlier file stays on the device and is excluded from the upload form data. Remove it to return to a single-file check.

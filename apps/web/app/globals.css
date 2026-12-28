@@ -1249,6 +1249,13 @@ details.lot-balances summary {
 :is(.bitcoin-preview, .ether-preview, .solana-preview, .robinhood-preview) {
   overflow-wrap: anywhere;
 }
+.prepared-file {
+  overflow-wrap: anywhere;
+}
+.prepared-file button {
+  display: block;
+  margin-top: 0.6rem;
+}
 .robinhood-preview time {
   display: block;
   margin-block: 0.2rem 0.5rem;

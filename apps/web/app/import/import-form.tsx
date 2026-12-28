@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { ConflictDownload } from './write-details';
-import { useActionState, useMemo, useRef, useState } from 'react';
+import { useActionState, useEffect, useMemo, useRef, useState } from 'react';
 import type { ImportWarning } from '../../lib/api-types';
 import { importFile, type ImportState } from '../actions';
 import { t, type Lang } from '../../lib/i18n';
@@ -12,6 +12,7 @@ import { SubmitButton } from '../submit-button';
 import { TransferCheck } from './transfer-check';
 import { SolanaPreview } from './solana-preview';
 import { EtherPreview } from './ether-preview';
+import { ReviewedFiles } from './reviewed-csv';
 import { RobinhoodPreview } from './robinhood-preview';
 import { BitcoinPreview } from './bitcoin-preview';
 import { GeminiWorkbook } from './gemini-workbook';
@@ -50,12 +51,62 @@ export function ImportForm({
   const earlier = useRef<HTMLInputElement>(null);
   const [hasEarlier, setHasEarlier] = useState(false);
   const clearPreview = () => setRevision((n) => n + 1);
-  const [state, action] = useActionState<ImportState, FormData>(importFile, { status: 'idle' });
+  const form = useRef<HTMLFormElement>(null);
+  const [prepared, setPrepared] = useState<string>();
+  const [state, action, pending] = useActionState<ImportState, FormData>(importFile, {
+    status: 'idle',
+  });
+  useEffect(() => {
+    if (!prepared) return;
+    const input = form.current?.elements.namedItem('file');
+    const discard = () => {
+      if (input instanceof HTMLInputElement && input.files?.[0]?.name === prepared) {
+        input.value = '';
+        setPrepared(undefined);
+        setRevision((n) => n + 1);
+      }
+    };
+    window.addEventListener('pagehide', discard);
+    return () => window.removeEventListener('pagehide', discard);
+  }, [prepared]);
+  function replaceCsv(file: File) {
+    const fields = form.current?.elements;
+    const target = fields?.namedItem('file');
+    const format = fields?.namedItem('importerId');
+    const account = fields?.namedItem('account');
+    const canonical = 'svdt.canonical.v1';
+    if (
+      pending ||
+      !(target instanceof HTMLInputElement) ||
+      !(format instanceof HTMLSelectElement) ||
+      !(account instanceof HTMLInputElement) ||
+      !Array.from(format.options).some((o) => o.value === canonical)
+    )
+      throw new Error('Import form unavailable');
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    target.files = transfer.files;
+    if (target.files?.length !== 1 || target.files[0] !== file) {
+      target.value = '';
+      setPrepared(undefined);
+      clearPreview();
+      throw new Error('File selection unavailable');
+    }
+    target.setCustomValidity('');
+    format.value = canonical;
+    setWrongSlot(false);
+    setWorkbookKey((key) => key + 1);
+    clearPreview();
+    setPrepared(file.name);
+    account.focus();
+    target.scrollIntoView({ block: 'center' });
+  }
   const retry = state.status === 'error' ? state : undefined;
   const selectedFormat = formats.find((format) => format.id === retry?.importerId);
   return (
     <>
       <form
+        ref={form}
         action={action}
         className="stack"
         onChange={({ target }) => {
@@ -64,11 +115,14 @@ export function ImportForm({
             target.type === 'file' &&
             target.name === 'file'
           ) {
+            setPrepared(undefined);
             const workbook = target.files?.[0]?.name.toLowerCase().endsWith('.xlsx') ?? false;
             if (workbook) target.value = '';
             setWrongSlot(workbook);
-          } else if (target instanceof HTMLInputElement && target.accept === '.xlsx')
+          } else if (target instanceof HTMLInputElement && target.accept === '.xlsx') {
+            setPrepared(undefined);
             setWrongSlot(false);
+          }
           if (
             (target instanceof HTMLInputElement && target.name === 'file') ||
             (target instanceof HTMLSelectElement && target.name === 'importerId')
@@ -79,6 +133,7 @@ export function ImportForm({
         onSubmit={clearPreview}
         onReset={() => {
           setHasEarlier(false);
+          setPrepared(undefined);
           setWrongSlot(false);
           setWorkbookKey((key) => key + 1);
           clearPreview();
@@ -88,6 +143,34 @@ export function ImportForm({
           {tr.file}
           <UploadFileInput accept=".csv,text/csv" tooLarge={tr.errors.tooLarge} />
         </label>
+        {prepared && (
+          <div className="notice prepared-file" role="status">
+            <strong>{prepared}</strong>{' '}
+            {lang === 'ja'
+              ? hasEarlier
+                ? 'を選択しました。口座名と比較用ファイルを確認し、送信前にCSVを確認してください。'
+                : 'を選択しました。口座名を確認し、送信前にCSVを確認してください。'
+              : hasEarlier
+                ? 'selected. Check the account and comparison file, then check the CSV before upload.'
+                : 'selected. Check the account, then check the CSV before upload.'}
+            <button
+              type="button"
+              className="secondary"
+              disabled={pending}
+              onClick={() => {
+                const input = form.current?.elements.namedItem('file');
+                if (input instanceof HTMLInputElement) {
+                  input.value = '';
+                  input.focus();
+                }
+                setPrepared(undefined);
+                clearPreview();
+              }}
+            >
+              {lang === 'ja' ? 'CSVの選択を解除' : 'Clear selected CSV'}
+            </button>
+          </div>
+        )}
         <label>
           {tr.account} <span className="hint">{tr.accountHint}</span>
           <input
@@ -179,10 +262,12 @@ export function ImportForm({
 
       <TransferCheck lang={lang} formats={formats} />
       <CsvMapper lang={lang} />
-      <RobinhoodPreview lang={lang} />
-      <BitcoinPreview lang={lang} />
-      <EtherPreview lang={lang} timeZone={timeZone} />
-      <SolanaPreview lang={lang} timeZone={timeZone} />
+      <ReviewedFiles.Provider value={{ lang, pending, choose: replaceCsv }}>
+        <RobinhoodPreview lang={lang} />
+        <BitcoinPreview lang={lang} />
+        <EtherPreview lang={lang} timeZone={timeZone} />
+        <SolanaPreview lang={lang} timeZone={timeZone} />
+      </ReviewedFiles.Provider>
       <details
         ref={guide}
         className="explain import-guide"
