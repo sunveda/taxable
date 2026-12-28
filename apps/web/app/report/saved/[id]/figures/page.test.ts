@@ -726,3 +726,70 @@ it('preserves only compatible return targets when opening a CSV or a year-end ba
     }
   }
 });
+
+it.each(['before', 'after', 'preview', 'replay'])(
+  'returns to the pinned %s amount through contributor pages and original rows',
+  async (origin) => {
+    const other = 'b'.repeat(64);
+    const comparison = origin + ':' + other + ':150';
+    const path = '/disposals/105/gain';
+    const back =
+      origin === 'preview' || origin === 'replay'
+        ? '/report/saved/' +
+          id +
+          '/preview?after=' +
+          other +
+          '&amp;offset=150' +
+          (origin === 'replay' ? '&amp;lots=saved' : '')
+        : '/report/saved/compare?before=' +
+          (origin === 'before' ? id : other) +
+          '&amp;after=' +
+          (origin === 'before' ? other : id) +
+          '&amp;offset=150';
+    const href = back + '#changed-' + (origin === 'after' ? 'after' : 'before') + '-' + shortGain;
+    explainTotal.mockResolvedValueOnce(lastGain);
+    const total = await openFigure({ path: shortGain, offset: '100', comparison });
+    expect(total).toContain('href="' + href + '"');
+    const token = '&amp;comparison=' + encodeURIComponent(comparison);
+    expect(total).toContain('offset=50&amp;listOffset=0' + token);
+    expect(total).toContain('offset=100&amp;listOffset=0' + token);
+    explainFigure.mockResolvedValueOnce({
+      reportId: id,
+      path,
+      row: {},
+      value: '1',
+      unit: 'USD',
+      rules: [],
+      lotHistory: { status: 'not_applicable', lots: [] },
+      sourceTransactions: [{ eventId: event, archivedSourceHref: '/csv' }],
+    });
+    const detail = await openFigure({ path, offset: '100', fromTotal: shortGain, comparison });
+    expect(detail).toContain('href="' + href + '"');
+    expect(detail).toContain(token + '#original-rows');
+    expect(detail).toContain(token + '#contributor-' + path);
+  },
+);
+
+it('ignores ambiguous or invalid return targets without changing the verified total', async () => {
+  const valid = 'before:' + 'b'.repeat(64) + ':50';
+  for (const comparison of [
+    [valid, valid],
+    'https://example.org',
+    valid + ':rounded',
+    valid + ':',
+    valid.replace('50', '05'),
+    valid + '123456789',
+    'before:no:0',
+  ]) {
+    explainTotal.mockResolvedValueOnce(lastGain);
+    const html = renderToStaticMarkup(
+      await SavedFigures({
+        params: Promise.resolve({ id }),
+        searchParams: Promise.resolve({ path: shortGain, offset: '100', comparison }),
+      }),
+    );
+    expect(html).toContain('Contributing lines');
+    expect(html).not.toContain('comparison=');
+    expect(html).not.toContain('Back to compared amount');
+  }
+});

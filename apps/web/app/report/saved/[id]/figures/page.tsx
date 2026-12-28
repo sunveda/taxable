@@ -1,6 +1,7 @@
 import { saleCopy } from '../../../../preview-sale/copy';
 import { SavedScope, TotalDetail, isContributor, completeContributorPage } from './total-detail';
 import Link from 'next/link';
+import { comparisonReturn } from '../../comparison-return';
 import { selectFigure, selectFormTotal, selectRecordTotal } from '@svdt/tax-engine/figure-path';
 import { OriginalRows } from '../../../../original-rows';
 import { getBackend } from '../../../../../lib/backend';
@@ -36,6 +37,7 @@ export default async function SavedFigures({
     section?: string;
     offset?: string;
     event?: string;
+    comparison?: string | string[];
     fromTotal?: string;
     listOffset?: string;
     correction?: string | string[];
@@ -50,6 +52,7 @@ export default async function SavedFigures({
     section,
     offset = '0',
     event,
+    comparison,
     fromTotal,
     listOffset = '0',
     correction,
@@ -365,10 +368,17 @@ export default async function SavedFigures({
       !completeContributorPage(result, Number(offset))
     )
       return invalid;
+    const back = comparisonReturn(comparison, id, path);
     return (
       <>
         {header}
+        {back && (
+          <p>
+            <a href={back.href}>{tr.backToChange}</a>
+          </p>
+        )}
         <TotalDetail
+          comparison={back?.query}
           result={result}
           listOffset={originOffset}
           field={total?.field ?? (record?.collection === 'disposals' ? record.field : 'value')}
@@ -391,6 +401,10 @@ export default async function SavedFigures({
     /^(0|[1-9]\d{0,9})$/.test(offset)
       ? { fromTotal, offset, listOffset: originOffset }
       : null;
+  const back =
+    fromTotal !== undefined && !returnContext
+      ? undefined
+      : comparisonReturn(comparison, id, returnContext?.fromTotal ?? path);
   const sourceRef = figure.sourceTransactions.find((s) => s.eventId === event);
   const selectedSource = event && sourceRef?.archivedSourceHref ? await archivedRows(event) : null;
   // A native fragment navigation restores keyboard focus to the amount as well as scrolling to it.
@@ -418,6 +432,12 @@ export default async function SavedFigures({
     <>
       {header}
       <p>
+        {back && (
+          <>
+            <a href={back.href}>{tr.backToChange}</a>
+            {' · '}
+          </>
+        )}
         {returnContext && (
           <>
             <a
@@ -426,6 +446,7 @@ export default async function SavedFigures({
                   path: returnContext.fromTotal,
                   offset: returnContext.offset,
                   listOffset: returnContext.listOffset,
+                  ...back?.query,
                 },
                 'contributor-' + path,
               )}
@@ -533,7 +554,11 @@ export default async function SavedFigures({
                     {sourceById.get(id)?.archivedSourceHref ? (
                       <Link
                         prefetch={false}
-                        href={{ pathname, query: { path, event: id }, hash: 'original-rows' }}
+                        href={{
+                          pathname,
+                          query: { path, event: id, ...back?.query },
+                          hash: 'original-rows',
+                        }}
                       >
                         {tr.savedSource} · {id}
                       </Link>
@@ -565,7 +590,7 @@ export default async function SavedFigures({
                       prefetch={false}
                       href={{
                         pathname,
-                        query: { path, event: row.eventId, ...returnContext },
+                        query: { path, event: row.eventId, ...returnContext, ...back?.query },
                         hash: 'original-rows',
                       }}
                     >
