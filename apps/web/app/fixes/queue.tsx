@@ -20,7 +20,9 @@ export function FixQueue({
   eventId: string | undefined;
 }) {
   const { fixes: copy, tx } = t(props.lang);
-  const impact = ['top', 'amount', 'unknown', 'review'].find((value) => value === params.impact);
+  const impact = ['top', 'target', 'amount', 'unknown', 'review'].find(
+    (value) => value === params.impact,
+  );
   const suggestion = ['yes', 'no'].find((value) => value === params.suggestion);
   const kind = isCategory(params.kind) ? params.kind : undefined;
   const asset = typeof params.asset === 'string' ? params.asset : undefined;
@@ -32,11 +34,12 @@ export function FixQueue({
     if (wallet && groupKey(issue, 'wallet') !== wallet) return false;
     if (kind && categoryOf(issue) !== kind) return false;
     if (suggestion && Boolean(issue.suggestedResolution) !== (suggestion === 'yes')) return false;
-    if (!impact || impact === 'top') return true;
+    if (!impact || impact === 'top' || impact === 'target') return true;
     if (!issue.impactKnown) return impact === 'unknown';
     return impact === (swing(issue.impact) === '0' ? 'review' : 'amount');
   });
-  const priority = impact === 'top' ? prioritySummary(candidates) : undefined;
+  const priority =
+    impact === 'top' || impact === 'target' ? prioritySummary(candidates, impact) : undefined;
   const matches = priority?.top ?? candidates;
   const requested =
     typeof params.page === 'string' && /^[1-9]\d*$/.test(params.page) ? Number(params.page) : 1;
@@ -109,6 +112,7 @@ export function FixQueue({
           <select name="impact" defaultValue={impact ?? ''}>
             <option value="">{copy.allImpacts}</option>
             <option value="top">{copy.topImpact}</option>
+            <option value="target">{copy.targetImpact}</option>
             <option value="amount">{copy.amountImpact}</option>
             <option value="unknown">{copy.unknown}</option>
             <option value="review">{copy.reviewOnly}</option>
@@ -145,6 +149,13 @@ export function FixQueue({
             lang={props.lang}
             unknownHref={href(1, 'unknown')}
           />
+          {impact === 'top' && priority.estimated > 1 && (
+            <p>
+              <Link prefetch={false} href={href(1, 'target')}>
+                {copy.reviewTarget} →
+              </Link>
+            </p>
+          )}
           {priority.estimated > priority.top.length && (
             <Link prefetch={false} href={href(1, 'amount')}>
               {copy.allEstimates(priority.estimated)} →

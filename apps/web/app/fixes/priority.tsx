@@ -1,16 +1,15 @@
 import Link from 'next/link';
-import { dec, ZERO } from '@svdt/domain';
+import { dec, Decimal } from '@svdt/domain';
 import type { Issue } from '../../lib/api-types';
 import { impactMoney, swing } from '../../lib/format';
 import { t, type Lang } from '../../lib/i18n';
 
 // Filtering preserves the engine's ranking and tie breaks. Never re-sort rounded display amounts.
-export function prioritySummary(issues: readonly Issue[]) {
-  const top: Issue[] = [];
-  let estimated = 0,
-    unknown = 0;
-  let leading = ZERO,
-    remaining = ZERO;
+export function prioritySummary(issues: readonly Issue[], mode: 'top' | 'target' = 'top') {
+  const ranked: { issue: Issue; amount: Decimal }[] = [];
+  let unknown = 0,
+    whole = 0,
+    fraction = 0;
   for (const issue of issues) {
     if (!issue.impactKnown) {
       unknown++;
@@ -18,26 +17,29 @@ export function prioritySummary(issues: readonly Issue[]) {
     }
     const amount = dec(swing(issue.impact));
     if (amount.isZero()) continue;
-    estimated++;
-    if (top.length < 10) {
-      top.push(issue);
-      leading = leading.plus(amount);
-    } else remaining = remaining.plus(amount);
+    ranked.push({ issue, amount });
+    whole = Math.max(whole, amount.e + 1);
+    fraction = Math.max(fraction, amount.decimalPlaces());
   }
-  const total = leading.plus(remaining);
-  // Round down so a near miss never claims the 90% target or full coverage.
+
+  // Retain the smallest fraction alongside the largest estimate, plus space
+  // for carry from the sum and the three digits used to compute tenths of a percent.
+  const estimated = ranked.length;
+  const Exact = Decimal.clone({ precision: whole + fraction + String(estimated).length + 3 });
+  const total = ranked.reduce((sum, row) => sum.plus(row.amount), new Exact('0'));
+  const threshold = total.times('9');
+  const top: Issue[] = [];
+  let leading = new Exact('0');
+  for (const { issue, amount } of ranked) {
+    top.push(issue);
+    leading = leading.plus(amount);
+    if (mode === 'target' ? leading.times('10').gte(threshold) : top.length === 10) break;
+  }
+  // Truncate only for display. Compare full values above, including sub-cent amounts.
   const share =
     estimated === 0
       ? null
-      : remaining.isZero()
-        ? '100'
-        : leading
-            .times('1000')
-            .dividedBy(total)
-            .floor()
-            .dividedBy('10')
-            .clamp('0', '99.9')
-            .toFixed();
+      : leading.times('1000').dividedToIntegerBy(total).dividedBy('10').toFixed();
   return { top, estimated, unknown, leading: leading.toFixed(), total: total.toFixed(), share };
 }
 
