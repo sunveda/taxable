@@ -8,4 +8,10 @@ export interface BitcoinInput {
 export type BitcoinResult =
   | BitcoinHistory
   | BitcoinError
+  | {
+      error: 'walletEntry' | 'walletLimit' | 'walletUnavailable';
+      entry: number;
+      page?: never;
+      row?: never;
+    }
   | { error: LookupFailure | 'files' | 'failed' | 'download'; page?: number; row?: number };

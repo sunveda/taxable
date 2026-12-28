@@ -1,6 +1,5 @@
 import { zipSync } from 'fflate';
-import { base58, bech32, bech32m } from '@scure/base';
-import { bitcoinAddress } from '@svdt/importers/bitcoin';
+import { checkBitcoinWallet } from './bitcoin-wallet';
 import { maxImportBytes } from './upload-limits';
 
 export type LookupFailure =
@@ -37,39 +36,6 @@ export interface BitcoinSource {
   raw: Uint8Array[];
 }
 
-// Validate the whole list before any network access. No key derivation or ownership checks.
-async function valid(owner: string) {
-  try {
-    if (owner.startsWith('bc1')) {
-      const taproot = owner.startsWith('bc1p');
-      const codec = taproot ? bech32m : bech32;
-      const { prefix, words } = codec.decode(owner);
-      const size = codec.fromWords(words.slice(1)).length;
-      return (
-        prefix === 'bc' &&
-        (taproot ? words[0] === 1 && size === 32 : words[0] === 0 && (size === 20 || size === 32))
-      );
-    }
-    const bytes = base58.decode(owner);
-    if (bytes.length !== 25 || (bytes[0] !== 0 && bytes[0] !== 5)) return false;
-    const first = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes.subarray(0, 21)));
-    const check = new Uint8Array(await crypto.subtle.digest('SHA-256', first));
-    return bytes.slice(21).every((b, i) => b === check[i]);
-  } catch {
-    return false;
-  }
-}
-async function wallet(text: string) {
-  const owners = new Set<string>();
-  for (const token of text.trim().split(/\s+/)) {
-    const owner = bitcoinAddress(token);
-    if (!owner) fail('invalidWallet');
-    owners.add(owner);
-    if (owners.size > 20) fail('invalidWallet');
-  }
-  for (const owner of owners) if (!(await valid(owner))) fail('invalidWallet');
-  return [...owners];
-}
 function parse(bytes: Uint8Array) {
   try {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
@@ -111,7 +77,9 @@ export async function lookupBitcoin(
   source: BitcoinIndexer = blockstream(),
 ): Promise<BitcoinSource | { error: LookupFailure }> {
   try {
-    const owners = await wallet(text);
+    const checked = await checkBitcoinWallet(text, 20, signal);
+    if ('error' in checked) fail('invalidWallet');
+    const { owners } = checked;
     const pages: string[] = [],
       raw: Uint8Array[] = [];
     let remaining = maxImportBytes;

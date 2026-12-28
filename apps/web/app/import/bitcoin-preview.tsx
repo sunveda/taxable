@@ -26,7 +26,7 @@ const copy = {
     archive: 'Save original pages (.zip)',
     sensitive:
       'The original pages contain addresses and financial history. Keep them private. Clear this panel to discard the browser copy.',
-    help: 'Use saved Esplora /address/…/txs/chain pages for one mainnet wallet. Include every page for each address. This tool cannot detect missing history or verify address checksums. Tested with synthetic data only.',
+    help: 'Use saved Esplora /address/…/txs/chain pages for one mainnet wallet. Include every page for each address. The browser checks the addresses you enter, including checksums. It cannot detect missing history. Tested with synthetic data only.',
     privacy:
       'Files and addresses stay in this browser. Never enter a seed phrase, private key or extended key.',
     addresses: 'Public receive and change addresses (one per line, up to 256)',
@@ -71,7 +71,11 @@ const copy = {
       'The CSV includes public transaction IDs and omits addresses. Review it, then upload it above using the same wallet account each time. Check transfers and missing cost basis after import.',
     download: 'Download Bitcoin CSV',
     at: (p: number, r?: number) => 'File ' + p + (r ? ' · transaction ' + r : '') + ' — ',
+    entry: (n: number) => 'Address ' + n + ' — ',
     errors: {
+      walletEntry: 'Check the mainnet address and checksum against the original wallet.',
+      walletLimit: 'Use up to 256 distinct addresses from one wallet.',
+      walletUnavailable: 'Use a secure browser context to check legacy address checksums.',
       invalidWallet:
         'Check the spelling and checksum of up to 20 Bitcoin mainnet addresses. No lookup was sent.',
       network: 'Could not reach Blockstream. Retry later or use saved JSON files.',
@@ -117,7 +121,7 @@ const copy = {
     archive: '元のページを保存（.zip）',
     sensitive:
       '元のページにはアドレスと取引履歴が含まれます。安全に保管してください。この画面を消去するとブラウザ内のコピーは破棄されます。',
-    help: 'メインネットのウォレット1つ分を対象に、各アドレスの Esplora /address/…/txs/chain の全ページを保存して選択します。履歴の欠落やアドレスのチェックサムは確認できません。テスト用データのみで検証しています。',
+    help: 'メインネットのウォレット1つ分を対象に、各アドレスの Esplora /address/…/txs/chain の全ページを保存して選択します。入力したアドレスのチェックサムをブラウザ内で確認します。履歴の欠落は検出できません。テスト用データのみで検証しています。',
     privacy:
       'ファイルとアドレスはブラウザ内で処理します。シードフレーズ、秘密鍵、拡張鍵は入力しないでください。',
     addresses: '受取・お釣り用の公開アドレス（1行に1件、最大256件）',
@@ -165,7 +169,12 @@ const copy = {
       'CSVには公開取引IDが含まれます。アドレスは含まれません。内容を確認し、毎回同じウォレットの口座名で上のフォームから取り込んでください。取込後に振替や取得価額の不足を確認してください。',
     download: 'ビットコインCSVをダウンロード',
     at: (p: number, r?: number) => 'ファイル' + p + (r ? '・取引' + r : '') + ' — ',
+    entry: (n: number) => 'アドレス' + n + '件目 — ',
     errors: {
+      walletEntry: 'メインネットのアドレスとチェックサムを元のウォレットで確認してください。',
+      walletLimit: '1つのウォレットにつき、重複を除いて256件まで入力できます。',
+      walletUnavailable:
+        '従来形式のアドレスのチェックサムを確認するには、安全なブラウザ環境を使用してください。',
       invalidWallet:
         '正しいメインネットのアドレスを1～20件入力してください。表記とチェックサムを確認してください。検索は実行していません。',
       network:
@@ -384,6 +393,11 @@ function Panel({ lang, close }: { lang: Lang; close: () => void }) {
         if (source.raw.length) original = archivePages(source.raw);
         pages = source.pages;
       } else {
+        const { checkBitcoinWallet } = await import('../../lib/bitcoin-wallet');
+        if (controller.signal.aborted) return;
+        const checked = await checkBitcoinWallet(wallet, 256, controller.signal);
+        if (controller.signal.aborted) return;
+        if ('error' in checked) return finish(checked);
         const source = await readWalletPages(Array.from(files.current?.files ?? []));
         if (worker.current !== task) return;
         if ('error' in source) return finish(source);
@@ -491,6 +505,7 @@ function Panel({ lang, close }: { lang: Lang; close: () => void }) {
       {result &&
         ('error' in result ? (
           <p role="alert" className="notice error">
+            {'entry' in result && tr.entry(result.entry)}
             {result.page && tr.at(result.page, result.row)}
             {tr.errors[result.error]}
           </p>

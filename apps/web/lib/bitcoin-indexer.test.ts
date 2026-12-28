@@ -3,6 +3,7 @@ import { unzipSync } from 'fflate';
 import { describe, it, expect, vi } from 'vitest';
 import { bitcoinHistory } from '@svdt/importers/bitcoin';
 import { archivePages, blockstream, lookupBitcoin, type BitcoinIndexer } from './bitcoin-indexer';
+import { checkBitcoinWallet } from './bitcoin-wallet';
 import { maxImportBytes } from './upload-limits';
 
 const seg = (n: number) => bech32.encode('bc', [0, ...bech32.toWords(new Uint8Array(20).fill(n))]);
@@ -170,5 +171,52 @@ describe('opt-in Bitcoin history lookup with synthetic responses', () => {
   it('rejects oversized streams even without content length', async () => {
     const provider = blockstream(async () => new Response(new Uint8Array(16385)));
     expect(await run(provider)).toEqual({ error: 'oversize' });
+  });
+});
+
+describe('local wallet verification before reading saved files', () => {
+  function check(text: string, signal = new AbortController().signal) {
+    return checkBitcoinWallet(text, 256, signal);
+  }
+  it('retains entry order and counts each distinct address once even at the limit', async () => {
+    const owners = Array.from({ length: 256 }, (_, i) => seg(i));
+    const text = owners.join('\n') + ' ' + wallet.toUpperCase();
+    expect(await check(text)).toEqual({ owners });
+    expect(await check(text + ' ' + tap)).toEqual({ error: 'walletLimit', entry: 258 });
+    expect(bitcoinHistory(text, [])).toEqual({ error: 'empty' });
+    expect(bitcoinHistory(text + ' ' + tap, [])).toEqual({ error: 'addresses' });
+  });
+  it('identifies the first invalid entry without returning any address', async () => {
+    const legacy = '1111111111111111111114oLvT2';
+    expect(await check([tap, wallet, legacy].join(' '))).toEqual({ owners: [tap, wallet, legacy] });
+    for (const invalid of [
+      legacy.slice(0, -1) + '3',
+      wallet.slice(0, -1) + (wallet.endsWith('x') ? 'q' : 'x'),
+      'private-entry',
+      bech32.encode('bc', [1, ...bech32.toWords(new Uint8Array(32))]),
+    ]) {
+      expect(await check([wallet, '', wallet.toUpperCase(), invalid, tap].join('\n'))).toEqual({
+        error: 'walletEntry',
+        entry: 3,
+      });
+    }
+  });
+  it('keeps legacy addresses out of a preview when browser checks are unavailable', async () => {
+    vi.stubGlobal('crypto', {});
+    try {
+      expect(await check(wallet + ' 1111111111111111111114oLvT2')).toEqual({
+        error: 'walletUnavailable',
+        entry: 2,
+      });
+      expect(await check(wallet)).toEqual({ owners: [wallet] });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it('stops on invalidation during asynchronous address checks', async () => {
+    const controller = new AbortController();
+    const checked = check(wallet + ' ' + tap, controller.signal);
+    controller.abort();
+    await expect(checked).rejects.toMatchObject({ name: 'AbortError' });
   });
 });
