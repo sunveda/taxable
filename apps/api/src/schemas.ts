@@ -886,6 +886,20 @@ export const ReportComparison = z
       .describe(
         'Reporting settings from the two verified calculations, independent of pagination. An unavailable jurisdiction or year gives a null period.',
       ),
+    issueCounts: z
+      .strictObject({
+        beforeOnly: z.number().int().nonnegative(),
+        both: z.number().int().nonnegative(),
+        afterOnly: z.number().int().nonnegative(),
+        unknownBefore: z.number().int().nonnegative(),
+        unknownAfter: z.number().int().nonnegative(),
+        becameKnown: z.number().int().nonnegative(),
+        becameUnknown: z.number().int().nonnegative(),
+      })
+      .optional()
+      .describe(
+        'Paged comparisons only. Full queue counts by issue identity and impact availability. Omitted for missing or ambiguous queues.',
+      ),
     correctionOutcomes: outcomeChanges
       .optional()
       .describe(

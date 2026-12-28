@@ -911,6 +911,14 @@ const ja = {
     preview: '現在の計算と比較',
     previewTitle: '保存前に再計算の差分を確認',
     previewAfter: '現在の計算',
+    issueComparison: '要確認項目の比較',
+    issuePresence: (left: number, both: number, right: number) =>
+      `比較元のみ ${left} 件 · 両方 ${both} 件 · 比較先のみ ${right} 件`,
+    issueUnknown: (left: number, right: number) =>
+      `影響額が不明な項目（比較元 → 比較先） ${left} 件 → ${right} 件`,
+    issueTransitions: (known: number, unknown: number) =>
+      `両方にある項目のうち、影響額が判明したもの ${known} 件、不明になったもの ${unknown} 件。`,
+    issueCaution: '比較先にない項目が解決済みとは限りません。計算範囲や入力内容をご確認ください。',
     periodChanged: '対象国または対象年が異なります。金額を比較する前に対象範囲をご確認ください。',
     zoneChanged:
       '計算のタイムゾーンが異なります。日付の変わり目に行った取引は、計上日や対象年が変わることがあります。',
@@ -1997,6 +2005,15 @@ const en: Dict = {
     preview: 'Compare with current calculation',
     previewTitle: 'Review a recalculation before saving',
     previewAfter: 'Current calculation',
+    issueComparison: 'Fix queue comparison',
+    issuePresence: (left: number, both: number, right: number) =>
+      `Before only ${left} · Both ${both} · After only ${right}`,
+    issueUnknown: (left: number, right: number) =>
+      `Unknown impact (before → after) ${left} → ${right}`,
+    issueTransitions: (known: number, unknown: number) =>
+      `Among issues in both reports, impact became known for ${known} and unknown for ${unknown}.`,
+    issueCaution:
+      'An issue missing from the second report may still need attention. Check the calculation scope and inputs.',
     periodChanged:
       'These reports cover different jurisdictions or tax years. Check the scope before comparing amounts.',
     zoneChanged:

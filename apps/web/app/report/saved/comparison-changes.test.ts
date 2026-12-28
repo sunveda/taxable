@@ -212,3 +212,31 @@ it.each(['en', 'ja'] as const)(
     expect(html).toContain('<code>false</code>');
   },
 );
+
+it('labels unknown impact separately from matches and cautions against assuming a fix', () => {
+  const issueCounts = {
+    beforeOnly: 3,
+    both: 2,
+    afterOnly: 1,
+    unknownBefore: 4,
+    unknownAfter: 1,
+    becameKnown: 2,
+    becameUnknown: 0,
+  };
+  const render = (lang: 'en' | 'ja', counts?: typeof issueCounts) =>
+    renderToStaticMarkup(
+      createElement(ComparisonReports, {
+        result: { ...result, ...(counts && { issueCounts: counts }) },
+        savedAfter: lang === 'ja',
+        lang,
+      }),
+    );
+  expect(render('en')).not.toContain('Fix queue comparison');
+  const preview = render('en', issueCounts);
+  expect(preview).toContain('Before only 3 · Both 2 · After only 1');
+  expect(preview).toContain('4 → 1');
+  expect(preview).toContain('impact became known for 2 and unknown for 0');
+  expect(preview).toContain('may still need attention');
+  expect(render('ja', issueCounts)).toContain('解決済みとは限りません');
+  expect(render('ja', { ...issueCounts, beforeOnly: 0 })).not.toContain('解決済みとは限りません');
+});

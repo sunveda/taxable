@@ -3428,6 +3428,18 @@ describe('saved calculation history', () => {
     });
   });
 
+  function fromEmptyQueue(afterOnly: number) {
+    return {
+      beforeOnly: 0,
+      both: 0,
+      afterOnly,
+      unknownBefore: 0,
+      unknownAfter: 0,
+      becameKnown: 0,
+      becameUnknown: 0,
+    };
+  }
+
   it('previews the current calculation without archiving, pins later pages and only saves the reviewed result', async () => {
     const user = await newUser();
     const path = '/v1/users/' + user + '/calculations';
@@ -3467,6 +3479,7 @@ describe('saved calculation history', () => {
     const expected = compareReports(original, candidate);
     expect(page).toEqual({
       ...expected,
+      issueCounts: fromEmptyQueue(sales.length),
       changes: expected.changes.slice(0, 50),
       totalChanges: expected.changes.length,
       nextOffset: 50,
@@ -3497,6 +3510,7 @@ describe('saved calculation history', () => {
     expect(await (await call('POST', nextPage, { json: settings })).json()).toMatchObject({
       before,
       after: page.after,
+      issueCounts: page.issueCounts,
       changes: expected.changes.slice(50, 100),
     });
     expect((await call('POST', preview + '?offset=50', { json: settings })).status).toBe(400);
@@ -3562,6 +3576,7 @@ describe('saved calculation history', () => {
     const page = await result.json();
     expect(page).toEqual({
       ...expected,
+      issueCounts: fromEmptyQueue(0),
       changes: expected.changes.slice(0, 50),
       totalChanges: expected.changes.length,
       nextOffset: 50,
@@ -3582,7 +3597,10 @@ describe('saved calculation history', () => {
     expect((await call('GET', downloadPath, { key: null })).status).toBe(401);
     expect((await call('GET', downloadPath, { key: keyB })).status).toBe(404);
     const next = await (await call('GET', compare + '&offset=50')).json();
-    expect(next).toMatchObject({ changes: expected.changes.slice(50, 100) });
+    expect(next).toMatchObject({
+      issueCounts: fromEmptyQueue(0),
+      changes: expected.changes.slice(50, 100),
+    });
     const last = await (
       await call('GET', compare + '&offset=' + (expected.changes.length - 1))
     ).json();

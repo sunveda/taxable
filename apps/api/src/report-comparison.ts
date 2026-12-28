@@ -90,6 +90,60 @@ function compareOutcomes(
   return summary;
 }
 
+const identifier = z.string().refine((s) => s.trim().length > 0);
+const queue = z.array(
+  z.object({
+    id: identifier,
+    kind: identifier,
+    eventIds: z.array(identifier),
+    asset: identifier.nullable(),
+    taxYear: z.number().int(),
+    impactKnown: z.boolean(),
+  }),
+);
+
+function issueIndex(payload: Record<string, unknown>) {
+  const issues = queue.safeParse(payload['issues']);
+  if (!issues.success) return;
+  const seen = new Set<string>();
+  const index = new Map<string, boolean>();
+  for (const { id, kind, eventIds, asset, taxYear, impactKnown } of issues.data) {
+    if (seen.has(id)) return;
+    seen.add(id);
+    index.set(JSON.stringify([id, kind, eventIds, asset, taxYear]), impactKnown);
+  }
+  return index;
+}
+
+function compareQueues(before: Record<string, unknown>, after: Record<string, unknown>) {
+  const left = issueIndex(before);
+  const right = issueIndex(after);
+  if (!left || !right) return;
+  let both = 0,
+    unknownBefore = 0,
+    unknownAfter = 0,
+    becameKnown = 0,
+    becameUnknown = 0;
+  for (const known of left.values()) if (!known) unknownBefore++;
+  for (const [key, known] of right) {
+    if (!known) unknownAfter++;
+    const previous = left.get(key);
+    if (previous === undefined) continue;
+    both++;
+    if (known && !previous) becameKnown++;
+    if (!known && previous) becameUnknown++;
+  }
+  return {
+    beforeOnly: left.size - both,
+    both,
+    afterOnly: right.size - both,
+    unknownBefore,
+    unknownAfter,
+    becameKnown,
+    becameUnknown,
+  };
+}
+
 type Change =
   | { path: string; change: 'added'; after: unknown }
   | { path: string; change: 'removed'; before: unknown }
@@ -133,11 +187,17 @@ function compare(
   after: unknown,
   emit: (change: Change) => void,
   expected?: { before: string; after: string },
-  outcomeLimit = Infinity,
+  paged = false,
 ) {
   const previous = verifyReport(before, expected?.before);
   const current = verifyReport(after, expected?.after);
-  const correctionOutcomes = compareOutcomes(previous.payload, current.payload, outcomeLimit);
+  const correctionOutcomes = compareOutcomes(
+    previous.payload,
+    current.payload,
+    paged ? 10 : Infinity,
+  );
+  // Keep the exact, offline-verifiable attachment format stable.
+  const issueCounts = paged ? compareQueues(previous.payload, current.payload) : undefined;
   const keys = Object.keys(
     previous.provenance.inputs,
   ) as (keyof typeof previous.provenance.inputs)[];
@@ -160,6 +220,7 @@ function compare(
     before: previous.provenance.reportId,
     after: current.provenance.reportId,
     periods: { before: period(previous.payload), after: period(current.payload) },
+    ...(issueCounts && { issueCounts }),
     ...(correctionOutcomes && { correctionOutcomes }),
     ...(oldCount || newCount
       ? { lotSelections: { before: oldCount, after: newCount, unchanged } }
@@ -193,7 +254,7 @@ export function compareSavedReports(
       totalChanges++;
     },
     expected,
-    pageOffset === null ? Infinity : 10,
+    pageOffset !== null,
   );
   const end = (pageOffset ?? 0) + changes.length;
   return { ...result, changes, totalChanges, nextOffset: end < totalChanges ? end : null };

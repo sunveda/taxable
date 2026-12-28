@@ -31,6 +31,7 @@ export function ComparisonReports({
   lang: Lang;
 }) {
   const tr = t(lang).report;
+  const q = result.issueCounts;
   const { before, after } = result.periods ?? {};
   return (
     <>
@@ -72,6 +73,15 @@ export function ComparisonReports({
               <p className="notice warn">{tr.currencyChanged}</p>
             )}
         </>
+      )}
+      {q && (
+        <section aria-label={tr.issueComparison}>
+          <h3>{tr.issueComparison}</h3>
+          <p>{tr.issuePresence(q.beforeOnly, q.both, q.afterOnly)}</p>
+          <p>{tr.issueUnknown(q.unknownBefore, q.unknownAfter)}</p>
+          {q.both > 0 && <p>{tr.issueTransitions(q.becameKnown, q.becameUnknown)}</p>}
+          {q.beforeOnly > 0 && <p className="notice warn">{tr.issueCaution}</p>}
+        </section>
       )}
     </>
   );
