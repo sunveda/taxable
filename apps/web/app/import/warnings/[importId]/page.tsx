@@ -193,6 +193,7 @@ export default async function SavedWarnings({
               </Form>
             )}
             <WarningRows
+              importId={line && !code ? undefined : importId}
               offset={offset}
               warnings={result.data}
               account={result.accountName}

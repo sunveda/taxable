@@ -199,3 +199,14 @@ it.each(['en', 'ja'] as const)('distinguishes parsed rows from ledger writes in 
     lang === 'en' ? '2 ledger transactions saved' : '台帳に保存した取引 2件',
   );
 });
+
+it('opens the whole line from an upload without forwarding other filters or file warnings', () => {
+  const html = renderReceipt([linked, unlinked, { ...unlinked, line: null }]);
+  expect(html).toContain(
+    'href="/import/warnings/receipt?line=2" target="_blank" rel="noopener noreferrer"',
+  );
+  expect(html).toContain('href="/import/warnings/receipt?line=3"');
+  expect(html.match(/receipt\?line=/g)).toHaveLength(2);
+  expect(html).toContain('href="/import/warnings/receipt?page=1#warning-1"');
+  expect(html).toContain('Check all saved warnings for line 3 (new tab)');
+});

@@ -479,6 +479,7 @@ const ja = {
     conflicts: (n: number) => `ファイル内または別の口座とのID重複 ${n}件`,
     warnings: '注意が必要な行',
     accountTransactions: (account: string) => `「${account}」の取引を見る`,
+    allAtLine: (n: number) => `${n}行目の保存済みの注意事項をすべて確認（新しいタブ）`,
     previousEntry: (id: string) => `過去の台帳記録を確認（${id}）`,
     onlyEarlierEntryWarnings: (n: number) => `過去の台帳記録にリンクする注意事項のみ表示（${n}件）`,
     openSavedWarning: (line: number | null) =>
@@ -1512,6 +1513,7 @@ const en: Dict = {
       `${n} ID ${n === 1 ? 'conflict' : 'conflicts'} within this file or with another account`,
     warnings: 'Rows that need attention',
     accountTransactions: (account: string) => `View transactions for ${account}`,
+    allAtLine: (n: number) => `Check all saved warnings for line ${n} (new tab)`,
     previousEntry: (id: string) => `Review earlier ledger entry (${id})`,
     onlyEarlierEntryWarnings: (n: number) =>
       `Only show warnings with earlier ledger entries (${n})`,
