@@ -295,7 +295,13 @@ export default async function Transactions({
         )}
       </section>
       {canFilterFixes(eventId) && page?.data.length === 1 && page.data[0]?.id === eventId && (
-        <p>
+        <p className="row">
+          <Link
+            href={{ pathname: '/report', query: { eventId }, hash: 'transaction-lines' }}
+            prefetch={false}
+          >
+            {tr.relatedLines(session.taxYear)}
+          </Link>
           <Link href={{ pathname: '/fixes', query: { eventId } }} prefetch={false}>
             {tr.relatedFixes(session.taxYear)}
           </Link>

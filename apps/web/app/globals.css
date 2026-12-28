@@ -887,6 +887,16 @@ a[id^='contributor-/'],
   }
 }
 
+.transaction-lines {
+  overflow-wrap: anywhere;
+}
+.transaction-lines li {
+  margin-block: 0.6rem;
+}
+#transaction-lines,
+#expense-entries,
+tr[id^='income-'],
+tr[id^='expense-'],
 li[id^='warning-'],
 tr[id^='disposal-'],
 .correction-history > li {
@@ -898,6 +908,8 @@ tr[id^='worksheet-line-']:target,
 a[id^='figure-/']:target,
 a[id^='contributor-/']:target,
 li[id^='warning-']:target,
+tr[id^='income-']:target,
+tr[id^='expense-']:target,
 tr[id^='disposal-']:target,
 .correction-history > li:target {
   background: var(--accent-soft);

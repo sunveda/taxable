@@ -1,3 +1,5 @@
+import { notFound } from 'next/navigation';
+import { lineAnchor, lineCopy, Expenses, TransactionLines } from './transaction-lines';
 import { TransferLeg, TransferFee } from '../transfer-evidence';
 import { copy as identificationCopy } from './identify/copy';
 import { IssueAssetLinks, BalanceWalletLinks } from '../fixes/issue-groups';
@@ -28,9 +30,10 @@ export const metadata: Metadata = { title: 'Report' };
 export default async function Report({
   searchParams,
 }: {
-  searchParams: Promise<{ transferPage?: string | string[] }>;
+  searchParams: Promise<{ transferPage?: string | string[]; eventId?: string | string[] }>;
 }) {
-  const { transferPage } = await searchParams;
+  const { transferPage, eventId } = await searchParams;
+  if (eventId !== undefined && !canFilterFixes(eventId)) notFound();
   const { session, calc, error } = await getCalculation();
   const tr = t(session.lang);
   const demo = calc !== null && getBackend().mode === 'demo';
@@ -72,6 +75,7 @@ export default async function Report({
         <div className="notice error">{error}</div>
       ) : (
         <>
+          {eventId && <TransactionLines calc={calc} lang={session.lang} eventId={eventId} />}
           <section className="card report-download">
             <DownloadReport
               json={JSON.stringify(calc)}
@@ -100,6 +104,7 @@ export default async function Report({
           <ReturnFigures calc={calc} lang={session.lang} />
           <Disposals calc={calc} lang={session.lang} />
           <Income calc={calc} lang={session.lang} />
+          <Expenses calc={calc} lang={session.lang} />
           <Holdings calc={calc} lang={session.lang} />
           {calc.transferMatches.length > 0 && (
             <MatchedTransfers
@@ -196,10 +201,6 @@ function MatchedTransfers({
   );
 }
 
-function disposalAnchor(id: string) {
-  return 'disposal-' + Buffer.from(id).toString('base64url');
-}
-
 function ReturnFigures({ calc, lang }: { calc: Calculation; lang: Lang }) {
   const tr = t(lang);
   const cur = calc.reportingCurrency;
@@ -211,7 +212,16 @@ function ReturnFigures({ calc, lang }: { calc: Calculation; lang: Lang }) {
         <dl className="breakdown" style={{ maxWidth: 480 }}>
           <dt>{tr.overview.revenue}</dt>
           <dd>{money(s.reported.revenue, cur)}</dd>
-          <dt>{tr.overview.expenses}</dt>
+          <dt>
+            {tr.overview.expenses}
+            {calc.expenses.length > 0 && (
+              <div className="small">
+                <a href="#expense-entries">
+                  {lineCopy[lang].expenses} ({calc.expenses.length})
+                </a>
+              </div>
+            )}
+          </dt>
           <dd>{money(s.reported.necessaryExpenses, cur)}</dd>
           <dt className="total">{tr.overview.jpHeadline}</dt>
           <dd className="total">{money(s.reported.taxableMiscellaneousIncome, cur)}</dd>
@@ -268,7 +278,7 @@ function ReturnFigures({ calc, lang }: { calc: Calculation; lang: Lang }) {
                   <tr key={line.disposalId}>
                     <td>{line.part}</td>
                     <td>
-                      <a href={'#' + disposalAnchor(line.disposalId)}>{line.description}</a>
+                      <a href={'#' + lineAnchor('disposal', line.disposalId)}>{line.description}</a>
                     </td>
                     <td>{line.dateAcquired}</td>
                     <td>{line.dateSold}</td>
@@ -319,7 +329,7 @@ function Disposals({ calc, lang }: { calc: Calculation; lang: Lang }) {
             </thead>
             <tbody>
               {calc.disposals.map((d) => (
-                <tr key={d.id} id={disposalAnchor(d.id)} tabIndex={-1}>
+                <tr key={d.id} id={lineAnchor('disposal', d.id)} tabIndex={-1}>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     {qty(d.quantity)} {asset(d.asset)}
                   </td>
@@ -447,7 +457,7 @@ function Income({ calc, lang }: { calc: Calculation; lang: Lang }) {
             </thead>
             <tbody>
               {calc.income.map((i) => (
-                <tr key={i.id}>
+                <tr key={i.id} id={lineAnchor('income', i.id)} tabIndex={-1}>
                   <td>
                     {qty(i.quantity)} {asset(i.asset)} <span className="badge">{i.incomeType}</span>
                   </td>
