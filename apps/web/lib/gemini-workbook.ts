@@ -1,13 +1,21 @@
 import { unzipSync } from 'fflate';
 import { SaxesParser, type SaxesTagNS } from 'saxes';
 import { dec } from '@svdt/domain';
-import { csvImporters } from '@svdt/importers';
+import { csvImporters, geminiWorkbookFields } from '@svdt/importers';
 import { maxImportBytes } from './upload-limits';
 
 export const geminiFormat = 'gemini.exchange.csv.v1';
 export type WorkbookResult =
   | { ok: true; csv: string; rows: number }
-  | { ok: false; error: 'workbookInvalid' | 'workbookLayout' | 'workbookSize' | 'workbookFormula' };
+  | {
+      ok: false;
+      error:
+        | 'workbookInvalid'
+        | 'workbookLayout'
+        | 'workbookSize'
+        | 'workbookFormula'
+        | 'workbookColumns';
+    };
 const xmlLimit = 24 * 1024 * 1024;
 const sheetNS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const relNS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -18,6 +26,7 @@ function invalid(): never {
 class LayoutError extends Error {}
 class SizeError extends Error {}
 class FormulaError extends Error {}
+class ColumnError extends Error {}
 
 function archive(data: Uint8Array) {
   if (data.length > maxImportBytes) throw new SizeError();
@@ -212,6 +221,7 @@ function convert(data: Uint8Array) {
   const required = csvImporters.find((x) => x.id === geminiFormat)!.requiredColumns;
   let headings: string[] | undefined;
   let keep: number[] = [];
+  let review: number[] = [];
   let row: string[] | undefined;
   let index = 0,
     position = -1,
@@ -241,23 +251,19 @@ function convert(data: Uint8Array) {
       if (
         !required.every((name) => names.includes(name)) ||
         names.includes('') ||
-        new Set(names).size !== names.length ||
-        !names.some((x) => / Amount /.test(x))
+        new Set(names).size !== names.length
       )
         throw new LayoutError();
       headings = names;
-      // Only take columns needed for exchange import. Exclude addresses, sessions and balances.
-      keep = names.flatMap((name, i) =>
-        required.includes(name) ||
-        /amount|fee|commission/i.test(name) ||
-        ['Deposit Tx Output', 'Withdrawal Tx Output'].includes(name)
-          ? [i]
-          : [],
-      );
+      const layout = geminiWorkbookFields(names);
+      if (!layout.hasAmount) throw new LayoutError();
+      keep = layout.keep;
+      review = layout.review;
       append(names);
     } else {
       if (values.length > headings.length && values.slice(headings.length).some(Boolean))
         throw new LayoutError();
+      if (review.some((i) => values[i]?.trim())) throw new ColumnError();
       if (!keep.some((i) => values[i]?.trim())) throw new LayoutError();
       append(values);
     }
@@ -323,6 +329,7 @@ export function prepareGeminiWorkbook(data: Uint8Array): WorkbookResult {
   try {
     return { ok: true, ...convert(data) };
   } catch (error) {
+    if (error instanceof ColumnError) return { ok: false, error: 'workbookColumns' };
     return {
       ok: false,
       error:
