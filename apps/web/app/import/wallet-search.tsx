@@ -1,3 +1,5 @@
+import { useId } from 'react';
+import { reviewCounts } from '../../lib/wallet-search';
 import type { Lang } from '../../lib/i18n';
 
 const copy = {
@@ -55,5 +57,63 @@ export function WalletSearch({
       {value.trim() && <p className="small">{tr.hint}</p>}
       <p role="status">{count ? tr.range(offset + 1, end, count) : tr.empty}</p>
     </>
+  );
+}
+
+export function ReviewReasons<R extends string>({
+  lang,
+  entries,
+  labels,
+  reason,
+  onChange,
+}: {
+  lang: Lang;
+  entries: readonly { reason?: R }[];
+  labels: Record<R, string>;
+  reason: string;
+  onChange: (reason: string) => void;
+}) {
+  const group = useId();
+  const counts = reviewCounts(entries);
+  if (!counts.size) return null;
+  const options: { key: string; count: number; label: string }[] = [...counts].map(
+    ([key, count]) => ({ key, count, label: labels[key] }),
+  );
+  const total = options.reduce((sum, item) => sum + item.count, 0);
+  if (options.length > 1)
+    options.unshift({
+      key: '',
+      label: lang === 'ja' ? 'すべての理由' : 'All reasons',
+      count: total,
+    });
+  return (
+    <fieldset className="wallet-reasons">
+      <legend>{lang === 'ja' ? '確認が必要な理由' : 'Reason for review'}</legend>
+      {options.map(({ key, label, count }) =>
+        options.length === 1 ? (
+          <div key={key}>
+            {label} ({count})
+          </div>
+        ) : (
+          <label key={key}>
+            <input
+              type="radio"
+              name={group}
+              value={key}
+              checked={reason === key}
+              onChange={() => onChange(key)}
+            />
+            <span>
+              {label} ({count})
+            </span>
+          </label>
+        ),
+      )}
+      <p className="small">
+        {lang === 'ja'
+          ? '件数は検索前の合計です。確認用CSVにはすべての要確認取引が含まれます。'
+          : 'Counts are before search. The review CSV includes all flagged entries.'}
+      </p>
+    </fieldset>
   );
 }

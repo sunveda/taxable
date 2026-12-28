@@ -39,3 +39,16 @@ export function solanaMatches(entry: SolanaReference, term: string) {
     !!entry.tokenBalances?.accounts.some((a) => a.account.includes(text) || a.mint.includes(text))
   );
 }
+
+// Count the full preview, even when a text search hides a reason.
+export function reviewCounts<R extends string>(entries: readonly { reason?: R }[]) {
+  const counts = new Map<R, number>();
+  for (const { reason } of entries) {
+    if (reason) counts.set(reason, (counts.get(reason) ?? 0) + 1);
+  }
+  return counts;
+}
+
+export function matchesReview(entry: { reason?: string }, only: boolean, reason: string) {
+  return !only || (!!entry.reason && (!reason || reason === entry.reason));
+}

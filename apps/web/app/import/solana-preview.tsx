@@ -1,6 +1,6 @@
 'use client';
-import { WalletSearch } from './wallet-search';
-import { solanaMatches } from '../../lib/wallet-search';
+import { ReviewReasons, WalletSearch } from './wallet-search';
+import { matchesReview, solanaMatches } from '../../lib/wallet-search';
 import { ReviewedCsv } from './reviewed-csv';
 import { useRef, useState } from 'react';
 import type { LookupHistory, LookupError } from '../../lib/solana-indexer';
@@ -267,7 +267,7 @@ function Results({
   const tr = copy[lang];
   const [checked, setChecked] = useState(false),
     [partial, setPartial] = useState(false),
-    [only, setOnly] = useState(false),
+    [only, setOnly] = useState(!history.csv),
     [failed, setFailed] = useState(false);
   const [start, setStart] = useState(0);
   const list = useRef<HTMLOListElement>(null);
@@ -276,8 +276,9 @@ function Results({
     if (list.current) list.current.scrollTop = 0;
   }
   const [query, setQuery] = useState('');
+  const [reason, setReason] = useState('');
   const rows = history.entries.filter(
-    (entry) => (!only || entry.reason) && solanaMatches(entry, query),
+    (entry) => matchesReview(entry, only, reason) && solanaMatches(entry, query),
   );
   const end = Math.min(start + 10, rows.length);
   const coverage = history.coverage;
@@ -456,10 +457,23 @@ function Results({
                 onChange={(e) => {
                   move(0);
                   setOnly(e.target.checked);
+                  setReason('');
                 }}
               />{' '}
               {tr.reviewOnly}
             </label>
+          )}
+          {only && (
+            <ReviewReasons
+              lang={lang}
+              entries={history.entries}
+              labels={tr}
+              reason={reason}
+              onChange={(value) => {
+                setReason(value);
+                move(0);
+              }}
+            />
           )}
           <button
             type="button"
