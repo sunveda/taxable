@@ -70,6 +70,10 @@ export function compareReceipt(
   check(Array.isArray(logs) && (!tx.failed || !logs.length));
   const totals = new Map<string, { received: bigint; sent: bigint; logIndices: string[] }>();
   const ownerTopic = '0x' + '0'.repeat(24) + wallet.slice(2);
+  // Keep only counts in the preview, never the other recipients' addresses.
+  const recipients = new Map<string, Set<string>>();
+  const credits = new Map<string, Set<string>>();
+  const zeroTopic = '0x' + '0'.repeat(64);
   let last = -1n;
   for (const raw of logs) {
     const log = raw as Record<string, unknown>;
@@ -99,6 +103,20 @@ export function compareReceipt(
       continue;
     const debit = topics[1] === ownerTopic,
       credit = topics[2] === ownerTopic;
+    const sender = topics[1]!,
+      recipient = topics[2]!;
+    if (data !== zeroTopic && recipient !== zeroTopic && sender !== recipient) {
+      const group = contract + sender;
+      if (credit) {
+        const sources = credits.get(contract) ?? new Set<string>();
+        sources.add(group);
+        credits.set(contract, sources);
+      } else {
+        const others = recipients.get(group) ?? new Set<string>();
+        others.add(recipient);
+        recipients.set(group, others);
+      }
+    }
     if (!debit && !credit) continue;
     const total = totals.get(contract) ?? { received: 0n, sent: 0n, logIndices: [] };
     if (credit) total.received += BigInt(data);
@@ -122,7 +140,15 @@ export function compareReceipt(
       logIndices: t.logIndices,
     })),
   };
+  const otherRecipients: Record<string, number> = {};
+  for (const [contract, groups] of credits) {
+    // Each sender crediting this wallet must independently meet the threshold.
+    let minimum = Infinity;
+    for (const group of groups) minimum = Math.min(minimum, recipients.get(group)?.size ?? 0);
+    otherRecipients['1:' + contract] = minimum;
+  }
   return {
+    otherRecipients,
     evidence,
     needsReview:
       logs.length > 0 ||

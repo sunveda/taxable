@@ -329,3 +329,26 @@ it('holds new transaction types and blob charges out of the simple ETH CSV', () 
   for (const extra of [{ type: '0x4' }, { blobGasUsed: '0x1' }])
     expect(read(page(tx), receipt(extra)).csv).toBe('');
 });
+
+it('counts only distinct positive recipients of the same contract and sender, regardless of log order', () => {
+  const logs = [
+    log('0x1', other, contract, 1n),
+    log('0x2', other, owner, 1n),
+    log('0x3', other, contract, 20n),
+    log('0x4', other, other, 2n),
+    log('0x5', other, word(0n), 2n),
+    log('0x6', other, word(1n), 0n),
+    log('0x7', contract, word(2n), 3n),
+    { ...log('0x8', other, word(3n), 3n), address: other },
+    log('0x9', other, word(4n), 3n),
+  ];
+  const get = (items: typeof logs) => read(page(tx), receipt({ logs: items })).entries[0];
+  expect(get(logs)?.otherRecipients).toEqual({ ['1:' + contract]: 2 });
+  expect(get(logs)?.receipt?.movements.map((m) => m.logIndices)).toEqual([['2']]);
+  expect(get([...logs, log('0xa', owner, owner, 2n)])?.otherRecipients).toEqual({
+    ['1:' + contract]: 2,
+  });
+  expect(get([...logs, log('0xa', contract, owner, 2n)])?.otherRecipients).toEqual({
+    ['1:' + contract]: 1,
+  });
+});

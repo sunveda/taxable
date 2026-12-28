@@ -3,6 +3,7 @@ import { ReviewReasons, WalletSearch } from './wallet-search';
 import { matchesReview, etherMatches, receiptPreview } from '../../lib/wallet-search';
 import { ReviewedCsv } from './reviewed-csv';
 import { useMemo, useRef, useState } from 'react';
+import { EtherSpam } from './ether-spam';
 import { FailedFees } from './failed-fees';
 import type { EtherError, EtherHistory } from '@svdt/importers/ether';
 import type { Lang } from '../../lib/i18n';
@@ -319,6 +320,17 @@ function Results({
           >
             {tr.receiptDownload}
           </button>
+          <EtherSpam
+            entries={history.entries}
+            lang={lang}
+            inspect={(asset) => {
+              setQuery(asset);
+              setReviewOnly(false);
+              setReason('');
+              move(0);
+              requestAnimationFrame(() => list.current?.focus());
+            }}
+          />
         </>
       )}
       <FailedFees

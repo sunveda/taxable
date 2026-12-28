@@ -38,6 +38,8 @@ export interface EtherEntry {
   counterparty: string;
   reason?: Reason;
   receipt?: ReceiptEvidence;
+  /** Fewest distinct other recipients per sender for each token credited in this receipt. */
+  otherRecipients?: Record<string, number>;
   /** Separate opt-in export only. A failed transaction remains a review entry. */
   failedFeeEth?: string;
 }
@@ -328,8 +330,16 @@ export function etherHistory(owner: string, pages: readonly string[]): EtherHist
       network(receipt);
       const tx = seen.get(hash(receipt.transactionHash));
       if (!tx || tx.entry.receipt) reject('receipt');
-      const { evidence, needsReview } = compareReceipt(receipt, tx, wallet, page, row, occupied);
+      const { evidence, needsReview, otherRecipients } = compareReceipt(
+        receipt,
+        tx,
+        wallet,
+        page,
+        row,
+        occupied,
+      );
       tx.entry.receipt = evidence;
+      if (Object.keys(otherRecipients).length) tx.entry.otherRecipients = otherRecipients;
       if (
         tx.feeCandidate &&
         !needsReview &&
