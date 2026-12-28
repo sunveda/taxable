@@ -1,6 +1,7 @@
 'use client';
 import { ReviewedCsv } from './reviewed-csv';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { BitcoinHistory } from '@svdt/importers/bitcoin';
 import type { BitcoinResult } from '../../lib/bitcoin-files';
 import { readWalletPages } from '../../lib/wallet-pages';
 import type { LookupProgress } from '../../lib/bitcoin-indexer';
@@ -35,6 +36,18 @@ const copy = {
     clear: 'Clear and close',
     summary: (n: number, d: number) =>
       n + ' unique transactions · ' + d + ' repeated entries removed',
+    matchedInputs: (matched: number, total: number) =>
+      matched + ' of ' + total + ' wallet inputs matched to earlier outputs in these pages.',
+    gaps: 'Review unmatched inputs',
+    gapHelp:
+      'Look for the earlier transaction ID in your records. Add any missing pages and preview again. Each amount is the value of one output before spending, including any portion returned as change.',
+    parent: 'Earlier transaction ID',
+    output: 'Output index',
+    spend: 'Spending transaction ID',
+    range: (first: number, last: number, total: number) =>
+      (first === last ? 'Input ' + first : 'Inputs ' + first + '–' + last) + ' of ' + total,
+    previous: 'Previous',
+    next: 'Next',
     deposit: 'Received',
     withdrawal: 'Sent',
     fee: 'Network fee',
@@ -103,6 +116,22 @@ const copy = {
     busy: '読み込み中…',
     clear: '消去して閉じる',
     summary: (n: number, d: number) => '取引 ' + n + '件・重複 ' + d + '件を除外',
+    matchedInputs: (matched: number, total: number) =>
+      'ウォレットの入力' +
+      total +
+      '件のうち、' +
+      matched +
+      '件を読み込んだページ内の過去の出力と照合できました。',
+    gaps: '未照合の入力を確認',
+    gapHelp:
+      '過去の取引IDを手元の記録で探し、不足しているページを追加して再確認してください。金額は使用前の出力額で、お釣りとして戻る分も含みます。',
+    parent: '過去の取引ID',
+    output: '出力番号',
+    spend: 'この出力を使用した取引ID',
+    range: (first: number, last: number, total: number) =>
+      '全' + total + '件中 ' + (first === last ? first + '件目' : first + '〜' + last + '件目'),
+    previous: '前へ',
+    next: '次へ',
     deposit: '入金',
     withdrawal: '出金',
     fee: 'ネットワーク手数料',
@@ -158,6 +187,64 @@ export function BitcoinPreview({ lang }: { lang: Lang }) {
         </button>
       )}
     </div>
+  );
+}
+
+function InputCoverage({ lang, history }: { lang: Lang; history: BitcoinHistory }) {
+  const [start, setStart] = useState(0);
+  const tr = copy[lang];
+  const { walletInputs, missingInputs } = history;
+  if (!walletInputs) return null;
+  const count = missingInputs.length;
+  const size = 5;
+  const end = Math.min(start + size, count);
+  return (
+    <>
+      <p>{tr.matchedInputs(walletInputs - count, walletInputs)}</p>
+      {count > 0 && (
+        <details>
+          <summary>
+            {tr.gaps} ({count})
+          </summary>
+          <p>{tr.gapHelp}</p>
+          {count > size && (
+            <>
+              <p role="status">{tr.range(start + 1, end, count)}</p>
+              <button
+                className="secondary"
+                type="button"
+                disabled={start === 0}
+                onClick={() => setStart(start - size)}
+              >
+                {tr.previous}
+              </button>{' '}
+              <button
+                className="secondary"
+                type="button"
+                disabled={end === count}
+                onClick={() => setStart(end)}
+              >
+                {tr.next}
+              </button>
+            </>
+          )}
+          {missingInputs.slice(start, end).map((input) => (
+            <div className="movement" key={input.parentId + ':' + input.outputIndex}>
+              <strong>{input.amount} BTC</strong>
+              <div>
+                {tr.parent} <code>{input.parentId}</code>
+              </div>
+              <div>
+                {tr.output} {input.outputIndex}
+              </div>
+              <div>
+                {tr.spend} <code>{input.spendingId}</code>
+              </div>
+            </div>
+          ))}
+        </details>
+      )}
+    </>
   );
 }
 
@@ -350,6 +437,7 @@ function Panel({ lang, close }: { lang: Lang; close: () => void }) {
         ) : (
           <>
             <p role="status">{tr.summary(result.rows.length, result.duplicates)}</p>
+            <InputCoverage lang={lang} history={result} />
             <p>{tr.warning}</p>
             <ol tabIndex={0} aria-label={tr.title}>
               {result.rows.map((row) => (

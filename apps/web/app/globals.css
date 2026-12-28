@@ -1269,6 +1269,9 @@ details.lot-balances summary {
   display: block;
   margin-top: 0.6rem;
 }
+.bitcoin-preview details button {
+  margin-bottom: 0.75rem;
+}
 .robinhood-preview time {
   display: block;
   margin-block: 0.2rem 0.5rem;
@@ -1302,21 +1305,21 @@ details.lot-balances summary {
 :is(.ether-preview, .solana-preview) ol:has(details[open]) {
   max-height: none;
 }
-:is(.ether-preview, .solana-preview) details {
+:is(.bitcoin-preview, .ether-preview, .solana-preview) details {
   margin-block: 0.75rem;
   padding: 0.6rem;
   background: var(--surface-2);
   border-radius: 0.5rem;
 }
-:is(.ether-preview, .solana-preview) summary {
+:is(.bitcoin-preview, .ether-preview, .solana-preview) summary {
   cursor: pointer;
   font-weight: 600;
   color: var(--accent);
 }
-:is(.ether-preview, .solana-preview) details[open] summary {
+:is(.bitcoin-preview, .ether-preview, .solana-preview) details[open] summary {
   margin-bottom: 0.5rem;
 }
-:is(.ether-preview, .solana-preview) .movement {
+:is(.bitcoin-preview, .ether-preview, .solana-preview) .movement {
   padding-block: 0.5rem;
   border-top: 1px solid var(--border);
   font-variant-numeric: tabular-nums;

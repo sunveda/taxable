@@ -394,6 +394,8 @@ Save the ZIP of original transaction pages privately before leaving. It contains
 
 The preview counts overlapping transactions once. It adds incoming outputs to the wallet, excludes owned change from payments and assigns network fees only to wallet-funded transfers. A transfer between owned addresses exports just the fee, or no row when free. Mixed funding, multiple external payments, conflicting records, unsupported transactions or invalid amounts block the entire download. Review every recipient before confirming. An omitted change address can turn an internal transfer into a withdrawal, and an omitted sending address can make it look like a deposit. Block timestamps may coincide and do not provide within-block ordering.
 
+For each wallet input, the preview checks the earlier transaction ID and output index against the supplied pages. Expand **Review unmatched inputs** to find the earlier ID, output number, amount and spending transaction for each unmatched input. These amounts include any change and can differ from the amount paid. Add earlier pages and preview again. The check includes internal transfers, excludes other people's inputs on deposits and counts overlapping records once. A missing earlier transaction leaves the CSV available. A conflicting output blocks it. Even a complete match cannot establish that you supplied every address or transaction.
+
 Keep the original pages. The downloaded CSV contains public transaction IDs and omits addresses. Uploading the CSV separately preserves it as the import source. Reuse the same account ID so the transaction IDs stay stable. Check transfer matches, acquisition costs and same-time entries before using the ledger.
 
 ### Crypto.com App Token Wallet CSV

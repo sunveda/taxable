@@ -73,6 +73,39 @@ describe('saved Esplora pages (synthetic mainnet shapes)', () => {
       { kind: 'fee', id: prefix + id(3), fee: { asset: 'BTC', quantity: '0.0000025' } },
     ]);
   });
+  it('matches wallet spends to earlier outputs regardless of page order or duplicates', () => {
+    const partial = read([self, send], [send]);
+    expect(partial.walletInputs).toBe(2);
+    expect(partial.missingInputs).toEqual([
+      { spendingId: id(2), parentId: id(1), outputIndex: 0, amount: '1.00000000' },
+    ]);
+    expect(read([self, send], [deposit])).toMatchObject({ walletInputs: 2, missingInputs: [] });
+    expect(read([deposit])).toMatchObject({ walletInputs: 0, missingInputs: [] });
+    expect(partial.csv).not.toContain('btc-' + id(1));
+  });
+  it('distinguishes outputs from the same missing transaction and includes free internal moves', () => {
+    const internal = {
+      ...self,
+      fee: 0,
+      vin: [input(b, 1, 2, 4), input(a, 2, 2, 0)],
+      vout: [out(a, 3)],
+    };
+    const history = read([internal, internal]);
+    expect(history.walletInputs).toBe(2);
+    expect(history.missingInputs).toEqual([
+      { spendingId: id(3), parentId: id(2), outputIndex: 4, amount: '0.00000001' },
+      { spendingId: id(3), parentId: id(2), outputIndex: 0, amount: '0.00000002' },
+    ]);
+    expect(history.csv).toBe('');
+  });
+  it('orders input gaps by spend and withholds them when a supplied output conflicts', () => {
+    const other = { ...send, txid: id(8), vin: [input(a, 100000000, 7)] };
+    expect(read([other, send]).missingInputs.map((i) => i.spendingId)).toEqual([id(2), id(8)]);
+    const mismatch = { ...send, vin: [input(a, 100000000, 1, 1)] };
+    expect(bitcoinHistory(wallet, [JSON.stringify([other, mismatch, deposit])])).toEqual({
+      error: 'conflict',
+    });
+  });
   it('shows zero-cost internal movement without creating an import row', () => {
     const history = read([{ ...self, fee: 0, vout: [out(a, 49999749)] }]);
     expect(history.rows[0]?.type).toBe('internal');
