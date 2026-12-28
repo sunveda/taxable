@@ -79,7 +79,7 @@ export const LedgerExport = z
     ),
     imports: z.array(
       ImportListSchema.shape.data.element
-        .omit({ upserted: true, sha256: true })
+        .omit({ upserted: true, writeDetails: true, sha256: true })
         .extend({ id: z.string() }),
     ),
     overrides: z.array(
@@ -170,7 +170,12 @@ export async function exportLedger(
       if (format === 'csv') return writeLedgerCsv(events);
       if (filters) return writeLedgerSelection(events, filters);
       const imports = (await listImports(tx, tenantId, userId)).map(
-        ({ upserted: _upserted, sha256: _sha256, ...archiveReceipt }) => archiveReceipt,
+        ({
+          upserted: _upserted,
+          writeDetails: _writeDetails,
+          sha256: _sha256,
+          ...archiveReceipt
+        }) => archiveReceipt,
       );
       const overrides = await listOverrides(tx, tenantId, userId);
       return JSON.stringify({

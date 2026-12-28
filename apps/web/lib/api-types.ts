@@ -79,6 +79,11 @@ export interface ImportSummary {
   importerId: string;
   stats: { rows: number; imported: number; skipped: number };
   upserted?: number;
+  writeDetails?: {
+    conflictCount: number;
+    skippedWithdrawalPairs: number;
+    supersededWithdrawalFees: number;
+  };
   warningCount: number;
   createdAt: string;
 }

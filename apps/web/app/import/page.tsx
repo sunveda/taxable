@@ -53,13 +53,23 @@ export default async function ImportPage() {
               imports
                 ?.filter(({ id }) => backend.mode !== 'demo' || id !== 'demo-import')
                 .map(
-                  ({ id, accountName, importerId, sha256, createdAt, warningCount, upserted }) => ({
+                  ({
+                    id,
+                    accountName,
+                    importerId,
+                    sha256,
+                    createdAt,
+                    warningCount,
+                    upserted,
+                    writeDetails,
+                  }) => ({
                     id,
                     accountName,
                     importerId,
                     displayDate: dateTime(createdAt, session.lang, tz),
                     warningCount,
                     ...(upserted !== undefined && { upserted }),
+                    ...(writeDetails && { writeDetails }),
                     ...(sha256 && { sha256 }),
                   }),
                 ) ?? null
@@ -91,6 +101,7 @@ export default async function ImportPage() {
                   skipped: entry.stats.skipped,
                 },
                 ...(entry.upserted !== undefined && { upserted: entry.upserted }),
+                ...(entry.writeDetails && { writeDetails: entry.writeDetails }),
                 warningCount: entry.warningCount,
               },
               displayDate: dateTime(entry.createdAt, session.lang, tz),

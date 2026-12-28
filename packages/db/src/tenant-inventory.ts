@@ -168,7 +168,7 @@ async function checkInventoryLayout(tx: Tx) {
   if (expected.size) throw new Error();
 }
 
-// Match the deparsed expressions from migrations 0003–0006 and 0010. Unlike
+// Match the deparsed expressions from migrations 0003–0006 and 0010–0011. Unlike
 // names, both the relation and the bounds matter for the next write.
 async function checkInventoryValueChecks(tx: Tx) {
   const digest = "(id ~ '^[0-9a-f]{64}$'::text)";
@@ -184,7 +184,12 @@ async function checkInventoryValueChecks(tx: Tx) {
       '((jsonb_array_length(positions) >= 1) AND (jsonb_array_length(positions) <= 1000))',
     ],
     savedCalculations: [digest, "(jurisdiction = ANY (ARRAY['us'::text, 'jp'::text]))"],
-    importWriteCounts: ['(upserted >= 0)'],
+    importWriteCounts: [
+      '(upserted >= 0)',
+      '(conflict_count >= 0)',
+      '(skipped_withdrawal_pairs >= 0)',
+      '(superseded_withdrawal_fees >= 0)',
+    ],
   };
   const expected = new Set<string>();
   for (const table of inventoryTables)

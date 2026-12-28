@@ -90,6 +90,9 @@ export const importWriteCounts = svdt.table(
     tenantId: uuid('tenant_id').notNull(),
     importId: uuid('import_id').notNull(),
     upserted: integer('upserted').notNull(),
+    conflictCount: integer('conflict_count'),
+    skippedWithdrawalPairs: integer('skipped_withdrawal_pairs'),
+    supersededWithdrawalFees: integer('superseded_withdrawal_fees'),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.importId] })],
 );

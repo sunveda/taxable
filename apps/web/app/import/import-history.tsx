@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { WriteDetails } from './write-details';
 import { useRef, useState } from 'react';
 import { matchImportHistory } from '../../lib/import-history';
 import { downloadJson } from '../../lib/download-json';
@@ -23,12 +24,14 @@ export function ImportHistory({
   const [account, setAccount] = useState('');
   const [search, setSearch] = useState('');
   const [warningsOnly, setWarningsOnly] = useState(false);
+  const [conflictsOnly, setConflictsOnly] = useState(false);
   const [noWritesOnly, setNoWritesOnly] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
   const { filtered, filters } = matchImportHistory(imports, {
     account,
     search,
     warningsOnly,
+    conflictsOnly,
     noWritesOnly,
   });
 
@@ -102,7 +105,18 @@ export function ImportHistory({
             />
             {tr.noWritesFilter}
           </label>
-          {(account || search || warningsOnly || noWritesOnly) && (
+          <label className="history-checkbox">
+            <input
+              type="checkbox"
+              checked={conflictsOnly}
+              onChange={(event) => {
+                setConflictsOnly(event.target.checked);
+                setPageIndex(0);
+              }}
+            />
+            {tr.conflictFilter}
+          </label>
+          {(account || search || warningsOnly || noWritesOnly || conflictsOnly) && (
             <button
               type="button"
               onClick={() => {
@@ -111,6 +125,7 @@ export function ImportHistory({
                 setSearch('');
                 setWarningsOnly(false);
                 setNoWritesOnly(false);
+                setConflictsOnly(false);
                 accountSelect.current?.focus();
               }}
             >
@@ -151,9 +166,9 @@ export function ImportHistory({
       </div>
       {filtered.length > 0 && (
         <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
+          <table className="import-receipts" role="table" aria-labelledby="history">
+            <thead role="rowgroup">
+              <tr role="row">
                 {[
                   tr.historyDate,
                   tr.account,
@@ -162,17 +177,25 @@ export function ImportHistory({
                   tr.historySaved,
                   tr.historyWarnings,
                 ].map((label) => (
-                  <th key={label} scope="col">
+                  <th role="columnheader" key={label} scope="col">
                     {label}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {visible.map(({ receipt, displayDate }) => (
-                <tr key={receipt.id}>
-                  <td>{displayDate}</td>
-                  <td>
+                <tr key={receipt.id} role="row">
+                  <td role="cell">
+                    <span className="receipt-label" aria-hidden="true">
+                      {tr.historyDate}
+                    </span>
+                    {displayDate}
+                  </td>
+                  <td role="cell">
+                    <span className="receipt-label" aria-hidden="true">
+                      {tr.account}
+                    </span>
                     <Link
                       href={{ pathname: '/transactions', query: { account: receipt.accountName } }}
                       prefetch={false}
@@ -181,6 +204,7 @@ export function ImportHistory({
                       {receipt.accountName}
                     </Link>
                     <div className="small muted">{receipt.filename ?? '—'}</div>
+                    <WriteDetails details={receipt.writeDetails} lang={lang} />
                     <Link
                       className="small"
                       href={{ pathname: '/transactions', query: { importId: receipt.id } }}
@@ -194,12 +218,28 @@ export function ImportHistory({
                       <code>{receipt.id}</code>
                     </details>
                   </td>
-                  <td>
+                  <td role="cell">
+                    <span className="receipt-label" aria-hidden="true">
+                      {tr.format}
+                    </span>
                     <code>{receipt.importerId}</code>
                   </td>
-                  <td className="num">{receipt.stats.imported}</td>
-                  <td className="num">{receipt.upserted ?? tr.writeCountUnknown}</td>
-                  <td className="num">
+                  <td role="cell" className="num">
+                    <span className="receipt-label" aria-hidden="true">
+                      {tr.historyRows}
+                    </span>
+                    {receipt.stats.imported}
+                  </td>
+                  <td role="cell" className="num">
+                    <span className="receipt-label" aria-hidden="true">
+                      {tr.historySaved}
+                    </span>
+                    {receipt.upserted ?? tr.writeCountUnknown}
+                  </td>
+                  <td role="cell" className="num">
+                    <span className="receipt-label" aria-hidden="true">
+                      {tr.historyWarnings}
+                    </span>
                     {receipt.warningCount ? (
                       <a
                         className="badge warn"

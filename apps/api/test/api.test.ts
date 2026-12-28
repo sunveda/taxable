@@ -12,6 +12,7 @@ import {
   EventPageSchema,
   OverrideSchema,
   OverrideListSchema,
+  ImportListSchema,
   ImportSchema,
   WarningPageSchema,
   OpeningBalanceMeta,
@@ -2986,6 +2987,7 @@ describe('open ledger export', () => {
     expect(response.headers.get('content-disposition')).toContain('svdt-ledger.json');
     const raw = await response.json();
     expect(raw).not.toHaveProperty('imports.0.upserted');
+    expect(raw).not.toHaveProperty('imports.0.writeDetails');
     const archive = LedgerExport.parse(raw);
     expect(raw).toEqual(archive);
     expect(archive.events).toHaveLength(1004);
@@ -4204,11 +4206,30 @@ describe('saved calculation history', () => {
       skippedWithdrawalPairs: 1,
       conflicts: ['canonical:wallet:same', 'canonical:wallet:same:fee'],
     });
-    expect(await upload([item('same') + 'BTC,0.2'])).toMatchObject({
-      upserted: 2,
-      skippedWithdrawalPairs: 0,
-      conflicts: [],
-    });
+    const retry = await upload([item('same') + 'BTC,0.2']);
+    expect(retry).toMatchObject({ upserted: 2, skippedWithdrawalPairs: 0, conflicts: [] });
+    const removed = await upload([item('same') + ',']);
+    for (const query of ['', '?includeChecksums=true']) {
+      const response = await call('GET', '/v1/users/' + owner + '/imports' + query);
+      const history = ImportListSchema.parse(await response.json()).data;
+      const details = (id: string) => history.find((row) => row.id === id)?.writeDetails;
+      expect(details(repeated.importId)).toEqual({
+        conflictCount: 2,
+        skippedWithdrawalPairs: 1,
+        supersededWithdrawalFees: 0,
+      });
+      expect(details(retry.importId)).toEqual({
+        conflictCount: 0,
+        skippedWithdrawalPairs: 0,
+        supersededWithdrawalFees: 0,
+      });
+      expect(details(removed.importId)).toEqual({
+        conflictCount: 0,
+        skippedWithdrawalPairs: 0,
+        supersededWithdrawalFees: 1,
+      });
+      expect(JSON.stringify(history)).not.toContain('canonical:wallet:same');
+    }
   });
 
   it.each(['parent', 'fee'])(

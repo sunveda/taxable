@@ -364,6 +364,11 @@ export const demoBackend: Backend = {
       importerId: parsed.importer.id,
       stats: parsed.stats,
       upserted,
+      writeDetails: {
+        conflictCount: conflicts.length,
+        skippedWithdrawalPairs,
+        supersededWithdrawalFees,
+      },
       warningCount: parsed.warnings.length,
       warnings: parsed.warnings,
       ...(parsed.priorEventIdsByLine?.size && {
@@ -523,7 +528,12 @@ export const demoBackend: Backend = {
             format: ledgerExportFormat,
             events: ledgerExportEvents(events),
             imports: (await demoBackend.listImports(userId)).map(
-              ({ upserted: _upserted, sha256: _sha256, ...archiveReceipt }) => archiveReceipt,
+              ({
+                upserted: _upserted,
+                writeDetails: _writeDetails,
+                sha256: _sha256,
+                ...archiveReceipt
+              }) => archiveReceipt,
             ),
             overrides: s.overrides,
           });
