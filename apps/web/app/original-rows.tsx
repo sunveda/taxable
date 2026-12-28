@@ -1,6 +1,7 @@
 import {
   bitflyerAssetLockReviews,
   jpIncreaseReviews,
+  firstExtraColumn,
   coinbaseConversionReviewLines,
   coinbaseDuplicateColumns,
   coinbaseMissingValuationCurrencyLines,
@@ -25,6 +26,14 @@ export function OriginalRows({
   return (
     <section className="card">
       <h2>{tr.originalRows}</h2>
+      {source?.rows.map(({ line, fields }) => {
+        const column = firstExtraColumn(fields, source.header.length);
+        return column === undefined ? null : (
+          <p className="notice warn" key={line}>
+            {tr.extraValues(line, column)}
+          </p>
+        );
+      })}
       {repeated.length > 0 && (
         <p className="notice warn">{tr.coinbaseDuplicateColumns(repeated.join(', '))}</p>
       )}
@@ -84,7 +93,7 @@ export function OriginalRows({
                   <th scope="row">{record.line}</th>
                   {record.fields.map((field, i) => (
                     <td key={i} style={{ whiteSpace: 'pre-wrap' }}>
-                      {field}
+                      {i >= source.header.length && field.trim() ? <mark>{field}</mark> : field}
                     </td>
                   ))}
                 </tr>

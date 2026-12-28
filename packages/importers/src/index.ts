@@ -38,6 +38,7 @@ export {
 export {
   CsvInputError,
   findHeaderIndex,
+  firstExtraColumn,
   parseCsvRecords,
   toTable,
   InvalidCsvQuoteError,

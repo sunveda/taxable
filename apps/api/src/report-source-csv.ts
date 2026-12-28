@@ -10,6 +10,7 @@ import {
   csvImporters,
   decodeText,
   findHeaderIndex,
+  firstExtraColumn,
   parseCsvRecords,
 } from '@svdt/importers';
 import { SavedSourceRows } from './schemas';
@@ -48,6 +49,18 @@ export function checkSourceCsv(evidence: unknown, bytes: Uint8Array, expectedImp
     throw new Error('Archived CSV lines or fields do not match the original file.');
   const repeated = coinbaseDuplicateColumns(importerId, header.fields);
   const reviewWarnings = [
+    ...matching.flatMap(({ line, fields }) => {
+      const column = firstExtraColumn(fields, header.fields.length);
+      return column === undefined
+        ? []
+        : [
+            {
+              line,
+              code: 'csv_extra_values',
+              message: `Column ${column} contains a value beyond the CSV header. Check for missing headings or unquoted commas and compare the recorded quantities and fees with the original file.`,
+            },
+          ];
+    }),
     ...(repeated.length
       ? [
           {
