@@ -136,12 +136,38 @@ it('retains distinct original positions for identical fills across duplicate cop
     [2, 2],
   ]);
 });
+it.each([
+  [buy, '0.030000000000000002', 'below'],
+  [buy, '0.03', 'above'],
+  [sell, '0', 'above'],
+  [canceled, '0.01', 'below'],
+] as const)(
+  'reports only the number of fills and direction of a valid quantity mismatch (%#)',
+  (order, quantity, sum) => {
+    expect(
+      robinhoodHistory([page(buy), page(sell, { ...order, filled_asset_quantity: quantity })]),
+    ).toEqual({
+      error: 'amount',
+      page: 2,
+      row: 2,
+      mismatch: { count: order.executions.length, sum },
+    });
+  },
+);
+it.each([{ quantity: '0' }, { quantity: '0.0000000000000000001' }, { effective_price: 'bad' }])(
+  'does not infer a total from invalid fills (%#)',
+  (fields) => {
+    expect(
+      robinhoodHistory([page({ ...buy, executions: [second, { ...first, ...fields }] })]),
+    ).toEqual({ error: 'amount', page: 1, row: 1 });
+  },
+);
 it('uses raw decimal tokens for JSON numbers and never rounds a mismatch into equality', () => {
   const input = page(buy).replace(/"(0\.\d+)"/g, '$1');
   expect(report(input).csv).toBe(report(page(buy)).csv);
   expect(
     robinhoodHistory([input.replace('0.030000000000000001', '0.030000000000000002')]),
-  ).toMatchObject({ error: 'amount' });
+  ).toMatchObject({ error: 'amount', mismatch: { count: 2, sum: 'below' } });
 });
 it.each([
   ['mixed', { account_number: 'different' }],
@@ -156,7 +182,7 @@ it.each([
   ['order', { symbol: '=BAD-USD' }],
   ['order', { id: '=formula' }],
   ['order', { side: 'BUY' }],
-  ['amount', { filled_asset_quantity: '0.03' }],
+  ['amount', { filled_asset_quantity: 'invalid' }],
   ['state', { state: 'pending' }],
   ['state', { state: 'open' }],
   ['state', { state: 'failed' }],

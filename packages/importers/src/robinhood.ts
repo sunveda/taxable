@@ -34,7 +34,12 @@ interface OrderDifference {
     fields: ('time' | 'price' | 'quantity')[];
   };
 }
+interface QuantityMismatch {
+  count: number;
+  sum: 'below' | 'above';
+}
 export interface RobinhoodError {
+  mismatch?: QuantityMismatch;
   difference?: OrderDifference;
   first?: Position;
   error: Problem;
@@ -178,7 +183,9 @@ const orderFields = new Set([
   ...charges,
 ]);
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-function order(o: Record<string, unknown>): { current: Order; positions: number[] } {
+function order(
+  o: Record<string, unknown>,
+): { current: Order; positions: number[] } | { mismatch: QuantityMismatch } {
   const { id, symbol, side, state, executions } = o;
   if (
     Object.keys(o).some((k) => !orderFields.has(k)) ||
@@ -197,7 +204,11 @@ function order(o: Record<string, unknown>): { current: Order; positions: number[
   if ((!executions.length && state === 'filled') || (executions.length && state === 'failed'))
     fail('state');
   const fills = executions.map(fill);
-  if (!sum(fills.map((f) => dec(f.quantity))).eq(amount(o.filled_asset_quantity))) fail('amount');
+  const total = sum(fills.map((f) => dec(f.quantity)));
+  const reported = amount(o.filled_asset_quantity);
+  if (!total.eq(reported)) {
+    return { mismatch: { count: fills.length, sum: total.lt(reported) ? 'below' : 'above' } };
+  }
   // Keep input positions outside the normalized order used for duplicate comparison.
   // Two equal fills still have distinct object identities and stable sort order.
   const original = new Map(fills.map((f, i) => [f, i + 1]));
@@ -284,8 +295,10 @@ export function robinhoodHistory(pages: string[]): RobinhoodReport | RobinhoodEr
         if (typeof key !== 'string' || !key.trim() || key !== key.trim()) fail('order');
         if (account !== undefined && account !== key) fail('mixed');
         account = key;
-        const { current, positions } = order(record);
+        const parsed = order(record);
         const at = { page: review.page, row };
+        if ('mismatch' in parsed) return { error: 'amount', ...at, mismatch: parsed.mismatch };
+        const { current, positions } = parsed;
         const prior = seen.get(current.id);
         if (prior) {
           if (JSON.stringify(prior.order) !== JSON.stringify(current))
