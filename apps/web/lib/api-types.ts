@@ -66,6 +66,7 @@ export interface ImportResult {
   stats: { rows: number; imported: number; skipped: number };
   warnings: ImportWarning[];
   upserted: number;
+  skippedWithdrawalPairs: number;
   supersededWithdrawalFees: number;
   conflicts: string[];
 }

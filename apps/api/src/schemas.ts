@@ -121,6 +121,10 @@ export const ImportSchema = z
     stats: z.object({ rows: z.number(), imported: z.number(), skipped: z.number() }),
     warnings: z.array(WarningSchema),
     upserted: z.number().int(),
+    skippedWithdrawalPairs: z.number().int().nonnegative().openapi({
+      description:
+        'Withdrawal rows skipped together with their generated fee because either ID conflicted.',
+    }),
     supersededWithdrawalFees: z.number().int().nonnegative().openapi({
       description:
         'Previously generated withdrawal fees removed from the current ledger by this import.',

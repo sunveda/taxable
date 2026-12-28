@@ -573,6 +573,7 @@ export function createApp(database: Database) {
             warningCandidates: parsed.priorEventIdsByLine,
           }),
           events: parsed.events,
+          ...(parsed.pairedWithdrawals && { pairedWithdrawals: parsed.pairedWithdrawals }),
           ...(parsed.canonicalSourceRows && {
             withdrawalFeeCorrection: {
               sourceEventIds: parsed.canonicalSourceRows

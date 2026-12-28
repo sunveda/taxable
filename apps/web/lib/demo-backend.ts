@@ -1,5 +1,5 @@
 import { isPublicDemo } from './public-demo';
-import { localDate, validLedgerPeriod, matchesLedgerFilters } from '@svdt/domain';
+import { planImportWrites, localDate, validLedgerPeriod, matchesLedgerFilters } from '@svdt/domain';
 import { hash, randomUUID } from 'node:crypto';
 import {
   savedWarningCsv,
@@ -308,16 +308,15 @@ export const demoBackend: Backend = {
     const importId = newId('imp');
     const source = Uint8Array.from(content);
     let upserted = 0;
-    const seen = new Set<string>();
-    const conflicts: string[] = [];
-    for (const e of parsed.events) {
-      const owner = s.events.get(e.id)?.accountName ?? s.retiredFeeOwners?.get(e.id);
-      const duplicate = seen.has(e.id);
-      seen.add(e.id);
-      if (duplicate || (owner !== undefined && owner !== account)) {
-        conflicts.push(e.id);
-        continue;
-      }
+    const { accepted, seen, conflicts, skippedWithdrawalPairs } = planImportWrites(
+      parsed.events,
+      parsed.pairedWithdrawals,
+      (id) => {
+        const owner = s.events.get(id)?.accountName ?? s.retiredFeeOwners?.get(id);
+        return owner !== undefined && owner !== account;
+      },
+    );
+    for (const e of accepted) {
       const row: EventRow = {
         id: e.id,
         importId,
@@ -386,6 +385,7 @@ export const demoBackend: Backend = {
       stats: parsed.stats,
       warnings,
       upserted,
+      skippedWithdrawalPairs,
       supersededWithdrawalFees,
       conflicts,
     };

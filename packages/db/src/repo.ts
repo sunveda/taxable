@@ -1,5 +1,10 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { afterLedgerYear, type LedgerEvent, type LedgerEventFilters } from '@svdt/domain';
+import {
+  afterLedgerYear,
+  planImportWrites,
+  type LedgerEvent,
+  type LedgerEventFilters,
+} from '@svdt/domain';
 import {
   and,
   asc,
@@ -9,6 +14,7 @@ import {
   eq,
   gt,
   inArray,
+  ne,
   isNull,
   lt,
   or,
@@ -158,6 +164,7 @@ export interface SaveImportInput {
   stats: unknown;
   warnings: unknown;
   warningCandidates?: ReadonlyMap<number, readonly string[]>;
+  pairedWithdrawals?: ReadonlySet<number>;
   /** Replacement source events and how to identify a previous withdrawal’s generated fee. */
   withdrawalFeeCorrection?: {
     sourceEventIds: readonly string[];
@@ -171,6 +178,7 @@ export interface SaveImportResult {
   sha256: string;
   /** Events written (new or re-normalized). */
   upserted: number;
+  skippedWithdrawalPairs: number;
   supersededWithdrawalFees: number;
   /** Ids already used by another account of this user, or repeated in the file; not written. */
   conflicts: string[];
@@ -211,17 +219,36 @@ export async function saveImport(tx: Tx, input: SaveImportInput): Promise<SaveIm
   const importId = imp!.id;
 
   let upserted = 0;
-  const conflicts: string[] = [];
-  // One row per id: a repeated id in one file can't be upserted twice in one statement.
-  const unique: LedgerEvent[] = [];
-  const seen = new Set<string>();
-  for (const e of input.events) {
-    if (seen.has(e.id)) conflicts.push(e.id);
-    else {
-      seen.add(e.id);
-      unique.push(e);
-    }
+  // The ledger owner lock covers this lookup and all batches. Retired fees
+  // still belong to the original upload account, just like active events.
+  const pairIds = new Set<string>();
+  for (const index of input.pairedWithdrawals ?? []) {
+    pairIds.add(input.events[index]!.id);
+    pairIds.add(input.events[index + 1]!.id);
   }
+  const ids = [...pairIds];
+  const foreign = new Set<string>();
+  for (let i = 0; i < ids.length; i += CHUNK) {
+    const rows = await tx
+      .select({ id: events.id })
+      .from(events)
+      .where(
+        and(
+          eq(events.tenantId, tenantId),
+          eq(events.userId, userId),
+          ne(events.accountName, accountName),
+          inArray(events.id, ids.slice(i, i + CHUNK)),
+        ),
+      );
+    for (const row of rows) foreign.add(row.id);
+  }
+  const {
+    accepted: unique,
+    seen,
+    conflicts,
+    pairedIds,
+    skippedWithdrawalPairs,
+  } = planImportWrites(input.events, input.pairedWithdrawals, (id) => foreign.has(id));
   for (let i = 0; i < unique.length; i += CHUNK) {
     const chunk = unique.slice(i, i + CHUNK);
     const written = await tx
@@ -255,7 +282,12 @@ export async function saveImport(tx: Tx, input: SaveImportInput): Promise<SaveIm
       .returning({ id: events.id });
     upserted += written.length;
     const ok = new Set(written.map((w) => w.id));
-    for (const e of chunk) if (!ok.has(e.id)) conflicts.push(e.id);
+    for (const e of chunk) {
+      if (ok.has(e.id)) continue;
+      // Even a caller that omitted the owner lock must not commit half a pair.
+      if (pairedIds.has(e.id)) throw new Error('Withdrawal fee ownership changed during import');
+      conflicts.push(e.id);
+    }
   }
   let supersededWithdrawalFees = 0;
   if (input.withdrawalFeeCorrection) {
@@ -272,7 +304,14 @@ export async function saveImport(tx: Tx, input: SaveImportInput): Promise<SaveIm
     );
   }
   await tx.insert(importWriteCounts).values({ tenantId, importId, upserted });
-  return { importId, sha256, upserted, supersededWithdrawalFees, conflicts };
+  return {
+    importId,
+    sha256,
+    upserted,
+    skippedWithdrawalPairs,
+    supersededWithdrawalFees,
+    conflicts,
+  };
 }
 
 /** The parent upsert serializes competing corrections. Compare the fee's import ID again

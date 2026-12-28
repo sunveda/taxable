@@ -224,6 +224,11 @@ export function ImportForm({
           {state.result.importer.status === 'unverified' ? (
             <p className="notice warn small">{tr.unverifiedNote}</p>
           ) : null}
+          {state.result.skippedWithdrawalPairs > 0 && (
+            <p className="notice warn">
+              {tr.skippedWithdrawalPairs(state.result.skippedWithdrawalPairs)}
+            </p>
+          )}
           {state.result.supersededWithdrawalFees > 0 ? (
             <p>{tr.supersededWithdrawalFees(state.result.supersededWithdrawalFees)}</p>
           ) : null}

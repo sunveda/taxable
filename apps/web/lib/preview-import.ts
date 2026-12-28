@@ -143,8 +143,21 @@ function differentKeys(left: object, right: object) {
 }
 
 type Comparable = Candidate & { sent?: object; received?: object };
-function changedFields(before: Comparable, after: Comparable) {
+function pairedCandidates(events: Candidate[], paired?: ReadonlySet<number>) {
+  const fees = new Map<Candidate, Candidate>();
+  for (const index of paired ?? []) fees.set(events[index]!, events[index + 1]!);
+  return fees;
+}
+
+function changedFields(
+  before: Comparable,
+  after: Comparable,
+  fees?: ReadonlyMap<Candidate, Candidate>,
+) {
   const fields = new Set<DifferenceField>();
+  // The generated fee is a separate event. When only one withdrawal has
+  // a fee there is no repeated fee ID to show that the source rows differ.
+  if (fees && fees.has(before) !== fees.has(after)) fields.add('fee');
   for (const key of differentKeys(before, after)) {
     if (key === 'sourceRef' || key === 'id') continue;
     if (key === 'sent' || key === 'received') {
@@ -176,7 +189,12 @@ export function startLine(ref?: string) {
 
 type ParsedRows = Pick<
   ImportResult,
-  'events' | 'warnings' | 'generatedIdRows' | 'canonicalSourceRows' | 'unitConflicts'
+  | 'events'
+  | 'warnings'
+  | 'generatedIdRows'
+  | 'canonicalSourceRows'
+  | 'unitConflicts'
+  | 'pairedWithdrawals'
 >;
 
 function canonicalRowContents(events: Candidate[], include?: ReadonlyMap<number, unknown>) {
@@ -314,13 +332,20 @@ export function summarizeImportIssues(
           },
         }
       : {}),
-    ...locateImportIssues({ events: parsed.events, warnings }, original),
+    ...locateImportIssues(
+      {
+        events: parsed.events,
+        warnings,
+        ...(parsed.pairedWithdrawals && { pairedWithdrawals: parsed.pairedWithdrawals }),
+      },
+      original,
+    ),
     warnings: previewWarningGroups(warnings),
   };
 }
 
 export function locateImportIssues(
-  { events, warnings }: ParsedRows,
+  { events, warnings, pairedWithdrawals }: ParsedRows,
   originalLine: (line: number | null) => number | null = (line) => line,
 ) {
   const first = new Map<string, Candidate>();
@@ -328,12 +353,16 @@ export function locateImportIssues(
   const conflictExamples: RepeatLocation[] = [];
   const conflicts: string[] = [];
   const repeatExamples: RepeatLocation[] = [];
+  const fees = pairedCandidates(events, pairedWithdrawals);
+  let skippedPairs = 0;
   let repeats = 0;
   // Only internal codes and numeric positions leave the worker. Never copy a cell or message.
   const rows = warnings.map(({ code, line }) => `${code},${line ?? ''},`);
   for (const event of events) {
     const line = originalLine(startLine(event.sourceRef));
     const original = first.get(event.id);
+    const fee = fees.get(event);
+    if (fee && (original || first.has(fee.id))) skippedPairs++;
     if (!original) {
       first.set(event.id, event);
       continue;
@@ -342,7 +371,7 @@ export function locateImportIssues(
     // Compare parsed fields before the ledger check. Decimal strings stay intact,
     // and source positions can differ even when the transaction is identical.
     const firstLine = originalLine(startLine(original.sourceRef));
-    const fields = changedFields(original, event);
+    const fields = changedFields(original, event, fees);
     if (fields.size) conflicts.push(`${line ?? ''},${firstLine ?? ''}`);
     for (const field of fields) {
       const group: DifferenceGroup = differences.get(field) ?? { field, count: 0, examples: [] };
@@ -355,6 +384,7 @@ export function locateImportIssues(
     rows.push(`repeated_id,${line ?? ''},${firstLine ?? ''}`);
   }
   return {
+    ...(skippedPairs ? { skippedPairs } : {}),
     repeats,
     repeatExamples,
     conflicts: conflicts.length,
@@ -407,7 +437,12 @@ function relativeTime(event: Candidate, range: ReturnType<typeof observedRange>)
 
 // Keep the first candidate and first differing repeat in the worker only.
 // An identical repeat must not mask a later disagreement for the same ID.
-export function indexForComparison(events: Candidate[], issueRows?: string[]) {
+export function indexForComparison(
+  events: Candidate[],
+  issueRows?: string[],
+  paired?: ReadonlySet<number>,
+) {
+  const fees = pairedCandidates(events, paired);
   const first = new Map<string, Candidate>();
   const conflicts = new Map<string, Candidate>();
   const repeated = new Set<string>();
@@ -421,7 +456,7 @@ export function indexForComparison(events: Candidate[], issueRows?: string[]) {
     issueRows?.push(
       ['repeated_id', startLine(event.sourceRef), startLine(original.sourceRef)].join(','),
     );
-    if (!conflicts.has(event.id) && changedFields(original, event).size)
+    if (!conflicts.has(event.id) && changedFields(original, event, fees).size)
       conflicts.set(event.id, event);
   }
   return { first, conflicts, repeated };
@@ -611,8 +646,8 @@ async function compareExports(
       'issue,source_line,first_id_line',
       ...earlier.warnings.map(({ code, line }) => [code, line, ''].join(',')),
     ];
-    const prior = indexForComparison(earlier.events, earlierIssues);
-    const now = indexForComparison(current.events);
+    const prior = indexForComparison(earlier.events, earlierIssues, earlier.pairedWithdrawals);
+    const now = indexForComparison(current.events, undefined, current.pairedWithdrawals);
     const differentIds = differentIdMatches(current, earlier, now, prior);
     const feeChanges = withdrawalFeeChanges(current, earlier, now, prior);
     const { first: remaining, conflicts: earlierConflicts } = prior;

@@ -607,6 +607,7 @@ export function IssueDetails({
         <div className="notice warn">
           <strong>{tr.repeatedIds(result.repeats)}</strong>
           <p>{repeatHint ?? tr.repeatHint}</p>
+          {result.skippedPairs && <p>{tr.blockedPairsPreview(result.skippedPairs)}</p>}
           {result.conflictFile && (
             <>
               <p>

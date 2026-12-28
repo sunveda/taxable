@@ -59,6 +59,7 @@ export const canonicalCsv = {
     assertUniqueColumns(table, canonicalColumns, 'canonical');
 
     const events: LedgerEvent[] = [];
+    const pairedWithdrawals = new Set<number>();
     const warnings: ImportWarning[] = [];
     const canonicalSourceRows: NonNullable<ImportResult['canonicalSourceRows']> = [];
     const ids = new RowIds(`canonical:${ctx.accountId}`);
@@ -361,6 +362,7 @@ export const canonicalCsv = {
             warn('unrecognized_row', 'A withdrawal needs sent_*.');
             continue;
           }
+          if (fee) pairedWithdrawals.add(events.length);
           events.push({
             kind: 'external_withdrawal',
             id,
@@ -397,6 +399,7 @@ export const canonicalCsv = {
     }
     return {
       events,
+      ...(pairedWithdrawals.size ? { pairedWithdrawals } : {}),
       ...(unitConflicts.length ? { unitConflicts } : {}),
       ...(generatedIdRows.length ? { generatedIdRows } : {}),
       ...(canonicalSourceRows.length ? { canonicalSourceRows } : {}),
