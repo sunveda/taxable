@@ -1,4 +1,4 @@
-import { dec, sum } from '@svdt/domain';
+import { Decimal, dec, sum } from '@svdt/domain';
 import { isFiatTicker } from './assets';
 import { parseTimestamp } from './values';
 
@@ -32,9 +32,25 @@ interface Order {
   state: string;
   fills: Fill[];
 }
+interface Execution extends Fill {
+  id: string;
+  asset: string;
+  side: Order['side'];
+  canceled: boolean;
+}
+interface ExecutionGroup {
+  asset: string;
+  side: Order['side'];
+  quantity: string;
+  usd: string;
+  orders: number;
+  canceledWithFills: number;
+  rows: Execution[];
+}
 export interface RobinhoodReport {
   csv: string;
-  rows: (Fill & { asset: string; side: Order['side'] })[];
+  rows: Execution[];
+  groups: ExecutionGroup[];
   orders: number;
   duplicates: number;
   unfilled: number;
@@ -158,6 +174,10 @@ function order(o: Record<string, unknown>): Order {
   return { id: id.toLowerCase(), side, state, asset: symbol.slice(0, -4), fills };
 }
 
+// Products can span 36 integer and 36 fractional places. The 4 MiB
+// batch limit leaves fewer than 10^7 fills, even before parsing.
+const Total = Decimal.clone({ precision: 80 });
+
 export function robinhoodHistory(pages: string[]): RobinhoodReport | RobinhoodError {
   if (
     !pages.length ||
@@ -201,7 +221,8 @@ export function robinhoodHistory(pages: string[]): RobinhoodReport | RobinhoodEr
       };
     }
   }
-  const rows: (RobinhoodReport['rows'][number] & { id: string })[] = [];
+  const rows: Execution[] = [];
+  const groups = new Map<string, ExecutionGroup>();
   const lines = ['timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,id'];
   let unfilled = 0,
     canceledWithFills = 0;
@@ -211,14 +232,36 @@ export function robinhoodHistory(pages: string[]): RobinhoodReport | RobinhoodEr
       unfilled++;
       continue;
     }
-    if (state === 'canceled') canceledWithFills++;
+    const key = asset + ':' + side;
+    let group = groups.get(key);
+    if (!group) {
+      group = { asset, side, orders: 0, canceledWithFills: 0, quantity: '0', usd: '0', rows: [] };
+      groups.set(key, group);
+    }
+    group.orders++;
+    if (state === 'canceled') {
+      canceledWithFills++;
+      group.canceledWithFills++;
+    }
     for (const [i, f] of fills.entries()) {
-      rows.push({ ...f, asset, side, id: 'rh-' + id + '-' + (i + 1) });
+      rows.push({
+        ...f,
+        asset,
+        side,
+        canceled: state === 'canceled',
+        id: 'rh-' + id + '-' + (i + 1),
+      });
     }
   }
   // Stable sort preserves the order-ID and fill tie breakers across overlapping files.
   rows.sort((a, b) => compare(a.time, b.time));
   for (const f of rows) {
+    // Group the same objects in CSV order. Structured cloning preserves
+    // these references when the worker hands the report to the browser.
+    const group = groups.get(f.asset + ':' + f.side)!;
+    group.rows.push(f);
+    group.quantity = new Total(group.quantity).plus(f.quantity).toFixed();
+    group.usd = new Total(group.usd).plus(f.usd).toFixed();
     const legs =
       f.side === 'buy' ? ['USD', f.usd, f.asset, f.quantity] : [f.asset, f.quantity, 'USD', f.usd];
     // Every field has a closed grammar. Never export account numbers or pagination cursors.
@@ -227,5 +270,17 @@ export function robinhoodHistory(pages: string[]): RobinhoodReport | RobinhoodEr
   if (!rows.length) return { error: 'empty' };
   const csv = lines.join('\r\n') + '\r\n';
   if (csv.length > 4 * 1024 * 1024) return { error: 'size' };
-  return { csv, rows, orders: seen.size, unfilled, duplicates, canceledWithFills, paginated };
+  const totals = [...groups.values()].sort(
+    (a, b) => compare(a.asset, b.asset) || compare(a.side, b.side),
+  );
+  return {
+    csv,
+    rows,
+    groups: totals,
+    orders: seen.size,
+    unfilled,
+    duplicates,
+    canceledWithFills,
+    paginated,
+  };
 }

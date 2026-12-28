@@ -24,6 +24,12 @@ const copy = {
     partial: 'Canceled orders with fills included',
     linked:
       'A page refers to other pages. This tool never follows those links. Check that you included all pages you need.',
+    totals: 'Totals by asset and side',
+    all: 'All executions',
+    fillId: 'CSV execution ID',
+    canceledFill: 'Filled before cancellation',
+    nextGroup: 'Next groups',
+    previousGroup: 'Previous groups',
     detail: 'Execution detail in UTC',
     unit: 'Unit price',
     total: 'Total',
@@ -68,6 +74,12 @@ const copy = {
     partial: '一部約定を含む取消注文',
     linked:
       '別のページへのリンクがあります。自動取得は行いません。必要なページがすべて含まれているか確認してください。',
+    totals: '銘柄別・売買別の合計',
+    all: 'すべての約定',
+    fillId: 'CSVの約定ID',
+    canceledFill: '注文取消前の約定',
+    nextGroup: '次の集計',
+    previousGroup: '前の集計',
     detail: '約定明細（UTC）',
     unit: '約定単価',
     total: '合計',
@@ -105,8 +117,7 @@ export function RobinhoodPreview({ lang }: { lang: Lang }) {
   const [ready, setReady] = useState(false);
   const [result, setResult] = useState<Outcome>();
   const [busy, setBusy] = useState(false);
-  const [offset, setOffset] = useState(0);
-  const limit = 25;
+
   const [checked, setChecked] = useState(false);
   const files = useRef<HTMLInputElement>(null);
   const worker = useRef<Worker | null>(null);
@@ -114,7 +125,6 @@ export function RobinhoodPreview({ lang }: { lang: Lang }) {
     worker.current?.terminate();
     worker.current = null;
     setResult(undefined);
-    setOffset(0);
     setChecked(false);
     setBusy(false);
   }
@@ -216,54 +226,7 @@ export function RobinhoodPreview({ lang }: { lang: Lang }) {
                 </ul>
                 {result.paginated && <p className="notice warn">{tr.linked}</p>}
                 <p>{tr.cost}</p>
-                <details>
-                  <summary>{tr.detail}</summary>
-                  {result.rows.length > limit && (
-                    <>
-                      <p role="status">
-                        {offset + 1}–{Math.min(offset + limit, result.rows.length)} /{' '}
-                        {result.rows.length}
-                      </p>
-                      <button
-                        type="button"
-                        className="secondary"
-                        disabled={!offset}
-                        onClick={() => setOffset(offset - limit)}
-                      >
-                        {tr.previous}
-                      </button>
-                      <button
-                        type="button"
-                        className="secondary"
-                        disabled={offset + limit >= result.rows.length}
-                        onClick={() => setOffset(offset + limit)}
-                      >
-                        {tr.next}
-                      </button>
-                    </>
-                  )}
-                  <ol start={offset + 1} key={offset}>
-                    {result.rows.slice(offset, offset + limit).map((r, i) => (
-                      <li key={i}>
-                        <strong>
-                          {tr[r.side]} · {r.asset}
-                        </strong>
-                        <time dateTime={r.time} className="small">
-                          {r.time.slice(0, 10)} {r.time.slice(11, -1).replace(/\.?0+$/, '')} UTC
-                        </time>
-                        <div>
-                          {r.quantity} {r.asset}
-                        </div>
-                        <div>
-                          {tr.unit} · {r.price} USD
-                        </div>
-                        <strong>
-                          {tr.total} · {r.usd} USD
-                        </strong>
-                      </li>
-                    ))}
-                  </ol>
-                </details>
+                <ExecutionTotals report={result} lang={lang} />
                 <label className="confirm">
                   <input
                     type="checkbox"
@@ -295,5 +258,127 @@ export function RobinhoodPreview({ lang }: { lang: Lang }) {
         </section>
       )}
     </div>
+  );
+}
+
+function ExecutionTotals({ report, lang }: { report: RobinhoodReport; lang: Lang }) {
+  const tr = copy[lang];
+  const [start, setStart] = useState(0);
+  const limit = 10;
+  const groups = report.groups;
+  return (
+    <section className="execution-groups" aria-label={tr.totals}>
+      <h4>{tr.totals}</h4>
+      {groups.length > limit && (
+        <div>
+          <p role="status">
+            {start + 1}–{Math.min(start + limit, groups.length)} / {groups.length}
+          </p>
+          <button
+            type="button"
+            className="secondary"
+            disabled={!start}
+            onClick={() => setStart(start - limit)}
+          >
+            {tr.previousGroup}
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={start + limit >= groups.length}
+            onClick={() => setStart(start + limit)}
+          >
+            {tr.nextGroup}
+          </button>
+        </div>
+      )}
+      {groups.slice(start, start + limit).map((g) => (
+        <section key={g.asset + g.side} aria-label={g.asset + ' · ' + tr[g.side]}>
+          <strong>
+            {g.asset} · {tr[g.side]}
+          </strong>
+          <div>
+            {g.quantity} {g.asset} · {g.usd} USD
+          </div>
+          <div className="small">
+            {tr.orders} · {g.orders}
+            {g.canceledWithFills > 0 && (
+              <>
+                {' '}
+                / {tr.partial} · {g.canceledWithFills}
+              </>
+            )}
+          </div>
+          <Executions lang={lang} rows={g.rows} />
+        </section>
+      ))}
+      {groups.length > 1 && (
+        <section>
+          <strong>{tr.all}</strong>
+          <Executions lang={lang} rows={report.rows} />
+        </section>
+      )}
+    </section>
+  );
+}
+
+function Executions({ lang, rows }: { lang: Lang; rows: RobinhoodReport['rows'] }) {
+  const tr = copy[lang];
+  const [offset, setOffset] = useState(0);
+  const limit = 25;
+  return (
+    <details>
+      <summary>
+        {tr.detail} · {rows.length}
+      </summary>
+      {rows.length > limit && (
+        <>
+          <p role="status">
+            {offset + 1}–{Math.min(offset + limit, rows.length)} / {rows.length}
+          </p>
+          <button
+            type="button"
+            className="secondary"
+            disabled={!offset}
+            onClick={() => setOffset(offset - limit)}
+          >
+            {tr.previous}
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={offset + limit >= rows.length}
+            onClick={() => setOffset(offset + limit)}
+          >
+            {tr.next}
+          </button>
+        </>
+      )}
+      <ol start={offset + 1} key={offset}>
+        {rows.slice(offset, offset + limit).map((r) => (
+          <li key={r.id}>
+            <strong>
+              {tr[r.side]} · {r.asset}
+            </strong>
+            <div className="small">
+              {tr.fillId} · <code>{r.id}</code>
+            </div>
+            {r.canceled && <div className="small">{tr.canceledFill}</div>}
+            <time dateTime={r.time} className="small">
+              {r.time.slice(0, 10)} {r.time.slice(11, -1).replace(/\.?0+$/, '')} UTC
+            </time>
+            <div>
+              {r.quantity} {r.asset}
+            </div>
+            <div>
+              {tr.unit} · {r.price} USD
+            </div>
+            <strong>
+              {tr.total} · {r.usd} USD
+            </strong>
+          </li>
+        ))}
+      </ol>
+    </details>
   );
 }
