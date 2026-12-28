@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { ConflictDownload } from './write-details';
 import { useActionState, useMemo, useRef, useState } from 'react';
 import type { ImportWarning } from '../../lib/api-types';
 import { importFile, type ImportState } from '../actions';
@@ -232,6 +233,11 @@ export function ImportForm({
           {state.result.supersededWithdrawalFees > 0 ? (
             <p>{tr.supersededWithdrawalFees(state.result.supersededWithdrawalFees)}</p>
           ) : null}
+          {state.result.hasConflictReport && (
+            <p className="small">
+              <ConflictDownload importId={state.result.importId} lang={lang} /> {tr.conflictGuide}
+            </p>
+          )}
           {state.result.conflicts.length ? (
             <ConflictList
               key={state.result.importId}

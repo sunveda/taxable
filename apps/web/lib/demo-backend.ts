@@ -1,5 +1,12 @@
 import { isPublicDemo } from './public-demo';
-import { planImportWrites, localDate, validLedgerPeriod, matchesLedgerFilters } from '@svdt/domain';
+import {
+  importConflictCsv,
+  type ImportConflictLocation,
+  planImportWrites,
+  localDate,
+  validLedgerPeriod,
+  matchesLedgerFilters,
+} from '@svdt/domain';
 import { hash, randomUUID } from 'node:crypto';
 import {
   savedWarningCsv,
@@ -58,6 +65,7 @@ interface Store {
   retiredFeeOwners?: Map<string, string>;
   imports: (ImportSummary & {
     warnings?: ImportWarning[];
+    conflictLocations?: ImportConflictLocation[];
     earlierEntries?: { source: Uint8Array; candidates: ReadonlyMap<number, readonly string[]> };
   })[];
   overrides: OverrideRow[];
@@ -308,14 +316,11 @@ export const demoBackend: Backend = {
     const importId = newId('imp');
     const source = Uint8Array.from(content);
     let upserted = 0;
-    const { accepted, seen, conflicts, skippedWithdrawalPairs } = planImportWrites(
-      parsed.events,
-      parsed.pairedWithdrawals,
-      (id) => {
+    const { accepted, seen, conflicts, conflictLocations, skippedWithdrawalPairs } =
+      planImportWrites(parsed.events, parsed.pairedWithdrawals, (id) => {
         const owner = s.events.get(id)?.accountName ?? s.retiredFeeOwners?.get(id);
         return owner !== undefined && owner !== account;
-      },
-    );
+      });
     for (const e of accepted) {
       const row: EventRow = {
         id: e.id,
@@ -364,6 +369,7 @@ export const demoBackend: Backend = {
       importerId: parsed.importer.id,
       stats: parsed.stats,
       upserted,
+      ...(conflictLocations.length && { conflictLocations, hasConflictReport: true as const }),
       writeDetails: {
         conflictCount: conflicts.length,
         skippedWithdrawalPairs,
@@ -392,6 +398,7 @@ export const demoBackend: Backend = {
       upserted,
       skippedWithdrawalPairs,
       supersededWithdrawalFees,
+      ...(conflictLocations.length && { hasConflictReport: true as const }),
       conflicts,
     };
   },
@@ -401,6 +408,18 @@ export const demoBackend: Backend = {
     const accounts = new Set<string>();
     for (const row of events.values()) accounts.add(row.accountName);
     return { eventCount: events.size, sourceAccountCount: accounts.size };
+  },
+
+  async exportImportConflicts(userId, importId) {
+    const record = store(userId).imports.find((row) => row.id === importId);
+    if (
+      !record?.conflictLocations?.length ||
+      record.conflictLocations.length !== record.writeDetails?.conflictCount
+    )
+      throw new ApiError(404, 'not_found', 'No recorded conflict report');
+    return new Response(importConflictCsv(record.conflictLocations), {
+      headers: { 'Content-Type': 'text/csv; charset=utf-8' },
+    });
   },
 
   async exportImportWarnings(userId, importId, code) {
@@ -452,7 +471,13 @@ export const demoBackend: Backend = {
 
   async listImports(userId, includeChecksums = false) {
     return store(userId).imports.map(
-      ({ warnings: _warnings, earlierEntries: _earlierEntries, sha256, ...summary }) => ({
+      ({
+        warnings: _warnings,
+        conflictLocations: _locations,
+        earlierEntries: _earlierEntries,
+        sha256,
+        ...summary
+      }) => ({
         ...summary,
         ...(includeChecksums && sha256 && { sha256 }),
       }),
@@ -531,6 +556,7 @@ export const demoBackend: Backend = {
               ({
                 upserted: _upserted,
                 writeDetails: _writeDetails,
+                hasConflictReport: _hasConflictReport,
                 sha256: _sha256,
                 ...archiveReceipt
               }) => archiveReceipt,

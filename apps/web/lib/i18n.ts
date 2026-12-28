@@ -474,6 +474,9 @@ const ja = {
     noWritesFilter: '台帳に保存した取引が0件の取り込みのみ',
     conflictFilter: 'IDの重複が記録された取り込みのみ',
     conflictTotal: 'IDの重複',
+    downloadRecordedConflicts: 'IDの重複箇所を保存（CSV）',
+    conflictGuide:
+      '取り込んだCSVの行番号を確認できます。repeated_id はファイル内の重複、other_account は別の口座で使用中のIDです。',
     skippedPairTotal: 'スキップした出金と手数料の組数',
     removedFeeTotal: '訂正で削除した出金手数料',
     warningFilter: '警告のある取り込みのみ',
@@ -1440,6 +1443,9 @@ const en: Dict = {
     noWritesFilter: 'Only imports with zero transactions saved',
     conflictFilter: 'Only imports with recorded ID conflicts',
     conflictTotal: 'ID conflicts',
+    downloadRecordedConflicts: 'Download ID conflict lines (CSV)',
+    conflictGuide:
+      'Check the uploaded CSV. For repeated_id, compare the two lines. For other_account, check which account owns the ID.',
     skippedPairTotal: 'Withdrawal and fee pairs skipped',
     removedFeeTotal: 'Earlier withdrawal fees removed',
     warningFilter: 'Only imports with warnings',

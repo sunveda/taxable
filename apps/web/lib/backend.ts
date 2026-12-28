@@ -72,6 +72,7 @@ export interface Backend {
     filters?: LedgerEventFilters,
   ): Promise<Response>;
   getLedgerSummary(userId: string): Promise<{ eventCount: number; sourceAccountCount: number }>;
+  exportImportConflicts(userId: string, importId: string): Promise<Response>;
   exportImportWarnings(userId: string, importId: string, code?: WarningCode): Promise<Response>;
   getImportWarnings(
     userId: string,
@@ -279,6 +280,21 @@ function httpBackend(base: string, key: string): Backend {
       return call('POST', `${u(userId)}/imports?${q}`, { bytes: content, type: 'text/csv' });
     },
     getLedgerSummary: (userId) => call('GET', `${u(userId)}/ledger-summary`),
+    exportImportConflicts: async (userId, importId) => {
+      const file = await request(
+        'GET',
+        `${u(userId)}/imports/${encodeURIComponent(importId)}/conflicts.csv`,
+      );
+      if (
+        file.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() !== 'text/csv' ||
+        file.headers.get('Content-Disposition') !==
+          'attachment; filename="svdt-import-conflicts.csv"'
+      ) {
+        void file.body?.cancel().catch(() => {});
+        throw new ApiError(502, 'invalid_response', 'Unconfirmed conflict export');
+      }
+      return file;
+    },
     exportImportWarnings: async (userId, importId, code) => {
       const query = code ? '?' + new URLSearchParams({ code }) : '';
       const file = await request(

@@ -1,4 +1,9 @@
-import type { BrokerStatementLine, OpeningPosition, PriceQuote } from '@svdt/domain';
+import type {
+  ImportConflictLocation,
+  BrokerStatementLine,
+  OpeningPosition,
+  PriceQuote,
+} from '@svdt/domain';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -91,6 +96,7 @@ export const importWriteCounts = svdt.table(
     importId: uuid('import_id').notNull(),
     upserted: integer('upserted').notNull(),
     conflictCount: integer('conflict_count'),
+    conflictLocations: jsonb('conflict_locations').$type<ImportConflictLocation[]>(),
     skippedWithdrawalPairs: integer('skipped_withdrawal_pairs'),
     supersededWithdrawalFees: integer('superseded_withdrawal_fees'),
   },
