@@ -306,6 +306,8 @@ Download all unmatched rows as `svdt-kraken-unmatched.csv` or `svdt-earlier-krak
 
 ### Saved Solana mainnet history
 
+Search transaction signatures, token accounts or mints with their original case. Open token details to inspect account and mint matches. Search works together with **Show only entries for review** and returns to page one on edit. Searches stay in the browser. Downloads, signature coverage and the import selection remain independent of the visible matches.
+
 In **Import → Preview Solana history**, enter one public wallet address and choose UTF-8 files with saved [getTransaction](https://solana.com/docs/rpc/http/gettransaction) replies. Use an original JSON-RPC envelope or a batch per file, up to 100 files and 4 MiB total. Request `encoding: "json"`, `maxSupportedTransactionVersion: 0` and `commitment: "finalized"` on mainnet. Keep the original number tokens intact. An intervening spreadsheet or JSON formatter can round balances. A browser worker reads exact lamport digits locally and stops if the browser cannot expose them. No RPC calls, uploads, signing or keys are needed.
 
 The preview accepts a single successful legacy or v0 [System Program transfer](https://github.com/solana-program/system/blob/main/clients/js/src/generated/instructions/transferSol.ts) between two accounts, with the sender paying the fee. It checks the raw instruction and both balance changes against the [transaction metadata](https://solana.com/docs/rpc/json-structures). A recipient records only the receipt. A sender records the payment and fee separately on import. Failed, unsupported and complex activity stays on a separate review list with the signed SOL balance change. Missing evidence, conflicting positions, incompatible network or finality hints and inconsistent payment balances stop conversion. Identical results with the same signature count once, even across different request IDs.
@@ -349,6 +351,8 @@ To check for missing transaction replies, include one or more saved [getSignatur
 **Prepare missing transaction requests** creates local JSON-RPC batches of up to 50 unresolved signatures, including failed transactions. IDs refer to the first appearance of each distinct signature in the selected page order. No memos or address fields are copied. A provider can link signatures you send together. Save the raw replies and preview them with the original pages and earlier replies. The import CSV stays unavailable until every listed signature has a transaction reply. The original conversion and review rules still apply. For large histories, work in smaller complete sets within the selection limits.
 
 ### Saved Ethereum mainnet history
+
+Search the preview by transaction hash, counterparty or token contract, ignoring letter case. Open a receipt to see matching contracts first when there are more than five. The JSON retains the original order and all movements. Search combines with **Show only entries for review** and resets the list to its first page. It changes neither the downloads nor the import selection.
 
 Choose **Preview Ethereum history** on the writable import page. Enter one public address and select the original UTF-8 JSON responses from [Etherscan V2 normal transactions](https://docs.etherscan.io/api-reference/endpoint/txlist) for chain ID 1. Use only mainnet pages for that address, up to 100 files and 4 MiB combined. The browser reads them locally. Keep the originals. No API key is needed. Synthetic fixtures are the only verification so far.
 

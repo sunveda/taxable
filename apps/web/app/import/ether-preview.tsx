@@ -1,4 +1,6 @@
 'use client';
+import { WalletSearch } from './wallet-search';
+import { etherMatches, receiptPreview } from '../../lib/wallet-search';
 import { ReviewedCsv } from './reviewed-csv';
 import { useMemo, useRef, useState } from 'react';
 import { FailedFees } from './failed-fees';
@@ -70,7 +72,6 @@ const copy = {
     review: 'Save review list (.csv)',
     failedSave: 'Could not download. Try again.',
     position: (p: number, r?: number) => 'File ' + p + (r ? ' · transaction ' + r : ''),
-    range: (first: number, last: number, total: number) => first + '–' + last + ' of ' + total,
     previous: 'Previous',
     next: 'Next',
     errors: {
@@ -152,8 +153,6 @@ const copy = {
     review: '確認用一覧を保存（.csv）',
     failedSave: '保存できませんでした。再試行してください。',
     position: (p: number, r?: number) => 'ファイル' + p + (r ? '・取引' + r : ''),
-    range: (first: number, last: number, total: number) =>
-      total + '件中 ' + first + '～' + last + '件',
     previous: '前へ',
     next: '次へ',
     errors: {
@@ -218,7 +217,10 @@ function Results({
   const [partial, setPartial] = useState(false);
   const [failed, setFailed] = useState(false);
   const batches = useMemo(() => receiptBatches(history.entries), [history.entries]);
-  const rows = reviewOnly ? history.entries.filter((r) => r.reason) : history.entries;
+  const [query, setQuery] = useState('');
+  const rows = history.entries.filter(
+    (entry) => (!reviewOnly || entry.reason) && etherMatches(entry, query),
+  );
   const end = Math.min(rows.length, offset + pageSize);
   const list = useRef<HTMLOListElement>(null);
   function move(start: number) {
@@ -349,8 +351,19 @@ function Results({
           </button>
         </>
       )}
-      <p aria-live="polite">{tr.range(offset + 1, end, rows.length)}</p>
-      <ol tabIndex={0} ref={list} start={offset + 1} aria-label={tr.title}>
+      <WalletSearch
+        lang={lang}
+        chain="ether"
+        value={query}
+        change={(text) => {
+          setQuery(text);
+          move(0);
+        }}
+        offset={offset}
+        end={end}
+        count={rows.length}
+      />
+      <ol hidden={!rows.length} tabIndex={0} ref={list} start={offset + 1} aria-label={tr.title}>
         {rows.slice(offset, end).map((row) => (
           <li key={row.hash}>
             <div className="small">
@@ -374,7 +387,7 @@ function Results({
                 {row.receipt.movements.length > 0 && (
                   <>
                     <p>{tr.raw}</p>
-                    {row.receipt.movements.slice(0, 5).map((m) => (
+                    {receiptPreview(row.receipt.movements, query).map((m) => (
                       <div className="movement" key={m.asset}>
                         <code>{m.asset}</code>
                         <div>
