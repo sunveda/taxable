@@ -213,7 +213,7 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 | Crypto.com App Token Wallet | US | CSV | 🟡 implemented, unverified |
 | Binance.US | US | Tax report CSV, selected trades, transfers and staking rewards | 🟡 experimental, unverified |
 | Gemini | US | Exchange Transaction History sheet saved as CSV | 🟡 experimental, unverified |
-| Robinhood Crypto | US | CSV, then API | ⏳ |
+| Robinhood Crypto | US | [Saved order pages](#saved-robinhood-crypto-orders) to canonical CSV | 🟡 experimental, unverified. Native CSV and connected sync pending |
 | GMO Coin 明細 CSV | JP | JPY spot exchange and dealer trades | 🟡 implemented, unverified |
 | bitbank brokerage (販売所 売買履歴) | JP | CSV | 🟡 implemented, unverified |
 | bitbank exchange (取引所 約定履歴) | JP | 14-column CSV, JPY spot executions | 🟡 implemented, unverified |
@@ -227,6 +227,16 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 For canonical and exchange CSVs, a populated field beyond the final heading prevents that row from entering the ledger. The receipt identifies the source line. Quote a quantity such as `"1,234"` to keep it in one field. Empty trailing fields are accepted. For a Kraken trade, an invalid leg or fee-credit row with the same reference withholds the whole trade. Independent deposits and withdrawals are checked individually.
 
 Coinbase buys, sells, sends, withdrawals, receives, deposits and income rows require an `Asset` value. If it is blank, the importer reports the source line and omits that row. A trailing code on `Quantity Transacted` must match that asset, including recognized aliases such as XBT for BTC. Coinbase amount cells also accept short, long and alphanumeric tickers such as `OP`, `RENDER`, `ETH2` and `1INCH`. This applies to quantities, subtotals, fallback unit prices and fees. For example, `0.5 ETH2` matches an ETH asset, and `1 234e2 OP` denotes 123400 OP. A mismatch flags the source line and excludes the transaction. Conversions identify both assets in the `Notes` field. When a conversion uses the reported quantity and a fiat unit price to calculate its value, a stated quantity code must match a traded asset in `Notes` and the `Asset` column if supplied.
+
+### Saved Robinhood Crypto orders
+
+Use **Preview Robinhood Crypto orders (experimental)** on Import for saved JSON responses from [Get Crypto Orders](https://docs.robinhood.com/crypto/trading/). The [US brokerage activity CSV](https://robinhood.com/us/en/support/articles/finding-your-reports-and-statements/) excludes crypto. Do not select credentials, statements or trade confirmations. This adapter has only been tested with synthetic records. It does not connect to an account.
+
+- Select up to 100 UTF-8 response pages (4 MiB combined) from the same account. Each page needs `results`, `previous` and `next`. Include the entire period yourself. The browser never follows pagination links or verifies completeness.
+- The reader checks final USD orders. It reconciles the filled quantity against individual executions. Each execution becomes a trade at its own UTC time and quantity multiplied by its effective price. Decimal numbers require browser access to their original JSON tokens. Transfers, rewards and non-USD pairs are outside this format. No estimated price or order average substitutes for a fill.
+- A canceled order retains its executed portion. Unfilled cancellations and failures are counted and excluded. Open or pending orders, failed orders with fills, unknown order or execution fields, positive fees or withholding, mismatched totals and conflicting order copies block the whole batch. Review those records separately. Never drop charges to make a file pass.
+- Repeated copies of the same order count once. Within an order the reader sorts executions by instant, then by normalized decimal price and quantity text to assign reproducible sequence numbers. Identical executions within one order remain separate. The CSV preserves nine fractional digits in UTC. The ledger uses milliseconds.
+- Review the counts and paged execution details before enabling the download. The CSV includes order IDs and sequence numbers. It excludes account numbers, client references, pagination links and credentials. Keep it private. Select it above with the same account label for subsequent uploads, run the usual preview and review overlaps with other sources.
 
 ### Gemini exchange history CSV
 
