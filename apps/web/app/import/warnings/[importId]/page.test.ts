@@ -34,6 +34,7 @@ it.each([
     50,
     50,
     'invalid_timestamp',
+    undefined,
   );
   expect(html).toContain('The warnings for this import could not be loaded.');
   expect(html).toContain('Retry loading warnings');
@@ -124,3 +125,50 @@ it('shows available types even on an empty selection without a page jump', async
   expect(html).toContain('Assumption (0)');
   expect(html).not.toContain('Go to page');
 });
+
+it('keeps the CSV line and code on page jumps and exports, hiding rows if the backend ignored the line', async () => {
+  const render = async () =>
+    renderToStaticMarkup(
+      await SavedWarnings({
+        params: Promise.resolve({ importId: 'receipt' }),
+        searchParams: Promise.resolve({ code: 'assumption', line: '42' }),
+      }),
+    );
+  const result = {
+    accountName: 'wallet',
+    filename: 'old.csv',
+    code: 'assumption',
+    total: 51,
+    data: [{ line: 42, code: 'assumption', message: 'matched row' }],
+  };
+  for (const response of [
+    result,
+    { ...result, line: 41 },
+    { ...result, line: 42, data: [{ ...result.data[0], line: 43 }] },
+  ]) {
+    getImportWarnings.mockResolvedValueOnce(response);
+    const html = await render();
+    expect(html).not.toContain('matched row');
+    expect(html).not.toContain('Download this warning page');
+    expect(html).not.toContain('/export');
+  }
+  getImportWarnings.mockResolvedValueOnce({ ...result, line: 42 });
+  const html = await render();
+  expect(getImportWarnings).toHaveBeenLastCalledWith('owner', 'receipt', 0, 50, 'assumption', 42);
+  expect(html).toContain('matched row');
+  expect(html).toContain('page=2&amp;code=assumption&amp;line=42');
+  expect(html).toContain('export?code=assumption&amp;line=42');
+  expect(html).toMatch(/<input[^>]*type="hidden"[^>]*name="line"[^>]*value="42"/);
+  expect(html).toContain('Clear warning filters');
+});
+it.each(['0', '-1', '01', '1e2', '2.5', '1000000000', ['2', '3']])(
+  'rejects invalid physical line %s',
+  async (line) => {
+    await expect(
+      SavedWarnings({
+        params: Promise.resolve({ importId: 'receipt' }),
+        searchParams: Promise.resolve({ line }),
+      }),
+    ).rejects.toMatchObject({ digest: 'NEXT_HTTP_ERROR_FALLBACK;404' });
+  },
+);

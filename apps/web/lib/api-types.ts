@@ -51,6 +51,7 @@ export interface ImportWarning {
 }
 
 export interface ImportWarningPage {
+  line?: number;
   countsByCode?: Record<string, number>;
   code?: string;
   accountName: string;

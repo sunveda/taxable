@@ -708,11 +708,17 @@ export function createApp(database: Database) {
       path: '/v1/users/{userId}/imports/{importId}/warnings.csv',
       security,
       description: 'Download all matching warning codes and source lines in source order.',
-      request: { params: ImportIdParams, query: WarningPageQuery.pick({ code: true }).strict() },
+      request: {
+        params: ImportIdParams,
+        query: WarningPageQuery.pick({ code: true, line: true }).strict(),
+      },
       responses: {
         200: {
           description: 'Saved warning locations across all pages',
-          headers: { 'X-Svdt-Warning-Code': { schema: { type: 'string' } } },
+          headers: {
+            'X-Svdt-Warning-Code': { schema: { type: 'string' } },
+            'X-Svdt-Warning-Line': { schema: { type: 'string' } },
+          },
           content: { 'text/csv': { schema: { type: 'string' } } },
         },
         400: err('Invalid request'),
@@ -723,16 +729,17 @@ export function createApp(database: Database) {
     async (c) => {
       c.header('Cache-Control', 'private, no-store');
       const { userId, importId } = c.req.valid('param');
-      const { code } = c.req.valid('query');
+      const { code, line } = c.req.valid('query');
       const lines = await tenant(c, (tx) =>
         getImportWarningLines(tx, c.var.caller.tenantId, userId, importId),
       );
       if (!lines) return c.json(errorBody('not_found', 'Import not found'), 404);
-      return c.body(savedWarningCsv(lines, code), 200, {
+      return c.body(savedWarningCsv(lines, code, line), 200, {
         'Content-Type': 'text/csv; charset=utf-8',
         'Content-Disposition': 'attachment; filename="svdt-import-warnings.csv"',
         'X-Content-Type-Options': 'nosniff',
         'X-Svdt-Warning-Code': code ?? 'all',
+        'X-Svdt-Warning-Line': line?.toString() ?? 'all',
       });
     },
   );
@@ -743,7 +750,7 @@ export function createApp(database: Database) {
       path: '/v1/users/{userId}/imports/{importId}/warnings',
       security,
       description:
-        'Saved warnings for one import in source order. An optional warning code filters the full receipt before pagination.',
+        'Saved warnings for one import in source order. Optional warning code and physical CSV start line filters apply before pagination.',
       request: { params: ImportIdParams, query: WarningPageQuery },
       responses: {
         200: ok(WarningPageSchema, 'A page of import warnings'),
@@ -754,10 +761,19 @@ export function createApp(database: Database) {
     }),
     async (c) => {
       const { userId, importId } = c.req.valid('param');
-      const { offset, limit, code } = c.req.valid('query');
+      const { offset, limit, code, line } = c.req.valid('query');
       const { tenantId } = c.var.caller;
       const page = await tenant(c, async (tx) => {
-        const saved = await getImportWarnings(tx, tenantId, userId, importId, offset, limit, code);
+        const saved = await getImportWarnings(
+          tx,
+          tenantId,
+          userId,
+          importId,
+          offset,
+          limit,
+          code,
+          line,
+        );
         if (!saved) return null;
         const { importerId, sha256, warningCandidates, ...page } = saved;
         if (!page.data.some((warning) => canLinkImportWarning(importerId, warning.code)))
@@ -802,7 +818,7 @@ export function createApp(database: Database) {
       });
       if (!page) return c.json(errorBody('not_found', 'Import not found'), 404);
       c.header('Cache-Control', 'private, no-store');
-      return c.json(code ? { ...page, code } : page, 200);
+      return c.json({ ...page, ...(code && { code }), ...(line !== undefined && { line }) }, 200);
     },
   );
 

@@ -404,6 +404,18 @@ it('exports lines across saved demo pages and excludes private details', async (
   );
   const header = 'issue,source_line\r\n';
   const last = 'unsupported_type,57\r\n';
+  expect(await demoBackend.getImportWarnings(user, importId, 0, 1, undefined, 57)).toMatchObject({
+    line: 57,
+    total: 1,
+    countsByCode,
+    data: [{ line: 57, code: 'unsupported_type' }],
+  });
+  expect(await (await demoBackend.exportImportWarnings(user, importId, undefined, 57)).text()).toBe(
+    header + last,
+  );
+  expect(
+    await (await demoBackend.exportImportWarnings(user, importId, 'assumption', 57)).text(),
+  ).toBe(header);
   expect(await all.text()).toBe(
     header +
       rows

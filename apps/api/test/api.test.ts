@@ -1466,6 +1466,32 @@ describe('saved import warnings', () => {
       expect(res.status).toBe(200);
       return await res.json();
     };
+    const line = expected[1]!.line!;
+    expect(await read(`?line=${line}&limit=1`)).toMatchObject({
+      line,
+      total: 1,
+      countsByCode,
+      data: [expected[1]],
+    });
+    expect(await read(`?line=${line}&code=invalid_timestamp`)).toMatchObject({
+      line,
+      total: 0,
+      countsByCode,
+      data: [],
+    });
+    expect((await call('GET', path(other) + '?line=2')).status).toBe(404);
+    for (const query of [
+      '?line=0',
+      '?line=01',
+      '?line=-3',
+      '?line=2.0',
+      '?line=1e2',
+      '?line=2&line=3',
+      '?line=',
+    ]) {
+      expect((await call('GET', path(userId) + query)).status).toBe(400);
+      expect((await call('GET', path(userId) + '.csv' + query)).status).toBe(400);
+    }
     expect(await read('?code=unknown_type&offset=1&limit=1')).toMatchObject({
       countsByCode,
       code: 'unknown_type',
@@ -1512,6 +1538,12 @@ describe('saved import warnings', () => {
       row.startsWith('bad-') ? [`invalid_timestamp,${i + 2}\r\n`] : [],
     );
     expect(await res.text()).toBe(header + invalid.join(''));
+    const selected = await call('GET', path(owner) + '?line=3');
+    expect(selected.headers.get('x-svdt-warning-line')).toBe('3');
+    expect(await selected.text()).toBe(header + 'unknown_type,3\r\n');
+    expect(await (await call('GET', path(owner) + '?code=invalid_timestamp&line=3')).text()).toBe(
+      header,
+    );
     const all = await call('GET', path(owner));
     expect(all.headers.get('x-svdt-warning-code')).toBe('all');
     expect(await all.text()).toBe(

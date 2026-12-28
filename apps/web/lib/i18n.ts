@@ -488,14 +488,18 @@ const ja = {
     savedWarnings: (count: number) => `注意事項 ${count}件（新しいタブ）`,
     noWarnings: 'この取り込みには注意事項がありません。',
     warningType: '注意事項の種類',
+    warningLine: 'CSVの行番号',
+    warningLineHelp:
+      'レコードの開始行を入力してください。空欄なら全行が対象です。種類別の件数は取り込み全体の集計です。',
+    clearWarningFilters: '絞り込みを解除',
+    noMatchingLine: 'この行には条件に一致する注意事項がありません。',
     allWarningTypes: 'すべての種類',
     warningTypeCount: (label: string, count: number) => `${label}（${count}件）`,
     applyWarningFilter: '適用',
     warningPage: (last: number) => `ページ（1～${last}）`,
     goToWarningPage: '移動',
     noMatchingWarnings: 'この種類の注意事項はありません。',
-    unsupportedWarningFilter:
-      'このAPIでは種類別の注意事項を確認できません。すべての種類を選んでください。',
+    unsupportedWarningFilter: 'このAPIでは絞り込みの結果を確認できません。条件を解除してください。',
     warningTypeNames: {
       unknown_type: '不明な取引種別',
       unsupported_type: '未対応の取引種別',
@@ -1519,6 +1523,11 @@ const en: Dict = {
       `${count} warning${count === 1 ? '' : 's'} (opens in a new tab)`,
     noWarnings: 'This import has no warnings.',
     warningType: 'Warning type',
+    warningLine: 'CSV line',
+    warningLineHelp:
+      'Enter the first line of a CSV record or leave blank for all lines. Type counts cover the entire receipt.',
+    clearWarningFilters: 'Clear warning filters',
+    noMatchingLine: 'No warnings match these filters on this line.',
     allWarningTypes: 'All warning types',
     warningTypeCount: (label: string, count: number) => `${label} (${count})`,
     applyWarningFilter: 'Apply filter',
@@ -1526,7 +1535,7 @@ const en: Dict = {
     goToWarningPage: 'Go to page',
     noMatchingWarnings: 'No warnings of this type.',
     unsupportedWarningFilter:
-      'This API could not confirm the warning filter. Select all warning types to view the receipt.',
+      'This API could not confirm the warning filter. Clear the filters to view the receipt.',
     warningTypeNames: {
       unknown_type: 'Unknown transaction type',
       unsupported_type: 'Unsupported transaction type',

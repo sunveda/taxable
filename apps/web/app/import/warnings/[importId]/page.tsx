@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { warningCodes } from '@svdt/importers';
+import { warningCodes, warningLinePattern } from '@svdt/importers';
 import Form from 'next/form';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
@@ -18,12 +18,21 @@ export default async function SavedWarnings({
   searchParams,
 }: {
   params: Promise<{ importId: string }>;
-  searchParams: Promise<{ page?: string | string[]; code?: string | string[] }>;
+  searchParams: Promise<{
+    page?: string | string[];
+    code?: string | string[];
+    line?: string | string[];
+  }>;
 }) {
   const { importId } = await params;
   const query = await searchParams;
   const code = warningCodes.find((value) => value === query.code);
   if (query.code && !code) notFound();
+  if (Array.isArray(query.line) || (query.line && !warningLinePattern.test(query.line))) notFound();
+  const line = query.line ? Number(query.line) : undefined;
+  const filters = new URLSearchParams();
+  if (code) filters.set('code', code);
+  if (line) filters.set('line', String(line));
   const page = Number(query.page ?? 1);
   const offset = (page - 1) * WARNINGS_PER_PAGE;
   if (
@@ -36,7 +45,7 @@ export default async function SavedWarnings({
   const session = await getSession();
   const tr = t(session.lang).importPage;
   const result = await getBackend()
-    .getImportWarnings(session.userId, importId, offset, WARNINGS_PER_PAGE, code)
+    .getImportWarnings(session.userId, importId, offset, WARNINGS_PER_PAGE, code, line)
     .catch((error: unknown) => {
       if (error instanceof ApiError && (error.status === 404 || error.status === 400)) notFound();
       if (
@@ -82,8 +91,11 @@ export default async function SavedWarnings({
     );
   const path = `/import/warnings/${encodeURIComponent(importId)}`;
   const href = (n: number) =>
-    path + '?' + new URLSearchParams({ page: String(n), ...(code ? { code } : {}) });
-  const confirmed = result.code === code;
+    path + '?' + new URLSearchParams({ page: String(n), ...Object.fromEntries(filters) });
+  const confirmed =
+    result.code === code &&
+    result.line === line &&
+    (line === undefined || result.data.every((row) => row.line === line));
   const counts = confirmed ? result.countsByCode : undefined;
   const total = counts && Object.values(counts).reduce((sum, n) => sum + n, 0);
   const last = Math.max(1, Math.ceil(result.total / WARNINGS_PER_PAGE));
@@ -92,7 +104,7 @@ export default async function SavedWarnings({
     <>
       {header}
       <section className="card">
-        <Form key={code ?? ''} action={path} className="row">
+        <Form key={filters.toString()} action={path} className="row">
           <label>
             {tr.warningType}
             <select name="code" defaultValue={code ?? ''}>
@@ -110,8 +122,23 @@ export default async function SavedWarnings({
               ))}
             </select>
           </label>
+          <label>
+            {tr.warningLine}
+            <input
+              type="text"
+              inputMode="numeric"
+              name="line"
+              pattern={warningLinePattern.source}
+              defaultValue={query.line ?? ''}
+              aria-describedby="warning-line-help"
+            />
+          </label>
           <button type="submit">{tr.applyWarningFilter}</button>
+          {(code || line) && <Link href={path}>{tr.clearWarningFilters}</Link>}
         </Form>
+        <p className="muted small" id="warning-line-help">
+          {tr.warningLineHelp}
+        </p>
         {confirmed && (
           <>
             <div className="row" style={{ marginTop: 16, marginBottom: 8 }}>
@@ -126,7 +153,7 @@ export default async function SavedWarnings({
                 className="button secondary receipt-download"
                 style={{ textAlign: 'center' }}
                 download
-                href={path + '/export' + (code ? '?' + new URLSearchParams({ code }) : '')}
+                href={path + '/export' + (filters.size ? '?' + filters : '')}
               >
                 {tr.downloadWarningCsv}
               </a>
@@ -148,6 +175,7 @@ export default async function SavedWarnings({
             {last > 1 && (
               <Form key={href(page)} action={path} className="row" style={{ marginTop: 12 }}>
                 {code && <input type="hidden" name="code" value={code} />}
+                {line && <input type="hidden" name="line" value={line} />}
                 <label>
                   {tr.warningPage(last)}
                   <input
@@ -172,7 +200,9 @@ export default async function SavedWarnings({
             />
           </>
         ) : (
-          <p className="empty">{code ? tr.noMatchingWarnings : tr.noWarnings}</p>
+          <p className="empty">
+            {line ? tr.noMatchingLine : code ? tr.noMatchingWarnings : tr.noWarnings}
+          </p>
         )}
       </section>
     </>

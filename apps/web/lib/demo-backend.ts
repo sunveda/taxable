@@ -422,22 +422,25 @@ export const demoBackend: Backend = {
     });
   },
 
-  async exportImportWarnings(userId, importId, code) {
+  async exportImportWarnings(userId, importId, code, line) {
     const record = warningReceipt(store(userId), importId);
-    return new Response(savedWarningCsv(record.warnings ?? [], code), {
+    return new Response(savedWarningCsv(record.warnings ?? [], code, line), {
       headers: { 'Content-Type': 'text/csv; charset=utf-8' },
     });
   },
 
-  async getImportWarnings(userId, importId, offset, limit, code) {
+  async getImportWarnings(userId, importId, offset, limit, code, line) {
     const s = store(userId);
     const record = warningReceipt(s, importId);
     const all = record.warnings ?? [];
     const counts = new Map<string, number>();
     for (const warning of all) counts.set(warning.code, (counts.get(warning.code) ?? 0) + 1);
-    const warnings = (code ? all.filter((warning) => warning.code === code) : [...all]).sort(
-      compareWarningLines,
-    );
+    const warnings = all
+      .filter(
+        (warning) =>
+          (!code || warning.code === code) && (line === undefined || warning.line === line),
+      )
+      .sort(compareWarningLines);
     const rows = warnings.slice(offset, offset + limit);
     const review = record.earlierEntries;
     const data = review
@@ -461,6 +464,7 @@ export const demoBackend: Backend = {
       : rows;
     return {
       ...(code ? { code } : {}),
+      ...(line !== undefined && { line }),
       accountName: record.accountName,
       filename: record.filename,
       total: warnings.length,
