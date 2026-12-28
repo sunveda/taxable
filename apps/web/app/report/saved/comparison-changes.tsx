@@ -1,6 +1,6 @@
 import { selectFigure, selectFormTotal, selectRecordTotal } from '@svdt/tax-engine/figure-path';
 import Link from 'next/link';
-import { amountAnchor, comparisonToken, correctionAnchor } from './comparison-return';
+import { amountAnchor, comparisonToken, correctionAnchor, issueAnchor } from './comparison-return';
 import type { ComparedPeriod, SavedReportComparison } from '../../../lib/api-types';
 import { correctionReason, t, type Lang } from '../../../lib/i18n';
 import { issueLabel } from '../../fixes/issue-types';
@@ -23,10 +23,16 @@ function periodLabel(period: ComparedPeriod | null | undefined, lang: Lang) {
 }
 
 export function ComparisonReports({
+  offset = '0',
+  replay = false,
+  expandIssues = false,
   result,
   savedAfter,
   lang,
 }: {
+  offset?: string;
+  replay?: boolean;
+  expandIssues?: boolean;
   result: SavedReportComparison;
   savedAfter: boolean;
   lang: Lang;
@@ -83,7 +89,7 @@ export function ComparisonReports({
           {q.both > 0 && <p>{tr.issueTransitions(q.becameKnown, q.becameUnknown)}</p>}
           {q.beforeOnly > 0 && <p className="notice warn">{tr.issueCaution}</p>}
           {result.issueChanges?.length ? (
-            <details>
+            <details open={expandIssues}>
               <summary>{tr.issueChangedRows}</summary>
               <p>{tr.issueSample}</p>
               <ul className="figure-id">
@@ -102,6 +108,12 @@ export function ComparisonReports({
                       const point = side === 'before' ? before : after;
                       if (!point) return null;
                       const saved = side === 'before' || savedAfter;
+                      const token = comparisonToken(
+                        savedAfter ? side : replay ? 'replay' : 'preview',
+                        side === 'before' ? result.after : result.before,
+                        offset,
+                        false,
+                      );
                       const name =
                         side === 'before'
                           ? tr.beforeReport
@@ -119,7 +131,11 @@ export function ComparisonReports({
                           {saved ? (
                             <Link
                               prefetch={false}
-                              href={'/report/saved/' + result[side] + '/issues?rank=' + point.rank}
+                              id={issueAnchor(side, point.rank)}
+                              href={{
+                                pathname: '/report/saved/' + result[side] + '/issues',
+                                query: { rank: point.rank, fromIssue: point.rank + ':' + token },
+                              }}
                             >
                               {label}
                             </Link>

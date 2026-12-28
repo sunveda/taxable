@@ -10,6 +10,7 @@ export default async function CompareReports({
   searchParams,
 }: {
   searchParams: Promise<{
+    issues?: string | string[];
     outcomes?: string | string[];
     before?: string;
     after?: string;
@@ -20,7 +21,7 @@ export default async function CompareReports({
   const session = await getSession();
   const tr = t(session.lang).report;
   const backend = getBackend();
-  const { before, after, outcomes, offset: rawOffset, change } = await searchParams;
+  const { before, after, issues, outcomes, offset: rawOffset, change } = await searchParams;
   const offset = comparisonOffset(rawOffset, change);
   const valid =
     typeof before === 'string' &&
@@ -45,7 +46,13 @@ export default async function CompareReports({
         <p role="alert">{backend.mode === 'demo' ? tr.archiveDemo : tr.comparisonError}</p>
       ) : (
         <>
-          <ComparisonReports result={result} lang={session.lang} savedAfter />
+          <ComparisonReports
+            offset={offset!}
+            expandIssues={issues === 'open'}
+            result={result}
+            lang={session.lang}
+            savedAfter
+          />
           <Link
             prefetch={false}
             href={{ pathname, query: { before: result.after, after: result.before, offset } }}

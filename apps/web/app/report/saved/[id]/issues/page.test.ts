@@ -86,6 +86,54 @@ it('looks up only the selected transfer leg and binds the evidence to the same r
     expect(unavailable).not.toMatch(/source-evidence|0.98765|check-issue-source/);
   }
 });
+it('returns to the original saved side or pinned preview across source, pager and jump links', async () => {
+  const other = 'b'.repeat(64);
+  for (const origin of ['before', 'after', 'preview', 'replay']) {
+    const fromIssue = '2:' + origin + ':' + other + ':50';
+    const first = await view({ rank: '1', source: '2', fromIssue });
+    const target =
+      origin === 'before' || origin === 'after'
+        ? '/report/saved/compare?before=' +
+          (origin === 'before' ? id : other) +
+          '&amp;after=' +
+          (origin === 'after' ? id : other)
+        : '/report/saved/' + id + '/preview?after=' + other;
+    expect(first).toContain(
+      'href="' +
+        target +
+        '&amp;offset=50' +
+        (origin === 'replay' ? '&amp;lots=saved' : '') +
+        '&amp;issues=open#issue-' +
+        (origin === 'after' ? 'after' : 'before') +
+        '-2"',
+    );
+    const param = '&amp;fromIssue=' + encodeURIComponent(fromIssue);
+    expect(first).toContain('source=2' + param + '#saved-rows');
+    expect(first).toContain('issues?rank=2' + param);
+    expect(first).toContain('name="fromIssue" value="' + fromIssue + '"');
+    expect(await view({ rank: '2', fromIssue })).toContain('issues?rank=1' + param);
+  }
+});
+it('drops malformed return context without following external URLs or reading another report', async () => {
+  const token = 'before:' + 'b'.repeat(64) + ':0';
+  for (const fromIssue of [
+    ['1:' + token],
+    '1:https://example.org',
+    '0:' + token,
+    '3:' + token,
+    '01:' + token,
+    '1:' + token + ':rounded',
+    '1:' + token + '#bad',
+    '1:unknown:' + id + ':0',
+    '1:after:invalid:0',
+  ]) {
+    const html = await view({ fromIssue });
+    expect(html).toContain('Issue 1 of 2');
+    expect(html).not.toMatch(/fromIssue|Back to compared issue|example.org|issues=open/);
+  }
+  expect(downloadSavedCalculation.mock.calls.every(([, reportId]) => reportId === id)).toBe(true);
+  expect(savedSource).not.toHaveBeenCalled();
+});
 it('rejects invalid indices, unrelated reports and missing archives before reading any CSV', async () => {
   for (const rank of ['', '0', '-1', '01', '1.5', '3', ['1', '1']]) {
     expect(await view({ rank })).toContain('role="alert"');
