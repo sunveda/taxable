@@ -78,6 +78,12 @@ const copy = {
     confirmed: 'I checked the selected pages, quantities and USD amounts against my records.',
     download: 'Download trades as CSV',
     guide: 'To import, select this CSV above and use the same account label for future imports.',
+    mismatch: ({ count, sum }: NonNullable<RobinhoodError['mismatch']>) =>
+      'Executions checked · ' +
+      count +
+      '. The sum of their quantities is ' +
+      (sum === 'below' ? 'below' : 'above') +
+      ' the reported filled quantity. Check the original order.',
     at: (page: number, row?: number) => 'File ' + page + (row ? ' · order ' + row : '') + ' — ',
     errors: {
       size: 'Select 1–100 files totaling up to 4 MiB. Split large batches if the resulting CSV exceeds 4 MiB.',
@@ -165,6 +171,12 @@ const copy = {
     confirmed: '選択したページ、数量、米ドル金額を取引記録と照合しました。',
     download: '約定をCSVで保存',
     guide: '取り込むには、上でこのCSVを選択してください。次回も同じ口座名を使ってください。',
+    mismatch: ({ count, sum }: NonNullable<RobinhoodError['mismatch']>) =>
+      '確認した約定は' +
+      count +
+      '件です。約定数量の合計が注文の約定済み数量を' +
+      (sum === 'below' ? '下回っています。' : '上回っています。') +
+      '元の注文を確認してください。',
     at: (page: number, row?: number) => 'ファイル' + page + (row ? ' ・ 注文' + row : '') + ' — ',
     errors: {
       size: '1～100ファイル、合計4 MiB以内で選択してください。変換後のCSVが4 MiBを超える場合は分割してください。',
@@ -278,7 +290,9 @@ export function RobinhoodPreview({ lang }: { lang: Lang }) {
             ('error' in result ? (
               <p role="alert" className="notice error">
                 {result.page && tr.at(result.page, result.row)}
-                {tr.errors[result.error]}
+                {result.error === 'amount' && result.mismatch
+                  ? tr.mismatch(result.mismatch)
+                  : tr.errors[result.error]}
                 {result.error === 'conflict' && result.first && (
                   <>
                     <span> {tr.conflictAt(result.first.page, result.first.row)}</span>
