@@ -214,6 +214,11 @@ it('offers a related review for one exact detail without carrying the account, r
   const html = await render([row], eventId);
   expect(html).toContain('href="/fixes?eventId=a%2Bb%26c%3F%23"');
   expect(html).toContain('Review 2025 issues and corrections for this transaction');
+  expect(html).toContain('href="/report?eventId=a%2Bb%26c%3F%23#transaction-lines"');
+  expect(html).toContain('See 2025 report lines for this transaction');
+  expect(await render([], eventId)).not.toContain('#transaction-lines');
+  expect(await render([row], 'different')).not.toContain('#transaction-lines');
+  expect(await render([row])).not.toContain('#transaction-lines');
   expect(await render([], eventId)).not.toContain('/fixes?');
   expect(await render([row], 'different')).not.toContain('/fixes?');
   expect(await render([row])).not.toContain('/fixes?');
