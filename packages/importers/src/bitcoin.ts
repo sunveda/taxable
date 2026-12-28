@@ -28,6 +28,7 @@ export interface BitcoinHistory {
   rows: BitcoinRow[];
   duplicates: number;
   walletInputs: number;
+  addressActivity: { address: string; inputs: number; outputs: number; net: string }[];
   missingInputs: { spendingId: string; parentId: string; outputIndex: number; amount: string }[];
   csv: string;
 }
@@ -226,14 +227,28 @@ export function bitcoinHistory(
     a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : a.id < b.id ? -1 : 1,
   );
   // Count only wallet inputs, once per outpoint, in the same order as the preview.
+  const activity = new Map(
+    [...owned].map((address) => [address, { inputs: 0, outputs: 0, net: 0n }]),
+  );
   let walletInputs = 0;
   const missingInputs: BitcoinHistory['missingInputs'] = [];
   for (const row of rows) {
     const tx = history.get(row.id)!;
+    for (const output of tx.outputs) {
+      const entry = output.owner && activity.get(output.owner);
+      if (entry) {
+        entry.outputs++;
+        entry.net += output.amount;
+      }
+    }
     for (const i of tx.inputs) {
       const parent = history.get(i.parent);
-      const walletInput = owned.has(i.owner);
-      if (walletInput) walletInputs++;
+      const walletInput = activity.get(i.owner);
+      if (walletInput) {
+        walletInputs++;
+        walletInput.inputs++;
+        walletInput.net -= i.amount;
+      }
       if (!parent) {
         if (walletInput)
           missingInputs.push({
@@ -249,5 +264,12 @@ export function bitcoinHistory(
         return { error: 'conflict' };
     }
   }
-  return { rows, duplicates, csv: csv(rows), walletInputs, missingInputs };
+  // Net movement across these pages can be negative even for a valid wallet.
+  const addressActivity = Array.from(activity, ([address, { inputs, outputs, net }]) => ({
+    address,
+    inputs,
+    outputs,
+    net: net < 0n ? '-' + btc(-net) : btc(net),
+  }));
+  return { rows, duplicates, csv: csv(rows), walletInputs, missingInputs, addressActivity };
 }
