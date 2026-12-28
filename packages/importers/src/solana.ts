@@ -4,6 +4,7 @@ export const solanaSource = {
   status: 'unverified',
   sources: [
     'https://solana.com/docs/rpc/http/gettransaction',
+    'https://solana.com/docs/core/transactions/transaction-structure',
     'https://solana.com/docs/rpc/json-structures',
     'https://solana.com/docs/core/transactions/versioned-transactions',
     'https://solana.com/docs/rpc/http/getsignaturesforaddress',
@@ -43,6 +44,7 @@ export type SolanaEntry = {
   type: 'deposit' | 'withdrawal' | 'unknown';
   amount: string;
   fee: string;
+  failedFeeSol?: string;
   delta: string;
   reason?: Reason;
 };
@@ -246,6 +248,48 @@ function transferLayout(
   return { recipient: 2, program: 1 };
 }
 
+function failedInstruction(meta: Record<string, unknown>) {
+  const err = meta.err;
+  if (
+    !err ||
+    typeof err !== 'object' ||
+    Object.keys(err).length !== 1 ||
+    !('InstructionError' in err)
+  )
+    return false;
+  const failure = err.InstructionError;
+  if (!Array.isArray(failure) || failure.length !== 2 || failure[0] !== 0n) return false;
+  const detail: unknown = failure[1];
+  if (typeof detail === 'string') {
+    if (!detail.trim()) return false;
+  } else if (
+    !detail ||
+    typeof detail !== 'object' ||
+    Object.keys(detail).length !== 1 ||
+    !('Custom' in detail) ||
+    typeof detail.Custom !== 'bigint' ||
+    detail.Custom < 0n ||
+    detail.Custom > 4294967295n
+  )
+    return false;
+  // The deprecated status field is optional, but it cannot contradict err.
+  if (meta.status === undefined) return true;
+  const status = meta.status;
+  return (
+    !!status &&
+    typeof status === 'object' &&
+    Object.keys(status).length === 1 &&
+    'Err' in status &&
+    fingerprint(status.Err) === fingerprint(err)
+  );
+}
+
+function fingerprint(value: unknown) {
+  return JSON.stringify(value, (_k, v: unknown) =>
+    typeof v === 'bigint' ? 'u' + v : typeof v === 'string' ? 's' + v : v,
+  );
+}
+
 function decode(result: Record<string, unknown>, owner: string, page: number, row: number) {
   network(result);
   const slot = uint(result.slot);
@@ -296,19 +340,15 @@ function decode(result: Record<string, unknown>, owner: string, page: number, ro
   };
   const instructions = message.instructions;
   check(Array.isArray(instructions) && 'err' in meta);
-  if (meta.err !== null) entry.reason = 'failed';
-  else if (
-    result.version !== 'legacy' &&
-    (result.version !== 0n ||
-      !Array.isArray(message.addressTableLookups) ||
-      meta.loadedAddresses === undefined)
-  )
-    entry.reason = 'version';
-  else {
+  const supported =
+    result.version === 'legacy' ||
+    (result.version === 0n &&
+      Array.isArray(message.addressTableLookups) &&
+      meta.loadedAddresses !== undefined);
+  // Apply the same program, account and instruction checks to both outcomes.
+  const transfer = () => {
     const layout = transferLayout(result.version, message.addressTableLookups, accounts, loaded);
     const ix = instructions.length === 1 ? object(instructions[0]) : undefined;
-    const status = meta.status === undefined ? undefined : object(meta.status);
-    if (status) check(status.Ok === null && Object.keys(status).length === 1);
     if (
       !layout ||
       !ix ||
@@ -333,23 +373,47 @@ function decode(result: Record<string, unknown>, owner: string, page: number, ro
       ix.data.length < 12 ||
       ix.data.length > 17
     )
-      entry.reason = 'activity';
-    else {
-      const data = bytes(ix.data, 12);
-      const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-      const value = view.getBigUint64(4, true);
-      if (view.getUint32(0, true) !== 2 || !value) entry.reason = 'activity';
-      else {
-        check(
-          before[0]! - after[0]! === value + fee &&
-            after[layout.recipient]! - before[layout.recipient]! === value &&
-            before[layout.program] === after[layout.program],
-          'balances',
-        );
-        entry.type = wallet === 0 ? 'withdrawal' : 'deposit';
-        entry.amount = sol(value);
-        if (wallet === 0) entry.fee = sol(fee);
+      return;
+    const data = bytes(ix.data, 12);
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    const value = view.getBigUint64(4, true);
+    if (view.getUint32(0, true) === 2 && value) return { ...layout, value };
+  };
+  if (meta.err !== null) {
+    entry.reason = 'failed';
+    // Failed instructions stay in review. A fee is a separate opt-in only
+    // when it accounts for the entire wallet debit and no other balance moved.
+    if (
+      supported &&
+      wallet === 0 &&
+      delta === -fee &&
+      fee > 0n &&
+      before.every((amount, i) => i === 0 || amount === after[i]) &&
+      failedInstruction(meta)
+    ) {
+      try {
+        if (transfer()) entry.failedFeeSol = sol(fee);
+      } catch {
+        // An unrecognized failed instruction is still useful review evidence.
       }
+    }
+  } else if (!supported) entry.reason = 'version';
+  else {
+    const status = meta.status === undefined ? undefined : object(meta.status);
+    if (status) check(status.Ok === null && Object.keys(status).length === 1);
+    const layout = transfer();
+    if (!layout) entry.reason = 'activity';
+    else {
+      const { value } = layout;
+      check(
+        before[0]! - after[0]! === value + fee &&
+          after[layout.recipient]! - before[layout.recipient]! === value &&
+          before[layout.program] === after[layout.program],
+        'balances',
+      );
+      entry.type = wallet === 0 ? 'withdrawal' : 'deposit';
+      entry.amount = sol(value);
+      if (wallet === 0) entry.fee = sol(fee);
     }
   }
   if (entry.reason && meta.err === null && (result.version === 'legacy' || result.version === 0n)) {
@@ -358,10 +422,14 @@ function decode(result: Record<string, unknown>, owner: string, page: number, ro
   }
   // Compare the entire provider result, including non-exported activity, but
   // allow different JSON-RPC envelope IDs on repeated downloads.
-  const fingerprint = JSON.stringify(result, (_k, v: unknown) =>
-    typeof v === 'bigint' ? 'u' + v : typeof v === 'string' ? 's' + v : v,
-  );
-  return { entry, slot, index, fingerprint, opening: before[wallet]!, closing: after[wallet]! };
+  return {
+    entry,
+    slot,
+    index,
+    fingerprint: fingerprint(result),
+    opening: before[wallet]!,
+    closing: after[wallet]!,
+  };
 }
 
 // Input order is a display fallback, never evidence of which balance came first.
@@ -402,6 +470,39 @@ export function validSolanaAddress(value: string) {
   } catch {
     return false;
   }
+}
+
+const header =
+  'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,fee_asset,fee_quantity,id';
+
+export function selectedSolanaFees(history: SolanaHistory, selected: ReadonlySet<string>) {
+  const rows = [header];
+  let total = 0n;
+  if (!history.coverage?.missing.length) {
+    for (const entry of history.entries) {
+      if (!entry.failedFeeSol || entry.reason !== 'failed' || !selected.has(entry.signature))
+        continue;
+      total += BigInt(entry.failedFeeSol.replace('.', ''));
+      rows.push(
+        [
+          entry.timestamp,
+          'fee',
+          '',
+          '',
+          '',
+          '',
+          'SOL',
+          entry.failedFeeSol,
+          'sol-mainnet-' + entry.signature,
+        ].join(','),
+      );
+    }
+  }
+  return {
+    count: rows.length - 1,
+    totalSol: sol(total),
+    csv: rows.length > 1 ? rows.join('\r\n') + '\r\n' : '',
+  };
 }
 
 export function solanaHistory(
@@ -494,9 +595,8 @@ export function solanaHistory(
     return b.index === undefined || a.index < b.index ? -1 : 1;
   });
   const entries = ordered.map((x) => x.entry);
-  const csv = [
-    'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,fee_asset,fee_quantity,id',
-  ];
+  if (missing.length) for (const entry of entries) delete entry.failedFeeSol;
+  const csv = [header];
   const review = ['file_number,response_number,slot,timestamp,signature,reason,wallet_delta_sol'];
   for (const e of entries) {
     if (e.reason) {

@@ -1,7 +1,7 @@
 import { base58 } from '@scure/base';
 import { it, expect } from 'vitest';
 import { importCsv } from '../src';
-import { solanaHistory, solanaSource } from '../src/solana';
+import { solanaHistory, solanaSource, selectedSolanaFees } from '../src/solana';
 
 const key = (n: number, size = 32) => base58.encode(new Uint8Array(size).fill(n));
 const owner = key(1),
@@ -554,4 +554,114 @@ it('compares wallet balances above the safe integer range without rounding a one
   expect(read(first, reply(2, '10000000000000000', '9999998999995000')).balanceDifferences).toEqual(
     [],
   );
+});
+
+function failedPayment(tx: ReturnType<typeof send> | ReturnType<typeof paymentV0>, fee = 5000) {
+  const err = { InstructionError: [0, { Custom: 1 }] };
+  const postBalances = [...tx.meta.preBalances];
+  postBalances[0] = postBalances[0]! - fee;
+  return { ...tx, meta: { ...tx.meta, err, status: { Err: err }, fee, postBalances } };
+}
+
+it('exports selected wallet charges for failed legacy and v0 transfers without either attempted movement', () => {
+  const one = failedPayment(send(1), 1);
+  const two = failedPayment(paymentV0(2));
+  const three = failedPayment(paymentV0(3, false, false), 3000);
+  const payment = send(4);
+  const history = read(page(three, two, one, payment), page(two));
+  expect(history.csv).toEqual(read(page(payment)).csv);
+  expect(history.duplicates).toBe(1);
+  expect(history.excluded).toBe(3);
+  expect(history.entries.map((e) => e.failedFeeSol)).toEqual([
+    '0.000000001',
+    '0.000005000',
+    '0.000003000',
+    undefined,
+  ]);
+  expect(history.review).toContain(key(1, 64) + ',failed,-0.000000001');
+  expect(selectedSolanaFees(history, new Set()).csv).toBe('');
+  const fees = selectedSolanaFees(history, new Set([key(4, 64), key(2, 64), key(1, 64)]));
+  expect(fees).toMatchObject({ count: 2, totalSol: '0.000005001' });
+  expect(fees.csv).not.toContain(owner);
+  expect(fees.csv).not.toContain(other);
+  const imported = importCsv(fees.csv, { accountId: 'wallet' });
+  expect(imported.warnings).toEqual([]);
+  expect(imported.events).toMatchObject([
+    {
+      kind: 'fee',
+      id: 'canonical:wallet:sol-mainnet-' + key(1, 64),
+      fee: { asset: 'SOL', quantity: '0.000000001' },
+    },
+    {
+      kind: 'fee',
+      id: 'canonical:wallet:sol-mainnet-' + key(2, 64),
+      fee: { asset: 'SOL', quantity: '0.000005' },
+    },
+  ]);
+  expect(imported.events.every((e) => !('sent' in e) && !('received' in e))).toBe(true);
+});
+
+it('requires a complete signature checklist before exposing or exporting failed fees', () => {
+  const a = failedPayment(send(1));
+  const incomplete = page([listed(2), { ...listed(1), err: a.meta.err }]);
+  const partial = read(incomplete, page(a));
+  expect(partial.entries[0]?.failedFeeSol).toBeUndefined();
+  const picks = new Set([key(1, 64)]);
+  expect(selectedSolanaFees(partial, picks).csv).toBe('');
+  const full = read(incomplete, page(a, send(2)));
+  expect(selectedSolanaFees(full, picks).count).toBe(1);
+  expect(solanaHistory(owner, [page([listed(1)]), page(a)])).toMatchObject({ error: 'conflict' });
+});
+
+it('leaves unsupported failures, non-payers and contradictory fee evidence on the review list', () => {
+  const a = failedPayment(send(1));
+  const mutate = (meta: object) => ({ ...a, meta: { ...a.meta, ...meta } });
+  const msg = a.transaction.message;
+  for (const row of [
+    failedPayment(send(1, true)),
+    failedPayment(paymentV0(1, true)),
+    failedPayment(send(1), 0),
+    { ...a, version: 1 },
+    { ...a, version: 0 },
+    mutate({ postBalances: [2000000001, 17, 1] }),
+    mutate({ postBalances: [2000000000, 18, 1] }),
+    mutate({ postBalances: [2000000000, 17, 2] }),
+    mutate({ fee: 5001 }),
+    mutate({ status: { Ok: null } }),
+    mutate({ status: { Err: { InstructionError: [0, 'different'] } } }),
+    mutate({ err: { InstructionError: [1, 'wrong index'] }, status: undefined }),
+    mutate({ err: { InstructionError: [0, { Custom: null }] }, status: undefined }),
+    mutate({ err: { InstructionError: [0, { Custom: 4294967296 }] }, status: undefined }),
+    mutate({ err: false, status: undefined }),
+    mutate({ err: {}, status: undefined }),
+    mutate({ rewards: [{}] }),
+    mutate({ postTokenBalances: [{}] }),
+    {
+      ...a,
+      transaction: {
+        ...a.transaction,
+        message: { ...msg, instructions: [...msg.instructions, ...msg.instructions] },
+      },
+    },
+    {
+      ...a,
+      transaction: {
+        ...a.transaction,
+        message: { ...msg, instructions: [{ ...msg.instructions[0], data: '1234567890ab' }] },
+      },
+    },
+  ]) {
+    const history = read(page(row));
+    expect(history.entries[0]).toMatchObject({ reason: 'failed', amount: '', fee: '' });
+    expect(history.entries[0]?.failedFeeSol).toBeUndefined();
+    expect(selectedSolanaFees(history, new Set([key(1, 64)])).count).toBe(0);
+  }
+});
+
+it('sums exact lamports above the safe integer boundary and accepts omitted deprecated status', () => {
+  const a = failedPayment(send(1));
+  const raw = page({ ...a, meta: { ...a.meta, status: undefined } })
+    .replace('"fee":5000', '"fee":9007199254740993')
+    .replace('2000005000', '9007201254740993');
+  expect(selectedSolanaFees(read(raw), new Set([key(1, 64)])).totalSol).toBe('9007199.254740993');
 });
