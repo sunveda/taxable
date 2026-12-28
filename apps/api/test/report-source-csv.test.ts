@@ -35,6 +35,32 @@ describe('check the CSV behind a saved figure offline', () => {
     });
   });
 
+  it('reports populated columns past the header only on verified physical records, even without an importer ID', () => {
+    const original = Buffer.from(
+      [
+        'timestamp,type,memo',
+        't1,trade,"two',
+        'lines", ,234,567',
+        't2,trade,1,234',
+        't3,trade,"1,234", ,',
+        't4,trade,1,0',
+      ].join('\n'),
+    );
+    const sourceRows = readSourceRows(original, 'svdt.canonical.v1', 'lines 2,5,6')!;
+    const saved = { ...evidence, sha256: hash('sha256', original), sourceRows };
+    const result = checkSourceCsv(saved, original);
+    expect(result.recordStartLines).toEqual([2, 5, 6]);
+    expect(result.reviewWarnings).toEqual([
+      { line: 2, code: 'csv_extra_values', message: expect.stringContaining('Column 5 ') },
+      { line: 6, code: 'csv_extra_values', message: expect.stringContaining('Column 4 ') },
+    ]);
+    expect(checkSourceCsv(saved, original, 'svdt.canonical.v1').reviewWarnings).toEqual(
+      result.reviewWarnings,
+    );
+    sourceRows.rows[0]!.fields.pop();
+    expect(() => checkSourceCsv(saved, original)).toThrow(/fields/);
+  });
+
   it('verifies physical Kraken reward evidence while retaining its historical fallback ID', () => {
     const original = Buffer.from(
       '"export\rnotes"\r\nrefid,time,type,asset,amount,fee\r\nreward,2025-01-02 00:00:00,staking,ETH,2,0',

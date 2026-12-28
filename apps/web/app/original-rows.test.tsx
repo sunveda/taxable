@@ -27,6 +27,37 @@ it.each([
   },
 );
 
+it.each([
+  ['en', 'CSV line 7, column 4', 'Column 4'],
+  ['ja', 'CSVの7行目の4列目', '列 4'],
+] as const)(
+  'locates extra fields and preserves their original text in %s',
+  (lang, warning, column) => {
+    const html = renderToStaticMarkup(
+      <OriginalRows
+        lang={lang}
+        row={{
+          filename: 'old.csv',
+          sourceRows: {
+            header: ['asset', 'quantity'],
+            rows: [
+              { line: 7, fields: ['BTC', '1', ' ', '234', ' <fee> '] },
+              { line: 9, fields: ['BTC', '1,234', '', ' '] },
+            ],
+          },
+        }}
+      />,
+    );
+    expect(html.match(/class="notice warn"/g)).toHaveLength(1);
+    expect(html).toContain(warning);
+    expect(html).toContain(column);
+    expect(html).toContain('<mark>234</mark>');
+    expect(html).toContain('<mark> &lt;fee&gt; </mark>');
+    expect(html.match(/<mark>/g)).toHaveLength(2);
+    expect(html).toContain('1,234</td>');
+  },
+);
+
 it('requires known Coinbase evidence and unambiguous type and notes headings', () => {
   for (const [importerId, columns] of [
     ['svdt.canonical.v1', header],

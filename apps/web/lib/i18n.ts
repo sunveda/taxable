@@ -634,6 +634,8 @@ const ja = {
       `CSVの${line}行目はbitFlyerのアセットロックによる移転です。この台帳の分類と手数料を確認してください。`,
     csvLine: '行番号',
     csvColumn: (n: number) => `列 ${n}`,
+    extraValues: (line: number, column: number) =>
+      `CSVの${line}行目の${column}列目に、見出しの範囲を超えた値があります。列名の抜けや引用符で囲まれていないカンマがないか確認し、数量と手数料を元の明細と照合してください。`,
     sourceUnavailable: 'この取引に対応する元のCSV行を表示できません。',
     pagination: '取引一覧のページ切り替え',
     firstPage: '最初のページに戻る',
@@ -1665,6 +1667,8 @@ const en: Dict = {
       `CSV line ${line} records a bitFlyer AssetLock movement. Review the ledger classification and any fee.`,
     csvLine: 'Line',
     csvColumn: (n: number) => `Column ${n}`,
+    extraValues: (line: number, column: number) =>
+      `CSV line ${line}, column ${column} contains a value beyond the header. Check for missing headings or unquoted commas. Compare quantities and fees with the original record.`,
     sourceUnavailable: 'Original CSV rows are unavailable for this transaction.',
     pagination: 'Transaction pages',
     firstPage: 'Back to first page',

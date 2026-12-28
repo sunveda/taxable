@@ -13,6 +13,17 @@ export function extraValuesWarning(line: number, lang: 'en' | 'ja' = 'en'): Impo
   };
 }
 
+/** One-based position of the first populated field beyond the header, if any. */
+export function firstExtraColumn(
+  fields: readonly string[],
+  headerWidth: number,
+): number | undefined {
+  for (let i = headerWidth; i < fields.length; i++) {
+    if (fields[i]!.trim()) return i + 1;
+  }
+  return undefined;
+}
+
 interface RecordPosition {
   /** 1-based line number where the record starts. */
   line: number;
@@ -209,10 +220,7 @@ export function tableFromHeader(records: RawRecord[], headerIndex: number): CsvT
     header.forEach((h, i) => {
       if (h !== '' && !(h in cells)) cells[h] = (fields[i] ?? '').trim();
     });
-    if (
-      fields.length > header.length &&
-      fields.slice(header.length).some((field) => field.trim() !== '')
-    ) {
+    if (firstExtraColumn(fields, header.length) !== undefined) {
       return { ...position, cells, hasExtraValues: true };
     }
     return { ...position, cells };
