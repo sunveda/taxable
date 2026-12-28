@@ -28,12 +28,14 @@ const tradeExample = {
 };
 
 export function ImportForm({
+  timeZone,
   lang,
   formats,
   accounts,
   history = null,
 }: {
   lang: Lang;
+  timeZone: string;
   formats: { id: string; name: string; requiredColumns: readonly string[]; verified: boolean }[];
   accounts: string[];
   history?: PreviewHistory;
@@ -153,8 +155,8 @@ export function ImportForm({
       <TransferCheck lang={lang} formats={formats} />
       <CsvMapper lang={lang} />
       <BitcoinPreview lang={lang} />
-      <EtherPreview lang={lang} />
-      <SolanaPreview lang={lang} />
+      <EtherPreview lang={lang} timeZone={timeZone} />
+      <SolanaPreview lang={lang} timeZone={timeZone} />
       <details
         ref={guide}
         className="explain import-guide"

@@ -1,10 +1,30 @@
 import { useMemo, useRef, useState } from 'react';
 import { selectedFailedFees, type EtherHistory } from '@svdt/importers/ether';
 import { selectedSolanaFees, type SolanaHistory } from '@svdt/importers/solana';
+import { formatLocalDate, localDate } from '@svdt/domain';
 import type { Lang } from '../../lib/i18n';
 
 type Source = { unit: 'ETH'; history: EtherHistory } | { unit: 'SOL'; history: SolanaHistory };
-type Props = Source & { lang: Lang; save: (name: string, csv: string) => void };
+type Props = Source & { timeZone: string; lang: Lang; save: (name: string, csv: string) => void };
+
+export function feeCalendar<T extends { timestamp: string }>(rows: readonly T[], timeZone: string) {
+  const byYear = new Map<number, (T & { date: string })[]>();
+  try {
+    const all = rows.map((row) => {
+      const local = localDate(row.timestamp, timeZone);
+      const dated = { ...row, date: formatLocalDate(local) };
+      const group = byYear.get(local.year);
+      if (group) group.push(dated);
+      else byYear.set(local.year, [dated]);
+      return dated;
+    });
+    return { all, byYear, years: [...byYear.keys()].sort((a, b) => b - a) };
+  } catch (error) {
+    // The server can recognize a zone missing in an older browser's Intl data.
+    if (error instanceof RangeError) return null;
+    throw error;
+  }
+}
 
 function displayAmount(fixed: string) {
   return fixed.replace(/0+$/, '').replace(/\.$/, '');
@@ -23,6 +43,13 @@ function labels(lang: Lang, unit: Source['unit']) {
           ? 'Choose the execution fees to import separately. These failures have matching receipts and were sent by this wallet. The attempted ETH transfers stay out. The file contains public transaction hashes.'
           : 'The wallet debit matches the reported fee. Choose fees to import separately. The CSV includes public signatures and omits attempted payments.',
         feeSelection: (count: number, total: string) => count + ' selected · ' + total + ' ' + unit,
+        year: 'Fee year',
+        yearHelp:
+          'Changing the year clears your selection and confirmation. CSV timestamps stay in UTC.',
+        yearCount: (year: number | null, count: number) =>
+          (year ?? 'All years') + ' (' + count + ')',
+        unavailable:
+          'This browser cannot display the report time zone. Try another browser to export fees.',
         feeAll: 'Select all fees on all pages',
         feeNone: 'Clear fee selection',
         feeConfirm: eth
@@ -45,6 +72,12 @@ function labels(lang: Lang, unit: Source['unit']) {
           : 'ウォレットの減少額と記録された手数料が一致しています。別途取り込む手数料を選択してください。CSVには公開取引署名が含まれ、失敗した送金額は含まれません。',
         feeSelection: (count: number, total: string) =>
           count + '件を選択中・合計 ' + total + ' ' + unit,
+        year: '手数料の対象年',
+        yearHelp: '年を変更すると選択と確認が解除されます。CSVの日時はUTCのままです。',
+        yearCount: (year: number | null, count: number) =>
+          (year ? year + '年' : 'すべての年') + '（' + count + '件）',
+        unavailable:
+          'このブラウザではレポートのタイムゾーンを表示できません。別のブラウザで手数料を保存してください。',
         feeAll: '全ページの手数料を選択',
         feeNone: '手数料の選択を解除',
         feeConfirm: eth
@@ -61,9 +94,9 @@ function labels(lang: Lang, unit: Source['unit']) {
 }
 const pageSize = 10;
 
-export function FailedFees({ lang, save, unit, history }: Props) {
+export function FailedFees({ lang, save, unit, history, timeZone }: Props) {
   const tr = labels(lang, unit);
-  const eligible = useMemo(
+  const rows = useMemo(
     () =>
       unit === 'ETH'
         ? history.entries.flatMap((row) =>
@@ -96,6 +129,11 @@ export function FailedFees({ lang, save, unit, history }: Props) {
           ),
     [unit, history],
   );
+  const calendar = useMemo(
+    () => feeCalendar<(typeof rows)[number]>(rows, timeZone),
+    [rows, timeZone],
+  );
+  const [year, setYear] = useState('');
   const [selected, setSelected] = useState(new Set<string>());
   const [confirmed, setConfirmed] = useState(false);
   const [offset, setOffset] = useState(0);
@@ -108,7 +146,9 @@ export function FailedFees({ lang, save, unit, history }: Props) {
     const { totalSol, ...file } = selectedSolanaFees(history, selected);
     return { ...file, total: totalSol };
   }, [history, unit, selected]);
-  if (!eligible.length) return null;
+  if (!rows.length) return null;
+  if (!calendar) return <p role="alert">{tr.unavailable}</p>;
+  const eligible = year ? (calendar.byYear.get(Number(year)) ?? []) : calendar.all;
   function choose(next: Set<string>) {
     setSelected(next);
     setConfirmed(false);
@@ -123,8 +163,36 @@ export function FailedFees({ lang, save, unit, history }: Props) {
   const end = Math.min(offset + pageSize, eligible.length);
   return (
     <details>
-      <summary>{tr.failedFees(eligible.length)}</summary>
+      <summary>{tr.failedFees(rows.length)}</summary>
       <p className="small">{tr.feeHelp}</p>
+      {calendar.years.length > 1 ? (
+        <>
+          <label>
+            {tr.year} · {timeZone}
+            <select
+              value={year}
+              onChange={(event) => {
+                choose(new Set());
+                setOffset(0);
+                if (list.current) list.current.scrollTop = 0;
+                setYear(event.target.value);
+              }}
+            >
+              <option value="">{tr.yearCount(null, rows.length)}</option>
+              {calendar.years.map((y) => (
+                <option key={y} value={y}>
+                  {tr.yearCount(y, calendar.byYear.get(y)!.length)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="small">{tr.yearHelp}</p>
+        </>
+      ) : (
+        <p className="small">
+          {tr.year} · {calendar.years[0]} · {timeZone}
+        </p>
+      )}
       <button
         type="button"
         className="secondary"
@@ -167,6 +235,8 @@ export function FailedFees({ lang, save, unit, history }: Props) {
               </strong>
               <br />
               <span className="small">
+                {row.date} · {timeZone}
+                <br />
                 {row.timestamp.slice(0, 10)} {row.timestamp.slice(11, 19)} UTC
                 <br />
                 {'receipt' in row

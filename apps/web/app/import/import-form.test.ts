@@ -38,7 +38,7 @@ function renderReceipt(
     },
   });
   return renderToStaticMarkup(
-    createElement(ImportForm, { lang, formats: [], accounts: ['other'] }),
+    createElement(ImportForm, { timeZone: 'Asia/Tokyo', lang, formats: [], accounts: ['other'] }),
   );
 }
 
@@ -49,7 +49,9 @@ it.each(['en', 'ja'] as const)(
       { id: 'sample', name: 'Sample CSV', requiredColumns: ['asset', 'amount'], verified: false },
     ];
     const render = () =>
-      renderToStaticMarkup(createElement(ImportForm, { lang, formats, accounts: [] }));
+      renderToStaticMarkup(
+        createElement(ImportForm, { timeZone: 'Asia/Tokyo', lang, formats, accounts: [] }),
+      );
     receipt.mockReturnValue({
       status: 'error',
       error: 'unknownFormat',
@@ -120,6 +122,7 @@ it('keeps the submitted account and format after an invalid CSV, without changin
   });
   const html = renderToStaticMarkup(
     createElement(ImportForm, {
+      timeZone: 'Asia/Tokyo',
       lang: 'en',
       formats: [{ id: 'sample', name: 'Sample CSV', requiredColumns: ['amount'], verified: false }],
       accounts: ['wallet-A'],

@@ -46,6 +46,7 @@ export default async function ImportPage() {
       {!backend.readOnly && (
         <section className="card">
           <ImportForm
+            timeZone={tz}
             lang={session.lang}
             formats={formats}
             accounts={accounts}
