@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { bitflyerAssetLockLines, generatedWithdrawalFees, importCsv, readSourceRows } from '../src';
+import {
+  bitflyerAssetLockLines,
+  generatedWithdrawalFees,
+  importCsv,
+  linkEarlierImportEntries,
+  readSourceRows,
+} from '../src';
 
 /**
  * SYNTHETIC fixtures: hand-written from the documented headers (see each importer's
@@ -921,10 +927,23 @@ describe('exchange CSV values beyond the header', () => {
     ],
   ])(
     'flags the unquoted quantity and preserves the next %s occurrence ID',
-    (_name, header, prefix) => {
+    async (name, header, prefix) => {
       const run = (rows: string[]) =>
         importCsv([header, ...rows].join('\n'), { accountId: 'wallet' });
       const baseId = run([prefix + '1']).events[0]!.id;
+      const candidates = (id: string) => (name === 'Coinbase' ? [id] : [id, id + ':fee']);
+      const repeated = run([prefix + '1,234', prefix + '1,555', prefix + '1']);
+      expect(Array.from(repeated.priorEventIdsByLine ?? [])).toEqual([
+        [2, candidates(baseId)],
+        [3, candidates(baseId + ':2')],
+      ]);
+      expect(repeated.events.map((event) => event.id)).toEqual([baseId + ':3']);
+      const linked = await linkEarlierImportEntries(repeated, (ids, mode) => {
+        expect(mode).toBe('source_row');
+        // Only the first candidate is backed by its own physical line.
+        return ids.map((id) => ({ id, sourceRef: id === baseId ? 'line 2' : 'line 4' }));
+      });
+      expect(linked.map((warning) => warning.previousEventIds)).toEqual([[baseId], undefined]);
       const result = run([prefix + '1,234', prefix + '1,,', prefix + '"1,234"']);
       expect(result.warnings).toMatchObject([{ line: 2, code: 'unrecognized_row' }]);
       expect(result.stats).toEqual({ rows: 3, imported: 2, skipped: 0 });
