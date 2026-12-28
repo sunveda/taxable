@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { isTimeZone } from '@svdt/domain';
 import { verifyReport } from './report-provenance';
 import { z } from 'zod';
-import { ComparedOutcome, type ReportComparison } from './schemas';
+import { ComparedOutcome, type ComparedIssue, type ReportComparison } from './schemas';
 
 const recordedPeriod = z.object({
   rulePack: z.object({ id: z.enum(['us', 'jp']) }),
@@ -106,11 +106,12 @@ function issueIndex(payload: Record<string, unknown>) {
   const issues = queue.safeParse(payload['issues']);
   if (!issues.success) return;
   const seen = new Set<string>();
-  const index = new Map<string, boolean>();
-  for (const { id, kind, eventIds, asset, taxYear, impactKnown } of issues.data) {
+  const index = new Map<string, { rank: number; issue: z.infer<typeof queue>[number] }>();
+  for (const [position, issue] of issues.data.entries()) {
+    const { id, kind, eventIds, asset, taxYear } = issue;
     if (seen.has(id)) return;
     seen.add(id);
-    index.set(JSON.stringify([id, kind, eventIds, asset, taxYear]), impactKnown);
+    index.set(JSON.stringify([id, kind, eventIds, asset, taxYear]), { rank: position + 1, issue });
   }
   return index;
 }
@@ -124,23 +125,44 @@ function compareQueues(before: Record<string, unknown>, after: Record<string, un
     unknownAfter = 0,
     becameKnown = 0,
     becameUnknown = 0;
-  for (const known of left.values()) if (!known) unknownBefore++;
-  for (const [key, known] of right) {
-    if (!known) unknownAfter++;
+  const rows: z.infer<typeof ComparedIssue>[] = [];
+  for (const [key, { issue, rank }] of right) {
+    const { impactKnown, kind, asset, eventIds } = issue;
+    if (!impactKnown) unknownAfter++;
     const previous = left.get(key);
-    if (previous === undefined) continue;
-    both++;
-    if (known && !previous) becameKnown++;
-    if (!known && previous) becameUnknown++;
+    if (previous) {
+      both++;
+      if (impactKnown === previous.issue.impactKnown) continue;
+      if (impactKnown) becameKnown++;
+      else becameUnknown++;
+    }
+    if (rows.length < 10)
+      rows.push({
+        kind,
+        asset,
+        eventIds,
+        before: previous ? { rank: previous.rank, impactKnown: previous.issue.impactKnown } : null,
+        after: { rank, impactKnown },
+      });
+  }
+  const limit = rows.length + 10;
+  for (const [key, { issue, rank }] of left) {
+    const { impactKnown, kind, asset, eventIds } = issue;
+    if (!impactKnown) unknownBefore++;
+    if (rows.length < limit && !right.has(key))
+      rows.push({ kind, asset, eventIds, before: { rank, impactKnown }, after: null });
   }
   return {
-    beforeOnly: left.size - both,
-    both,
-    afterOnly: right.size - both,
-    unknownBefore,
-    unknownAfter,
-    becameKnown,
-    becameUnknown,
+    ...(rows.length && { issueChanges: rows }),
+    issueCounts: {
+      beforeOnly: left.size - both,
+      both,
+      afterOnly: right.size - both,
+      unknownBefore,
+      unknownAfter,
+      becameKnown,
+      becameUnknown,
+    },
   };
 }
 
@@ -197,7 +219,7 @@ function compare(
     paged ? 10 : Infinity,
   );
   // Keep the exact, offline-verifiable attachment format stable.
-  const issueCounts = paged ? compareQueues(previous.payload, current.payload) : undefined;
+  const queueChanges = paged ? compareQueues(previous.payload, current.payload) : undefined;
   const keys = Object.keys(
     previous.provenance.inputs,
   ) as (keyof typeof previous.provenance.inputs)[];
@@ -220,7 +242,7 @@ function compare(
     before: previous.provenance.reportId,
     after: current.provenance.reportId,
     periods: { before: period(previous.payload), after: period(current.payload) },
-    ...(issueCounts && { issueCounts }),
+    ...queueChanges,
     ...(correctionOutcomes && { correctionOutcomes }),
     ...(oldCount || newCount
       ? { lotSelections: { before: oldCount, after: newCount, unchanged } }

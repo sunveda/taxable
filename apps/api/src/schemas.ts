@@ -876,6 +876,15 @@ const comparedPeriod = z
   })
   .nullable();
 
+const issueRank = z.object({ rank: z.number().int().positive(), impactKnown: z.boolean() });
+export const ComparedIssue = z.strictObject({
+  kind: z.string(),
+  asset: z.string().nullable(),
+  eventIds: z.array(z.string()),
+  before: issueRank.nullable(),
+  after: issueRank.nullable(),
+});
+
 export const ReportComparison = z
   .object({
     before: sha256,
@@ -885,6 +894,13 @@ export const ReportComparison = z
       .optional()
       .describe(
         'Reporting settings from the two verified calculations, independent of pagination. An unavailable jurisdiction or year gives a null period.',
+      ),
+    issueChanges: z
+      .array(ComparedIssue)
+      .max(20)
+      .optional()
+      .describe(
+        'First ten new or changed impact availability rows by after rank, then first ten before-only rows by before rank. Ranks start at one. Paged comparisons only.',
       ),
     issueCounts: z
       .strictObject({

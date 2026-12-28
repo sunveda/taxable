@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { amountAnchor, comparisonToken, correctionAnchor } from './comparison-return';
 import type { ComparedPeriod, SavedReportComparison } from '../../../lib/api-types';
 import { correctionReason, t, type Lang } from '../../../lib/i18n';
+import { issueLabel } from '../../fixes/issue-types';
 import { copy } from '../identify/copy';
 
 function periodLabel(period: ComparedPeriod | null | undefined, lang: Lang) {
@@ -81,6 +82,58 @@ export function ComparisonReports({
           <p>{tr.issueUnknown(q.unknownBefore, q.unknownAfter)}</p>
           {q.both > 0 && <p>{tr.issueTransitions(q.becameKnown, q.becameUnknown)}</p>}
           {q.beforeOnly > 0 && <p className="notice warn">{tr.issueCaution}</p>}
+          {result.issueChanges?.length ? (
+            <details>
+              <summary>{tr.issueChangedRows}</summary>
+              <p>{tr.issueSample}</p>
+              <ul className="figure-id">
+                {result.issueChanges.map(({ kind, asset, eventIds, before, after }) => (
+                  <li key={before?.rank + '-' + after?.rank}>
+                    <strong>
+                      {issueLabel(kind, lang)}
+                      {asset && ' · ' + asset}
+                    </strong>
+                    {eventIds.length > 0 && (
+                      <div>
+                        <code>{eventIds.join(' · ')}</code>
+                      </div>
+                    )}
+                    {(['before', 'after'] as const).map((side) => {
+                      const point = side === 'before' ? before : after;
+                      if (!point) return null;
+                      const saved = side === 'before' || savedAfter;
+                      const name =
+                        side === 'before'
+                          ? tr.beforeReport
+                          : savedAfter
+                            ? tr.afterReport
+                            : tr.previewAfter;
+                      const label =
+                        name +
+                        ' #' +
+                        point.rank +
+                        ' · ' +
+                        (point.impactKnown ? tr.issueKnown : t(lang).fixes.unknown);
+                      return (
+                        <div key={side}>
+                          {saved ? (
+                            <Link
+                              prefetch={false}
+                              href={'/report/saved/' + result[side] + '/issues?rank=' + point.rank}
+                            >
+                              {label}
+                            </Link>
+                          ) : (
+                            label
+                          )}
+                        </div>
+                      );
+                    })}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
         </section>
       )}
     </>

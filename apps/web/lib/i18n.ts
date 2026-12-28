@@ -912,6 +912,22 @@ const ja = {
     previewTitle: '保存前に再計算の差分を確認',
     previewAfter: '現在の計算',
     issueComparison: '要確認項目の比較',
+    archivedQueue: '保存時の要確認項目',
+    archivedScope: '保存時のレポートの順序で表示しています。その後の修正は反映されません。',
+    archivedEmpty: 'この計算に要確認項目はありません。',
+    archivedError: '保存時の項目を確認できません。レポートと順位をご確認ください。',
+    issuePosition: (rank: number, total: number) => `全${total}件中${rank}件目`,
+    issueRank: '項目の順位',
+    viewIssue: '項目を表示',
+    issueNext: '次の項目',
+    issuePrev: '前の項目',
+    issueKnown: '影響額の見積もりあり',
+    issueChangedRows: '変化した項目を確認',
+    issueSample:
+      '比較先で追加された項目または影響額の有無が変わった項目を最大10件、比較元のみにある項目を最大10件表示します。保存時の順位から詳細を確認できます。',
+    issueEventMissing: 'この項目には取引が記録されていません。',
+    issueNoSource: 'この取引の保存済みCSV行を確認できません。',
+    issueSource: '保存時のCSV行を確認',
     issuePresence: (left: number, both: number, right: number) =>
       `比較元のみ ${left} 件 · 両方 ${both} 件 · 比較先のみ ${right} 件`,
     issueUnknown: (left: number, right: number) =>
@@ -2006,6 +2022,23 @@ const en: Dict = {
     previewTitle: 'Review a recalculation before saving',
     previewAfter: 'Current calculation',
     issueComparison: 'Fix queue comparison',
+    archivedQueue: 'Saved fix queue',
+    archivedScope:
+      'This queue uses the original report order. It does not reflect later corrections.',
+    archivedEmpty: 'No issues were recorded in this calculation.',
+    archivedError: 'This saved issue could not be verified. Check the report and rank.',
+    issuePosition: (rank: number, total: number) => `Issue ${rank} of ${total}`,
+    issueRank: 'Issue rank',
+    viewIssue: 'Show issue',
+    issueNext: 'Next issue',
+    issuePrev: 'Previous issue',
+    issueKnown: 'Estimated impact',
+    issueChangedRows: 'Inspect affected issues',
+    issueSample:
+      'Up to 10 new issues or changes in impact availability in the second queue, then up to 10 issues found only in the first. Open a saved rank to check the recorded details.',
+    issueEventMissing: 'No transaction is recorded for this issue.',
+    issueNoSource: 'No archived CSV rows could be verified for this transaction.',
+    issueSource: 'Check archived CSV rows',
     issuePresence: (left: number, both: number, right: number) =>
       `Before only ${left} · Both ${both} · After only ${right}`,
     issueUnknown: (left: number, right: number) =>

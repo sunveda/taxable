@@ -1,0 +1,201 @@
+import Link from 'next/link';
+import { issueLabel } from '../../../../fixes/issue-types';
+import { OriginalRows } from '../../../../original-rows';
+import { snapshotIdPattern, type Calculation } from '../../../../../lib/api-types';
+import { getBackend } from '../../../../../lib/backend';
+import { t } from '../../../../../lib/i18n';
+import { getSession } from '../../../../../lib/session';
+
+type Query = { rank?: string | string[]; source?: string | string[] };
+
+function position(value: unknown) {
+  return typeof value === 'string' && /^[1-9][0-9]{0,9}$/.test(value) ? Number(value) : null;
+}
+
+export default async function SavedQueue({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Query>;
+}) {
+  const { id } = await params;
+  const { rank, source } = await searchParams;
+  const { userId, lang } = await getSession();
+  const { report: tr, fixes, yearLabel } = t(lang);
+  const backend = getBackend();
+  const number = position(rank === undefined ? '1' : rank);
+  const selected = position(source);
+  const invalid = <p role="alert">{tr.archivedError}</p>;
+  if (
+    backend.mode !== 'api' ||
+    !snapshotIdPattern.test(id) ||
+    !number ||
+    (source !== undefined && !selected)
+  )
+    return invalid;
+  const report = await backend
+    .downloadSavedCalculation(userId, id, true)
+    .then((r) => r.json() as Promise<Calculation>)
+    .catch(() => null);
+  if (!report || report.provenance?.reportId !== id || !Array.isArray(report.issues))
+    return invalid;
+  const total = report.issues.length;
+  const path = '/report/saved/' + id + '/issues';
+  const header = (
+    <>
+      <h1>{tr.archivedQueue}</h1>
+      {(report.rulePack?.id === 'jp' || report.rulePack?.id === 'us') &&
+        Number.isInteger(report.taxYear) && (
+          <p className="figure-id">
+            <strong>
+              {t(lang).jurisdiction[report.rulePack.id]} · {yearLabel(report.taxYear)}
+            </strong>
+            {report.timeZone && ' · ' + report.timeZone}
+            {report.reportingCurrency && ' · ' + report.reportingCurrency}
+          </p>
+        )}
+      <Link href="/report/saved">{tr.history}</Link>
+      <p className="figure-id">
+        <a href={'/report/saved/' + id + '/download'}>
+          {tr.downloadSaved} · <code>{id}</code>
+        </a>
+      </p>
+      <p>{tr.archivedScope}</p>
+    </>
+  );
+  if (!total && rank === undefined && source === undefined)
+    return (
+      <>
+        {header}
+        <p>{tr.archivedEmpty}</p>
+      </>
+    );
+  const issue = report.issues[number - 1];
+  if (
+    !issue ||
+    typeof issue.id !== 'string' ||
+    typeof issue.kind !== 'string' ||
+    !Number.isInteger(issue.taxYear) ||
+    (issue.asset !== null && typeof issue.asset !== 'string') ||
+    !Array.isArray(issue.eventIds) ||
+    !issue.eventIds.every((event) => typeof event === 'string' && event.trim()) ||
+    typeof issue.impactKnown !== 'boolean' ||
+    (issue.impactKnown &&
+      (typeof issue.impact?.min !== 'string' ||
+        typeof issue.impact.max !== 'string' ||
+        typeof report.reportingCurrency !== 'string'))
+  )
+    return invalid;
+
+  // Resolve only positions in this verified issue. Transfer rows belong to their original legs.
+  const events = [
+    ...new Set(
+      issue.eventIds.flatMap((event) => {
+        const pair = report.transferMatches?.find((match) => match.transferId === event);
+        return pair ? [pair.withdrawalId, pair.depositId] : [event];
+      }),
+    ),
+  ];
+  const event = selected ? events[selected - 1] : undefined;
+  if (selected && !event) return invalid;
+  const evidence = event ? await backend.savedSource(userId, id, event).catch(() => null) : null;
+  const verified =
+    evidence && evidence.eventId === event && snapshotIdPattern.test(evidence.sha256)
+      ? evidence
+      : null;
+  return (
+    <>
+      {header}
+      <h2>{tr.issuePosition(number, total)}</h2>
+      <nav className="comparison-pages">
+        {number > 1 && (
+          <Link prefetch={false} href={path + '?rank=' + (number - 1)}>
+            {tr.issuePrev}
+          </Link>
+        )}
+        {number < total && (
+          <Link prefetch={false} href={path + '?rank=' + (number + 1)}>
+            {tr.issueNext}
+          </Link>
+        )}
+      </nav>
+      {total > 1 && (
+        <form action={path} method="get">
+          <label>
+            {tr.issueRank}{' '}
+            <input
+              type="number"
+              min="1"
+              max={total}
+              required
+              name="rank"
+              key={number}
+              defaultValue={number}
+            />
+          </label>
+          <button type="submit">{tr.viewIssue}</button>
+        </form>
+      )}
+      <section className="card figure-id">
+        <h2>
+          {issueLabel(issue.kind, lang)}
+          {issue.asset && ' · ' + issue.asset}
+        </h2>
+        <p>
+          {yearLabel(issue.taxYear)} · <code>{issue.id}</code>
+        </p>
+        <p>
+          {issue.impactKnown ? (
+            <>
+              {fixes.impact} · {issue.impact.min} – {issue.impact.max} {report.reportingCurrency}
+            </>
+          ) : (
+            fixes.unknown
+          )}
+        </p>
+        {!events.length ? (
+          <p>{tr.issueEventMissing}</p>
+        ) : (
+          <ul>
+            {events.map((key, i) => (
+              <li key={key}>
+                <Link
+                  prefetch={false}
+                  aria-current={event === key ? 'location' : undefined}
+                  href={path + '?rank=' + number + '&source=' + (i + 1) + '#saved-rows'}
+                >
+                  {tr.issueSource} · <code>{key}</code>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      {event && (
+        <div id="saved-rows">
+          {verified ? (
+            <>
+              <OriginalRows row={verified} lang={lang} />
+              <p className="figure-id">
+                SHA-256 <code>{verified.sha256}</code>
+              </p>
+              <a
+                href={
+                  '/report/saved/' +
+                  id +
+                  '/source-evidence?' +
+                  new URLSearchParams({ eventId: event, version: '2' })
+                }
+              >
+                {tr.downloadSource}
+              </a>
+            </>
+          ) : (
+            <p role="alert">{tr.issueNoSource}</p>
+          )}
+        </div>
+      )}
+    </>
+  );
+}

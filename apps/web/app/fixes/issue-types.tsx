@@ -26,6 +26,10 @@ export function isCategory(value: unknown): value is Category {
 }
 
 // API versions may introduce new kinds. Never copy an arbitrary kind into a link.
+export function issueLabel(kind: string, lang: Lang) {
+  return labels[isCategory(kind) ? kind : 'other'][lang];
+}
+
 export function categoryOf(issue: Issue): Category {
   return isCategory(issue.kind) ? issue.kind : 'other';
 }

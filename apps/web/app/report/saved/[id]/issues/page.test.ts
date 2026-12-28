@@ -1,0 +1,100 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { beforeEach, expect, it, vi } from 'vitest';
+import SavedQueue from './page';
+
+const { downloadSavedCalculation, savedSource } = vi.hoisted(() => ({
+  downloadSavedCalculation: vi.fn(),
+  savedSource: vi.fn(),
+}));
+vi.mock('../../../../../lib/backend', () => ({
+  getBackend: () => ({ mode: 'api', downloadSavedCalculation, savedSource }),
+}));
+vi.mock('../../../../../lib/session', () => ({
+  getSession: async () => ({ userId: 'owner', lang: 'en' }),
+}));
+
+const id = 'a'.repeat(64);
+const issue = {
+  id: 'original<&>',
+  kind: 'missing_price',
+  asset: 'BTC',
+  taxYear: 2025,
+  impactKnown: true,
+  impact: { min: '1.20', max: '1.2345678' },
+  eventIds: ['match'],
+};
+const report = {
+  provenance: { reportId: id },
+  reportingCurrency: 'JPY',
+  rulePack: { id: 'jp' },
+  taxYear: 2025,
+  timeZone: 'Asia/Tokyo',
+  issues: [issue, { ...issue, id: 'second', impactKnown: false, eventIds: [] }],
+  transferMatches: [{ transferId: 'match', withdrawalId: 'a', depositId: 'b/&' }],
+};
+const source = {
+  eventId: 'b/&',
+  sha256: 'c'.repeat(64),
+  filename: 'test.csv',
+  sourceRows: { header: ['amount'], rows: [{ line: 7, fields: ['0.98765'] }] },
+};
+function serve(value: unknown) {
+  downloadSavedCalculation.mockResolvedValue({ json: async () => value });
+}
+beforeEach(() => {
+  vi.resetAllMocks();
+  serve(report);
+  savedSource.mockResolvedValue(source);
+});
+async function view(query: Record<string, string | string[]> = {}, reportId = id) {
+  return renderToStaticMarkup(
+    await SavedQueue({
+      params: Promise.resolve({ id: reportId }),
+      searchParams: Promise.resolve(query),
+    }),
+  );
+}
+it('preserves saved rank, currency and precision, with no automatic CSV read', async () => {
+  const first = await view();
+  expect(downloadSavedCalculation).toHaveBeenCalledWith('owner', id, true);
+  expect(first).toContain('Japan · Tax year 2025');
+  expect(first).toContain('Asia/Tokyo · JPY');
+  expect(first).toContain('Issue 1 of 2');
+  expect(first).toContain('original&lt;&amp;&gt;');
+  expect(first).toContain('1.20 – 1.2345678 JPY');
+  expect(first).toContain('issues?rank=2');
+  expect(first).toContain('source=2#saved-rows');
+  const last = await view({ rank: '2' });
+  expect(last).toContain('Impact unknown');
+  expect(last).toContain('No transaction');
+  expect(last).not.toContain('1.2345678');
+  expect(last).toContain('issues?rank=1');
+  expect(savedSource).not.toHaveBeenCalled();
+});
+it('looks up only the selected transfer leg and binds the evidence to the same report', async () => {
+  const html = await view({ rank: '1', source: '2' });
+  expect(savedSource).toHaveBeenCalledWith('owner', id, 'b/&');
+  expect(html).toContain('0.98765');
+  expect(html).toContain(id + '/source-evidence?eventId=b%2F%26&amp;version=2');
+  for (const bad of [{ ...source, eventId: 'a' }, { ...source, sha256: 'x' }, null]) {
+    savedSource.mockResolvedValueOnce(bad);
+    const unavailable = await view({ source: '2' });
+    expect(unavailable).toContain('No archived CSV');
+    expect(unavailable).not.toMatch(/source-evidence|0.98765/);
+  }
+});
+it('rejects invalid indices, unrelated reports and missing archives before reading any CSV', async () => {
+  for (const rank of ['', '0', '-1', '01', '1.5', '3', ['1', '1']]) {
+    expect(await view({ rank })).toContain('role="alert"');
+    expect(await view({ source: rank })).toContain('role="alert"');
+  }
+  expect(await view({ rank: '2', source: '1' })).toContain('role="alert"');
+  serve({ ...report, provenance: { reportId: 'b'.repeat(64) } });
+  expect(await view({ source: '1' })).toContain('role="alert"');
+  downloadSavedCalculation.mockRejectedValueOnce(new Error('private'));
+  expect(await view({ source: '1' })).toContain('role="alert"');
+  serve({ ...report, issues: [] });
+  expect(await view()).toContain('No issues were recorded');
+  expect(await view({ rank: '1' })).toContain('role="alert"');
+  expect(savedSource).not.toHaveBeenCalled();
+});
