@@ -823,7 +823,7 @@ it('takes the ten largest estimates after the other filters and retains their sc
   expect(html).toContain('$20.00');
   expect(html).toContain('$24.00');
   expect(html).toContain('1 with unknown impact');
-  for (const target of ['amount', 'unknown'])
+  for (const target of ['amount', 'unknown', 'target'])
     expect(html).toContain(
       'href="/fixes?eventId=batch+%26+1&amp;asset=id%3AETH+%26+BTC&amp;impact=' +
         target +
@@ -832,6 +832,15 @@ it('takes the ten largest estimates after the other filters and retains their sc
   expect(html).not.toContain('discard');
   expect(html).not.toContain('page=20');
   expect(html).not.toContain('name="overrideId"');
+  const targetHtml = await queue({ ...params, impact: 'target' });
+  expect(targetHtml.match(/Check \w+/g)).toEqual(
+    Array.from({ length: 11 }, (_, i) => 'Check item' + i),
+  );
+  expect(targetHtml).toContain('91.6%');
+  expect(targetHtml).toContain('1 with unknown impact');
+  expect(targetHtml).toContain(
+    'href="/fixes?eventId=batch+%26+1&amp;asset=id%3AETH+%26+BTC&amp;impact=unknown&amp;suggestion=yes"',
+  );
   data.issues = data.issues.slice(4);
   const next = await queue(params);
   expect(next).toContain('Check item10');
@@ -848,4 +857,26 @@ it('keeps a way to reach unknown amounts after the last estimate is fixed', asyn
   expect(html).not.toContain('100%');
   expect(html).not.toContain('Check unpriced');
   expect(html).not.toContain('Check zero');
+});
+
+it('paginates the 90 percent list and recalculates its last page after corrections', async () => {
+  data.readOnly = true;
+  data.issues = Array.from({ length: 30 }, (_, i) => problem('row' + i));
+  const first = await queue({ impact: 'target' });
+  expect(first).toContain('href="/fixes?impact=target&amp;page=2"');
+  const second = await queue({ impact: 'target', page: '2' });
+  expect(second.match(/Check \w+/g)).toEqual(['Check row25', 'Check row26']);
+  expect(second).toContain('90%');
+  expect(second).toContain('href="/fixes?impact=target"');
+  data.issues = data.issues.slice(0, 10);
+  const after = await queue({ impact: 'target', page: '2' });
+  expect(after.match(/Check \w+/g)).toHaveLength(9);
+  expect(after).toContain('Check row0');
+  data.lang = 'ja';
+  data.issues = [problem('unpriced', false), problem('review', true, '0')];
+  const empty = await queue({ impact: 'target' });
+  expect(empty).toContain('影響額不明 1件');
+  expect(empty).toContain('href="/fixes?impact=unknown"');
+  expect(empty).not.toContain('Check unpriced');
+  expect(empty).not.toContain('Check review');
 });

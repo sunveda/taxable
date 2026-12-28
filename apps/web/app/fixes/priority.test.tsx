@@ -66,3 +66,31 @@ it('never rounds a partial share to the goal or to 100% and uses unrounded amoun
   expect(overview([issue('-0.0001')])).toContain('&lt;$0.01');
   expect(overview([issue('-0.99')], 'ja')).toContain('&lt;¥1');
 });
+
+it('stops on the first exact threshold and preserves order across ties', () => {
+  const first = issue('-9', '3');
+  const small = issue('1');
+  const missing = issue('900', '0', false);
+  expect(prioritySummary([first, small, missing, issue('0')], 'target')).toMatchObject({
+    top: [first],
+    estimated: 2,
+    unknown: 1,
+    share: '90',
+    leading: '9',
+    total: '10',
+  });
+  expect(prioritySummary([missing, issue('0')], 'target')).toMatchObject({ top: [], share: null });
+  const ties = Array.from({ length: 12 }, (_, i) => ({ ...issue('0', '0.001'), id: String(i) }));
+  expect(prioritySummary(ties, 'target')).toMatchObject({ top: ties.slice(0, 11), share: '91.6' });
+});
+it('keeps a tiny remainder that moves a near miss below 90 percent', () => {
+  const large = issue('9' + '0'.repeat(65));
+  const small = issue('1' + '0'.repeat(65));
+  const dust = issue('0.00001');
+  expect(prioritySummary([large, small, dust], 'target')).toMatchObject({
+    top: [large, small],
+    share: '99.9',
+  });
+  const topTen = [large, ...Array.from({ length: 9 }, () => issue('1'))];
+  expect(prioritySummary([...topTen, small, issue('2')]).share).toBe('89.9');
+});
