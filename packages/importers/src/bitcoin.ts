@@ -186,8 +186,9 @@ export function bitcoinHistory(
   const owned = new Set<string>();
   for (const token of addresses.trim().split(/\s+/)) {
     const owner = bitcoinAddress(token);
-    if (!owner || owned.size >= 256) return { error: 'addresses' };
+    if (!owner) return { error: 'addresses' };
     owned.add(owner);
+    if (owned.size > 256) return { error: 'addresses' };
   }
   const seen = new Map<string, string>();
   const spent = new Set<string>();
