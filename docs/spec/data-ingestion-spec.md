@@ -264,6 +264,12 @@ For [version 0 transactions](https://solana.com/docs/core/transactions/versioned
 
 Check the address, mainnet origin, finality, amounts and fees before download. Verify completeness and transaction order independently. Within a slot, replies with a transaction index sort first by index, followed by unindexed replies in input order. These files do not prove the network, signatures or completeness. When review entries exist, acknowledge that the import CSV omits those entries and their fees. Both downloads contain public transaction signatures. Import the canonical CSV under a separate account for this address. Fixtures are synthetic and real provider exports remain unverified.
 
+#### Record fees on failed SOL transfers
+
+Open **Fees on failed SOL transfers** to prepare a separate canonical fee CSV. The preview verifies that the selected wallet is the [fee payer](https://solana.com/docs/core/transactions/transaction-structure), the reported fee is positive, the wallet balance fell by exactly that many lamports and every other balance stayed unchanged. It accepts the same single System Program transfer layout as the payment preview, with an instruction error at index zero. A conflicting status, unsupported error shape or missing response from a selected signature list keeps those fees out. Failed transfers remain on the review list. The payment CSV is unchanged.
+
+Check each original response, slot and public signature. Select the fees to record across pages and confirm the network, finality and absence of duplicate charges. Changing any selection clears confirmation. **Download selected fees (.csv)** saves one `fee` row per selected signature in history order. It uses nine decimal places and includes the signature in the transaction ID. The file omits addresses, error messages and attempted payment amounts. Import it under the same wallet account as the payment CSV. A balance match alone cannot establish the authenticity or completeness of the records.
+
 #### Compare SOL balances between replies
 
 After sorting and removing duplicates, the preview compares the selected wallet’s balance after each transaction with its balance before the next. Failed and review-only entries participate. If any listed replies are missing, the comparison waits. When multiple replies share a slot and any lacks a transaction index, the comparison skips every pair touching that slot.

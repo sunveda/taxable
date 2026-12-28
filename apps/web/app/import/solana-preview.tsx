@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import type { LookupHistory, LookupError } from '../../lib/solana-indexer';
 import type { Lang } from '../../lib/i18n';
 import { downloadFile, downloadJson } from '../../lib/download-json';
+import { FailedFees } from './failed-fees';
 import { WalletPreview } from './wallet-preview';
 
 const copy = {
@@ -29,7 +30,7 @@ const copy = {
       'Verify the list independently. Choose “Use saved files instead” and preview the incomplete file together with the remaining replies.',
     archiveNote:
       'Includes full public records and memos. Store privately. You can preview this file again offline.',
-    help: 'Select saved mainnet getTransaction replies in raw JSON encoding, one per file or in batches. Only simple legacy and v0 SOL transfers are converted. Tested with synthetic data only.',
+    help: 'Select saved mainnet getTransaction replies in raw JSON encoding, one per file or in batches. Simple legacy and v0 SOL transfers and selected failed transfer fees have separate CSVs. Tested with synthetic data only.',
     optional:
       'Optionally add saved finalized getSignaturesForAddress pages for this address. The list cannot prove which address was requested. Check its origin before sharing any signatures.',
     coverage: (found: number, total: number, duplicates: number) =>
@@ -112,7 +113,7 @@ const copy = {
     after: 'After',
     change: 'Change',
     confirm: 'I checked the address, mainnet origin, finality, amounts and fees.',
-    partial: 'I understand that the import excludes all review entries and their fees.',
+    partial: 'I understand that the payment CSV excludes all review entries and their fees.',
     csv: 'Download SOL import CSV',
     saveFailed: 'Download failed. Try again.',
     previous: 'Previous',
@@ -141,7 +142,7 @@ const copy = {
       '署名一覧を別途確認し、「保存したファイルに切り替える」を選んで、取得済みのファイルと残りの応答を一緒に読み込んでください。',
     archiveNote:
       'メモを含む公開記録全体が含まれます。安全に保管してください。保存後はオフラインで再確認できます。',
-    help: 'メインネットのgetTransaction応答を未解析のJSON形式で選択してください。単独・一括どちらも使用できます。変換対象は従来形式またはv0形式の単純なSOL送金のみです。テスト用データのみで検証しています。',
+    help: 'メインネットのgetTransaction応答を未解析のJSON形式で選択してください。単独・一括どちらも使用できます。従来形式またはv0形式の単純なSOL送金と、選択した失敗送金の手数料は別々のCSVで保存できます。テスト用データのみで検証しています。',
     optional:
       'このアドレスの確定済みgetSignaturesForAddress応答も追加できます。一覧だけでは照会先のアドレスは確認できません。署名を共有する前に出所を確認してください。',
     coverage: (found: number, total: number, duplicates: number) =>
@@ -219,7 +220,7 @@ const copy = {
     after: '取引後',
     change: '増減',
     confirm: 'アドレス、メインネット、確定状況、金額、手数料を確認しました。',
-    partial: '要確認の取引とその手数料が取込対象外であることを確認しました。',
+    partial: '要確認の取引とその手数料が送金用CSVの対象外であることを確認しました。',
     csv: 'SOL取込用CSVをダウンロード',
     saveFailed: '保存できませんでした。再試行してください。',
     previous: '前へ',
@@ -325,13 +326,10 @@ function Results({
       setFailed(true);
     }
   }
-  function save(review: boolean) {
+  function saveCsv(name: string, csv: string) {
     if (!validate()) return;
     try {
-      downloadFile(
-        review ? 'solana-review.csv' : 'solana-mainnet.csv',
-        new Blob([review ? history.review : history.csv], { type: 'text/csv;charset=utf-8' }),
-      );
+      downloadFile(name, new Blob([csv], { type: 'text/csv;charset=utf-8' }));
       setFailed(false);
     } catch {
       setFailed(true);
@@ -424,6 +422,9 @@ function Results({
           </details>
         </>
       )}
+      {!missing.length && !history.interruption && (
+        <FailedFees unit="SOL" history={history} lang={lang} save={saveCsv} />
+      )}
       {history.review && (
         <>
           {history.csv && (
@@ -439,7 +440,11 @@ function Results({
               {tr.reviewOnly}
             </label>
           )}
-          <button type="button" className="secondary" onClick={() => save(true)}>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => saveCsv('solana-review.csv', history.review)}
+          >
             {tr.review}
           </button>
         </>
@@ -549,7 +554,7 @@ function Results({
           <button
             type="button"
             disabled={!checked || (!!history.excluded && !partial)}
-            onClick={() => save(false)}
+            onClick={() => saveCsv('solana-mainnet.csv', history.csv)}
           >
             {tr.csv}
           </button>
