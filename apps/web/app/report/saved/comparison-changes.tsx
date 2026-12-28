@@ -190,12 +190,23 @@ export function ComparisonChanges({
   const last = Math.floor((result.totalChanges - 1) / pageSize) * pageSize;
   const beyondLastPage = start >= result.totalChanges;
   function pageLink(target: number, text: string) {
-    return (
-      <Link prefetch={false} href={{ pathname, query: { ...query, offset: target } }}>
-        {text}
-      </Link>
-    );
+    // A native fragment navigation moves keyboard focus off the old pager,
+    // including when the previous URL already had the same fragment.
+    const params = new URLSearchParams({ ...query, offset: String(target) });
+    return <a href={pathname + '?' + params + '#changed-outputs'}>{text}</a>;
   }
+  const pages =
+    result.totalChanges > 0 && (start > 0 || result.nextOffset !== null) ? (
+      <nav className="comparison-pages" aria-labelledby="changed-outputs">
+        {!beyondLastPage && start > pageSize && pageLink(0, tr.firstChanges)}{' '}
+        {!beyondLastPage &&
+          start > 0 &&
+          pageLink(Math.max(0, start - pageSize), tr.previousChanges)}{' '}
+        {result.nextOffset !== null && pageLink(result.nextOffset, tr.nextChanges)}{' '}
+        {(beyondLastPage || (result.nextOffset !== null && result.nextOffset < last)) &&
+          pageLink(last, tr.lastChanges)}
+      </nav>
+    ) : null;
   function value(id: string | undefined, path: string, amount: unknown, side: string) {
     const raw = JSON.stringify(amount);
     if (amount !== null && typeof amount === 'object' && raw.length > 160) {
@@ -251,11 +262,12 @@ export function ComparisonChanges({
         <p>{tr.unchangedInputs}</p>
       )}
       <CorrectionChanges result={result} savedAfter={savedAfter} lang={lang} />
-      <h2 id="changed-outputs">
+      <h2 id="changed-outputs" tabIndex={-1}>
         {count > 0 && count < result.totalChanges
           ? tr.changedOutputRange(start + 1, start + count, result.totalChanges)
           : tr.changedOutputs(result.totalChanges)}
       </h2>
+      {count > 1 && pages}
       {result.changes.length ? (
         <div className="table-wrap comparison-table">
           <table role="table" aria-labelledby="changed-outputs">
@@ -311,16 +323,7 @@ export function ComparisonChanges({
       ) : (
         <p>{result.totalChanges ? tr.noPage : tr.noChanges}</p>
       )}
-      <p>
-        {!beyondLastPage && start > pageSize && pageLink(0, tr.firstChanges)}{' '}
-        {!beyondLastPage &&
-          start > 0 &&
-          pageLink(Math.max(0, start - pageSize), tr.previousChanges)}{' '}
-        {result.nextOffset !== null && pageLink(result.nextOffset, tr.nextChanges)}{' '}
-        {result.totalChanges > 0 &&
-          (beyondLastPage || (result.nextOffset !== null && result.nextOffset < last)) &&
-          pageLink(last, tr.lastChanges)}
-      </p>
+      {pages}
     </>
   );
 }
