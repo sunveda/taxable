@@ -4,7 +4,7 @@ import {
   usTermBuckets,
   type disposalTotalFields,
 } from '@svdt/tax-engine/figure-path';
-import { totalContributors } from './total-contributors';
+import { totalContributors, totalScopeFields } from './total-contributors';
 
 const savedHeader = z.object({
   reportingCurrency: z.string(),
@@ -15,16 +15,20 @@ const savedHeader = z.object({
   }),
 });
 const savedRow = z.object({ id: z.string(), asset: z.string(), value: z.string() });
-const savedIncome = z.object({ income: z.array(savedRow.extend({ taxable: z.boolean() })) });
+const receipt = savedRow.extend({ taxable: z.boolean(), receivedAt: z.unknown().optional() });
+const savedIncome = z.object({ income: z.array(receipt) });
 const categoryArchive = z.object({
   summary: z.object({ income: z.record(z.string(), z.string()).optional() }),
 });
 const categorizedIncomes = z.object({
-  income: z.array(savedRow.extend({ taxable: z.boolean(), incomeType: z.string() })),
+  income: z.array(receipt.extend({ incomeType: z.string() })),
 });
-const savedExpenses = z.object({ expenses: z.array(savedRow) });
+const savedExpenses = z.object({
+  expenses: z.array(savedRow.extend({ paidAt: z.unknown().optional() })),
+});
 
 const RecordTotal = z.object({
+  ...totalScopeFields,
   reportId: z.string(),
   path: z.string(),
   value: z.string(),
@@ -38,6 +42,7 @@ const RecordTotal = z.object({
       path: z.string(),
       recordId: z.string(),
       description: z.string(),
+      date: z.iso.date().optional(),
       value: z.string(),
     }),
   ),
@@ -66,6 +71,7 @@ function* recordContributors(
       path: '/' + collection + '/' + index + '/value',
       recordId: row.id,
       description: row.asset,
+      at: 'taxable' in row ? row.receivedAt : row.paidAt,
       value: row.value,
     };
   }
@@ -103,7 +109,7 @@ export function explainUsOrdinaryIncome(
     value,
     unit: reportingCurrency,
     reportedOrdinaryIncome: summary.reportedOrdinaryIncome ?? null,
-    ...totalContributors(value, recordContributors(payload, 'income', null), offset),
+    ...totalContributors(payload, value, recordContributors(payload, 'income', null), offset),
   };
 }
 
@@ -130,7 +136,7 @@ export function explainJapaneseTotal(
     value,
     unit: reportingCurrency,
     collection,
-    ...totalContributors(value, recordContributors(payload, collection, category), offset),
+    ...totalContributors(payload, value, recordContributors(payload, collection, category), offset),
   };
 }
 
@@ -143,7 +149,11 @@ const disposalAmounts = z.object({
 const disposalSummary = z.object({
   summary: z.object({ disposals: disposalAmounts.partial().optional() }),
 });
-const savedDisposal = disposalAmounts.extend({ id: z.string(), asset: z.string() });
+const savedDisposal = disposalAmounts.extend({
+  disposedAt: z.unknown().optional(),
+  id: z.string(),
+  asset: z.string(),
+});
 const savedDisposals = z.object({ disposals: z.array(savedDisposal) });
 
 function* disposalContributors<T extends z.infer<typeof savedDisposal>>(
@@ -157,6 +167,7 @@ function* disposalContributors<T extends z.infer<typeof savedDisposal>>(
       path: '/disposals/' + index + '/' + field,
       recordId: row.id,
       description: row.asset,
+      at: row.disposedAt,
       value: row[field],
     };
   }
@@ -181,7 +192,7 @@ export function explainJapaneseDisposalTotal(
     path,
     value,
     unit: reportingCurrency,
-    ...totalContributors(value, disposalContributors(rows, field), offset),
+    ...totalContributors(payload, value, disposalContributors(rows, field), offset),
   };
 }
 
@@ -226,6 +237,6 @@ export function explainUsTermTotal(
     path,
     value,
     unit: reportingCurrency,
-    ...totalContributors(value, lines, offset),
+    ...totalContributors(payload, value, lines, offset),
   };
 }

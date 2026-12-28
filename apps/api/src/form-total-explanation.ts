@@ -1,10 +1,11 @@
 import { z } from '@hono/zod-openapi';
-import { totalContributors } from './total-contributors';
+import { totalContributors, totalScopeFields } from './total-contributors';
 import type { selectFormTotal } from '@svdt/tax-engine/figure-path';
 
 export const FormTotalExplanation = z
   .object({
     kind: z.literal('form8949_total'),
+    ...totalScopeFields,
     reportId: z.string(),
     path: z.string(),
     value: z.string(),
@@ -19,6 +20,7 @@ export const FormTotalExplanation = z
         path: z.string(),
         disposalId: z.string(),
         description: z.string(),
+        date: z.iso.date().optional(),
         value: z.string(),
       }),
     ),
@@ -35,6 +37,7 @@ const savedForm = z.object({
       .array(
         formAmounts.extend({
           part: z.enum(['I', 'II']),
+          dateSold: z.unknown().optional(),
           description: z.string(),
           disposalId: z.string(),
         }),
@@ -63,6 +66,7 @@ export function explainFormTotal(
           path: '/summary/form8949/' + index + '/' + target.field,
           disposalId: line.disposalId,
           description: line.description,
+          dateSold: line.dateSold,
           value: line[target.field],
         };
     }
@@ -74,6 +78,6 @@ export function explainFormTotal(
     value,
     unit: reportingCurrency,
     part,
-    ...totalContributors(value, contributors(), offset),
+    ...totalContributors(payload, value, contributors(), offset),
   };
 }

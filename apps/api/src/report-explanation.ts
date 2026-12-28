@@ -1,3 +1,4 @@
+import { savedZone } from './total-contributors';
 import {
   explainJapaneseDisposalTotal,
   explainUsTermTotal,
@@ -39,6 +40,7 @@ const match = z.looseObject({
   depositId: z.string(),
 });
 const archive = z.object({
+  timeZone: savedZone,
   taxYear: z.number().int().min(1000).max(9999).optional().catch(undefined),
   reportingCurrency: z.string(),
   rulePack: z.object({ id: z.string(), version: z.string(), status: z.string() }),
@@ -156,6 +158,7 @@ export const FigureExplanation = z
     value: z.string(),
     unit: z.string(),
     reportingCurrency: z.string(),
+    timeZone: z.string().optional(),
     taxYear: z.number().int().optional(),
     valuationInputs: z.array(valuationInput).optional(),
     row: row,
@@ -283,6 +286,7 @@ export function explainSavedFigure(
     value,
     unit: field === 'quantity' ? z.string().parse(selected.asset) : report.reportingCurrency,
     reportingCurrency: report.reportingCurrency,
+    ...(report.timeZone && { timeZone: report.timeZone }),
     ...(report.taxYear !== undefined && { taxYear: report.taxYear }),
     row: selected,
     ...(inputs.length && { valuationInputs: inputs }),

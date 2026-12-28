@@ -55,6 +55,7 @@ beforeEach(() => {
 it('links only earlier US reports with choices, without embedding their references', async () => {
   const identified = {
     ...report,
+    timeZone: 'America/New_York',
     taxYear: 2025,
     rulePack: { id: 'us' },
     specificIdentifications: [{ reference: 'internal-ref' }],
@@ -75,6 +76,7 @@ it('links only earlier US reports with choices, without embedding their referenc
   downloadSavedCalculation.mockResolvedValueOnce(Response.json(identified));
   const html = await page();
   expect(html).toContain('/report/identify?from=' + id);
+  expect(html).toContain('Saved report · United States · Tax year 2025 · America/New_York');
   expect(html).not.toContain('internal-ref');
 });
 
@@ -652,7 +654,13 @@ const openFigure = async (query: Record<string, string>) =>
   );
 
 it('keeps the figure page independent of the contributor page and marks inconsistent totals', async () => {
-  explainTotal.mockResolvedValueOnce(lastGain);
+  explainTotal.mockResolvedValueOnce({
+    ...lastGain,
+    jurisdiction: 'us',
+    taxYear: 2025,
+    timeZone: 'America/Chicago',
+    lines: [{ ...lastGain.lines[0], date: '2025-11-20' }],
+  });
   const html = await openFigure({ path: shortGain, offset: '100', listOffset: '25' });
   expect(explainTotal).toHaveBeenCalledWith('owner', id, shortGain, '100');
   expect(html).toContain('The saved total differs from the sum of its lines.');
@@ -660,6 +668,8 @@ it('keeps the figure page independent of the contributor page and marks inconsis
   expect(html).toContain(
     'fromTotal=%2Fsummary%2FshortTerm%2Fgain&amp;offset=100&amp;listOffset=25',
   );
+  expect(html).toContain('Saved report · United States · Tax year 2025 · America/Chicago');
+  expect(html).toContain('<time dateTime="2025-11-20">2025-11-20</time>');
   expect(html).toContain('101–101 of 101');
   expect(html).toContain('offset=0&amp;listOffset=25');
   expect(html).toContain('offset=50&amp;listOffset=25');

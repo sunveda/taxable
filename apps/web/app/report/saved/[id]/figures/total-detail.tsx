@@ -1,3 +1,4 @@
+import { isTimeZone } from '@svdt/domain';
 import Link from 'next/link';
 import { t, type Lang } from '../../../../../lib/i18n';
 import type { SavedTotal } from '../../../../../lib/api-types';
@@ -47,6 +48,37 @@ export function completeContributorPage(result: SavedTotal, offset: number) {
     previous = figure.index;
   }
   return true;
+}
+
+export function SavedScope({
+  lang,
+  jurisdiction,
+  taxYear,
+  timeZone,
+}: {
+  lang: Lang;
+  jurisdiction: string | undefined;
+  taxYear: number | undefined;
+  timeZone: string | undefined;
+}) {
+  if (
+    (jurisdiction !== 'jp' && jurisdiction !== 'us') ||
+    taxYear === undefined ||
+    !Number.isInteger(taxYear) ||
+    taxYear < 1000 ||
+    taxYear > 9999
+  )
+    return null;
+  const labels = t(lang);
+  return (
+    <p className="muted">
+      {labels.report.savedScope} · {labels.jurisdiction[jurisdiction]} · {labels.yearLabel(taxYear)}
+      {typeof timeZone === 'string' &&
+        timeZone.length <= 128 &&
+        isTimeZone(timeZone) &&
+        ' · ' + timeZone}
+    </p>
+  );
 }
 
 export function TotalDetail({
@@ -113,6 +145,12 @@ export function TotalDetail({
         {tr.reportId} <code className="figure-id">{result.reportId}</code>
       </p>
       <section className="card">
+        <SavedScope
+          lang={lang}
+          jurisdiction={result.jurisdiction}
+          taxYear={result.taxYear}
+          timeZone={result.timeZone}
+        />
         <h2>
           {form
             ? (result.part === 'I' ? tr.shortPart : tr.longPart) + ' · ' + tr[field]
@@ -159,6 +197,12 @@ export function TotalDetail({
               {result.lines.map((line) => (
                 <tr key={line.path}>
                   <th scope="row">
+                    {line.date && (
+                      <>
+                        <time dateTime={line.date}>{line.date}</time>
+                        <br />
+                      </>
+                    )}
                     {line.description}
                     <br />
                     <code>{'disposalId' in line ? line.disposalId : line.recordId}</code>
