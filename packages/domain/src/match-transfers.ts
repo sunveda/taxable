@@ -62,6 +62,13 @@ export type UnmatchedReason =
   | 'quantity_range'
   | 'paired_elsewhere';
 
+type Alternatives = Map<string, { first: string; count: number }>;
+function recordAlternative(index: Alternatives, id: string, otherId: string) {
+  const existing = index.get(id);
+  if (existing) existing.count++;
+  else index.set(id, { first: otherId, count: 1 });
+}
+
 type WindowCheck = 'received_more' | 'received_less' | 'quantity_range' | 'paired_elsewhere';
 
 // A valid alternative outranks any quantity mismatch. Mixed mismatches must not
@@ -75,7 +82,8 @@ function recordCheck(checks: Map<string, WindowCheck>, id: string, check: Window
 /** Explain only the remaining external movements. The normal ledger path skips diagnostics. */
 export function explainTransferMatches(events: readonly LedgerEvent[], options: MatchOptions = {}) {
   const checks = new Map<string, WindowCheck>();
-  const result = pairTransfers(events, options, checks);
+  const alternatives: Alternatives = new Map();
+  const result = pairTransfers(events, options, { checks, alternatives });
   const sent = new Map<string, Set<string>>();
   const received = new Map<string, Set<string>>();
   const protectedDeposits = new Map<string, Set<string>>();
@@ -115,7 +123,24 @@ export function explainTransferMatches(events: readonly LedgerEvent[], options: 
       );
     }
   }
-  return { ...result, reasons };
+  // An unmatched leg can have many eligible counterparts. Keep one pointer
+  // per leg rather than retaining a potentially quadratic set of pairs.
+  const usedBy = new Map<string, TransferMatch>();
+  for (const match of result.matches) {
+    usedBy.set(match.withdrawalId, match);
+    usedBy.set(match.depositId, match);
+  }
+  const competition = new Map<
+    string,
+    { eligible: number; withdrawalId: string; depositId: string }
+  >();
+  for (const [id, reason] of reasons) {
+    if (reason !== 'paired_elsewhere') continue;
+    const { first, count } = alternatives.get(id)!;
+    const { withdrawalId, depositId } = usedBy.get(first)!;
+    competition.set(id, { eligible: count, withdrawalId, depositId });
+  }
+  return { ...result, reasons, competition };
 }
 
 /**
@@ -140,7 +165,7 @@ export function matchTransfers(
 function pairTransfers(
   events: readonly LedgerEvent[],
   options: MatchOptions,
-  checks?: Map<string, WindowCheck>,
+  diagnostics?: { checks: Map<string, WindowCheck>; alternatives: Alternatives },
   protectedLegs?: ReadonlySet<string>,
 ) {
   const windowMs = (options.windowHours ?? 72) * 3_600_000;
@@ -178,15 +203,21 @@ function pairTransfers(
       const { e: d, ms: dMs } = deposits[i]!;
       if (dMs > wMs + windowMs) break;
       const taken = used.has(d.id);
-      if (d.accountId === w.accountId || (taken && !checks)) continue;
+      if (d.accountId === w.accountId || (taken && !diagnostics)) continue;
       const diff = wQty.minus(d.received.quantity);
       const tooMuch = diff.lessThan(0);
       const tooLittle = diff.greaterThan(maxFee);
-      if (checks) {
+      if (diagnostics) {
+        const { checks, alternatives } = diagnostics;
         // Even a deposit consumed earlier can explain a later unmatched withdrawal.
         const check = tooMuch ? 'received_more' : tooLittle ? 'received_less' : 'paired_elsewhere';
         recordCheck(checks, w.id, check);
         recordCheck(checks, d.id, check);
+        if (check === 'paired_elsewhere') {
+          // Both lists are ordered by time and then ID, independent of file order.
+          recordAlternative(alternatives, w.id, d.id);
+          recordAlternative(alternatives, d.id, w.id);
+        }
       }
       if (taken || tooMuch || tooLittle) continue;
       const gap = Math.abs(dMs - wMs);

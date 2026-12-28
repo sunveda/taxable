@@ -20,6 +20,12 @@ const en = {
   wrongAccount: 'Use a single account per export and enter the account shown in the CSV.',
   conflict: 'One ID has conflicting details. Check this file separately before comparing.',
   sharedId: 'The exports share a transaction ID. Check for overlapping records.',
+  competition: 'Which pair used the other transaction?',
+  traceHelp:
+    'Each unmatched line below had at least one eligible counterpart. The example shows the pair that used the earliest one, breaking time ties by ID. The original matches stay unchanged.',
+  eligible: 'Eligible counterparts',
+  paired: 'Example pair',
+  traceDownload: 'Download competing lines (CSV)',
   matched: 'Possible transfers',
   withdrawal: 'Unmatched withdrawals',
   deposit: 'Unmatched deposits',
@@ -60,6 +66,12 @@ const ja: typeof en = {
   wrongAccount: '1つの口座だけを含むCSVを選び、CSVに記載された口座を入力してください。',
   conflict: '同じIDの取引内容が異なります。比較する前に、このファイルを個別に確認してください。',
   sharedId: '両方のファイルに同じ取引IDがあります。重複を確認してください。',
+  competition: '相手の取引はどの振替候補で使われましたか？',
+  traceHelp:
+    '以下の各行には条件を満たす相手がいます。そのうち日時が最も早い相手を使った振替候補を表示します。同時刻の場合はID順です。照合結果は変わりません。',
+  eligible: '条件を満たす相手の件数',
+  paired: '振替候補の例',
+  traceDownload: '競合する行をダウンロード（CSV）',
   matched: '振替候補',
   withdrawal: '一致しない出金',
   deposit: '一致しない入金',
@@ -280,6 +292,40 @@ export function TransferResult({ lang, result }: { lang: Lang; result: TransferP
           </div>
         );
       })}
+      {result.competition && (
+        <details className="explain">
+          <summary>
+            {copy.competition} ({result.competition.count})
+          </summary>
+          <p>{copy.traceHelp}</p>
+          <ol>
+            {result.competition.examples.map(
+              ({ kind, unmatched, eligible, withdrawal, deposit }, i) => (
+                <li key={i}>
+                  <strong>
+                    {copy[kind]} · {location(unmatched)}
+                  </strong>
+                  <div>
+                    {copy.eligible} · {eligible}
+                  </div>
+                  <div>
+                    {copy.paired} · {location(withdrawal)} → {location(deposit)}
+                  </div>
+                </li>
+              ),
+            )}
+          </ol>
+          {result.competition.count > result.competition.examples.length && (
+            <p className="small">{copy.more}</p>
+          )}
+          <IssueDownload
+            lang={lang}
+            file={result.competition.report}
+            filename="svdt-competing-lines.csv"
+            label={copy.traceDownload}
+          />
+        </details>
+      )}
       {result.report ? (
         <>
           <p className="small">{copy.privacy}</p>

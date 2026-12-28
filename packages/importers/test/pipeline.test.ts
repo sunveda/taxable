@@ -241,6 +241,25 @@ describe('end to end: import → match → calculate', () => {
 
 describe('unmatched transfer explanations', () => {
   const now = '2025-01-01T10:00:00Z';
+  it('counts eligible counterparts and traces the earliest one even if another match is closer', () => {
+    const rows = [
+      withdrawal('w1', 'a', now, 'BTC', '1'),
+      withdrawal('w2', 'a', now, 'BTC', '1'),
+      withdrawal('w3', 'a', now, 'BTC', '1'),
+      deposit('late', 'b', now, 'BTC', '1'),
+      deposit('early', 'b', '2025-01-01T09:30:00Z', 'BTC', '0.98'),
+      deposit('too-small', 'b', now, 'BTC', '0.97'),
+      deposit('same-account', 'a', now, 'BTC', '1'),
+    ];
+    for (const input of [rows, [...rows].reverse()]) {
+      const { competition, reasons, ...result } = explainTransferMatches(input);
+      expect(result).toEqual(matchTransfers(input));
+      expect(reasons.get('w3')).toBe('paired_elsewhere');
+      expect(Object.fromEntries(competition)).toEqual({
+        w3: { eligible: 2, withdrawalId: 'w2', depositId: 'early' },
+      });
+    }
+  });
   it('keeps both sides of a competition visible without altering either chosen pair', () => {
     const rows = [
       withdrawal('w1', 'a', now, 'BTC', '1'),
@@ -253,7 +272,11 @@ describe('unmatched transfer explanations', () => {
       withdrawal('w4', 'b', now, 'ETH', '4'),
     ];
     for (const input of [rows, [...rows].reverse()]) {
-      const { reasons, ...result } = explainTransferMatches(input);
+      const { reasons, competition, ...result } = explainTransferMatches(input);
+      expect(Object.fromEntries(competition)).toEqual({
+        w2: { eligible: 1, withdrawalId: 'w1', depositId: 'd1' },
+        d4: { eligible: 1, withdrawalId: 'w3', depositId: 'd3' },
+      });
       expect(result).toEqual(matchTransfers(input));
       expect(result.matches.map((m) => m.transferId)).toEqual(['transfer:w1>d1', 'transfer:w3>d3']);
       expect(Object.fromEntries(reasons)).toEqual({
@@ -290,7 +313,8 @@ describe('unmatched transfer explanations', () => {
       'outside_window',
     );
     const options = { maxFeeRatio: '0.02000000000000000001' };
-    const { reasons, ...result } = explainTransferMatches(rows, options);
+    const { reasons, competition, ...result } = explainTransferMatches(rows, options);
+    expect(competition.size).toBe(0);
     expect(result).toEqual(matchTransfers(rows, options));
     expect(result.matches).toHaveLength(1);
     expect(reasons.size).toBe(0);
