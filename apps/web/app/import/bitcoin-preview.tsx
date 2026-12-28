@@ -38,6 +38,16 @@ const copy = {
       n + ' unique transactions · ' + d + ' repeated entries removed',
     matchedInputs: (matched: number, total: number) =>
       matched + ' of ' + total + ' wallet inputs matched to earlier outputs in these pages.',
+    coverage: (n: number, total: number) =>
+      n + ' of ' + total + ' addresses appear in these pages.',
+    addressReview: 'Review address activity',
+    addressHelp:
+      'Net change is the value of outputs to this address minus inputs spent from it, including change and internal transfers. It covers only these pages. Check any missing addresses against your original records.',
+    absent: 'No inputs or outputs in these pages',
+    missingOnly: 'Show missing addresses only',
+    showAll: 'Show all addresses',
+    activity: (inputs: number, outputs: number) => 'Inputs ' + inputs + ' · Outputs ' + outputs,
+    net: 'Net change',
     gaps: 'Review unmatched inputs',
     gapHelp:
       'Look for the earlier transaction ID in your records. Add any missing pages and preview again. Each amount is the value of one output before spending, including any portion returned as change.',
@@ -122,6 +132,16 @@ const copy = {
       '件のうち、' +
       matched +
       '件を読み込んだページ内の過去の出力と照合できました。',
+    coverage: (n: number, total: number) =>
+      '入力したアドレス' + total + '件のうち、' + n + '件が読み込んだページにあります。',
+    addressReview: 'アドレス別の取引を確認',
+    addressHelp:
+      '増減額は、このアドレスへの出力額から使用した入力額を引いた額です。お釣りと内部振替を含み、読み込んだページのみが対象です。見つからないアドレスは元の記録と照合してください。',
+    absent: '読み込んだページに入力・出力がありません',
+    missingOnly: '見つからないアドレスのみ表示',
+    showAll: 'すべてのアドレスを表示',
+    activity: (inputs: number, outputs: number) => '入力 ' + inputs + '件・出力 ' + outputs + '件',
+    net: '増減額',
     gaps: '未照合の入力を確認',
     gapHelp:
       '過去の取引IDを手元の記録で探し、不足しているページを追加して再確認してください。金額は使用前の出力額で、お釣りとして戻る分も含みます。',
@@ -187,6 +207,46 @@ export function BitcoinPreview({ lang }: { lang: Lang }) {
         </button>
       )}
     </div>
+  );
+}
+
+function AddressCoverage({ lang, history }: { lang: Lang; history: BitcoinHistory }) {
+  const tr = copy[lang];
+  const [missingOnly, setMissingOnly] = useState(false);
+  const all = history.addressActivity;
+  const missing = all.filter((entry) => !entry.inputs && !entry.outputs);
+  return (
+    <>
+      <p>{tr.coverage(all.length - missing.length, all.length)}</p>
+      <details>
+        <summary>{tr.addressReview}</summary>
+        <p>{tr.addressHelp}</p>
+        {missing.length > 0 && (
+          <button type="button" className="secondary" onClick={() => setMissingOnly(!missingOnly)}>
+            {missingOnly ? tr.showAll : tr.missingOnly + ' (' + missing.length + ')'}
+          </button>
+        )}
+        <ol tabIndex={0} aria-label={tr.addressReview} key={String(missingOnly)}>
+          {(missingOnly ? missing : all).map(({ address, inputs, outputs, net }) => (
+            <li key={address}>
+              <code>{address}</code>
+              {inputs || outputs ? (
+                <>
+                  <div className="small">{tr.activity(inputs, outputs)}</div>
+                  <div>
+                    {tr.net} <strong>{net} BTC</strong>
+                  </div>
+                </>
+              ) : (
+                <div>
+                  <strong>{tr.absent}</strong>
+                </div>
+              )}
+            </li>
+          ))}
+        </ol>
+      </details>
+    </>
   );
 }
 
@@ -437,6 +497,7 @@ function Panel({ lang, close }: { lang: Lang; close: () => void }) {
         ) : (
           <>
             <p role="status">{tr.summary(result.rows.length, result.duplicates)}</p>
+            <AddressCoverage lang={lang} history={result} />
             <InputCoverage lang={lang} history={result} />
             <p>{tr.warning}</p>
             <ol tabIndex={0} aria-label={tr.title}>

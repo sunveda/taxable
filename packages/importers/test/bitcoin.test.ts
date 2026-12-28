@@ -73,6 +73,32 @@ describe('saved Esplora pages (synthetic mainnet shapes)', () => {
       { kind: 'fee', id: prefix + id(3), fee: { asset: 'BTC', quantity: '0.0000025' } },
     ]);
   });
+  it('shows owned address activity once in entry order, including missing addresses and change', () => {
+    const absent = '1' + 'Z'.repeat(33);
+    const pages = [
+      [self, send],
+      [send, deposit],
+    ].map((page) => JSON.stringify(page));
+    const history = bitcoinHistory([b.toUpperCase(), absent, a, b, a].join('\n'), pages);
+    if ('error' in history) throw new Error(history.error);
+    expect(history.addressActivity).toEqual([
+      { address: b, inputs: 1, outputs: 2, net: '0.00000001' },
+      { address: absent, inputs: 0, outputs: 0, net: '0.00000000' },
+      { address: a, inputs: 1, outputs: 2, net: '0.49999499' },
+    ]);
+    expect(history.csv).toEqual(read([deposit, send, self]).csv);
+  });
+  it('distinguishes zero movement from absence and retains negative sub-BTC movement', () => {
+    const internal = { ...send, fee: 0, vin: [input(b, 1, 1, 1)], vout: [out(b, 1)] };
+    expect(read([internal]).addressActivity).toEqual([
+      { address: a, inputs: 0, outputs: 0, net: '0.00000000' },
+      { address: b, inputs: 1, outputs: 1, net: '0.00000000' },
+    ]);
+    expect(read([self]).addressActivity).toEqual([
+      { address: a, inputs: 0, outputs: 1, net: '0.49999499' },
+      { address: b, inputs: 1, outputs: 0, net: '-0.49999749' },
+    ]);
+  });
   it('matches wallet spends to earlier outputs regardless of page order or duplicates', () => {
     const partial = read([self, send], [send]);
     expect(partial.walletInputs).toBe(2);
