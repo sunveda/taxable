@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { downloadFile } from '../../lib/download-json';
 import { t, type Lang } from '../../lib/i18n';
 import {
+  csvStartLine,
   worksheetRow,
   workbookLineFile,
   type WorkbookLocations,
@@ -20,14 +21,31 @@ export function WorkbookLines({
 }) {
   const tr = t(lang).importPage;
   const [query, setQuery] = useState('');
-  const row = worksheetRow(locations, query);
+  const input = useRef<HTMLInputElement>(null);
+  const [fromSheet, setFromSheet] = useState(false);
+  const match = fromSheet ? csvStartLine(locations, query) : worksheetRow(locations, query);
+  const label = fromSheet
+    ? earlier
+      ? tr.earlierWorksheetRow
+      : tr.currentWorksheetRow
+    : earlier
+      ? tr.earlierCsvLine
+      : tr.currentCsvLine;
+  const message = fromSheet
+    ? match === undefined
+      ? tr.noCsvStart
+      : tr.csvStart(match)
+    : match === undefined
+      ? tr.noSheetRow
+      : tr.sheetRow(match);
   return (
     <details className="explain import-guide">
       <summary>{earlier ? tr.earlierSheetRows : tr.currentSheetRows}</summary>
       <p className="small">{tr.sheetRowsHint}</p>
       <label>
-        {earlier ? tr.earlierCsvLine : tr.currentCsvLine}
+        {label}
         <input
+          ref={input}
           type="text"
           inputMode="numeric"
           autoComplete="off"
@@ -42,19 +60,32 @@ export function WorkbookLines({
           }}
         />
       </label>
-      <p role="status">{query.trim() && (row === undefined ? tr.noSheetRow : tr.sheetRow(row))}</p>
-      <button
-        type="button"
-        className="secondary receipt-download"
-        onClick={() =>
-          downloadFile(
-            earlier ? 'gemini-earlier-lines.csv' : 'gemini-current-lines.csv',
-            workbookLineFile(locations),
-          )
-        }
-      >
-        {earlier ? tr.earlierSheetDownload : tr.currentSheetDownload}
-      </button>
+      <p role="status">{query.trim() && message}</p>
+      <div className="row">
+        <button
+          type="button"
+          className="secondary receipt-download"
+          onClick={() => {
+            setFromSheet(!fromSheet);
+            setQuery(match === undefined ? '' : String(match));
+            input.current?.focus();
+          }}
+        >
+          {fromSheet ? tr.searchFromCsv : tr.searchFromWorksheet}
+        </button>
+        <button
+          type="button"
+          className="secondary receipt-download"
+          onClick={() =>
+            downloadFile(
+              earlier ? 'gemini-earlier-lines.csv' : 'gemini-current-lines.csv',
+              workbookLineFile(locations),
+            )
+          }
+        >
+          {earlier ? tr.earlierSheetDownload : tr.currentSheetDownload}
+        </button>
+      </div>
     </details>
   );
 }

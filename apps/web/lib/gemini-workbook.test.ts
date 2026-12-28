@@ -1,4 +1,4 @@
-import { worksheetRow, workbookLineFile } from './workbook-locations';
+import { csvStartLine, worksheetRow, workbookLineFile } from './workbook-locations';
 import { createHash } from 'node:crypto';
 import { previewImport } from './preview-import';
 import { strToU8, zipSync } from 'fflate';
@@ -359,6 +359,14 @@ it.each(['&#13;&#10;', '&#13;', '&#10;'])(
     if (!result.ok) throw Error(result.error);
     expect(result.locations).toEqual({ csvLines: [1, 2, 4], sheetRows: [1, 2, 184] });
     expect(worksheetRow(result.locations, ' 004 ')).toBe(184);
+    expect(csvStartLine(result.locations, ' 00184 ')).toBe(4);
+    for (const [i, sheet] of result.locations.sheetRows.entries()) {
+      const line = csvStartLine(result.locations, String(sheet));
+      expect(line).toBe(result.locations.csvLines[i]);
+      expect(worksheetRow(result.locations, String(line))).toBe(sheet);
+    }
+    for (const value of ['', '0', '3', '4', '183', '185', '+2', '2.0', '2e0', '00000000002'])
+      expect(csvStartLine(result.locations, value)).toBeUndefined();
     for (const value of ['', '0', '3', '5', '4.0', '4e0', '-4', 'incomplete'])
       expect(worksheetRow(result.locations, value)).toBeUndefined();
     const parsed = importCsv(result.csv, { accountId: 'synthetic' });
