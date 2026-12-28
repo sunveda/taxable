@@ -1,4 +1,5 @@
 'use client';
+import { ReviewedCsv } from './reviewed-csv';
 import { useMemo, useRef, useState } from 'react';
 import { FailedFees } from './failed-fees';
 import type { EtherError, EtherHistory } from '@svdt/importers/ether';
@@ -463,6 +464,11 @@ function Results({
           >
             {tr.csv}
           </button>
+          <ReviewedCsv
+            name="ethereum-mainnet.csv"
+            csv={history.csv}
+            disabled={!checked || (!!history.excluded && !partial)}
+          />
         </>
       )}
       {failed && <p role="alert">{tr.failedSave}</p>}

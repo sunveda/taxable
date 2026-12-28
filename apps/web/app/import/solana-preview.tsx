@@ -1,4 +1,5 @@
 'use client';
+import { ReviewedCsv } from './reviewed-csv';
 import { useRef, useState } from 'react';
 import type { LookupHistory, LookupError } from '../../lib/solana-indexer';
 import type { Lang } from '../../lib/i18n';
@@ -573,6 +574,11 @@ function Results({
           >
             {tr.csv}
           </button>
+          <ReviewedCsv
+            name="solana-mainnet.csv"
+            csv={history.csv}
+            disabled={!checked || (!!history.excluded && !partial)}
+          />
         </>
       )}
       {failed && <p role="alert">{tr.saveFailed}</p>}

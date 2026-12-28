@@ -1,4 +1,5 @@
 'use client';
+import { ReviewedCsv } from './reviewed-csv';
 
 import { useEffect, useRef, useState } from 'react';
 import type { RobinhoodReport, RobinhoodError } from '@svdt/importers/robinhood';
@@ -283,6 +284,11 @@ export function RobinhoodPreview({ lang }: { lang: Lang }) {
                 >
                   {tr.download}
                 </button>
+                <ReviewedCsv
+                  name="robinhood-crypto-trades.csv"
+                  csv={result.csv}
+                  disabled={!checked}
+                />
                 <p className="small">{tr.guide}</p>
               </>
             ))}

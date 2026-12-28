@@ -1,4 +1,5 @@
 'use client';
+import { ReviewedCsv } from './reviewed-csv';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BitcoinResult } from '../../lib/bitcoin-files';
 import { readWalletPages } from '../../lib/wallet-pages';
@@ -401,6 +402,7 @@ function Panel({ lang, close }: { lang: Lang; close: () => void }) {
                 >
                   {tr.download}
                 </button>
+                <ReviewedCsv name="bitcoin-wallet.csv" csv={result.csv} disabled={!checked} />
               </>
             )}
           </>
