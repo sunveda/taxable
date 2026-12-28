@@ -18,10 +18,15 @@ export default async function PreviewReport({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ offset?: string; after?: string; lots?: string | string[] }>;
+  searchParams: Promise<{
+    outcomes?: string | string[];
+    offset?: string;
+    after?: string;
+    lots?: string | string[];
+  }>;
 }) {
   const { id } = await params;
-  const { offset = '0', after, lots } = await searchParams;
+  const { outcomes, offset = '0', after, lots } = await searchParams;
   const replay = lots === 'saved';
   const session = await getSession();
   const tr = t(session.lang).report;
@@ -84,6 +89,7 @@ export default async function PreviewReport({
             <a href={pathname + '/download?' + new URLSearchParams(query)}>{tr.downloadPreview}</a>
           </p>
           <ComparisonChanges
+            expandOutcomes={outcomes === 'open'}
             savedAfter={false}
             result={result}
             lang={session.lang}

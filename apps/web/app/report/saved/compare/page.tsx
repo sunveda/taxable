@@ -8,12 +8,17 @@ import { t } from '../../../../lib/i18n';
 export default async function CompareReports({
   searchParams,
 }: {
-  searchParams: Promise<{ before?: string; after?: string; offset?: string }>;
+  searchParams: Promise<{
+    outcomes?: string | string[];
+    before?: string;
+    after?: string;
+    offset?: string;
+  }>;
 }) {
   const session = await getSession();
   const tr = t(session.lang).report;
   const backend = getBackend();
-  const { before, after, offset = '0' } = await searchParams;
+  const { before, after, outcomes, offset = '0' } = await searchParams;
   const valid =
     typeof before === 'string' &&
     snapshotIdPattern.test(before) &&
@@ -57,6 +62,7 @@ export default async function CompareReports({
             </a>
           </p>
           <ComparisonChanges
+            expandOutcomes={outcomes === 'open'}
             savedAfter={true}
             result={result}
             lang={session.lang}

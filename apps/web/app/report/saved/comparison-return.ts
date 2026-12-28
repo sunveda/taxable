@@ -1,4 +1,6 @@
-import { snapshotIdPattern } from '../../../lib/api-types';
+import { hash } from 'node:crypto';
+import { correctionLinks } from '../../../lib/correction-links';
+import { type Calculation, snapshotIdPattern } from '../../../lib/api-types';
 
 type Side = 'before' | 'after';
 type Origin = Side | 'preview' | 'replay';
@@ -11,9 +13,49 @@ export function comparisonToken(origin: Origin, other: string, offset: string, r
   return [origin, other, offset].join(':') + (rounded ? ':rounded' : '');
 }
 
+type Correction = { id: string; eventId: string };
+
+export function correctionAnchor(side: Side, entry: Correction) {
+  return 'outcome-' + side + '-' + hash('sha256', JSON.stringify([entry.id, entry.eventId]));
+}
+
+// Follow only the selected history item or its verified undo pair. Keep the
+// original comparison target when a reader moves between those two records.
+export function correctionReturn(
+  token: unknown,
+  report: Calculation,
+  selected: string,
+  original: unknown,
+) {
+  if (typeof token !== 'string' || !selected || !report.provenance || !report.correctionHistory)
+    return;
+  const id = original === undefined ? selected : original;
+  if (typeof id !== 'string' || !id) return;
+  const history = report.correctionHistory;
+  const entries = history.filter((row) => row.id === id);
+  const outcomes = report.overrides.filter((row) => row.overrideId === id);
+  const entry = entries[0];
+  if (
+    entries.length !== 1 ||
+    !entry ||
+    outcomes.length !== 1 ||
+    outcomes[0]?.eventId !== entry.eventId
+  )
+    return;
+  if (selected !== id) {
+    const { originals } = correctionLinks(
+      history,
+      new Map(report.overrides.map((row) => [row.overrideId, row])),
+    );
+    if (originals.get(selected) !== id && originals.get(id) !== selected) return;
+  }
+  const back = comparisonReturn(token, report.provenance.reportId, entry);
+  return back && { href: back.href, query: { outcome: token, compared: id } };
+}
+
 // Navigation only. The destination checks report access and preview freshness again.
 // The figure page supplies its own verified report ID and amount or parent total path.
-export function comparisonReturn(token: unknown, id: string, path: string) {
+export function comparisonReturn(token: unknown, id: string, path: string | Correction) {
   if (typeof token !== 'string' || token.length > 100) return;
   const [origin, other, offset, rounded, extra] = token.split(':');
   if (
@@ -27,13 +69,19 @@ export function comparisonReturn(token: unknown, id: string, path: string) {
     return;
 
   const target = rounded ? '/summary/reportedOrdinaryIncome' : path;
+  function destination(base: string, params: URLSearchParams, side: Side) {
+    if (typeof target !== 'string') params.set('outcomes', 'open');
+    const anchor =
+      typeof target === 'string' ? amountAnchor(side, target) : correctionAnchor(side, target);
+    return base + '?' + params + '#' + anchor;
+  }
   const query = { comparison: token };
   if (origin === 'preview' || origin === 'replay') {
     const params = new URLSearchParams({ after: other, offset });
     if (origin === 'replay') params.set('lots', 'saved');
     return {
       query,
-      href: '/report/saved/' + id + '/preview?' + params + '#' + amountAnchor('before', target),
+      href: destination('/report/saved/' + id + '/preview', params, 'before'),
     };
   }
   if (origin !== 'before' && origin !== 'after') return;
@@ -42,5 +90,5 @@ export function comparisonReturn(token: unknown, id: string, path: string) {
     after: origin === 'after' ? id : other,
     offset,
   });
-  return { query, href: '/report/saved/compare?' + params + '#' + amountAnchor(origin, target) };
+  return { query, href: destination('/report/saved/compare', params, origin) };
 }
