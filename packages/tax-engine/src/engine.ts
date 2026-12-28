@@ -43,7 +43,7 @@ import type {
 } from './types';
 import { Valuer } from './valuation';
 
-export const ENGINE_VERSION = '0.13.0';
+export const ENGINE_VERSION = '0.14.0';
 
 // Colons delimit opening lot IDs. Escape percent first to keep literal escape sequences distinct.
 const openingIdPart = (value: string) => value.replaceAll('%', '%25').replaceAll(':', '%3A');
@@ -761,6 +761,7 @@ export function calculate(input: CalculationInput): CalculationResult {
           paidAt: item.timestamp,
           taxYear: item.year,
           value: eff.value,
+          valueSource: eff.valueSource,
           ruleRefs: eff.ruleRefs,
         });
         return;

@@ -715,3 +715,40 @@ it('pins line pages to both reports and hides confirmation for stale or ambiguou
     expect(stale).toContain('Open a fresh preview');
   }
 });
+
+it('explains a provider change at the same fee value separately from a numerical change', async () => {
+  const fee = (provider: string) => (c: Calculation) => {
+    c.expenses = [
+      {
+        id: 'fee#1',
+        eventId: 'fee',
+        asset: 'ETH',
+        accountId: 'wallet',
+        quantity: '1',
+        value: '7',
+        paidAt: '2025-03-01T00:00:00Z',
+        ruleRefs: [],
+        valueSource: {
+          kind: 'price_quote',
+          asset: 'ETH',
+          quote: {
+            asset: 'ETH',
+            currency: 'USD',
+            unitPrice: '7',
+            source: provider,
+            timestamp: '2025-03-01T00:00:00Z',
+          },
+        },
+      },
+    ];
+  };
+  mocks.calculate
+    .mockResolvedValueOnce(priceReport(empty, fee('Previous provider')))
+    .mockResolvedValueOnce(priceReport(id, fee('New provider')));
+  const html = await pricePage();
+  expect(html).toContain('Changed report lines · 1');
+  expect(html).toContain('Previous provider');
+  expect(html).toContain('New provider');
+  expect(html).toContain('Change in value · 0</strong>');
+  expect(mocks.set).not.toHaveBeenCalled();
+});

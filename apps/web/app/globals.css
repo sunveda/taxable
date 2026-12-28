@@ -966,6 +966,13 @@ details.import-guide summary {
   margin: 0 0 0.75rem;
 }
 
+td.num > details.explain[open] {
+  width: min(16rem, 65vw);
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: left;
+}
+
 details.explain[open] summary {
   margin-bottom: 6px;
 }

@@ -1,7 +1,7 @@
 import { jp, us } from '@svdt/rule-packs';
 import { expect, it } from 'vitest';
 import { calculate } from '../src';
-import { amt, buy, income, sell, usd } from './helpers';
+import { amt, buy, income, sell, transfer, usd } from './helpers';
 
 const day = '2025-03-02T12:00:00Z';
 const quote = {
@@ -136,5 +136,57 @@ it('exports only the five documented quote fields from enriched provider rows', 
   expect(records.map((record) => record.valueSource)).toEqual([
     { kind: 'price_quote', asset: 'ETH', quote },
     { kind: 'converted_event_value', asset: 'ABC', quote: fx },
+  ]);
+});
+
+it('keeps the same quote for a fee disposal and expense, including exact price corrections', () => {
+  const move = transfer(day, 'wallet', 'cold', 'BTC', '1', amt('0.02', 'ETH'));
+  const rate = { ...quote, currency: 'JPY', unitPrice: '3456.789' };
+  const input = { rulePack: jp, taxYear: 2025, events: [move], prices: [rate] };
+  const result = calculate(input);
+  const expense = result.expenses[0]!;
+  expect(expense.value.toFixed()).toBe('69.13578');
+  expect(expense.valueSource).toEqual({ kind: 'price_quote', asset: 'ETH', quote: rate });
+  expect(expense.valueSource).toEqual(
+    result.disposals.find((d) => d.kind === 'fee')?.proceedsSource,
+  );
+  const fixed = calculate({
+    ...input,
+    overrides: [
+      {
+        id: 'change',
+        author: 'owner',
+        eventId: move.id,
+        createdAt: day,
+        action: { type: 'set_unit_price', asset: 'ETH', unitPrice: '0' },
+      },
+    ],
+  });
+  expect(fixed.expenses[0]?.valueSource).toEqual({
+    kind: 'unit_price_override',
+    asset: 'ETH',
+    unitPrice: '0',
+    overrideId: 'change',
+  });
+  expect(fixed.expenses[0]?.value.toFixed()).toBe('0');
+});
+it('separates an unpriced expense from zero, fiat and converted fees', () => {
+  const fx = { ...quote, currency: 'JPY', asset: 'fiat:USD', unitPrice: '150' };
+  const result = calculate({
+    rulePack: jp,
+    taxYear: 2025,
+    prices: [fx],
+    events: [
+      amt('1', 'ETH'),
+      amt('1', 'ETH', ['0', 'JPY']),
+      amt('2', 'fiat:JPY'),
+      amt('1', 'SOL', ['3', 'USD']),
+    ].map((fee) => transfer(day, 'wallet', 'cold', 'BTC', '1', fee)),
+  });
+  expect(result.expenses.map((e) => [e.value.toFixed(), e.valueSource])).toEqual([
+    ['0', { kind: 'missing_price' }],
+    ['0', { kind: 'event_value', asset: 'ETH' }],
+    ['2', { kind: 'report_currency', asset: 'fiat:JPY' }],
+    ['450', { kind: 'converted_event_value', asset: 'SOL', quote: fx }],
   ]);
 });

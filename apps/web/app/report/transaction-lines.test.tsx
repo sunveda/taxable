@@ -123,3 +123,16 @@ it('connects a separate fee to its exact source pair and recorded rule without a
   expect(html).toContain('fixture.rule');
   expect(renderToStaticMarkup(<Expenses calc={{ ...records, expenses: [] }} lang="ja" />)).toBe('');
 });
+
+it('shows provisional zero expense evidence only when recorded', () => {
+  const fee = records.expenses[0]!;
+  const missing = {
+    ...records,
+    expenses: [{ ...fee, value: '0', valueSource: { kind: 'missing_price' as const } }],
+  };
+  expect(renderToStaticMarkup(<Expenses calc={missing} lang="en" />)).toContain('No usable price');
+  expect(renderToStaticMarkup(<Expenses calc={missing} lang="ja" />)).toContain('暫定的に0');
+  expect(renderToStaticMarkup(<Expenses calc={records} lang="en" />)).not.toContain(
+    'Valuation source',
+  );
+});
