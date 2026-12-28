@@ -341,6 +341,10 @@ function ExportComparison({
             <strong>{tr.earlierLine(tr.line(comparison.line))}</strong>{' '}
             {tr.checkErrors[comparison.error]}
           </>
+        ) : comparison.error === 'earlierWorkbook' ? (
+          <>
+            {tr.earlierWorkbookFailed} {tr[comparison.reason]}
+          </>
         ) : comparison.error === 'format' ? (
           tr.earlierMismatch(comparison.detected, comparison.expected)
         ) : comparison.error === 'ambiguousFormat' ? (
@@ -358,8 +362,11 @@ function ExportComparison({
     <section className="notice">
       <h3>{tr.comparisonTitle}</h3>
       <p className="small">{tr.comparisonHint}</p>
+      {comparison.preparedWorkbook && <p className="small">{tr.earlierWorkbookConverted}</p>}
       {comparison.identical ? (
-        <p className="notice warn">{tr.identicalExports}</p>
+        <p className="notice warn">
+          {comparison.preparedWorkbook ? tr.samePreparedCsv : tr.identicalExports}
+        </p>
       ) : (
         <FileHistory
           matches={comparison.fileMatches}

@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto';
+import { previewImport } from './preview-import';
 import { strToU8, zipSync } from 'fflate';
 import { expect, it } from 'vitest';
 import { importCsv } from '@svdt/importers';
-import { prepareGeminiWorkbook } from './gemini-workbook';
+import { geminiFormat, prepareGeminiWorkbook } from './gemini-workbook';
 import { maxImportBytes } from './upload-limits';
 
 const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
@@ -205,5 +207,105 @@ it('bounds compressed and expanded sizes before processing a worksheet', () => {
   expect(prepareGeminiWorkbook(strToU8('plain text'))).toEqual({
     ok: false,
     error: 'workbookInvalid',
+  });
+});
+
+function earlierWorkbook(bytes: Uint8Array) {
+  return new File([new Uint8Array(bytes)], 'private-earlier.XLSX');
+}
+
+function preparedCsv(cells = purchase) {
+  const result = prepareGeminiWorkbook(workbook({ cells }));
+  if (!result.ok) throw Error(result.error);
+  return result.csv;
+}
+
+function currentGemini() {
+  return {
+    file: new File([preparedCsv()], 'current.csv'),
+    account: 'synthetic',
+    importerId: geminiFormat,
+  };
+}
+
+it.each(['', geminiFormat])(
+  'compares an earlier workbook and resolves only its prepared receipt for %s',
+  async (importerId) => {
+    const cells = purchase.replace('-0.05', '-0.12');
+    const bytes = workbook({ cells });
+    const result = await previewImport({
+      ...currentGemini(),
+      importerId,
+      earlierFile: earlierWorkbook(bytes),
+      history: [bytes, preparedCsv(cells)].map((data) => ({
+        importerId: geminiFormat,
+        accountName: 'synthetic',
+        sha256: createHash('sha256').update(data).digest('hex'),
+      })),
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      events: 1,
+      fileMatches: { same: [] },
+      comparison: {
+        preparedWorkbook: true,
+        identical: false,
+        counts: { changed: 1 },
+        fileMatches: { same: [1] },
+        examples: [{ current: 2, earlier: 2 }],
+      },
+    });
+    if (!result.ok || !result.comparison || 'error' in result.comparison)
+      throw Error('comparison failed');
+    expect(JSON.stringify(result) + (await result.comparison.file.text())).not.toMatch(
+      /private|9876543210|0\.12|5555/,
+    );
+  },
+);
+
+it('reports exact CSV equality after dropping unrelated workbook columns', async () => {
+  const earlierFile = earlierWorkbook(workbook({ cells: purchase.replace('5555.56', '999.00') }));
+  const result = await previewImport({ ...currentGemini(), earlierFile });
+  expect(result).toMatchObject({
+    ok: true,
+    comparison: { preparedWorkbook: true, identical: true, counts: { unchanged: 1 } },
+  });
+});
+
+it.each([
+  ['workbookLayout', () => workbook({ sheets: info + info })],
+  ['workbookInvalid', () => new Uint8Array()],
+  ['workbookFormula', () => workbook({ cells: purchase.replace('<v>45660', '<f>A1</f><v>45660') })],
+  ['workbookSize', () => new Uint8Array(maxImportBytes + 1)],
+] as const)(
+  'preserves current transactions when earlier conversion fails with %s',
+  async (reason, fixture) => {
+    const result = await previewImport({
+      ...currentGemini(),
+      earlierFile: earlierWorkbook(fixture()),
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      events: 1,
+      comparison: { error: 'earlierWorkbook', reason },
+    });
+  },
+);
+
+it('requires the current format to be Gemini before reading an earlier workbook', async () => {
+  const file = new File(
+    ['timestamp,type,received_asset,received_quantity,id\n2025-01-01T00:00:00Z,deposit,ETH,1,a'],
+    'current.csv',
+  );
+  const result = await previewImport({
+    file,
+    account: 'synthetic',
+    importerId: '',
+    earlierFile: earlierWorkbook(new Uint8Array([1])),
+  });
+  expect(result).toMatchObject({
+    ok: true,
+    events: 1,
+    comparison: { error: 'earlierWorkbook', reason: 'workbookMismatch' },
   });
 });

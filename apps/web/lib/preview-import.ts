@@ -648,10 +648,22 @@ async function compareExports(
   importerId: string,
   history: PreviewInput['history'],
 ) {
-  if (!file.size) return { error: 'empty' } as const;
-  if (file.size > maxImportBytes) return { error: 'tooLarge' } as const;
+  const workbook = file.name?.toLowerCase().endsWith('.xlsx');
+  if (!workbook && !file.size) return { error: 'empty' } as const;
+  if (!workbook && file.size > maxImportBytes) return { error: 'tooLarge' } as const;
   try {
-    const bytes = await file.arrayBuffer();
+    let bytes: ArrayBuffer;
+    if (workbook) {
+      const { geminiFormat, prepareGeminiWorkbook } = await import('./gemini-workbook');
+      if (current.importer.id !== geminiFormat)
+        return { error: 'earlierWorkbook', reason: 'workbookMismatch' } as const;
+      if (file.size > maxImportBytes)
+        return { error: 'earlierWorkbook', reason: 'workbookSize' } as const;
+      const prepared = prepareGeminiWorkbook(new Uint8Array(await file.arrayBuffer()));
+      if (!prepared.ok) return { error: 'earlierWorkbook', reason: prepared.error } as const;
+      // Compare and look up receipts using exactly what an import would send.
+      bytes = new TextEncoder().encode(prepared.csv).buffer;
+    } else bytes = await file.arrayBuffer();
     const original = new Uint8Array(currentBytes);
     const input = new Uint8Array(bytes);
     const identical =
@@ -764,6 +776,7 @@ async function compareExports(
       new Blob([lines.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' });
     return {
       identical,
+      ...(workbook && { preparedWorkbook: true }),
       earlierUnmatchedStaking: identical
         ? undefined
         : unmatchedStakingReport(earlier.unmatchedStaking),
@@ -812,6 +825,7 @@ async function compareExports(
         requiredColumns: csvImporters.find((format) => format.id === current.importer.id)!
           .requiredColumns,
       } as const;
+    if (workbook) return { error: 'earlierWorkbook', reason: 'workbookInvalid' } as const;
     return { error: 'unreadable' } as const;
   }
 }
