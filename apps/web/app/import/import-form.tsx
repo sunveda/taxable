@@ -13,6 +13,7 @@ import { TransferCheck } from './transfer-check';
 import { SolanaPreview } from './solana-preview';
 import { EtherPreview } from './ether-preview';
 import { BitcoinPreview } from './bitcoin-preview';
+import { GeminiWorkbook } from './gemini-workbook';
 import { CsvMapper } from './csv-mapper';
 import { PreviewCheck, type PreviewHistory } from './preview-check';
 
@@ -41,6 +42,8 @@ export function ImportForm({
   history?: PreviewHistory;
 }) {
   const tr = t(lang).importPage;
+  const [wrongSlot, setWrongSlot] = useState(false);
+  const [workbookKey, setWorkbookKey] = useState(0);
   const [revision, setRevision] = useState(0);
   const guide = useRef<HTMLDetailsElement>(null);
   const earlier = useRef<HTMLInputElement>(null);
@@ -54,10 +57,29 @@ export function ImportForm({
       <form
         action={action}
         className="stack"
-        onChange={clearPreview}
+        onChange={({ target }) => {
+          if (
+            target instanceof HTMLInputElement &&
+            target.type === 'file' &&
+            target.name === 'file'
+          ) {
+            const workbook = target.files?.[0]?.name.toLowerCase().endsWith('.xlsx') ?? false;
+            if (workbook) target.value = '';
+            setWrongSlot(workbook);
+          } else if (target instanceof HTMLInputElement && target.accept === '.xlsx')
+            setWrongSlot(false);
+          if (
+            (target instanceof HTMLInputElement && target.name === 'file') ||
+            (target instanceof HTMLSelectElement && target.name === 'importerId')
+          )
+            setWorkbookKey((key) => key + 1);
+          clearPreview();
+        }}
         onSubmit={clearPreview}
         onReset={() => {
           setHasEarlier(false);
+          setWrongSlot(false);
+          setWorkbookKey((key) => key + 1);
           clearPreview();
         }}
       >
@@ -98,10 +120,8 @@ export function ImportForm({
             ))}
           </select>
         </label>
-        <details className="explain import-guide">
-          <summary>{tr.geminiGuide}</summary>
-          <p className="small">{tr.geminiInstructions}</p>
-        </details>
+        {wrongSlot && <p role="alert">{tr.workbookSlot}</p>}
+        <GeminiWorkbook lang={lang} key={'workbook-' + workbookKey} onReady={clearPreview} />
         <details className="explain import-guide">
           <summary>{hasEarlier ? tr.earlierSelected : tr.compareEarlier}</summary>
           <p className="small">{tr.earlierHint}</p>
@@ -134,7 +154,7 @@ export function ImportForm({
         </details>
         <PreviewCheck
           getEarlierFile={() => earlier.current?.files?.[0]}
-          key={revision}
+          key={'preview-' + revision}
           history={history}
           lang={lang}
           onUnrecognized={() => {

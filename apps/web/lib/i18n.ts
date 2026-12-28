@@ -170,9 +170,26 @@ const ja = {
     account: '口座名',
     accountHint: '例: bitflyer, coincheck, wallet',
     earlierSelected: '比較用のCSVを選択済み',
-    geminiGuide: 'GeminiのExcelファイルをCSVに変換するには',
+    geminiGuide: 'GeminiのExcelファイル（.xlsx）を変換',
+    workbookSlot:
+      'Geminiの.xlsxファイルは下の「GeminiのExcelファイル（.xlsx）を変換」から選択してください。CSVの選択を解除しました。',
+    workbookFile: 'Geminiの取引履歴（Exchange Transaction History）',
+    workbookHint:
+      'シートが1枚の元のファイルを選ぶと、選択中のCSVが置き換わります。この端末で変換し、取り込み時には変換したCSVだけを送信します。',
+    workbookReading: 'この端末でGeminiのCSVを作成しています…',
+    workbookReady: (n: number) =>
+      'gemini-exchange.csv を作成しました（データ' +
+      n +
+      '行）。送信前にCSVを確認してください。まだ送信されていません。',
+    workbookSize:
+      'ファイルまたは展開後のデータが上限を超えています。期間を短くして再度ダウンロードしてください。',
+    workbookInvalid:
+      'ファイルを読み取れませんでした。元の.xlsxファイルを選ぶか、手動でCSVを作成してください。',
+    workbookLayout:
+      '元の英語の見出しを含む取引履歴シート1枚を使用してください。手動で変換する場合は日付とIDを確認してください。',
+    workbookFormula: '数式が含まれています。値のみの元のファイルを選んでください。',
     geminiInstructions:
-      '元のファイルは保管し、Exchange Transaction History のシートをUTF-8のCSV形式で保存します。日付はYYYY-MM-DD、UTC時刻はHH:MM:SS.000で表示し、取引IDと数量の桁数を元のファイルと照合してください。手数料の列は削除しないでください。対応するのは一部の現物取引と入出金です。送信前にCSVを確認してください。',
+      '手動で変換する場合は元のファイルを保管し、Exchange Transaction History のシートをUTF-8のCSV形式で保存します。日付はYYYY-MM-DD、UTC時刻はHH:MM:SS.000で表示し、取引IDと数量の桁数を元のファイルと照合してください。手数料の列は削除しないでください。対応するのは一部の現物取引と入出金です。送信前にCSVを確認してください。',
     compareEarlier: '以前のCSVと比較',
     earlierFile: '比較専用の以前のCSV',
     earlierHint:
@@ -1139,9 +1156,26 @@ const en: Dict = {
     account: 'Account name',
     accountHint: 'e.g. bitflyer, coincheck, wallet',
     earlierSelected: 'Earlier CSV selected for comparison',
-    geminiGuide: 'How to prepare a Gemini workbook',
+    geminiGuide: 'Prepare a Gemini workbook (.xlsx)',
+    workbookSlot:
+      'For a Gemini .xlsx file, open Prepare a Gemini workbook below. The CSV selection has been cleared.',
+    workbookFile: 'Gemini Exchange Transaction History workbook',
+    workbookHint:
+      'Choose the original single-sheet workbook to replace the selected CSV. Conversion runs on this device. Only the prepared CSV is sent when you choose Import.',
+    workbookReading: 'Preparing the Gemini CSV on this device…',
+    workbookReady: (n: number) =>
+      'Prepared gemini-exchange.csv · ' +
+      n +
+      ' data rows. Check the CSV before uploading. Nothing has been sent.',
+    workbookSize:
+      'The workbook or its contents exceed the local limits. Download a shorter period and try again.',
+    workbookInvalid:
+      'The workbook could not be read. Try the original .xlsx file or prepare a CSV manually.',
+    workbookLayout:
+      'Use one visible exchange history sheet with the original English headings. Check dates and IDs before converting manually.',
+    workbookFormula: 'This sheet contains formulas. Choose an original export with values only.',
     geminiInstructions:
-      'Keep the original workbook. Export the Exchange Transaction History sheet as UTF-8 CSV with YYYY-MM-DD dates and HH:MM:SS.000 UTC times. Keep all fee columns. Compare every digit of trade IDs and quantities with the original. Only selected spot trades and transfers are supported. Check the CSV before uploading.',
+      'For manual conversion, keep the original workbook. Export the Exchange Transaction History sheet as UTF-8 CSV with YYYY-MM-DD dates and HH:MM:SS.000 UTC times. Keep all fee columns. Compare every digit of trade IDs and quantities with the original. Only selected spot trades and transfers are supported. Check the CSV before uploading.',
     compareEarlier: 'Compare with an earlier CSV',
     earlierFile: 'Earlier CSV for comparison only',
     earlierHint:
