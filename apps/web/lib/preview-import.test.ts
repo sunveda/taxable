@@ -606,6 +606,30 @@ it('shows only five equivalent pairs but exports every pair even without supplie
   expect(repeated).toBe(0);
 });
 
+it('distinguishes withdrawals that differ only by an attached fee without exposing values', async () => {
+  const header = 'timestamp,type,id,sent_asset,sent_quantity,fee_asset,fee_quantity';
+  const parent = '2026-01-01T00:00:00Z,withdrawal,private-out,ETH,1,';
+  const without = parent + ',',
+    withFee = parent + 'BTC,0.031';
+  const result = await check([header, without, withFee].join('\n'));
+  expect(result).toMatchObject({
+    repeats: 1,
+    conflicts: 1,
+    skippedPairs: 1,
+    differences: [{ field: 'fee', count: 1 }],
+  });
+  expect(render(result, 'en')).toContain('1 withdrawal row has a repeated ID');
+  expect(render(result, 'ja')).toContain('まとめて取り込まれません');
+  expect(JSON.stringify(result)).not.toMatch(/private-out|0\.031|BTC/);
+  const reversed = await check([header, withFee, without].join('\n'));
+  expect(reversed).toMatchObject({ conflicts: 1, differences: [{ field: 'fee' }] });
+  expect(reversed).not.toHaveProperty('skippedPairs');
+  const standalone = '2026-01-01T00:00:00Z,fee,private-out:fee,,,BTC,0.04';
+  const blocked = await check([header, standalone, withFee].join('\n'));
+  expect(blocked).toMatchObject({ repeats: 1, skippedPairs: 1 });
+  expect(await check([header, without, standalone].join('\n'))).not.toHaveProperty('skippedPairs');
+});
+
 it('counts source rows separately from generated fees and repeated event IDs', async () => {
   const result = await check(csv);
   expect(result).toEqual({

@@ -363,6 +363,10 @@ const ja = {
       n +
       '件です。それぞれ別の取引候補です。先頭5組まで表示します。',
     generatedDownload: 'IDが自動生成される行番号をダウンロード（CSV）',
+    blockedPairsPreview: (n: number) =>
+      `IDが重複している出金が${n}件あります。出金と同じ行の手数料はまとめて取り込まれません。元の行を確認してください。`,
+    skippedWithdrawalPairs: (n: number) =>
+      `出金または手数料のIDが重複したため、出金と手数料を合わせて${n}組スキップしました。`,
     checkedClean: '読み取り時の警告はありません。',
     repeatHint:
       '同じIDでは最初の取引候補だけが取り込み対象です。各グループの先頭5件まで表示します。複数行の取引は最初の参照行を示します。',
@@ -415,12 +419,12 @@ const ja = {
     rows: (n: number) => `${n}行`,
     parsedRows: (n: number) => `読み取り済み ${n}行`,
     savedTransactions: (n: number) => `台帳に保存した取引 ${n}件`,
-    skipped: (n: number) => `スキップ ${n}件`,
+    skipped: (n: number) => `読み取り時にスキップ ${n}行`,
     supersededWithdrawalFees: (n: number) =>
       `この訂正により、以前の出金手数料${n}件が現在の台帳から除かれました。`,
     conflictingIds: (first: number, last: number, total: number) =>
       `台帳の取引ID（全${total}件中${first}〜${last}件）`,
-    conflicts: (n: number) => `ファイル内または別の口座とIDが重複したため未登録 ${n}件`,
+    conflicts: (n: number) => `ファイル内または別の口座とのID重複 ${n}件`,
     warnings: '注意が必要な行',
     accountTransactions: (account: string) => `「${account}」の取引を見る`,
     previousEntry: (id: string) => `過去の台帳記録を確認（${id}）`,
@@ -1314,6 +1318,10 @@ const en: Dict = {
     previewEvents: (n: number) => `${n} candidate transaction${n === 1 ? '' : 's'}`,
     repeatedIds: (n: number) =>
       `${n} candidate transaction${n === 1 ? ' repeats' : 's repeat'} an earlier ID in this file.`,
+    blockedPairsPreview: (n: number) =>
+      `${n} withdrawal ${n === 1 ? 'row has' : 'rows have'} a repeated ID. Each affected withdrawal and its fee will be skipped together. Check the original lines.`,
+    skippedWithdrawalPairs: (n: number) =>
+      `Skipped ${n} withdrawal and fee ${n === 1 ? 'pair' : 'pairs'} because one or both IDs conflicted.`,
     checkedClean: 'The parser reported no warnings.',
     repeatHint:
       'Only the first candidate for each ID can be saved. Up to five examples are shown per group. Grouped transactions use the first referenced line.',
@@ -1370,13 +1378,13 @@ const en: Dict = {
     parsedRows: (n: number) => `${n} source ${n === 1 ? 'row' : 'rows'} parsed`,
     savedTransactions: (n: number) =>
       `${n} ledger ${n === 1 ? 'transaction' : 'transactions'} saved`,
-    skipped: (n: number) => `${n} skipped`,
+    skipped: (n: number) => `${n} ${n === 1 ? 'row' : 'rows'} skipped during parsing`,
     supersededWithdrawalFees: (n: number) =>
       `This correction removed ${n} previous withdrawal ${n === 1 ? 'fee' : 'fees'} from the current ledger.`,
     conflictingIds: (first: number, last: number, total: number) =>
       `Ledger transaction IDs (${first}–${last} of ${total})`,
     conflicts: (n: number) =>
-      `${n} not saved because the ID repeats in the file or belongs to another account`,
+      `${n} ID ${n === 1 ? 'conflict' : 'conflicts'} within this file or with another account`,
     warnings: 'Rows that need attention',
     accountTransactions: (account: string) => `View transactions for ${account}`,
     previousEntry: (id: string) => `Review earlier ledger entry (${id})`,

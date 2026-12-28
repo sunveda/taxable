@@ -45,6 +45,8 @@ export interface ImportContext {
 }
 
 export interface ImportResult {
+  /** Zero-based event offsets where a single withdrawal row emits the next fee as well. */
+  pairedWithdrawals?: ReadonlySet<number>;
   unitConflicts?: { line: number; pairs: (typeof amountUnits)[number][] }[];
   unmatchedStaking?: {
     direction: 'stake' | 'unstake';

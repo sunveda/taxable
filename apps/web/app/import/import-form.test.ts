@@ -20,6 +20,7 @@ function renderReceipt(
   conflicts: string[] = [],
   lang: 'en' | 'ja' = 'en',
   counts = { parsed: 0, upserted: 0 },
+  skippedWithdrawalPairs = 0,
 ) {
   receipt.mockReturnValue({
     status: 'done',
@@ -31,6 +32,7 @@ function renderReceipt(
       stats: { rows: counts.parsed, imported: counts.parsed, skipped: 0 },
       warnings,
       upserted: counts.upserted,
+      skippedWithdrawalPairs,
       supersededWithdrawalFees: 0,
       conflicts,
     },
@@ -162,7 +164,7 @@ it.each(['en', 'ja'] as const)(
   (lang) => {
     const conflicts = ['id&1', 'id&1', ...Array.from({ length: 50 }, (_, i) => 'id/' + i)];
     const html = renderReceipt([], conflicts, lang);
-    expect(html).toContain(lang === 'en' ? '52 not saved' : '未登録 52件');
+    expect(html).toContain(lang === 'en' ? '52 ID conflicts' : 'ID重複 52件');
     expect(html).toContain(lang === 'en' ? '1–50 of 51' : '全51件中1〜50件');
     expect(html.match(/href="\/transactions\?eventId=id%261"/g)).toHaveLength(1);
     expect(html).toContain('href="/transactions?eventId=id%2F48"');
@@ -170,11 +172,24 @@ it.each(['en', 'ja'] as const)(
   },
 );
 
+it('explains skipped withdrawal pairs independently of the conflict count', () => {
+  expect(renderReceipt([], ['parent', 'fee'], 'en', { parsed: 1, upserted: 0 }, 1)).toContain(
+    'Skipped 1 withdrawal and fee pair',
+  );
+  expect(renderReceipt([], ['parent'], 'ja', { parsed: 1, upserted: 0 }, 1)).toContain(
+    '1組スキップ',
+  );
+  expect(renderReceipt([], ['other'])).not.toContain('withdrawal and fee pair');
+});
+
 it.each(['en', 'ja'] as const)('distinguishes parsed rows from ledger writes in %s', (lang) => {
   const collision = renderReceipt([], ['old-id'], lang, { parsed: 1, upserted: 0 });
   expect(collision).toContain(lang === 'en' ? '1 source row parsed' : '読み取り済み 1行');
   expect(collision).toContain(
     lang === 'en' ? '0 ledger transactions saved' : '台帳に保存した取引 0件',
+  );
+  expect(collision).toContain(
+    lang === 'en' ? '0 rows skipped during parsing' : '読み取り時にスキップ 0行',
   );
   const withdrawal = renderReceipt([], [], lang, { parsed: 1, upserted: 2 });
   expect(withdrawal).toContain(

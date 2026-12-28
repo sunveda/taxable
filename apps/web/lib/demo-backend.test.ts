@@ -1,6 +1,39 @@
 import { expect, it, vi } from 'vitest';
 import { demoBackend } from './demo-backend';
 
+it('only writes a generated withdrawal fee with its original row in the demo', async () => {
+  const user = 'avoid-mixed-withdrawal';
+  const header = 'timestamp,type,id,sent_asset,sent_quantity,fee_asset,fee_quantity';
+  const out = '2025-02-01T00:00:00Z,withdrawal,move,ETH,1,';
+  const upload = (csv: string, account = 'wallet') =>
+    demoBackend.importCsv(user, {
+      account,
+      filename: 'pair.csv',
+      content: new TextEncoder().encode(csv),
+    });
+  const first = await upload([header, out + ',', out + 'BTC,0.2'].join('\n'));
+  expect(first).toMatchObject({
+    upserted: 1,
+    skippedWithdrawalPairs: 1,
+    conflicts: ['canonical:wallet:move'],
+  });
+  const feeId = 'canonical:wallet:move:fee';
+  expect((await demoBackend.listEvents(user, { eventId: feeId, limit: 1 })).data).toEqual([]);
+  const restore = await upload(
+    [
+      header + ',ledger_format,account',
+      '2025-01-01T00:00:00Z,fee,' + feeId + ',,,ETH,0.03,svdt-ledger-v1,wallet',
+    ].join('\n'),
+    'restored',
+  );
+  expect(restore.upserted).toBe(1);
+  const blocked = await upload([header, out.replace('ETH,1', 'ETH,8') + 'BTC,0.1'].join('\n'));
+  expect(blocked).toMatchObject({ upserted: 0, skippedWithdrawalPairs: 1, conflicts: [feeId] });
+  expect(
+    (await demoBackend.listEvents(user, { eventId: 'canonical:wallet:move', limit: 1 })).data,
+  ).toMatchObject([{ importId: first.importId, event: { sent: { quantity: '1' } } }]);
+});
+
 it('shows the actual number of withdrawn fees removed by a corrected demo import', async () => {
   const user = 'corrected-fee-receipt';
   const header = 'timestamp,type,id,sent_asset,sent_quantity,fee_asset,fee_quantity';
