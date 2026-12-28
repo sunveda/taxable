@@ -17,7 +17,9 @@ BEGIN
   INSERT INTO imports (tenant_id, id, user_id, account_name, sha256, encoding, importer_id,
                        stats, warnings, warning_candidates)
     VALUES (t, i, u, '見本', checksum, 'utf-8', 'sample.v1', '{}', '[]', '{"1":["x"]}');
-  INSERT INTO import_write_counts VALUES (t, i, 1);
+  INSERT INTO import_write_counts (tenant_id, import_id, upserted, conflict_count,
+                                   skipped_withdrawal_pairs, superseded_withdrawal_fees)
+    VALUES (t, i, 1, 2, 1, 0);
   INSERT INTO events (tenant_id, user_id, id, account_name, kind, occurred_at, payload, import_id,
                       importer_id, superseded_by_import_id)
     VALUES (t, u, 'x', '見本', 'fee', '2026-01-01 09:00:00.123456+09', '{"id":"x"}', i, 'sample.v1', i);

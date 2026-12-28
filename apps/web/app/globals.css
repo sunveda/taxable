@@ -1101,6 +1101,59 @@ td.num a[id^='figure-/'] {
   overflow-wrap: anywhere;
 }
 
+.import-receipts .receipt-label {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  /* Keep the real column headers available to assistive technology. */
+  .import-receipts thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .import-receipts,
+  .import-receipts tbody,
+  .import-receipts tr,
+  .import-receipts td {
+    display: block;
+  }
+
+  .import-receipts tr {
+    padding: 12px 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .import-receipts td {
+    border: 0;
+    padding: 4px 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .import-receipts .receipt-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    text-align: left;
+  }
+
+  .import-receipts td.num {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .import-receipts .badge {
+    white-space: normal;
+  }
+}
+
 .history-search {
   flex: 1 1 16rem;
   min-width: 0;

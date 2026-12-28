@@ -157,6 +157,18 @@ export const ImportListSchema = z
           description:
             'Transactions inserted or updated during this upload. Omitted for older receipts.',
         }),
+        writeDetails: z
+          .object({
+            conflictCount: z.number().int().nonnegative().openapi({
+              description: 'Number of event ID conflicts, including repeated occurrences of an ID.',
+            }),
+            skippedWithdrawalPairs: z.number().int().nonnegative(),
+            supersededWithdrawalFees: z.number().int().nonnegative(),
+          })
+          .optional()
+          .openapi({
+            description: 'Counts recorded at upload time. Omitted for older imports.',
+          }),
         warningCount: z.number().int(),
         createdAt: z.string(),
       }),

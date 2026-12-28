@@ -1022,7 +1022,14 @@ it('checks exact original bytes against history without returning private fields
         id: 'match-' + i,
         displayDate: '2026-01-01',
         warningCount: i === 5 ? 1 : 0,
-        ...(i === 2 && { upserted: 0 }),
+        ...(i === 2 && {
+          upserted: 0,
+          writeDetails: {
+            conflictCount: 2,
+            skippedWithdrawalPairs: 1,
+            supersededWithdrawalFees: 0,
+          },
+        }),
       })),
     }),
   );
@@ -1033,6 +1040,9 @@ it('checks exact original bytes against history without returning private fields
   expect(html).toContain('Receipts for another account or format (2)');
   expect(html).toContain('Ledger transactions saved · 0');
   expect(html).toContain('Ledger transactions saved · Not recorded');
+  expect(html).toContain('ID conflicts · 2');
+  expect(html).toContain('Withdrawal and fee pairs skipped · 1');
+  expect(html).toContain('ID conflicts · Not recorded');
   expect(html).toContain('/transactions?importId=match-5');
   expect(html).toContain('/import/warnings/match-5');
   expect(html).toContain('/transactions?importId=match-0');

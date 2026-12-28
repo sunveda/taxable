@@ -5,6 +5,7 @@ interface HistoryFilters {
   search: string;
   warningsOnly: boolean;
   noWritesOnly: boolean;
+  conflictsOnly?: boolean;
 }
 
 function comparable(value: string) {
@@ -13,7 +14,7 @@ function comparable(value: string) {
 
 export function matchImportHistory<T extends { receipt: ImportSummary }>(
   imports: readonly T[],
-  { account, search, warningsOnly, noWritesOnly }: HistoryFilters,
+  { account, search, warningsOnly, noWritesOnly, conflictsOnly }: HistoryFilters,
 ) {
   const term = comparable(search).trim();
   const filtered = imports.filter(
@@ -21,6 +22,7 @@ export function matchImportHistory<T extends { receipt: ImportSummary }>(
       (!account || receipt.accountName === account) &&
       (!warningsOnly || receipt.warningCount > 0) &&
       (!noWritesOnly || receipt.upserted === 0) &&
+      (!conflictsOnly || (receipt.writeDetails?.conflictCount ?? 0) > 0) &&
       (!term ||
         [receipt.filename, receipt.id, receipt.importerId].some(
           (field) => field !== null && comparable(field).includes(term),
@@ -32,6 +34,7 @@ export function matchImportHistory<T extends { receipt: ImportSummary }>(
     accountName: account || null,
     warningsOnly,
     ...(noWritesOnly && { noWritesOnly }),
+    ...(conflictsOnly && { conflictsOnly }),
     ...(term && { searchApplied: true }),
   };
   return { filtered, filters };

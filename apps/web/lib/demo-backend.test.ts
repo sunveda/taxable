@@ -12,6 +12,11 @@ it('only writes a generated withdrawal fee with its original row in the demo', a
       content: new TextEncoder().encode(csv),
     });
   const first = await upload([header, out + ',', out + 'BTC,0.2'].join('\n'));
+  expect((await demoBackend.listImports(user, true))[0]?.writeDetails).toEqual({
+    conflictCount: 1,
+    skippedWithdrawalPairs: 1,
+    supersededWithdrawalFees: 0,
+  });
   expect(first).toMatchObject({
     upserted: 1,
     skippedWithdrawalPairs: 1,
@@ -76,6 +81,17 @@ it('shows the actual number of withdrawn fees removed by a corrected demo import
   expect(history.find((entry) => entry.id === blocked.importId)?.upserted).toBe(0);
   const archive = await (await demoBackend.exportLedger(user, 'json')).json();
   expect(archive).not.toHaveProperty('imports.0.upserted');
+  expect(archive).not.toHaveProperty('imports.0.writeDetails');
+  expect(history.find((row) => row.id === duplicate.importId)?.writeDetails).toEqual({
+    conflictCount: 1,
+    skippedWithdrawalPairs: 0,
+    supersededWithdrawalFees: 0,
+  });
+  expect(history.find((row) => row.id === fixed.importId)?.writeDetails).toEqual({
+    conflictCount: 0,
+    skippedWithdrawalPairs: 0,
+    supersededWithdrawalFees: 1,
+  });
   expect(archive).not.toHaveProperty('imports.0.warnings');
   expect(archive.events.length).toBeGreaterThan(0);
   for (const row of archive.events)

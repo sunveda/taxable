@@ -184,6 +184,11 @@ describe('imports and events', () => {
 
     const blocked = await importEvents(tenantA, user, 'other', [changed]);
     const receipts = await withTenant(database, tenantA, (tx) => listImports(tx, tenantA, user));
+    expect(receipts.find((row) => row.id === other.importId)?.writeDetails).toEqual({
+      conflictCount: 2,
+      skippedWithdrawalPairs: 0,
+      supersededWithdrawalFees: 0,
+    });
     expect(Object.fromEntries(receipts.map((entry) => [entry.id, entry.upserted]))).toEqual({
       [first.importId]: 2,
       [again.importId]: 1,
@@ -234,7 +239,19 @@ it('preserves unmeasured historical receipts and protects recorded write counts'
     expect(receipts.find((entry) => entry.filename === 'legacy.csv')).not.toHaveProperty(
       'upserted',
     );
-    expect(receipts.find((entry) => entry.id === importId)?.upserted).toBe(0);
+    expect(receipts.find((entry) => entry.filename === 'legacy.csv')).not.toHaveProperty(
+      'writeDetails',
+    );
+    expect(receipts.find((entry) => entry.id === importId)).toMatchObject({
+      upserted: 0,
+      writeDetails: { conflictCount: 0, skippedWithdrawalPairs: 0, supersededWithdrawalFees: 0 },
+    });
+    // A previous writer populated only the original three columns.
+    const legacyId = receipts.find((entry) => entry.filename === 'legacy.csv')!.id;
+    await tx.execute(sql`insert into svdt.import_write_counts values (${tenantA}, ${legacyId}, 2)`);
+    const legacy = (await listImports(tx, tenantA, user)).find((entry) => entry.id === legacyId);
+    expect(legacy?.upserted).toBe(2);
+    expect(legacy).not.toHaveProperty('writeDetails');
   });
   const query = sql`select upserted from svdt.import_write_counts where import_id = ${importId}`;
   expect(await withTenant(database, tenantB, (tx) => tx.execute(query))).toMatchObject({

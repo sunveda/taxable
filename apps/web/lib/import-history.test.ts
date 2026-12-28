@@ -63,3 +63,34 @@ it('keeps blank-search exports compatible and excludes unmatched private input',
     filters: { accountName: null, warningsOnly: false, searchApplied: true },
   });
 });
+
+it('finds recorded conflicts even with saved writes, without counting warnings or older receipts', () => {
+  const details = { conflictCount: 2, skippedWithdrawalPairs: 1, supersededWithdrawalFees: 0 };
+  const partial = {
+    receipt: { ...receipt, id: 'partial', upserted: 2, warningCount: 0, writeDetails: details },
+  };
+  const blocked = { receipt: { ...receipt, id: 'blocked', writeDetails: details } };
+  const corrected = {
+    receipt: {
+      ...receipt,
+      id: 'fixed',
+      writeDetails: {
+        conflictCount: 0,
+        skippedWithdrawalPairs: 0,
+        supersededWithdrawalFees: 1,
+      },
+    },
+  };
+  const history = [partial, ...rows, corrected, blocked];
+  const selected = { ...all, conflictsOnly: true };
+  expect(matchImportHistory(history, selected)).toEqual({
+    filtered: [partial, blocked],
+    filters: { accountName: null, warningsOnly: false, conflictsOnly: true },
+  });
+  expect(
+    matchImportHistory(history, { ...selected, warningsOnly: true, noWritesOnly: true }).filtered,
+  ).toEqual([blocked]);
+  expect(matchImportHistory(history, { ...selected, search: 'partial' }).filtered).toEqual([
+    partial,
+  ]);
+});

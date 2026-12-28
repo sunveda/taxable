@@ -303,7 +303,14 @@ export async function saveImport(tx: Tx, input: SaveImportInput): Promise<SaveIm
       input.withdrawalFeeCorrection.generatedFees,
     );
   }
-  await tx.insert(importWriteCounts).values({ tenantId, importId, upserted });
+  await tx.insert(importWriteCounts).values({
+    tenantId,
+    importId,
+    upserted,
+    conflictCount: conflicts.length,
+    skippedWithdrawalPairs,
+    supersededWithdrawalFees,
+  });
   return {
     importId,
     sha256,
@@ -558,6 +565,11 @@ export interface ImportRow {
   importerId: string;
   stats: { rows: number; imported: number; skipped: number };
   upserted?: number;
+  writeDetails?: {
+    conflictCount: number;
+    skippedWithdrawalPairs: number;
+    supersededWithdrawalFees: number;
+  };
   warningCount: number;
   createdAt: string;
 }
@@ -662,6 +674,9 @@ export async function listImports(
       importerId: imports.importerId,
       stats: imports.stats,
       upserted: importWriteCounts.upserted,
+      conflictCount: importWriteCounts.conflictCount,
+      skippedWithdrawalPairs: importWriteCounts.skippedWithdrawalPairs,
+      supersededWithdrawalFees: importWriteCounts.supersededWithdrawalFees,
       warningCount,
       createdAt: imports.createdAt,
     })
@@ -675,12 +690,27 @@ export async function listImports(
     )
     .where(and(eq(imports.tenantId, tenantId), eq(imports.userId, userId)))
     .orderBy(desc(imports.createdAt), desc(imports.id));
-  return rows.map(({ stats, upserted, createdAt, ...r }) => ({
-    ...r,
-    ...(upserted !== null && { upserted }),
-    stats: stats as ImportRow['stats'],
-    createdAt: createdAt.toISOString(),
-  }));
+  return rows.map(
+    ({
+      stats,
+      upserted,
+      conflictCount,
+      skippedWithdrawalPairs,
+      supersededWithdrawalFees,
+      createdAt,
+      ...r
+    }) => ({
+      ...r,
+      ...(upserted !== null && { upserted }),
+      ...(conflictCount !== null &&
+        skippedWithdrawalPairs !== null &&
+        supersededWithdrawalFees !== null && {
+          writeDetails: { conflictCount, skippedWithdrawalPairs, supersededWithdrawalFees },
+        }),
+      stats: stats as ImportRow['stats'],
+      createdAt: createdAt.toISOString(),
+    }),
+  );
 }
 
 /** Active source movements used to check a derived transfer against the current ledger. */

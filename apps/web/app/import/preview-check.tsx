@@ -1,5 +1,7 @@
 'use client';
 import Link from 'next/link';
+import { WriteDetails } from './write-details';
+import type { ImportSummary } from '../../lib/api-types';
 import { useEffect, useRef, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import type {
@@ -17,6 +19,7 @@ export type PreviewHistory =
       displayDate: string;
       warningCount: number;
       upserted?: number;
+      writeDetails?: ImportSummary['writeDetails'];
     })[]
   | null;
 
@@ -781,6 +784,7 @@ function ReceiptMatches({
                   <>{tr.historyWarnings} · 0</>
                 )}
               </div>
+              <WriteDetails details={row.writeDetails} lang={lang} />
               <Link
                 prefetch={false}
                 target="_blank"
