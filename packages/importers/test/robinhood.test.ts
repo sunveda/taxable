@@ -161,3 +161,62 @@ it('sorts across orders by UTC execution time without changing fill IDs', () => 
   expect(combined.rows.map((f) => f.side)).toEqual(['sell', 'buy', 'buy']);
   expect(combined.csv.split('\r\n').slice(2)).toEqual(report(page(buy)).csv.split('\r\n').slice(1));
 });
+
+it('reconciles each asset and side against the exact exported fills in stable order', () => {
+  const eth = { ...sell, id: '44444444-2222-4333-8444-555555555555', symbol: 'ETH-USD' };
+  const extra = {
+    ...buy,
+    id: '55555555-2222-4333-8444-555555555555',
+    executions: [second],
+    filled_asset_quantity: '0.02',
+  };
+  const a = page(eth, sell, canceled, buy),
+    b = page(extra, buy);
+  const { groups, csv, rows } = report(a, b);
+  expect(groups).toEqual(report(b, a).groups);
+  expect(groups.map(({ rows, ...g }) => ({ ...g, count: rows.length }))).toEqual([
+    {
+      asset: 'BTC',
+      side: 'buy',
+      orders: 2,
+      canceledWithFills: 0,
+      quantity: '0.050000000000000001',
+      usd: '1500.04000000000003',
+      count: 3,
+    },
+    {
+      asset: 'BTC',
+      side: 'sell',
+      orders: 1,
+      canceledWithFills: 1,
+      quantity: '0.02',
+      usd: '600.02',
+      count: 1,
+    },
+    {
+      asset: 'ETH',
+      side: 'sell',
+      orders: 1,
+      canceledWithFills: 1,
+      quantity: '0.02',
+      usd: '600.02',
+      count: 1,
+    },
+  ]);
+  for (const g of groups) {
+    expect(g.rows).toEqual(rows.filter((r) => r.asset === g.asset && r.side === g.side));
+    for (const r of g.rows) expect(csv).toContain(',' + r.id + '\r\n');
+  }
+  expect(groups[1]!.rows[0]!.canceled).toBe(true);
+  expect(JSON.stringify(groups)).not.toContain('private');
+});
+it('retains the smallest fractional USD digit alongside a 36-digit product', () => {
+  const large = '999999999999999999',
+    small = '0.000000000000000001';
+  const make = (q: string) => ({ ...first, quantity: q, effective_price: q });
+  const a = { ...buy, filled_asset_quantity: large, executions: [make(large)] };
+  const b = { ...buy, id: sell.id, filled_asset_quantity: small, executions: [make(small)] };
+  const [g] = report(page(a, b)).groups;
+  expect(g?.quantity).toBe(large + '.000000000000000001');
+  expect(g?.usd).toBe('999999999999999998000000000000000001.' + '0'.repeat(35) + '1');
+});

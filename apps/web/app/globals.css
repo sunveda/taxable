@@ -928,6 +928,17 @@ details.import-guide summary {
   margin-top: 0.55rem;
 }
 
+.execution-groups > section {
+  padding-block: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.execution-groups code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.execution-groups button,
 .import-guide > button {
   max-width: 100%;
   white-space: normal;
