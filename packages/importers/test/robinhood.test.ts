@@ -96,6 +96,46 @@ it('deduplicates repeated orders across pages and gives independent identical ex
   expect(events).toHaveLength(2);
   expect(events[0]!.id).not.toBe(events[1]!.id);
 });
+it('maps each chronological execution back to all original array positions without changing CSV bytes', () => {
+  const reversed = { ...buy, executions: [first, second] };
+  const merged = report(page(sell, buy, reversed), page(), page(reversed, buy));
+  const [early, late] = merged.rows.filter((r) => r.id.startsWith('rh-' + buy.id));
+  expect(merged.origins[early!.id]).toEqual({
+    source: { page: 1, row: 2, execution: 2 },
+    repeats: [
+      { page: 1, row: 3, execution: 1 },
+      { page: 3, row: 1, execution: 1 },
+      { page: 3, row: 2, execution: 2 },
+    ],
+  });
+  expect(merged.origins[late!.id]).toEqual({
+    source: { page: 1, row: 2, execution: 1 },
+    repeats: [
+      { page: 1, row: 3, execution: 2 },
+      { page: 3, row: 1, execution: 2 },
+      { page: 3, row: 2, execution: 1 },
+    ],
+  });
+  expect(merged.origins[merged.rows.find((r) => r.canceled)!.id]).toEqual({
+    source: { page: 1, row: 1, execution: 1 },
+    repeats: [],
+  });
+  const unique = report(page(reversed, sell));
+  expect(merged.csv).toBe(unique.csv);
+  expect(merged.rows).toEqual(unique.rows);
+  expect(Object.keys(merged.origins).sort()).toEqual(merged.rows.map((r) => r.id).sort());
+  expect(JSON.stringify(merged)).not.toContain('private');
+});
+it('retains distinct original positions for identical fills across duplicate copies', () => {
+  const same = { ...buy, executions: [second, second], filled_asset_quantity: '0.04' };
+  const { rows, origins } = report(page(same), page(same));
+  expect(
+    rows.map((r) => [origins[r.id]!.source.execution, origins[r.id]!.repeats[0]?.execution]),
+  ).toEqual([
+    [1, 1],
+    [2, 2],
+  ]);
+});
 it('uses raw decimal tokens for JSON numbers and never rounds a mismatch into equality', () => {
   const input = page(buy).replace(/"(0\.\d+)"/g, '$1');
   expect(report(input).csv).toBe(report(page(buy)).csv);
