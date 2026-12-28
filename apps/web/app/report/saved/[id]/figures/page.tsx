@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { selectFigure, selectFormTotal, selectRecordTotal } from '@svdt/tax-engine/figure-path';
 import { OriginalRows } from '../../../../original-rows';
 import { getBackend } from '../../../../../lib/backend';
+import { describeValuation } from '../../../../../lib/describe-valuation';
 import { snapshotIdPattern, type Calculation } from '../../../../../lib/api-types';
 import { savedReportFilename, sourceEvidenceFilename } from '../download-filenames';
 import { hash } from 'node:crypto';
@@ -432,6 +433,13 @@ export default async function SavedFigures({
         <code className="figure-id">{id}</code>
       </p>
       <section className="card">
+        {figure.taxYear !== undefined &&
+          (figure.rulePack?.id === 'us' || figure.rulePack?.id === 'jp') && (
+            <p className="muted">
+              {tr.savedScope} · {labels.jurisdiction[figure.rulePack.id]} ·{' '}
+              {labels.yearLabel(figure.taxYear)}
+            </p>
+          )}
         <h2>
           {selected.yearEnd
             ? selected.field === 'quantity'
@@ -445,6 +453,28 @@ export default async function SavedFigures({
           </strong>
         </p>
         <code className="figure-id">{path}</code>
+        {figure.valuationInputs && figure.valuationInputs.length > 0 && (
+          <section>
+            <h3>{tr.priceSource}</h3>
+            {selected.collection === 'summary/form8949' && <p>{tr.savedNetProceeds}</p>}
+            <dl className="breakdown saved-amounts">
+              {figure.valuationInputs.map(({ field, amount, source }) => (
+                <Fragment key={field}>
+                  <dt>{field === 'proceeds' ? tr.savedGrossProceeds : tr[field]}</dt>
+                  <dd className="saved-value">
+                    <strong>
+                      {amount} {figure.reportingCurrency}
+                    </strong>
+                    <br />
+                    {source
+                      ? describeValuation(source, lang, figure.reportingCurrency)
+                      : tr.savedSourceUnavailable}
+                  </dd>
+                </Fragment>
+              ))}
+            </dl>
+          </section>
+        )}
         <details>
           <summary>{tr.savedRow}</summary>
           <pre className="figure-json">{JSON.stringify(figure.row, null, 2)}</pre>

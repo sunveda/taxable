@@ -5321,6 +5321,86 @@ describe('saved calculation history', () => {
     expect((await call('GET', at('/summary/form8949Totals/partIII/gain'))).status).toBe(400);
   });
 
+  it('identifies the saved valuation inputs for each amount without repricing archived rows', async () => {
+    const original = JSON.parse(
+      await readFile(new URL('./fixtures/us-2025-calculation.json', import.meta.url), 'utf8'),
+    );
+    const { provenance, ...payload } = original;
+    const explain = (path: string) => {
+      const manifest = {
+        format: provenance.format,
+        inputs: provenance.inputs,
+        outputHash: digest(payload),
+      };
+      const reportId = digest(manifest);
+      return FigureExplanation.parse(
+        explainSavedFigure(
+          { ...payload, provenance: { ...manifest, reportId } },
+          reportId,
+          'user',
+          path,
+          null,
+        ),
+      );
+    };
+    const sale = payload.disposals[0];
+    const gross = { field: 'proceeds', amount: '900', source: sale.proceedsSource };
+    const fee = { field: 'sellingCosts', amount: '0', source: null };
+    expect(explain('/disposals/0/proceeds').valuationInputs).toEqual([gross]);
+    expect(explain('/disposals/0/sellingCosts').valuationInputs).toEqual([fee]);
+    expect(explain('/disposals/0/gain').valuationInputs).toEqual([gross, fee]);
+    for (const path of [
+      '/disposals/0/quantity',
+      '/disposals/0/costBasis',
+      '/summary/form8949/0/costBasis',
+    ])
+      expect(explain(path).valuationInputs).toBeUndefined();
+    sale.sellingCosts = '0.004';
+    sale.sellingCostsSource = {
+      kind: 'trade_implied',
+      from: {
+        kind: 'unit_price_override',
+        asset: 'BTC',
+        unitPrice: '0.00000034',
+        overrideId: 'fee-quote',
+      },
+    };
+    for (const field of ['gain', 'proceeds']) {
+      const result = explain('/summary/form8949/0/' + field);
+      expect(result.value).toBe(payload.summary.form8949[0][field]);
+      expect(result.valuationInputs).toEqual([
+        gross,
+        { ...fee, amount: '0.004', source: sale.sellingCostsSource },
+      ]);
+    }
+    for (const source of [
+      undefined,
+      { kind: 'non_taxable' },
+      { kind: 'trade_implied', from: {} },
+      {
+        kind: 'price_quote',
+        asset: 'BTC',
+        quote: {
+          asset: 'BTC',
+          currency: 'JPY',
+          timestamp: '2025-05-01T00:00:00Z',
+          source: 'feed',
+          unitPrice: '5',
+        },
+      },
+    ]) {
+      if (source) sale.proceedsSource = source;
+      else delete sale.proceedsSource;
+      expect(explain('/disposals/0/proceeds').valuationInputs).toEqual([
+        { ...gross, source: null },
+      ]);
+    }
+    payload.disposals.push({ ...sale });
+    expect(explain('/summary/form8949/0/proceeds').valuationInputs).toBeUndefined();
+    payload.disposals = [];
+    expect(explain('/summary/form8949/0/proceeds').valuationInputs).toBeUndefined();
+  });
+
   it('shows a saved total mismatch and distinguishes an empty part from missing evidence', async () => {
     const original = JSON.parse(
       await readFile(
@@ -5843,11 +5923,18 @@ describe('saved calculation history', () => {
       value: '250',
       unit: 'JPY',
       row: { incomeType: 'staking' },
+      taxYear: 2025,
+      valuationInputs: [
+        { field: 'value', amount: '250', source: { kind: 'event_value', asset: 'ETH' } },
+      ],
       sourceTransactions: [{ eventId: 'canonical:coinbase:reward' }],
     });
     expect(await explain('/expenses/0/value')).toMatchObject({
       value: '10',
       unit: 'JPY',
+      valuationInputs: [
+        { field: 'value', amount: '10', source: { kind: 'report_currency', asset: 'fiat:JPY' } },
+      ],
       sourceTransactions: [{ eventId: 'canonical:coinbase:charge' }],
     });
   });

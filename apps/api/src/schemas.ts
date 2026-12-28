@@ -923,7 +923,7 @@ const directValuationSource = z
     }),
   ])
   .openapi('DirectValuationSource');
-const valuationSource = z
+export const valuationSource = z
   .union([
     directValuationSource,
     z.object({ kind: z.literal('trade_implied'), from: directValuationSource }),
