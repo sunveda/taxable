@@ -1,7 +1,7 @@
 'use client';
 import { ReviewedCsv } from './reviewed-csv';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { BitcoinHistory } from '@svdt/importers/bitcoin';
+import type { BitcoinBatch, BitcoinHistory } from '@svdt/importers/bitcoin';
 import type { BitcoinResult } from '../../lib/bitcoin-files';
 import { readWalletPages } from '../../lib/wallet-pages';
 import type { LookupProgress } from '../../lib/bitcoin-indexer';
@@ -48,6 +48,11 @@ const copy = {
     showAll: 'Show all addresses',
     activity: (inputs: number, outputs: number) => 'Inputs ' + inputs + ' · Outputs ' + outputs,
     net: 'Net change',
+    inspect: 'Review outputs outside your address list',
+    inspectHelp:
+      'Compare each address and amount with your wallet records. Output numbers start at zero. Enter only addresses you independently verify as yours, then preview again. If several payments remain, review this transaction separately.',
+    outputRange: (first: number, last: number, total: number) =>
+      'Showing ' + first + '–' + last + ' of ' + total,
     gaps: 'Review unmatched inputs',
     gapHelp:
       'Look for the earlier transaction ID in your records. Add any missing pages and preview again. Each amount is the value of one output before spending, including any portion returned as change.',
@@ -146,6 +151,11 @@ const copy = {
     showAll: 'すべてのアドレスを表示',
     activity: (inputs: number, outputs: number) => '入力 ' + inputs + '件・出力 ' + outputs + '件',
     net: '増減額',
+    inspect: '入力したアドレス以外への出力を確認',
+    inspectHelp:
+      '各アドレスと金額をウォレットの記録と照合してください。出力番号は0から始まります。ご自身のものと確認できたアドレスだけを追加し、再度確認してください。外部への支払いが複数残る場合は、この取引を個別に確認してください。',
+    outputRange: (first: number, last: number, total: number) =>
+      '全' + total + '件中 ' + first + '〜' + last + '件目',
     gaps: '未照合の入力を確認',
     gapHelp:
       '過去の取引IDを手元の記録で探し、不足しているページを追加して再確認してください。金額は使用前の出力額で、お釣りとして戻る分も含みます。',
@@ -216,6 +226,54 @@ export function BitcoinPreview({ lang }: { lang: Lang }) {
         </button>
       )}
     </div>
+  );
+}
+
+function BatchReview({ lang, batch }: { lang: Lang; batch: BitcoinBatch }) {
+  const tr = copy[lang];
+  const [start, setStart] = useState(0);
+  const size = 5;
+  const count = batch.outputs.length;
+  const end = Math.min(count, start + size);
+  return (
+    <details>
+      <summary>
+        {tr.inspect} ({count})
+      </summary>
+      <p>{tr.inspectHelp}</p>
+      <div>
+        {tr.id} <code>{batch.id}</code>
+      </div>
+      {count > size && (
+        <>
+          <p role="status">{tr.outputRange(start + 1, end, count)}</p>
+          <button
+            type="button"
+            className="secondary"
+            disabled={!start}
+            onClick={() => setStart(start - size)}
+          >
+            {tr.previous}
+          </button>{' '}
+          <button
+            type="button"
+            className="secondary"
+            disabled={end === count}
+            onClick={() => setStart(end)}
+          >
+            {tr.next}
+          </button>
+        </>
+      )}
+      {batch.outputs.slice(start, end).map(({ address, index, amount }) => (
+        <div className="movement" key={index}>
+          <div>
+            {tr.output} {index} · <strong>{amount} BTC</strong>
+          </div>
+          <code>{address}</code>
+        </div>
+      ))}
+    </details>
   );
 }
 
@@ -504,11 +562,14 @@ function Panel({ lang, close }: { lang: Lang; close: () => void }) {
       )}
       {result &&
         ('error' in result ? (
-          <p role="alert" className="notice error">
-            {'entry' in result && tr.entry(result.entry)}
-            {result.page && tr.at(result.page, result.row)}
-            {tr.errors[result.error]}
-          </p>
+          <>
+            <p role="alert" className="notice error">
+              {'entry' in result && tr.entry(result.entry)}
+              {result.page && tr.at(result.page, result.row)}
+              {tr.errors[result.error]}
+            </p>
+            {'batch' in result && result.batch && <BatchReview lang={lang} batch={result.batch} />}
+          </>
         ) : (
           <>
             <p role="status">{tr.summary(result.rows.length, result.duplicates)}</p>

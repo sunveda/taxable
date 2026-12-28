@@ -137,6 +137,46 @@ describe('saved Esplora pages (synthetic mainnet shapes)', () => {
     expect(history.rows[0]?.type).toBe('internal');
     expect(history.csv).toBe('');
   });
+  it('keeps address diagnostics local to the opt-in batch review and preserves output positions', () => {
+    const tx = {
+      ...send,
+      vout: [out(c, 1), out(b, 2), { value: 0 }, out(c, 99999747)],
+      note: 'hidden',
+    };
+    const pages = [JSON.stringify([deposit]), JSON.stringify([deposit, tx])];
+    const error = { error: 'batch', page: 2, row: 2 };
+    expect(bitcoinHistory(wallet, pages)).toEqual(error);
+    expect(bitcoinHistory(wallet, pages, { inspectBatch: true })).toEqual({
+      ...error,
+      batch: {
+        id: send.txid,
+        outputs: [
+          { index: 0, address: c, amount: '0.00000001' },
+          { index: 3, address: c, amount: '0.99999747' },
+        ],
+      },
+    });
+    expect(
+      bitcoinHistory(wallet, [JSON.stringify([{ ...tx, fee: 0 }])], { inspectBatch: true }),
+    ).toEqual({ error: 'balance', page: 1, row: 1 });
+  });
+  it('requires a corrected wallet and a fresh preview to resolve omitted change', () => {
+    const pages = [JSON.stringify([send])];
+    const blocked = bitcoinHistory(a, pages, { inspectBatch: true });
+    expect(blocked).toMatchObject({
+      error: 'batch',
+      batch: {
+        outputs: [
+          { index: 0, address: b, amount: '0.49999749' },
+          { index: 1, address: c, amount: '0.50000001' },
+        ],
+      },
+    });
+    expect(blocked).not.toHaveProperty('csv');
+    expect(bitcoinHistory(wallet, pages, { inspectBatch: true })).toMatchObject({
+      rows: [{ type: 'withdrawal', recipient: c, amount: '0.50000001', fee: '0.00000250' }],
+    });
+  });
   it('preserves single satoshis near the supply limit', () => {
     const history = read([
       {

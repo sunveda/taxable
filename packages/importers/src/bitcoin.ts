@@ -11,7 +11,12 @@ type Problem =
   | 'batch'
   | 'conflict'
   | 'empty';
+export interface BitcoinBatch {
+  id: string;
+  outputs: { index: number; address: string; amount: string }[];
+}
 export interface BitcoinError {
+  batch?: BitcoinBatch;
   error: Problem;
   page?: number;
   row?: number;
@@ -33,7 +38,10 @@ export interface BitcoinHistory {
   csv: string;
 }
 class Invalid {
-  constructor(readonly error: Problem) {}
+  constructor(
+    readonly error: Problem,
+    readonly batch?: BitcoinBatch,
+  ) {}
 }
 function fail(reason: Problem): never {
   throw new Invalid(reason);
@@ -114,7 +122,7 @@ function list<T>(values: unknown, read: (v: unknown) => T): T[] {
   if (!Array.isArray(values) || !values.length) fail('transaction');
   return values.map(read);
 }
-function transaction(data: unknown, owned: Set<string>) {
+function transaction(data: unknown, owned: Set<string>, inspectBatch: boolean) {
   const item = record(data);
   const id = hash(item['txid']);
   const status = record(item['status']);
@@ -139,7 +147,18 @@ function transaction(data: unknown, owned: Set<string>) {
     if (!received) fail('unrelated');
     row = { id, timestamp, type: 'deposit', amount: btc(received), fee: '' };
   } else {
-    if (external.length > 1) fail('batch');
+    if (external.length > 1) {
+      if (!inspectBatch) fail('batch');
+      // Keep original zero-based output positions, including gaps from owned change.
+      throw new Invalid('batch', {
+        id,
+        outputs: outputs.flatMap(({ owner, amount }, index) =>
+          owner && amount && !owned.has(owner)
+            ? [{ index, address: owner, amount: btc(amount) }]
+            : [],
+        ),
+      });
+    }
     const payment = external[0];
     row = {
       id,
@@ -182,6 +201,8 @@ function csv(rows: BitcoinRow[]) {
 export function bitcoinHistory(
   addresses: string,
   pages: readonly string[],
+  // Address-bearing diagnostics are only for the local preview.
+  options?: { inspectBatch: boolean },
 ): BitcoinHistory | BitcoinError {
   const owned = new Set<string>();
   for (const token of addresses.trim().split(/\s+/)) {
@@ -200,7 +221,7 @@ export function bitcoinHistory(
     try {
       for (const data of parse(page)) {
         row++;
-        const tx = transaction(data, owned);
+        const tx = transaction(data, owned, options?.inspectBatch === true);
         const previous = seen.get(tx.row.id);
         if (previous !== undefined) {
           if (tx.signature !== previous) fail('conflict');
@@ -218,6 +239,7 @@ export function bitcoinHistory(
     } catch (error) {
       return {
         error: error instanceof Invalid ? error.error : 'page',
+        ...(error instanceof Invalid && error.batch ? { batch: error.batch } : {}),
         page: p + 1,
         ...(row ? { row } : {}),
       };
