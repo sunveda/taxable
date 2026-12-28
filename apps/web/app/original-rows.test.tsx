@@ -226,3 +226,30 @@ it.each([
   ).toHaveLength(2);
   expect(render('svdt.canonical.v1', [...header, ' Asset '])).not.toContain('notice warn');
 });
+
+it('checks the correct receipt for each original line without disclosing its fields or filename', () => {
+  const render = (importId?: string) =>
+    renderToStaticMarkup(
+      <OriginalRows
+        lang="ja"
+        row={{
+          ...(importId !== undefined && { importId }),
+          filename: 'private.csv',
+          sourceRows: {
+            header: ['coin'],
+            rows: [
+              { line: 3, fields: ['BTC'] },
+              { line: 8, fields: ['JPY'] },
+            ],
+          },
+        }}
+      />,
+    );
+  const html = render('imp-2');
+  expect(html).toContain('href="/import/warnings/imp-2?line=3"');
+  expect(html).toContain('href="/import/warnings/imp-2?line=8"');
+  expect(html).toContain('8行目の保存済みの注意事項をすべて確認（新しいタブ）');
+  expect(html.match(/href="[^"]+"/g)).toHaveLength(2);
+  for (const id of [undefined, '', '..', 'other/receipt'])
+    expect(render(id)).not.toContain('href=');
+});

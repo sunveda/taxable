@@ -528,7 +528,12 @@ function WarningList({
           </a>
         </p>
       )}
-      <WarningRows warnings={visibleWarnings.slice(start, end)} account={account} lang={lang} />
+      <WarningRows
+        importId={importId}
+        warnings={visibleWarnings.slice(start, end)}
+        account={account}
+        lang={lang}
+      />
     </>
   );
 }

@@ -172,3 +172,23 @@ it.each(['0', '-1', '01', '1e2', '2.5', '1000000000', ['2', '3']])(
     ).rejects.toMatchObject({ digest: 'NEXT_HTTP_ERROR_FALLBACK;404' });
   },
 );
+
+it('opens all types from a matched warning but avoids links back to the same line', async () => {
+  for (const code of ['assumption', undefined]) {
+    getImportWarnings.mockResolvedValueOnce({
+      accountName: 'wallet',
+      filename: null,
+      total: 1,
+      code,
+      line: 8,
+      data: [{ line: 8, code: 'assumption', message: 'Fixture' }],
+    });
+    const html = renderToStaticMarkup(
+      await SavedWarnings({
+        params: Promise.resolve({ importId: 'receipt' }),
+        searchParams: Promise.resolve({ line: '8', ...(code && { code }) }),
+      }),
+    );
+    expect(html.includes('href="/import/warnings/receipt?line=8"')).toBe(Boolean(code));
+  }
+});

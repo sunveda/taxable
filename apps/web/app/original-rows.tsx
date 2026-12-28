@@ -9,12 +9,13 @@ import {
 } from '@svdt/importers';
 import type { EventRow } from '../lib/api-types';
 import { t, type Lang } from '../lib/i18n';
+import { WarningLine } from './import/warning-rows';
 
 export function OriginalRows({
   row,
   lang,
 }: {
-  row: Pick<EventRow, 'filename' | 'sourceRows'> & { importerId?: string };
+  row: Pick<EventRow, 'filename' | 'sourceRows'> & { importerId?: string; importId?: string };
   lang: Lang;
 }) {
   const tr = t(lang).tx;
@@ -90,7 +91,9 @@ export function OriginalRows({
             <tbody>
               {source.rows.map((record) => (
                 <tr key={record.line}>
-                  <th scope="row">{record.line}</th>
+                  <th scope="row">
+                    <WarningLine line={record.line} importId={row.importId} lang={lang} compact />
+                  </th>
                   {record.fields.map((field, i) => (
                     <td key={i} style={{ whiteSpace: 'pre-wrap' }}>
                       {i >= source.header.length && field.trim() ? <mark>{field}</mark> : field}
