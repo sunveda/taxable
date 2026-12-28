@@ -50,6 +50,9 @@ const copy = {
     canceledFill: 'Filled before cancellation',
     nextGroup: 'Next groups',
     previousGroup: 'Previous groups',
+    sourceFill: (file: number, order: number, execution: number) =>
+      'File ' + file + ' · order ' + order + ' · execution ' + execution,
+    repeatedFills: 'Other copies of this execution',
     detail: 'Execution detail in UTC',
     unit: 'Unit price',
     total: 'Total',
@@ -120,6 +123,9 @@ const copy = {
     canceledFill: '注文取消前の約定',
     nextGroup: '次の集計',
     previousGroup: '前の集計',
+    sourceFill: (file: number, order: number, execution: number) =>
+      'ファイル' + file + ' ・ 注文' + order + ' ・ 約定' + execution,
+    repeatedFills: '同じ約定の重複箇所',
     detail: '約定明細（UTC）',
     unit: '約定単価',
     total: '合計',
@@ -320,7 +326,7 @@ function ExecutionTotals({ report, lang }: { report: RobinhoodReport; lang: Lang
   const groups = report.groups;
   return (
     <section className="execution-groups" aria-label={tr.totals}>
-      <ExecutionLookup lang={lang} rows={report.rows} />
+      <ExecutionLookup origins={report.origins} lang={lang} rows={report.rows} />
       <h4>{tr.totals}</h4>
       {groups.length > limit && (
         <div>
@@ -362,21 +368,25 @@ function ExecutionTotals({ report, lang }: { report: RobinhoodReport; lang: Lang
               </>
             )}
           </div>
-          <Executions lang={lang} rows={g.rows} />
+          <Executions origins={report.origins} lang={lang} rows={g.rows} />
         </section>
       ))}
       {groups.length > 1 && (
         <section>
           <strong>{tr.all}</strong>
-          <Executions lang={lang} rows={report.rows} />
+          <Executions origins={report.origins} lang={lang} rows={report.rows} />
         </section>
       )}
     </section>
   );
 }
 
-type ExecutionProps = { lang: Lang; rows: RobinhoodReport['rows'] };
-function ExecutionLookup({ lang, rows }: ExecutionProps) {
+type ExecutionProps = {
+  origins: RobinhoodReport['origins'];
+  lang: Lang;
+  rows: RobinhoodReport['rows'];
+};
+function ExecutionLookup({ lang, rows, origins }: ExecutionProps) {
   const tr = copy[lang];
   const [query, setQuery] = useState('');
   const [canceled, setCanceled] = useState(false);
@@ -405,23 +415,28 @@ function ExecutionLookup({ lang, rows }: ExecutionProps) {
         {active && (matches.length ? tr.matches(matches.length, rows.length) : tr.noMatch)}
       </div>
       {matches.length > 0 && (
-        <ExecutionList key={JSON.stringify([query, canceled])} lang={lang} rows={matches} />
+        <ExecutionList
+          origins={origins}
+          key={JSON.stringify([query, canceled])}
+          lang={lang}
+          rows={matches}
+        />
       )}
     </section>
   );
 }
-function Executions({ lang, rows }: ExecutionProps) {
+function Executions({ lang, rows, origins }: ExecutionProps) {
   const tr = copy[lang];
   return (
     <details>
       <summary>
         {tr.detail} · {rows.length}
       </summary>
-      <ExecutionList lang={lang} rows={rows} />
+      <ExecutionList origins={origins} lang={lang} rows={rows} />
     </details>
   );
 }
-function ExecutionList({ lang, rows }: ExecutionProps) {
+function ExecutionList({ lang, rows, origins }: ExecutionProps) {
   const tr = copy[lang];
   const [offset, setOffset] = useState(0);
   const limit = 25;
@@ -459,6 +474,7 @@ function ExecutionList({ lang, rows }: ExecutionProps) {
             <div className="small">
               {tr.fillId} · <code>{r.id}</code>
             </div>
+            <ExecutionSource lang={lang} row={origins[r.id]!} />
             {r.canceled && <div className="small">{tr.canceledFill}</div>}
             <time dateTime={r.time} className="small">
               {r.time.slice(0, 10)} {r.time.slice(11, -1).replace(/\.?0+$/, '')} UTC
@@ -479,6 +495,50 @@ function ExecutionList({ lang, rows }: ExecutionProps) {
   );
 }
 
+function ExecutionSource({ lang, row }: { lang: Lang; row: RobinhoodReport['origins'][string] }) {
+  const tr = copy[lang];
+  const [start, setStart] = useState(0);
+  const { source, repeats } = row;
+  const limit = 5;
+  return (
+    <div className="small">
+      {tr.sourceFill(source.page, source.row, source.execution)}
+      {repeats.length > 0 && (
+        <details>
+          <summary>
+            {tr.repeatedFills} · {repeats.length}
+          </summary>
+          {repeats.length > limit && (
+            <>
+              <p role="status">
+                {start + 1}–{Math.min(start + limit, repeats.length)} / {repeats.length}
+              </p>
+              <button
+                type="button"
+                className="secondary"
+                disabled={!start}
+                onClick={() => setStart(start - limit)}
+              >
+                {tr.previousRepeats}
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                disabled={start + limit >= repeats.length}
+                onClick={() => setStart(start + limit)}
+              >
+                {tr.nextRepeats}
+              </button>
+            </>
+          )}
+          {repeats.slice(start, start + limit).map(({ page, row, execution }) => (
+            <div key={page + ':' + row}>{tr.sourceFill(page, row, execution)}</div>
+          ))}
+        </details>
+      )}
+    </div>
+  );
+}
 function OrderPage({ page, lang }: { page: RobinhoodReport['pages'][number]; lang: Lang }) {
   const tr = copy[lang];
   const [start, setStart] = useState(0);
