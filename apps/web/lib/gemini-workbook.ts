@@ -2,11 +2,12 @@ import { unzipSync } from 'fflate';
 import { SaxesParser, type SaxesTagNS } from 'saxes';
 import { dec } from '@svdt/domain';
 import { csvImporters, geminiWorkbookFields } from '@svdt/importers';
+import type { WorkbookLocations } from './workbook-locations';
 import { maxImportBytes } from './upload-limits';
 
 export const geminiFormat = 'gemini.exchange.csv.v1';
 export type WorkbookResult =
-  | { ok: true; csv: string; rows: number }
+  | { ok: true; csv: string; rows: number; locations: WorkbookLocations }
   | {
       ok: false;
       error:
@@ -231,6 +232,8 @@ function convert(data: Uint8Array) {
     sheetData = false;
   const lines: string[] = [];
   let outputSize = 0;
+  let startLine = 1;
+  const locations: WorkbookLocations = { csvLines: [], sheetRows: [] };
   const encoder = new TextEncoder();
   function append(values: string[]) {
     // A short shared-string reference can occur hundreds of times in a single row.
@@ -242,6 +245,13 @@ function convert(data: Uint8Array) {
     const line = keep.map((i) => quote(values[i] ?? '')).join(',') + '\r\n';
     outputSize += encoder.encode(line).length;
     if (outputSize > maxImportBytes) throw new SizeError();
+    // Track the physical first line of each record, including the header.
+    // CRLF is one break, including inside quoted fields.
+    locations.csvLines.push(startLine);
+    locations.sheetRows.push(index);
+    for (let i = 0; i < line.length; i++) {
+      if (line[i] === '\n' || (line[i] === '\r' && line[i + 1] !== '\n')) startLine++;
+    }
     lines.push(line);
   }
   function record(values: string[]) {
@@ -322,7 +332,7 @@ function convert(data: Uint8Array) {
     },
   );
   if (lines.length < 2) throw new LayoutError();
-  return { csv: lines.join(''), rows: lines.length - 1 };
+  return { csv: lines.join(''), rows: lines.length - 1, locations };
 }
 
 export function prepareGeminiWorkbook(data: Uint8Array): WorkbookResult {

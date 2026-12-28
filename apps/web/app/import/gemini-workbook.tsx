@@ -4,8 +4,13 @@ import { useFormStatus } from 'react-dom';
 import { t, type Lang } from '../../lib/i18n';
 import { maxImportBytes } from '../../lib/upload-limits';
 import type { WorkbookResult } from '../../lib/gemini-workbook';
+import { WorkbookLines } from './workbook-lines';
+import type { WorkbookLocations } from '../../lib/workbook-locations';
 
-type State = { rows: number } | Exclude<WorkbookResult, { ok: true }>['error'] | 'reading';
+type State =
+  | { rows: number; locations: WorkbookLocations }
+  | Exclude<WorkbookResult, { ok: true }>['error']
+  | 'reading';
 
 export function GeminiWorkbook({ lang, onReady }: { lang: Lang; onReady: () => void }) {
   const tr = t(lang).importPage;
@@ -53,7 +58,7 @@ export function GeminiWorkbook({ lang, onReady }: { lang: Lang; onReady: () => v
           target.files = transfer.files;
           if (target.files.length !== 1) throw new Error();
           onReady();
-          setState({ rows: result.rows });
+          setState({ rows: result.rows, locations: result.locations });
         } catch {
           target.value = '';
           setState('workbookInvalid');
@@ -84,7 +89,10 @@ export function GeminiWorkbook({ lang, onReady }: { lang: Lang; onReady: () => v
       {state === 'reading' ? (
         <p role="status">{tr.workbookReading}</p>
       ) : typeof state === 'object' ? (
-        <p role="status">{tr.workbookReady(state.rows)}</p>
+        <>
+          <p role="status">{tr.workbookReady(state.rows)}</p>
+          <WorkbookLines locations={state.locations} lang={lang} />
+        </>
       ) : state ? (
         <p role="alert">{tr[state]}</p>
       ) : null}
