@@ -1,7 +1,7 @@
 'use client';
 import { ReviewedCsv } from './reviewed-csv';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { BitcoinBatch, BitcoinHistory } from '@svdt/importers/bitcoin';
+import type { BitcoinBatch, BitcoinHistory, BitcoinMixed } from '@svdt/importers/bitcoin';
 import type { BitcoinResult } from '../../lib/bitcoin-files';
 import { readWalletPages } from '../../lib/wallet-pages';
 import type { LookupProgress } from '../../lib/bitcoin-indexer';
@@ -48,10 +48,14 @@ const copy = {
     showAll: 'Show all addresses',
     activity: (inputs: number, outputs: number) => 'Inputs ' + inputs + ' · Outputs ' + outputs,
     net: 'Net change',
+    input: 'Input index',
+    mixedReview: 'Review inputs outside your address list',
+    mixedHelp:
+      'Check each earlier transaction and output against your wallet records. Input and output numbers start at zero. Add only addresses you can verify as yours, then preview again. If another owner contributed inputs, review the transaction separately.',
     inspect: 'Review outputs outside your address list',
     inspectHelp:
       'Compare each address and amount with your wallet records. Output numbers start at zero. Enter only addresses you independently verify as yours, then preview again. If several payments remain, review this transaction separately.',
-    outputRange: (first: number, last: number, total: number) =>
+    itemRange: (first: number, last: number, total: number) =>
       'Showing ' + first + '–' + last + ' of ' + total,
     gaps: 'Review unmatched inputs',
     gapHelp:
@@ -151,10 +155,14 @@ const copy = {
     showAll: 'すべてのアドレスを表示',
     activity: (inputs: number, outputs: number) => '入力 ' + inputs + '件・出力 ' + outputs + '件',
     net: '増減額',
+    input: '入力番号',
+    mixedReview: '入力したアドレス以外からの入力を確認',
+    mixedHelp:
+      '過去の取引と出力をウォレットの記録と照合してください。入力番号と出力番号は0から始まります。ご自身のものと確認できたアドレスだけを追加し、再度確認してください。他の所有者からの入力がある場合は、取引を個別に確認してください。',
     inspect: '入力したアドレス以外への出力を確認',
     inspectHelp:
       '各アドレスと金額をウォレットの記録と照合してください。出力番号は0から始まります。ご自身のものと確認できたアドレスだけを追加し、再度確認してください。外部への支払いが複数残る場合は、この取引を個別に確認してください。',
-    outputRange: (first: number, last: number, total: number) =>
+    itemRange: (first: number, last: number, total: number) =>
       '全' + total + '件中 ' + first + '〜' + last + '件目',
     gaps: '未照合の入力を確認',
     gapHelp:
@@ -229,24 +237,28 @@ export function BitcoinPreview({ lang }: { lang: Lang }) {
   );
 }
 
-function BatchReview({ lang, batch }: { lang: Lang; batch: BitcoinBatch }) {
+function OutsideReview({ lang, details }: { lang: Lang; details: BitcoinBatch | BitcoinMixed }) {
+  const mixed = 'inputs' in details;
+  const items: Array<BitcoinMixed['inputs'][number] | BitcoinBatch['outputs'][number]> = mixed
+    ? details.inputs
+    : details.outputs;
   const tr = copy[lang];
   const [start, setStart] = useState(0);
   const size = 5;
-  const count = batch.outputs.length;
+  const count = items.length;
   const end = Math.min(count, start + size);
   return (
     <details>
       <summary>
-        {tr.inspect} ({count})
+        {mixed ? tr.mixedReview : tr.inspect} ({count})
       </summary>
-      <p>{tr.inspectHelp}</p>
+      <p>{mixed ? tr.mixedHelp : tr.inspectHelp}</p>
       <div>
-        {tr.id} <code>{batch.id}</code>
+        {tr.id} <code>{details.id}</code>
       </div>
       {count > size && (
         <>
-          <p role="status">{tr.outputRange(start + 1, end, count)}</p>
+          <p role="status">{tr.itemRange(start + 1, end, count)}</p>
           <button
             type="button"
             className="secondary"
@@ -265,12 +277,22 @@ function BatchReview({ lang, batch }: { lang: Lang; batch: BitcoinBatch }) {
           </button>
         </>
       )}
-      {batch.outputs.slice(start, end).map(({ address, index, amount }) => (
-        <div className="movement" key={index}>
+      {items.slice(start, end).map((item) => (
+        <div className="movement" key={item.index}>
           <div>
-            {tr.output} {index} · <strong>{amount} BTC</strong>
+            {mixed ? tr.input : tr.output} {item.index} · <strong>{item.amount} BTC</strong>
           </div>
-          <code>{address}</code>
+          <code>{item.address}</code>
+          {'parentId' in item && (
+            <>
+              <div>
+                {tr.parent} <code>{item.parentId}</code>
+              </div>
+              <div>
+                {tr.output} {item.outputIndex}
+              </div>
+            </>
+          )}
         </div>
       ))}
     </details>
@@ -568,7 +590,12 @@ function Panel({ lang, close }: { lang: Lang; close: () => void }) {
               {result.page && tr.at(result.page, result.row)}
               {tr.errors[result.error]}
             </p>
-            {'batch' in result && result.batch && <BatchReview lang={lang} batch={result.batch} />}
+            {'batch' in result && result.batch && (
+              <OutsideReview lang={lang} details={result.batch} />
+            )}
+            {'mixed' in result && result.mixed && (
+              <OutsideReview lang={lang} details={result.mixed} />
+            )}
           </>
         ) : (
           <>

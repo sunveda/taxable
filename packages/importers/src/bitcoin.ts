@@ -15,7 +15,22 @@ export interface BitcoinBatch {
   id: string;
   outputs: { index: number; address: string; amount: string }[];
 }
+export interface BitcoinMixed {
+  id: string;
+  inputs: {
+    index: number;
+    address: string;
+    amount: string;
+    parentId: string;
+    outputIndex: number;
+  }[];
+}
+interface Inspection {
+  inspectBatch?: boolean;
+  inspectMixed?: boolean;
+}
 export interface BitcoinError {
+  mixed?: BitcoinMixed;
   batch?: BitcoinBatch;
   error: Problem;
   page?: number;
@@ -40,7 +55,7 @@ export interface BitcoinHistory {
 class Invalid {
   constructor(
     readonly error: Problem,
-    readonly batch?: BitcoinBatch,
+    readonly details?: BitcoinBatch | BitcoinMixed,
   ) {}
 }
 function fail(reason: Problem): never {
@@ -122,7 +137,7 @@ function list<T>(values: unknown, read: (v: unknown) => T): T[] {
   if (!Array.isArray(values) || !values.length) fail('transaction');
   return values.map(read);
 }
-function transaction(data: unknown, owned: Set<string>, inspectBatch: boolean) {
+function transaction(data: unknown, owned: Set<string>, options?: Inspection) {
   const item = record(data);
   const id = hash(item['txid']);
   const status = record(item['status']);
@@ -137,7 +152,25 @@ function transaction(data: unknown, owned: Set<string>, inspectBatch: boolean) {
   if (!total || outputs.reduce((n, o) => n + o.amount, fee) !== total) fail('balance');
 
   const funded = inputs.filter((i) => owned.has(i.owner));
-  if (funded.length && funded.length !== inputs.length) fail('mixed');
+  if (funded.length && funded.length !== inputs.length) {
+    if (options?.inspectMixed !== true) fail('mixed');
+    throw new Invalid('mixed', {
+      id,
+      inputs: inputs.flatMap(({ owner, amount, parent, position }, index) =>
+        owned.has(owner)
+          ? []
+          : [
+              {
+                index,
+                address: owner,
+                amount: btc(amount),
+                parentId: parent,
+                outputIndex: position,
+              },
+            ],
+      ),
+    });
+  }
   const received = outputs
     .filter((o) => o.owner && owned.has(o.owner))
     .reduce((n, o) => n + o.amount, 0n);
@@ -148,7 +181,7 @@ function transaction(data: unknown, owned: Set<string>, inspectBatch: boolean) {
     row = { id, timestamp, type: 'deposit', amount: btc(received), fee: '' };
   } else {
     if (external.length > 1) {
-      if (!inspectBatch) fail('batch');
+      if (options?.inspectBatch !== true) fail('batch');
       // Keep original zero-based output positions, including gaps from owned change.
       throw new Invalid('batch', {
         id,
@@ -202,7 +235,7 @@ export function bitcoinHistory(
   addresses: string,
   pages: readonly string[],
   // Address-bearing diagnostics are only for the local preview.
-  options?: { inspectBatch: boolean },
+  options?: Inspection,
 ): BitcoinHistory | BitcoinError {
   const owned = new Set<string>();
   for (const token of addresses.trim().split(/\s+/)) {
@@ -221,7 +254,7 @@ export function bitcoinHistory(
     try {
       for (const data of parse(page)) {
         row++;
-        const tx = transaction(data, owned, options?.inspectBatch === true);
+        const tx = transaction(data, owned, options);
         const previous = seen.get(tx.row.id);
         if (previous !== undefined) {
           if (tx.signature !== previous) fail('conflict');
@@ -239,7 +272,11 @@ export function bitcoinHistory(
     } catch (error) {
       return {
         error: error instanceof Invalid ? error.error : 'page',
-        ...(error instanceof Invalid && error.batch ? { batch: error.batch } : {}),
+        ...(error instanceof Invalid && error.details
+          ? 'inputs' in error.details
+            ? { mixed: error.details }
+            : { batch: error.details }
+          : {}),
         page: p + 1,
         ...(row ? { row } : {}),
       };

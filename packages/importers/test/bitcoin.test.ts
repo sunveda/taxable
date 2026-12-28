@@ -177,6 +177,47 @@ describe('saved Esplora pages (synthetic mainnet shapes)', () => {
       rows: [{ type: 'withdrawal', recipient: c, amount: '0.50000001', fee: '0.00000250' }],
     });
   });
+  it('reveals only the outside inputs on a local mixed funding request', () => {
+    const tx = {
+      ...send,
+      vin: [input(c, 1, 7, 12), input(a, 99999995, 8), input(c, 4, 7, 0)],
+      privateNote: 'omit',
+    };
+    const pages = [JSON.stringify([deposit, tx])];
+    const error = { error: 'mixed', page: 1, row: 2 };
+    expect(bitcoinHistory(wallet, pages)).toEqual(error);
+    expect(bitcoinHistory(wallet, pages, { inspectBatch: true })).toEqual(error);
+    expect(bitcoinHistory(wallet, pages, { inspectMixed: true, inspectBatch: true })).toEqual({
+      ...error,
+      mixed: {
+        id: send.txid,
+        inputs: [
+          { index: 0, address: c, amount: '0.00000001', parentId: id(7), outputIndex: 12 },
+          { index: 2, address: c, amount: '0.00000004', parentId: id(7), outputIndex: 0 },
+        ],
+      },
+    });
+    expect(
+      bitcoinHistory(wallet, [JSON.stringify([{ ...tx, fee: 1 }])], { inspectMixed: true }),
+    ).toEqual({ error: 'balance', page: 1, row: 1 });
+  });
+  it('blocks mixed funding until a fresh preview and never treats deposits as mixed', () => {
+    const tx = { ...send, vin: [input(a, 99999999, 7), input(b, 1, 8)], vout: [out(c, 99999750)] };
+    const pages = [JSON.stringify([deposit, tx])];
+    const blocked = bitcoinHistory(a, pages, { inspectMixed: true });
+    expect(blocked).toMatchObject({
+      error: 'mixed',
+      row: 2,
+      mixed: { inputs: [{ index: 1, address: b }] },
+    });
+    expect(blocked).not.toHaveProperty('csv');
+    expect(bitcoinHistory(wallet, pages, { inspectMixed: true })).toMatchObject({
+      rows: [
+        { type: 'deposit', amount: '1.00000001' },
+        { type: 'withdrawal', amount: '0.99999750', fee: '0.00000250' },
+      ],
+    });
+  });
   it('preserves single satoshis near the supply limit', () => {
     const history = read([
       {
