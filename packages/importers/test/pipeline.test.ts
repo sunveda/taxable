@@ -184,6 +184,34 @@ describe('end to end: import → match → calculate', () => {
     expect(r.issues).toEqual([]);
   });
 
+  it('JP: negative increases cannot create false transfer matches or income', () => {
+    const parsed = importCsv(
+      [
+        '取引日時,取引種別,増加通貨名,増加数量,減少通貨名,減少数量',
+        '2025/06/12 10:00:00,受取,ETH,-0.25,,',
+        '2025/06/12 10:00:00,ステーキング報酬,ETH,-0.25,,',
+        '2025/06/12 10:00:00,ステーキング報酬,ETH,0.1,,',
+      ].join('\n'),
+      { accountId: 'wallet' },
+    );
+    const timestamp = '2025-06-12T10:00:00+09:00';
+    const { matches } = matchTransfers([
+      withdrawal('w', 'other-wallet', timestamp, 'ETH', '0.25'),
+      ...parsed.events,
+    ]);
+    expect(matches).toHaveLength(0);
+    const report = calculate({
+      rulePack: jp,
+      taxYear: 2025,
+      events: parsed.events,
+      prices: [
+        { asset: 'ETH', currency: 'JPY', timestamp, unitPrice: '400000', source: 'fixture' },
+      ],
+    });
+    if (report.summary.model !== 'jp_miscellaneous_income') throw Error('expected JP summary');
+    expect(report.summary.income.staking?.toFixed()).toBe('40000');
+  });
+
   it('JP: a Coincheck staking credit stays separate from a same-size withdrawal and reaches the income report', () => {
     const time = '2025-06-12T10:00:00+09:00';
     const receipt = importCsv(

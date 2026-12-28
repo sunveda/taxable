@@ -216,6 +216,16 @@ export const jpIndustryStandardCsv: CsvImporter = {
           return 'invalid';
         }
         if (q.isZero()) return null;
+        // The shared event builder takes absolute values for signed formats.
+        // An increase column cannot turn a negative correction into a credit.
+        if (qtyCol === '増加数量' && q.lt(0)) {
+          warnings.push({
+            line,
+            code: 'invalid_number',
+            message: '「増加数量」が負の値です。元の明細を確認してください (negative increase).',
+          });
+          return 'invalid';
+        }
         if (!asset) {
           warnings.push(missingCurrency(line, assetCol));
           return 'invalid';

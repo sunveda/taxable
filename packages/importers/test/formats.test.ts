@@ -1223,6 +1223,30 @@ describe('Kraken ledgers', () => {
 });
 
 describe('Japan: 業界標準フォーマット', () => {
+  it('rejects negative increases without emitting a receipt, trade or attached fee', () => {
+    const csv = [
+      '取引日時,取引種別,増加通貨名,増加数量,減少通貨名,減少数量,手数料通貨,手数料数量,社名,備考',
+      '2025/01/01 09:00:00,受取,ETH,-0.5,,,ETH,0.01,コインチェック株式会社,ステーキング報酬',
+      '2025/01/02 09:00:00,ステーキング報酬,ETH,－０．５,,,,,,',
+      '2025/01/03 09:00:00,購入,BTC,-1e-8,JPY,1000,JPY,1,,',
+      '2025/01/04 09:00:00,売却,JPY,-12000,ETH,0.1,,,,',
+      '2025/01/05 09:00:00,送金,ETH,-0,ETH,-0.25,ETH,0.01,,',
+      '2025/01/06 09:00:00,受取,BTC,+0.2,,,,,,',
+    ].join('\n');
+    const result = importCsv(csv, { accountId: 'wallet' });
+    expect(kinds(result)).toEqual(['external_withdrawal', 'fee', 'external_deposit']);
+    expect(result.stats).toEqual({ rows: 6, imported: 2, skipped: 0 });
+    expect(result.warnings).toEqual(
+      [2, 3, 4, 5].map((line) =>
+        expect.objectContaining({
+          code: 'invalid_number',
+          line,
+          message: expect.stringContaining('増加数量'),
+        }),
+      ),
+    );
+  });
+
   it('rejects nonzero amounts without a currency before classifying the row', () => {
     const csv = [
       '取引日時,取引種別,増加通貨名,増加数量,減少通貨名,減少数量,手数料通貨,手数料数量',
