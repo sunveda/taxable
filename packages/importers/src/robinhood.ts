@@ -14,7 +14,19 @@ type Problem =
   | 'conflict'
   | 'empty'
   | 'size';
+interface Position {
+  page: number;
+  row: number;
+}
+interface PageReview {
+  page: number;
+  orders: number;
+  executions: number;
+  unfilled: number;
+  repeats: { row: number; first: Position }[];
+}
 export interface RobinhoodError {
+  first?: Position;
   error: Problem;
   page?: number;
   row?: number;
@@ -48,6 +60,7 @@ interface ExecutionGroup {
   rows: Execution[];
 }
 export interface RobinhoodReport {
+  pages: PageReview[];
   csv: string;
   rows: Execution[];
   groups: ExecutionGroup[];
@@ -185,7 +198,8 @@ export function robinhoodHistory(pages: string[]): RobinhoodReport | RobinhoodEr
     pages.reduce((n, s) => n + s.length, 0) > 4 * 1024 * 1024
   )
     return { error: 'size' };
-  const seen = new Map<string, Order>();
+  const seen = new Map<string, { order: Order; first: Position }>();
+  const reviews: PageReview[] = [];
   let account: string | undefined;
   let duplicates = 0,
     paginated = false;
@@ -199,6 +213,14 @@ export function robinhoodHistory(pages: string[]): RobinhoodReport | RobinhoodEr
       )
         fail('page');
       paginated ||= Boolean(data.next || data.previous);
+      const review: PageReview = {
+        page: index + 1,
+        orders: data.results.length,
+        executions: 0,
+        unfilled: 0,
+        repeats: [],
+      };
+      reviews.push(review);
       for (const [i, raw] of data.results.entries()) {
         row = i + 1;
         const record = object(raw);
@@ -209,9 +231,15 @@ export function robinhoodHistory(pages: string[]): RobinhoodReport | RobinhoodEr
         const current = order(record);
         const prior = seen.get(current.id);
         if (prior) {
-          if (JSON.stringify(prior) !== JSON.stringify(current)) fail('conflict');
+          if (JSON.stringify(prior.order) !== JSON.stringify(current))
+            return { error: 'conflict', page: review.page, row, first: prior.first };
+          review.repeats.push({ row, first: prior.first });
           duplicates++;
-        } else seen.set(current.id, current);
+        } else {
+          seen.set(current.id, { order: current, first: { page: review.page, row } });
+          review.executions += current.fills.length;
+          if (!current.fills.length) review.unfilled++;
+        }
       }
     } catch (e) {
       return {
@@ -226,7 +254,9 @@ export function robinhoodHistory(pages: string[]): RobinhoodReport | RobinhoodEr
   const lines = ['timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,id'];
   let unfilled = 0,
     canceledWithFills = 0;
-  for (const current of [...seen.values()].sort((a, b) => compare(a.id, b.id))) {
+  for (const { order: current } of [...seen.values()].sort((a, b) =>
+    compare(a.order.id, b.order.id),
+  )) {
     const { asset, side, id, fills, state } = current;
     if (!fills.length) {
       unfilled++;
@@ -277,6 +307,7 @@ export function robinhoodHistory(pages: string[]): RobinhoodReport | RobinhoodEr
     csv,
     rows,
     groups: totals,
+    pages: reviews,
     orders: seen.size,
     unfilled,
     duplicates,

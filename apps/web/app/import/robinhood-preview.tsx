@@ -22,6 +22,19 @@ const copy = {
     duplicates: 'Repeated orders removed',
     empty: 'Unfilled orders excluded',
     partial: 'Canceled orders with fills included',
+    pages: 'Review selected files',
+    pageHelp:
+      'Files and orders are numbered from 1 in selection and export order. Only the first copy contributes executions or unfilled orders. These counts cannot verify that every page is present.',
+    file: (n: number) => 'File ' + n,
+    received: 'Orders in file',
+    added: 'Executions added',
+    none: 'No orders on this page',
+    onlyRepeats: 'All orders repeated',
+    overlap: (row: number, page: number, first: number) =>
+      'Order ' + row + ' repeats file ' + page + ', order ' + first + '.',
+    conflictAt: (page: number, row: number) => 'Compare with file ' + page + ', order ' + row + '.',
+    nextRepeats: 'Next repeats',
+    previousRepeats: 'Previous repeats',
     linked:
       'A page refers to other pages. This tool never follows those links. Check that you included all pages you need.',
     totals: 'Totals by asset and side',
@@ -72,6 +85,20 @@ const copy = {
     duplicates: '除外した重複注文',
     empty: '除外した未約定の注文',
     partial: '一部約定を含む取消注文',
+    pages: '選択したファイルを確認',
+    pageHelp:
+      'ファイルは選択順、注文はファイル内の順に1から数えます。約定数と未約定の注文数は初出のファイルにのみ計上します。すべてのページが揃っているかは確認できません。',
+    file: (n: number) => 'ファイル' + n,
+    received: 'ファイル内の注文数',
+    added: '追加した約定数',
+    none: '注文のないページ',
+    onlyRepeats: 'すべての注文が重複',
+    overlap: (row: number, page: number, first: number) =>
+      '注文' + row + 'はファイル' + page + 'の注文' + first + 'と重複しています。',
+    conflictAt: (page: number, row: number) =>
+      'ファイル' + page + 'の注文' + row + 'と照合してください。',
+    nextRepeats: '次の重複',
+    previousRepeats: '前の重複',
     linked:
       '別のページへのリンクがあります。自動取得は行いません。必要なページがすべて含まれているか確認してください。',
     totals: '銘柄別・売買別の合計',
@@ -205,6 +232,9 @@ export function RobinhoodPreview({ lang }: { lang: Lang }) {
               <p role="alert" className="notice error">
                 {result.page && tr.at(result.page, result.row)}
                 {tr.errors[result.error]}
+                {result.error === 'conflict' && result.first && (
+                  <span> {tr.conflictAt(result.first.page, result.first.row)}</span>
+                )}
               </p>
             ) : (
               <>
@@ -225,6 +255,15 @@ export function RobinhoodPreview({ lang }: { lang: Lang }) {
                   </li>
                 </ul>
                 {result.paginated && <p className="notice warn">{tr.linked}</p>}
+                <details className="order-pages">
+                  <summary>
+                    {tr.pages} · {result.pages.length}
+                  </summary>
+                  <p className="small">{tr.pageHelp}</p>
+                  {result.pages.map((page) => (
+                    <OrderPage key={page.page} page={page} lang={lang} />
+                  ))}
+                </details>
                 <p>{tr.cost}</p>
                 <ExecutionTotals report={result} lang={lang} />
                 <label className="confirm">
@@ -380,5 +419,67 @@ function Executions({ lang, rows }: { lang: Lang; rows: RobinhoodReport['rows'] 
         ))}
       </ol>
     </details>
+  );
+}
+
+function OrderPage({ page, lang }: { page: RobinhoodReport['pages'][number]; lang: Lang }) {
+  const tr = copy[lang];
+  const [start, setStart] = useState(0);
+  const limit = 10;
+  const count = page.repeats.length;
+  return (
+    <section aria-label={tr.file(page.page)}>
+      <strong>{tr.file(page.page)}</strong>
+      {page.orders === 0 ? (
+        <div>{tr.none}</div>
+      ) : (
+        <>
+          <div>
+            {tr.received} · {page.orders} / {tr.added} · {page.executions}
+          </div>
+          {page.unfilled > 0 && (
+            <div>
+              {tr.empty} · {page.unfilled}
+            </div>
+          )}
+          {count === page.orders && <div>{tr.onlyRepeats}</div>}
+          {count > 0 && (
+            <details>
+              <summary>
+                {tr.duplicates} · {count}
+              </summary>
+              {count > limit && (
+                <>
+                  <p role="status">
+                    {start + 1}–{Math.min(start + limit, count)} / {count}
+                  </p>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={start === 0}
+                    onClick={() => setStart(start - limit)}
+                  >
+                    {tr.previousRepeats}
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={start + limit >= count}
+                    onClick={() => setStart(start + limit)}
+                  >
+                    {tr.nextRepeats}
+                  </button>
+                </>
+              )}
+              <ul>
+                {page.repeats.slice(start, start + limit).map(({ row, first }) => (
+                  <li key={row}>{tr.overlap(row, first.page, first.row)}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </>
+      )}
+    </section>
   );
 }

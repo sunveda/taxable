@@ -928,6 +928,7 @@ details.import-guide summary {
   margin-top: 0.55rem;
 }
 
+.order-pages > section,
 .execution-groups > section {
   padding-block: 0.75rem;
   border-top: 1px solid var(--border);
@@ -938,6 +939,7 @@ details.import-guide summary {
   overflow-wrap: anywhere;
 }
 
+.order-pages button,
 .execution-groups button,
 .import-guide > button {
   max-width: 100%;
