@@ -2,7 +2,35 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import type { SavedReportComparison } from '../../../lib/api-types';
-import { ComparisonChanges } from './comparison-changes';
+import { ComparisonReports, ComparisonChanges } from './comparison-changes';
+
+it('labels both archived downloads and distinguishes scope and currency from missing zones', () => {
+  const html = renderToStaticMarkup(
+    createElement(ComparisonReports, {
+      result: {
+        ...result,
+        periods: {
+          before: { jurisdiction: 'jp', taxYear: 2024, reportingCurrency: 'JPY' },
+          after: {
+            jurisdiction: 'us',
+            taxYear: 2025,
+            reportingCurrency: 'USD',
+            timeZone: 'America/Chicago',
+          },
+        },
+      },
+      savedAfter: true,
+      lang: 'ja',
+    }),
+  );
+  expect(html).toContain('比較元のレポート · 日本 · 2024年分 · JPY');
+  expect(html).toContain('比較先のレポート · 米国 · 2025年分 · America/Chicago · USD');
+  expect(html).toContain('対象国または対象年が異なります');
+  expect(html).toContain('表示通貨が異なります');
+  expect(html).not.toContain('タイムゾーンが異なります');
+  for (const id of [result.before, result.after])
+    expect(html).toContain('/report/saved/' + id + '/download');
+});
 
 type Outcomes = NonNullable<SavedReportComparison['correctionOutcomes']>;
 const result: SavedReportComparison = {

@@ -90,6 +90,31 @@ beforeEach(() => {
   calculate.mockResolvedValue({ ...saved, provenance: { reportId: after } });
 });
 
+it('shows both calculation zones from the pinned preview and never links an unsaved candidate', async () => {
+  const before = {
+    jurisdiction: 'us',
+    taxYear: 2025,
+    timeZone: 'America/New_York',
+    reportingCurrency: 'USD',
+  };
+  preview.mockResolvedValueOnce({
+    ...report,
+    periods: { before, after: { ...before, timeZone: 'America/Los_Angeles' } },
+  });
+  const html = await page({ offset: '50', after });
+  expect(html).toContain('Before report · United States · Tax year 2025 · America/New_York · USD');
+  expect(html).toContain(
+    'Current calculation · United States · Tax year 2025 · America/Los_Angeles · USD',
+  );
+  expect(html).toContain('The reporting time zone changed');
+  expect(html).not.toContain('/report/saved/' + after + '/download');
+  expect(html).not.toContain('different jurisdictions');
+  expect(download).not.toHaveBeenCalled();
+  const legacy = await page({});
+  expect(legacy).not.toContain('The reporting time zone changed');
+  expect(legacy).not.toContain('Current calculation ·');
+});
+
 it('explains the effect of a standard comparison and offers a separate schedule replay', async () => {
   preview.mockResolvedValue({
     ...report,

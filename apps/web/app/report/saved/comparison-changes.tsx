@@ -1,8 +1,80 @@
 import { selectFigure, selectFormTotal, selectRecordTotal } from '@svdt/tax-engine/figure-path';
 import Link from 'next/link';
-import type { SavedReportComparison } from '../../../lib/api-types';
+import type { ComparedPeriod, SavedReportComparison } from '../../../lib/api-types';
 import { correctionReason, t, type Lang } from '../../../lib/i18n';
 import { copy } from '../identify/copy';
+
+function periodLabel(period: ComparedPeriod | null | undefined, lang: Lang) {
+  if (!period) return '';
+  const labels = t(lang);
+  return (
+    ' · ' +
+    [
+      labels.jurisdiction[period.jurisdiction],
+      labels.yearLabel(period.taxYear),
+      period.timeZone,
+      period.reportingCurrency,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  );
+}
+
+export function ComparisonReports({
+  result,
+  savedAfter,
+  lang,
+}: {
+  result: SavedReportComparison;
+  savedAfter: boolean;
+  lang: Lang;
+}) {
+  const tr = t(lang).report;
+  const { before, after } = result.periods ?? {};
+  return (
+    <>
+      <dl className="report-download">
+        <dt>
+          {tr.beforeReport}
+          {periodLabel(before, lang)}
+        </dt>
+        <dd>
+          <a href={'/report/saved/' + result.before + '/download'}>
+            <code>{result.before}</code>
+          </a>
+        </dd>
+        <dt>
+          {savedAfter ? tr.afterReport : tr.previewAfter}
+          {periodLabel(after, lang)}
+        </dt>
+        <dd>
+          {savedAfter ? (
+            <a href={'/report/saved/' + result.after + '/download'}>
+              <code>{result.after}</code>
+            </a>
+          ) : (
+            <code>{result.after}</code>
+          )}
+        </dd>
+      </dl>
+      {before && after && (
+        <>
+          {(before.jurisdiction !== after.jurisdiction || before.taxYear !== after.taxYear) && (
+            <p className="notice warn">{tr.periodChanged}</p>
+          )}
+          {before.timeZone && after.timeZone && before.timeZone !== after.timeZone && (
+            <p className="notice warn">{tr.zoneChanged}</p>
+          )}
+          {before.reportingCurrency &&
+            after.reportingCurrency &&
+            before.reportingCurrency !== after.reportingCurrency && (
+              <p className="notice warn">{tr.currencyChanged}</p>
+            )}
+        </>
+      )}
+    </>
+  );
+}
 
 function CorrectionChanges({
   result,

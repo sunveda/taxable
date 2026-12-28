@@ -347,7 +347,14 @@ export interface ArchivedSourceRows {
 
 type ComparedOutcome = Pick<OverrideOutcome, 'status' | 'reason'> & { details: boolean };
 
+export interface ComparedPeriod {
+  jurisdiction: Jurisdiction;
+  taxYear: number;
+  timeZone?: string;
+  reportingCurrency?: string;
+}
 export interface SavedReportComparison {
+  periods?: { before: ComparedPeriod | null; after: ComparedPeriod | null };
   before: string;
   after: string;
   lotSelections?: { before: number; after: number; unchanged: boolean };

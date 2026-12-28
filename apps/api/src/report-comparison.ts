@@ -1,6 +1,29 @@
+import { isTimeZone } from '@svdt/domain';
 import { verifyReport } from './report-provenance';
 import { z } from 'zod';
 import { ComparedOutcome, type ReportComparison } from './schemas';
+
+const recordedPeriod = z.object({
+  rulePack: z.object({ id: z.enum(['us', 'jp']) }),
+  taxYear: z.number().int().min(1000).max(9999),
+  timeZone: z.string().min(1).max(128).refine(isTimeZone).optional().catch(undefined),
+  reportingCurrency: z
+    .string()
+    .regex(/^[A-Z]{3}$/)
+    .optional()
+    .catch(undefined),
+});
+
+function period(payload: Record<string, unknown>) {
+  const saved = recordedPeriod.safeParse(payload).data;
+  if (!saved) return null;
+  return {
+    jurisdiction: saved.rulePack.id,
+    taxYear: saved.taxYear,
+    ...(saved.timeZone && { timeZone: saved.timeZone }),
+    ...(saved.reportingCurrency && { reportingCurrency: saved.reportingCurrency }),
+  };
+}
 
 type OutcomeChanges = NonNullable<z.infer<typeof ReportComparison>['correctionOutcomes']>;
 const outcomes = z.array(
@@ -135,6 +158,7 @@ function compare(
   return {
     before: previous.provenance.reportId,
     after: current.provenance.reportId,
+    periods: { before: period(previous.payload), after: period(current.payload) },
     ...(correctionOutcomes && { correctionOutcomes }),
     ...(oldCount || newCount
       ? { lotSelections: { before: oldCount, after: newCount, unchanged } }
