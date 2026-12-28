@@ -1,4 +1,5 @@
 'use client';
+import { findExecutions } from '../../lib/robinhood-search';
 import { ReviewedCsv } from './reviewed-csv';
 
 import { useEffect, useRef, useState } from 'react';
@@ -39,6 +40,12 @@ const copy = {
       'A page refers to other pages. This tool never follows those links. Check that you included all pages you need.',
     totals: 'Totals by asset and side',
     all: 'All executions',
+    find: 'Find an order ID or CSV execution ID',
+    canceledOnly: 'Only executions from canceled orders',
+    lookupHint:
+      'Search across all selected files. Totals, downloads and imports include every execution.',
+    noMatch: 'No matching executions. Check the ID and canceled order filter.',
+    matches: (found: number, total: number) => found + ' of ' + total + ' executions match',
     fillId: 'CSV execution ID',
     canceledFill: 'Filled before cancellation',
     nextGroup: 'Next groups',
@@ -103,6 +110,12 @@ const copy = {
       '別のページへのリンクがあります。自動取得は行いません。必要なページがすべて含まれているか確認してください。',
     totals: '銘柄別・売買別の合計',
     all: 'すべての約定',
+    find: '注文IDまたはCSVの約定IDで検索',
+    canceledOnly: '取り消した注文の約定のみ表示',
+    lookupHint:
+      '選択したすべてのファイルを検索します。集計・ダウンロード・取り込みにはすべての約定が含まれます。',
+    noMatch: '該当する約定がありません。IDと注文取消の絞り込み条件を確認してください。',
+    matches: (found: number, total: number) => total + '件中' + found + '件の約定が一致',
     fillId: 'CSVの約定ID',
     canceledFill: '注文取消前の約定',
     nextGroup: '次の集計',
@@ -307,6 +320,7 @@ function ExecutionTotals({ report, lang }: { report: RobinhoodReport; lang: Lang
   const groups = report.groups;
   return (
     <section className="execution-groups" aria-label={tr.totals}>
+      <ExecutionLookup lang={lang} rows={report.rows} />
       <h4>{tr.totals}</h4>
       {groups.length > limit && (
         <div>
@@ -361,15 +375,58 @@ function ExecutionTotals({ report, lang }: { report: RobinhoodReport; lang: Lang
   );
 }
 
-function Executions({ lang, rows }: { lang: Lang; rows: RobinhoodReport['rows'] }) {
+type ExecutionProps = { lang: Lang; rows: RobinhoodReport['rows'] };
+function ExecutionLookup({ lang, rows }: ExecutionProps) {
   const tr = copy[lang];
-  const [offset, setOffset] = useState(0);
-  const limit = 25;
+  const [query, setQuery] = useState('');
+  const [canceled, setCanceled] = useState(false);
+  const active = canceled || !!query.trim();
+  const matches = active ? findExecutions(rows, query, canceled) : [];
+  return (
+    <section aria-label={tr.find}>
+      <label>
+        {tr.find}
+        <input
+          type="search"
+          autoComplete="off"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </label>
+      <label className="confirm">
+        <input type="checkbox" checked={canceled} onChange={(e) => setCanceled(e.target.checked)} />{' '}
+        {tr.canceledOnly}
+      </label>
+      <p className="small">{tr.lookupHint}</p>
+      <div role="status">
+        {active && (matches.length ? tr.matches(matches.length, rows.length) : tr.noMatch)}
+      </div>
+      {matches.length > 0 && (
+        <ExecutionList key={JSON.stringify([query, canceled])} lang={lang} rows={matches} />
+      )}
+    </section>
+  );
+}
+function Executions({ lang, rows }: ExecutionProps) {
+  const tr = copy[lang];
   return (
     <details>
       <summary>
         {tr.detail} · {rows.length}
       </summary>
+      <ExecutionList lang={lang} rows={rows} />
+    </details>
+  );
+}
+function ExecutionList({ lang, rows }: ExecutionProps) {
+  const tr = copy[lang];
+  const [offset, setOffset] = useState(0);
+  const limit = 25;
+  return (
+    <>
       {rows.length > limit && (
         <>
           <p role="status">
@@ -418,7 +475,7 @@ function Executions({ lang, rows }: { lang: Lang; rows: RobinhoodReport['rows'] 
           </li>
         ))}
       </ol>
-    </details>
+    </>
   );
 }
 
