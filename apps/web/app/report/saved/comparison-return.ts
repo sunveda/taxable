@@ -13,6 +13,21 @@ export function comparisonToken(origin: Origin, other: string, offset: string, r
   return [origin, other, offset].join(':') + (rounded ? ':rounded' : '');
 }
 
+export function issueAnchor(side: Side, rank: number) {
+  return 'issue-' + side + '-' + rank;
+}
+
+// Preserve the originally compared rank even if the reader browses other issues.
+export function issueReturn(from: unknown, id: string, total: number) {
+  if (typeof from !== 'string' || from.length > 111) return;
+  const split = from.indexOf(':');
+  if (split < 1) return;
+  const rank = from.slice(0, split);
+  if (!/^[1-9][0-9]{0,9}$/.test(rank) || Number(rank) > total) return;
+  const back = comparisonReturn(from.slice(split + 1), id, { rank: Number(rank) });
+  return back && { href: back.href, from };
+}
+
 type Correction = { id: string; eventId: string };
 
 export function correctionAnchor(side: Side, entry: Correction) {
@@ -55,7 +70,11 @@ export function correctionReturn(
 
 // Navigation only. The destination checks report access and preview freshness again.
 // The figure page supplies its own verified report ID and amount or parent total path.
-export function comparisonReturn(token: unknown, id: string, path: string | Correction) {
+export function comparisonReturn(
+  token: unknown,
+  id: string,
+  path: string | Correction | { rank: number },
+) {
   if (typeof token !== 'string' || token.length > 100) return;
   const [origin, other, offset, rounded, extra] = token.split(':');
   if (
@@ -70,6 +89,10 @@ export function comparisonReturn(token: unknown, id: string, path: string | Corr
 
   const target = rounded ? '/summary/reportedOrdinaryIncome' : path;
   function destination(base: string, params: URLSearchParams, side: Side) {
+    if (typeof target !== 'string' && 'rank' in target) {
+      params.set('issues', 'open');
+      return base + '?' + params + '#' + issueAnchor(side, target.rank);
+    }
     if (typeof target !== 'string') params.set('outcomes', 'open');
     const anchor =
       typeof target === 'string' ? amountAnchor(side, target) : correctionAnchor(side, target);

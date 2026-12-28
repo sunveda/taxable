@@ -19,6 +19,7 @@ export default async function PreviewReport({
 }: {
   params: Promise<{ id: string }>;
   searchParams: Promise<{
+    issues?: string | string[];
     outcomes?: string | string[];
     offset?: string | string[];
     change?: string | string[];
@@ -27,7 +28,7 @@ export default async function PreviewReport({
   }>;
 }) {
   const { id } = await params;
-  const { outcomes, offset: rawOffset, change, after, lots } = await searchParams;
+  const { issues, outcomes, offset: rawOffset, change, after, lots } = await searchParams;
   const offset = comparisonOffset(rawOffset, change);
   const replay = lots === 'saved';
   const session = await getSession();
@@ -68,7 +69,14 @@ export default async function PreviewReport({
       </p>
       {result ? (
         <>
-          <ComparisonReports result={result} lang={session.lang} savedAfter={false} />
+          <ComparisonReports
+            offset={offset!}
+            expandIssues={issues === 'open'}
+            replay={replay}
+            result={result}
+            lang={session.lang}
+            savedAfter={false}
+          />
           {replay ? (
             <p className="notice">
               {labels.replayInfo}{' '}

@@ -922,6 +922,7 @@ const ja = {
     issueNext: '次の項目',
     issuePrev: '前の項目',
     issueKnown: '影響額の見積もりあり',
+    backToIssue: '比較した要確認項目に戻る',
     issueChangedRows: '変化した項目を確認',
     issueSample:
       '比較先で追加された項目または影響額の有無が変わった項目を最大10件、比較元のみにある項目を最大10件表示します。保存時の順位から詳細を確認できます。',
@@ -2035,6 +2036,7 @@ const en: Dict = {
     issueNext: 'Next issue',
     issuePrev: 'Previous issue',
     issueKnown: 'Estimated impact',
+    backToIssue: 'Back to compared issue',
     issueChangedRows: 'Inspect affected issues',
     issueSample:
       'Up to 10 new issues or changes in impact availability in the second queue, then up to 10 issues found only in the first. Open a saved rank to check the recorded details.',

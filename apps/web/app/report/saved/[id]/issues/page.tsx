@@ -7,6 +7,7 @@ import {
 import { savedReportFilename, sourceEvidenceFilename } from '../download-filenames';
 import { sourceEvidenceDocument } from '../source-evidence/document';
 import Link from 'next/link';
+import { issueReturn } from '../../comparison-return';
 import { issueLabel } from '../../../../fixes/issue-types';
 import { OriginalRows } from '../../../../original-rows';
 import { snapshotIdPattern, type Calculation } from '../../../../../lib/api-types';
@@ -14,7 +15,11 @@ import { getBackend } from '../../../../../lib/backend';
 import { t } from '../../../../../lib/i18n';
 import { getSession } from '../../../../../lib/session';
 
-type Query = { rank?: string | string[]; source?: string | string[] };
+type Query = {
+  fromIssue?: string | string[];
+  rank?: string | string[];
+  source?: string | string[];
+};
 
 function position(value: unknown) {
   return typeof value === 'string' && /^[1-9][0-9]{0,9}$/.test(value) ? Number(value) : null;
@@ -28,7 +33,7 @@ export default async function SavedQueue({
   searchParams: Promise<Query>;
 }) {
   const { id } = await params;
-  const { rank, source } = await searchParams;
+  const { rank, source, fromIssue } = await searchParams;
   const { userId, lang } = await getSession();
   const { report: tr, fixes, yearLabel } = t(lang);
   const backend = getBackend();
@@ -49,6 +54,8 @@ export default async function SavedQueue({
   if (!report || report.provenance?.reportId !== id || !Array.isArray(report.issues))
     return invalid;
   const total = report.issues.length;
+  const back = issueReturn(fromIssue, id, total);
+  const context = back ? '&fromIssue=' + encodeURIComponent(back.from) : '';
   const path = '/report/saved/' + id + '/issues';
   const header = (
     <>
@@ -64,6 +71,11 @@ export default async function SavedQueue({
           </p>
         )}
       <Link href="/report/saved">{tr.history}</Link>
+      {back && (
+        <p>
+          <a href={back.href}>{tr.backToIssue}</a>
+        </p>
+      )}
       <p className="figure-id">
         <a href={'/report/saved/' + id + '/download'}>
           {tr.downloadSaved} · <code>{id}</code>
@@ -126,18 +138,19 @@ export default async function SavedQueue({
       <h2>{tr.issuePosition(number, total)}</h2>
       <nav className="comparison-pages">
         {number > 1 && (
-          <Link prefetch={false} href={path + '?rank=' + (number - 1)}>
+          <Link prefetch={false} href={path + '?rank=' + (number - 1) + context}>
             {tr.issuePrev}
           </Link>
         )}
         {number < total && (
-          <Link prefetch={false} href={path + '?rank=' + (number + 1)}>
+          <Link prefetch={false} href={path + '?rank=' + (number + 1) + context}>
             {tr.issueNext}
           </Link>
         )}
       </nav>
       {total > 1 && (
         <form action={path} method="get">
+          {back && <input type="hidden" name="fromIssue" value={back.from} />}
           <label>
             {tr.issueRank}{' '}
             <input
@@ -179,7 +192,7 @@ export default async function SavedQueue({
                 <Link
                   prefetch={false}
                   aria-current={event === key ? 'location' : undefined}
-                  href={path + '?rank=' + number + '&source=' + (i + 1) + '#saved-rows'}
+                  href={path + '?rank=' + number + '&source=' + (i + 1) + context + '#saved-rows'}
                 >
                   {tr.issueSource} · <code>{key}</code>
                 </Link>

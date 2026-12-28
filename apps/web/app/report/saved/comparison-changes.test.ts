@@ -263,12 +263,30 @@ it('links to exact archived ranks and keeps preview ranks read-only', () => {
       },
     ],
   };
-  const render = (savedAfter: boolean) =>
+  const render = (savedAfter: boolean, replay = false) =>
     renderToStaticMarkup(
-      createElement(ComparisonReports, { result: queue, savedAfter, lang: 'en' }),
+      createElement(ComparisonReports, {
+        result: queue,
+        savedAfter,
+        replay,
+        expandIssues: true,
+        offset: '50',
+        lang: 'en',
+      }),
     );
   expect(render(true)).toContain(result.before + '/issues?rank=12');
   expect(render(true)).toContain(result.after + '/issues?rank=3');
+  expect(render(true)).toContain('<details open');
+  expect(render(true)).toContain('id="issue-before-12"');
+  expect(render(true)).toContain('id="issue-after-3"');
+  expect(decodeURIComponent(render(true))).toContain('fromIssue=12:before:' + result.after + ':50');
+  expect(decodeURIComponent(render(true))).toContain('fromIssue=3:after:' + result.before + ':50');
+  expect(decodeURIComponent(render(false))).toContain(
+    'fromIssue=12:preview:' + result.after + ':50',
+  );
+  expect(decodeURIComponent(render(false, true))).toContain(
+    'fromIssue=12:replay:' + result.after + ':50',
+  );
   expect(render(false)).toContain('Current calculation #3');
   expect(render(false)).not.toContain(result.after + '/issues');
   expect(render(false)).toContain('event&lt;&amp;&gt;');
