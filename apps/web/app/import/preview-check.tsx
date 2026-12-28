@@ -11,7 +11,7 @@ import type {
   summarizeImportIssues,
 } from '../../lib/preview-import';
 import { t, type Lang } from '../../lib/i18n';
-import { PreviewWarningLookup } from './preview-warning-lookup';
+import { PreviewLineLookup } from './preview-warning-lookup';
 import { WorkbookLines } from './workbook-lines';
 import { downloadFile } from '../../lib/download-json';
 
@@ -623,6 +623,7 @@ export function IssueDetails({
         <div className="notice warn">
           <strong>{tr.repeatedIds(result.repeats)}</strong>
           <p>{repeatHint ?? tr.repeatHint}</p>
+          <PreviewLineLookup report={result} lang={lang} />
           {result.skippedPairs && <p>{tr.blockedPairsPreview(result.skippedPairs)}</p>}
           {result.pairConflicts && (
             <details className="explain import-guide">
@@ -720,7 +721,7 @@ export function IssueDetails({
       {result.warnings.length ? (
         <>
           <h3>{tr.warnings}</h3>
-          <PreviewWarningLookup groups={result.warnings} lang={lang} />
+          <PreviewLineLookup groups={result.warnings} lang={lang} />
           <p className="muted small">{tr.exampleLines}</p>
           <ul>
             {result.warnings.map((group) => (

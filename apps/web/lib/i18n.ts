@@ -459,6 +459,16 @@ const ja = {
     unitConflictHint:
       '元のファイルで、数値の末尾の単位と資産・通貨の列を照合してください。先頭の5件まで表示します。CSVには元の行番号と変換先の列名だけが含まれます。',
     unitConflictDownload: '単位が一致しない列の一覧をダウンロード（CSV）',
+    traceRepeatTitle: '行番号で取引IDの重複を検索',
+    traceRepeatHint:
+      '元のCSVで最初の候補または重複した候補の開始行を入力してください。取引と手数料は別々に数えます。',
+    traceRepeatAll: 'すべての重複',
+    traceRepeatDiffering: '内容が異なる重複のみ',
+    traceRepeatChecking: '重複を確認しています…',
+    traceRepeatFailed: '重複一覧を読み取れませんでした。もう一度お試しください。',
+    traceRepeatNone: 'この行番号に該当する重複はありません。',
+    traceRepeatRange: (first: number, last: number, total: number) =>
+      '全' + total + '件中' + first + '〜' + last + '件',
     findPreviewWarnings: '行番号で注意事項を検索',
     findPreviewHint:
       '元のCSVでレコードが始まる行を入力してください。表示例以外も検索できます。取引IDの重複は対象外です。',
@@ -1501,6 +1511,16 @@ const en: Dict = {
     unitConflictHint:
       'Compare the code after each amount with its asset or currency in the original file. The first five lines appear here. The CSV lists all affected source lines and template column pairs only.',
     unitConflictDownload: 'Download all conflicting unit pairs (CSV)',
+    traceRepeatTitle: 'Find repeated IDs by line',
+    traceRepeatHint:
+      'Enter the starting line of either the first or a repeated candidate in the original CSV. Transactions and their separate fees count individually.',
+    traceRepeatAll: 'All repeats',
+    traceRepeatDiffering: 'Only differing repeats',
+    traceRepeatChecking: 'Checking repeats…',
+    traceRepeatFailed: 'Could not read the repeat list. Try again.',
+    traceRepeatNone: 'No matching repeats for this line.',
+    traceRepeatRange: (first: number, last: number, total: number) =>
+      first + '–' + last + ' of ' + total,
     findPreviewWarnings: 'Find warnings by line',
     findPreviewHint:
       'Enter the first line of a record in the original CSV. This checks all warnings, including those beyond the examples. Repeated transaction IDs are excluded.',
