@@ -73,13 +73,19 @@ export interface Backend {
   ): Promise<Response>;
   getLedgerSummary(userId: string): Promise<{ eventCount: number; sourceAccountCount: number }>;
   exportImportConflicts(userId: string, importId: string): Promise<Response>;
-  exportImportWarnings(userId: string, importId: string, code?: WarningCode): Promise<Response>;
+  exportImportWarnings(
+    userId: string,
+    importId: string,
+    code?: WarningCode,
+    line?: number,
+  ): Promise<Response>;
   getImportWarnings(
     userId: string,
     importId: string,
     offset: number,
     limit: number,
     code?: WarningCode,
+    line?: number,
   ): Promise<ImportWarningPage>;
   listImports(userId: string, includeChecksums?: boolean): Promise<ImportSummary[]>;
   listEvents(
@@ -295,14 +301,18 @@ function httpBackend(base: string, key: string): Backend {
       }
       return file;
     },
-    exportImportWarnings: async (userId, importId, code) => {
-      const query = code ? '?' + new URLSearchParams({ code }) : '';
+    exportImportWarnings: async (userId, importId, code, line) => {
+      const filters = new URLSearchParams();
+      if (code) filters.set('code', code);
+      if (line !== undefined) filters.set('line', String(line));
+      const query = filters.size ? '?' + filters : '';
       const file = await request(
         'GET',
         `${u(userId)}/imports/${encodeURIComponent(importId)}/warnings.csv${query}`,
       );
       if (
         file.headers.get('X-Svdt-Warning-Code') !== (code ?? 'all') ||
+        (file.headers.get('X-Svdt-Warning-Line') ?? 'all') !== (line?.toString() ?? 'all') ||
         file.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() !== 'text/csv'
       ) {
         void file.body?.cancel().catch(() => {});
@@ -310,9 +320,10 @@ function httpBackend(base: string, key: string): Backend {
       }
       return file;
     },
-    getImportWarnings: (userId, importId, offset, limit, code) => {
+    getImportWarnings: (userId, importId, offset, limit, code, line) => {
       const query = new URLSearchParams({ offset: String(offset), limit: String(limit) });
       if (code) query.set('code', code);
+      if (line !== undefined) query.set('line', String(line));
       return call('GET', `${u(userId)}/imports/${encodeURIComponent(importId)}/warnings?${query}`);
     },
     listImports: async (userId, includeChecksums = false) => {

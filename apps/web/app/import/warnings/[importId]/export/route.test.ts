@@ -60,3 +60,35 @@ it('keeps upstream failures out of downloads', async () => {
   expect(result.status).toBe(503);
   expect(await result.text()).not.toContain('private');
 });
+
+it('requires the upstream CSV to confirm the exact line, even for older backends', async () => {
+  for (const header of [undefined, '41', '42']) {
+    api.mockResolvedValueOnce(
+      new Response('issue,source_line\r\nassumption,42\r\n', {
+        headers: {
+          'X-Svdt-Warning-Code': 'assumption',
+          'Content-Type': 'text/csv',
+          ...(header && { 'X-Svdt-Warning-Line': header }),
+        },
+      }),
+    );
+    const result = await download('?line=42&code=assumption');
+    expect(api.mock.calls.at(-1)?.[0]).toBe(
+      'http://warning-api.test/v1/users/owner/imports/saved/warnings.csv?code=assumption&line=42',
+    );
+    if (header === '42') {
+      expect(result.status).toBe(200);
+      expect(result.headers.get('content-disposition')).toContain('assumption-line-42.csv');
+    } else {
+      expect(result.status).toBe(502);
+      expect(await result.text()).not.toContain('assumption,42');
+    }
+  }
+});
+it.each(['?line=0', '?line=01', '?line=42&line=8', '?line=', '?line=2&unexpected=3'])(
+  'rejects ambiguous line exports %s',
+  async (query) => {
+    expect((await download(query)).status).toBe(400);
+    expect(api).not.toHaveBeenCalled();
+  },
+);

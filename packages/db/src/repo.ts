@@ -646,10 +646,15 @@ export async function getImportWarnings(
   offset: number,
   limit: number,
   code?: string,
+  sourceLine?: number,
 ) {
-  const matching = code
+  const byCode = code
     ? sql`jsonb_path_query_array(${warningArray}, '$[*] ? (@.code == $code)', jsonb_build_object('code', ${code}::text))`
     : warningArray;
+  const matching =
+    sourceLine === undefined
+      ? byCode
+      : sql`jsonb_path_query_array(${byCode}, '$[*] ? (@.line == $line)', jsonb_build_object('line', ${sourceLine}::bigint))`;
   type Warning = { line: number | null; code: string; message: string };
   const [row] = await tx
     .select({

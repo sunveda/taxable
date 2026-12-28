@@ -107,6 +107,19 @@ it('pages older unsorted warning receipts by source line with stable ties', asyn
       stats: {},
       warnings,
     });
+    expect(
+      await getImportWarnings(tx, tenantA, userId, importId, 1, 1, 'assumption', 2),
+    ).toMatchObject({
+      total: 2,
+      countsByCode: { assumption: 5, invalid_number: 1 },
+      data: [warnings[3]],
+    });
+    expect(
+      await getImportWarnings(tx, tenantA, userId, importId, 0, 10, undefined, 2),
+    ).toMatchObject({
+      total: 2,
+      data: [warnings[2], warnings[3]],
+    });
     expect(await getImportWarnings(tx, tenantA, userId, importId, 1, 4)).toMatchObject({
       total: 6,
       data: [warnings[2], warnings[3], warnings[1], warnings[0]],

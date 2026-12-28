@@ -1,5 +1,5 @@
 import { isFiat, validLedgerPeriod, ledgerEventKinds, overrideNoteMaxLength } from '@svdt/domain';
-import { warningCodes } from '@svdt/importers';
+import { warningCodes, warningLinePattern } from '@svdt/importers';
 import { z } from '@hono/zod-openapi';
 
 /** Request/response schemas. The OpenAPI 3.1 document is generated from these (ADR-0011). */
@@ -89,12 +89,14 @@ export const ImportIdParams = UserIdParams.extend({
   importId: z.uuid().openapi({ param: { name: 'importId', in: 'path' } }),
 });
 export const WarningPageQuery = z.object({
+  line: z.string().regex(warningLinePattern).transform(Number).optional(),
   code: z.enum(warningCodes).optional(),
   offset: z.coerce.number().int().min(0).max(1_000_000_000).default(0),
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
 export const WarningPageSchema = z
   .object({
+    line: z.number().int().positive().optional(),
     code: z.enum(warningCodes).optional(),
     accountName: z.string(),
     filename: z.string().nullable(),

@@ -23,6 +23,7 @@ export function DownloadWarningPage({
       accountName: result.accountName,
       filename: result.filename,
       code: result.code ?? null,
+      ...(result.line !== undefined && { line: result.line }),
       page,
       pageSize,
       totalMatchingWarnings: result.total,

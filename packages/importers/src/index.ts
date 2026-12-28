@@ -96,11 +96,15 @@ export function compareWarningLines(
   return (a.line ?? Number.MAX_SAFE_INTEGER) - (b.line ?? Number.MAX_SAFE_INTEGER);
 }
 
+// A filter names a positive physical record start, never an offset into the warning list.
+export const warningLinePattern = /^[1-9][0-9]{0,8}$/;
+
 // Saved receipts can include private messages and ledger IDs. Only emit known
 // codes and source positions, including for receipts created by older parsers.
 export function savedWarningCsv(
   warnings: readonly { code: string; line: number | null }[],
   code?: WarningCode,
+  sourceLine?: number,
 ): string {
   const allowed: ReadonlySet<string> = new Set(warningCodes);
   const rows = ['issue,source_line'];
@@ -108,6 +112,7 @@ export function savedWarningCsv(
     const { line } = warning;
     if (!allowed.has(warning.code) || (line !== null && (!Number.isSafeInteger(line) || line < 1)))
       throw new Error('Invalid saved warning');
+    if (sourceLine !== undefined && line !== sourceLine) continue;
     if (!code || warning.code === code) rows.push(`${warning.code},${line ?? ''}`);
   }
   return rows.join('\r\n') + '\r\n';
