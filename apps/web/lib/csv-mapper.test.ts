@@ -242,6 +242,9 @@ describe('mapping an external CSV on the device', () => {
       ].join('\r\n'),
     );
     expect(await result.issues.conflictFile?.text()).toBe('source_line,first_id_line\r\n8,3\r\n');
+    expect(await result.issues.repeatDetails?.text()).toBe(
+      'source_line,first_id_line,changed_fields\r\n7,3,\r\n8,3,receivedAsset\r\n',
+    );
     expect(JSON.stringify(result) + (await result.issues.warnings[0]!.file.text())).not.toMatch(
       /private|secret|BTC|ETH|0\.123/,
     );

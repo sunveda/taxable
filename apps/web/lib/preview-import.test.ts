@@ -692,6 +692,7 @@ it('counts source rows separately from generated fees and repeated event IDs', a
     differences: expect.any(Array),
     conflictExamples: [{ line: 3, firstLine: 2 }],
     conflictFile: expect.any(Blob),
+    repeatDetails: expect.any(Blob),
     issueFile: expect.any(Blob),
     warnings: [{ code: 'unknown_type', count: 1, examples: [5], file: expect.any(Blob) }],
   });
@@ -1004,6 +1005,19 @@ it('locates a late fee change even after five quantity changes fill the examples
   );
   if (!result.ok) throw Error('expected preview');
   expect(result.conflicts).toBe(7);
+  expect(await result.repeatDetails?.text()).toBe(
+    'source_line,first_id_line,changed_fields\r\n' +
+      [3, 4, 5, 6, 7, 8].map((n) => n + ',2,receivedQuantity\r\n').join('') +
+      '9,2,fee|receivedQuantity\r\n',
+  );
+  expect(
+    (await tracePreviewRepeats(result, 2, true, 5, new AbortController().signal)).pairs,
+  ).toEqual([
+    { line: 8, first: 2, fields: ['receivedQuantity'] },
+    { line: 9, first: 2, fields: ['fee', 'receivedQuantity'] },
+  ]);
+  expect(render(result, 'en')).toContain('Download all repeats and changed fields');
+  expect(render(result, 'ja')).toContain('すべての重複行と異なる項目を保存');
   expect(result.differences).toEqual([
     {
       field: 'receivedQuantity',
@@ -1021,7 +1035,7 @@ it('locates a late fee change even after five quantity changes fill the examples
   }
 });
 
-it('only emits approved field labels once per repeat, including for unexpected parsed fields', () => {
+it('only emits approved field labels once per repeat, including for unexpected parsed fields', async () => {
   const trade = importCsv(csv, { accountId: 'private-account' }).events[0]!;
   if (trade.kind !== 'trade') throw Error('expected trade');
   const other = {
@@ -1049,6 +1063,9 @@ it('only emits approved field labels once per repeat, including for unexpected p
   ]);
   expect(result.differences.every((d) => d.count === 1 && d.examples[0]?.line === null)).toBe(true);
   expect(JSON.stringify(result)).not.toMatch(/private-|secret|123/);
+  expect(await result.repeatDetails?.text()).toBe(
+    'source_line,first_id_line,changed_fields\r\n,2,account|fee|other|receivedAsset|receivedValue|sentQuantity\r\n',
+  );
 });
 
 it('checks exact original bytes against history without returning private fields or fingerprints', async () => {
@@ -1412,8 +1429,8 @@ it('traces both ends of a repeated ID past the examples, including separate firs
   const find = (line: number, differing = false, offset = 0) =>
     tracePreviewRepeats(result, line, differing, offset, new AbortController().signal);
   expect((await find(10)).pairs).toEqual([
-    { line: 10, first: 2 },
-    { line: 10, first: 3 },
+    { line: 10, first: 2, fields: ['fee'] },
+    { line: 10, first: 3, fields: [] },
   ]);
   expect((await find(2)).pairs).toHaveLength(5);
   expect(await find(2, false, 5)).toMatchObject({
@@ -1464,15 +1481,15 @@ it('uses record starts, preserves unknown opposite positions and counts each pai
   );
   expect(
     (await tracePreviewRepeats(mapped, 52, false, 0, new AbortController().signal)).pairs,
-  ).toEqual([{ line: 52, first: null }]);
+  ).toEqual([{ line: 52, first: null, fields: [] }]);
 });
 
 it('scans bounded report slices and refuses cancelled, incomplete or malformed repeat lists', async () => {
   const file = new Blob([
-    'issue,source_line,first_id_line\r\nassumption,4,\r\n',
-    'repeated_id,14,4\r\n'.repeat(6000),
+    'source_line,first_id_line,changed_fields\r\n',
+    '14,4,quantity\r\n'.repeat(6000),
   ]);
-  const report = { issueFile: file, conflictFile: null, repeats: 6000, conflicts: 0 };
+  const report = { repeatDetails: file, repeats: 6000, conflicts: 6000 };
   const read = vi.spyOn(file, 'slice');
   const signal = new AbortController().signal;
   expect(await tracePreviewRepeats(report, 4, false, 5995, signal)).toMatchObject({ total: 6000 });
@@ -1490,7 +1507,7 @@ it('scans bounded report slices and refuses cancelled, incomplete or malformed r
       {
         ...report,
         conflicts: 1,
-        conflictFile: new Blob(['source_line,first_id_line\r\n4,private\r\n']),
+        repeatDetails: new Blob(['source_line,first_id_line,changed_fields\r\n4,private,fee\r\n']),
       },
       4,
       true,
@@ -1499,3 +1516,39 @@ it('scans bounded report slices and refuses cancelled, incomplete or malformed r
     ),
   ).rejects.toThrow('Invalid positions');
 });
+
+it('preserves two distinct candidates on the same pair and every row across chunk boundaries', async () => {
+  const header = 'timestamp,type,id,sent_asset,sent_quantity,fee_asset,fee_quantity';
+  const first = '2026-01-01T00:00:00Z,withdrawal,private-id,ETH,1,BTC,0.031';
+  const result = await check(
+    [header, first, ...Array(1025).fill(first.replace('0.031', '0.041'))].join('\n'),
+  );
+  if (!result.ok || !result.repeatDetails) throw Error('missing report');
+  const rows = (await result.repeatDetails.text()).split('\r\n');
+  expect(rows).toHaveLength(2052);
+  expect(rows.slice(-5)).toEqual(['1026,2,', '1026,2,fee', '1027,2,', '1027,2,fee', '']);
+  expect(
+    (await tracePreviewRepeats(result, 1027, false, 0, new AbortController().signal)).pairs,
+  ).toEqual([
+    { line: 1027, first: 2, fields: [] },
+    { line: 1027, first: 2, fields: ['fee'] },
+  ]);
+});
+
+it.each(['private-field', 'fee|fee', 'constructor', 'fee|', '__proto__'])(
+  'withholds unsafe report field %s',
+  async (fields) => {
+    const repeatDetails = new Blob([
+      'source_line,first_id_line,changed_fields\r\n3,2,fee\r\n4,2,' + fields + '\r\n',
+    ]);
+    await expect(
+      tracePreviewRepeats(
+        { repeatDetails, repeats: 2, conflicts: 2 },
+        3,
+        false,
+        0,
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow('Invalid fields');
+  },
+);

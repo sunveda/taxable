@@ -349,6 +349,9 @@ export function locateImportIssues(
   const differences = new Map<DifferenceField, DifferenceGroup>();
   const conflictExamples: RepeatLocation[] = [];
   const conflicts: string[] = [];
+  // Preserve candidate order even when a withdrawal and its fee share both lines.
+  const detailParts = ['source_line,first_id_line,changed_fields\r\n'];
+  const detailRows: string[] = [];
   const repeatExamples: RepeatLocation[] = [];
   const fees = pairedCandidates(events, pairedWithdrawals);
   const pairRows: string[] = [];
@@ -390,6 +393,11 @@ export function locateImportIssues(
     // and source positions can differ even when the transaction is identical.
     const firstLine = originalLine(startLine(original.sourceRef));
     const fields = changedFields(original, event, fees);
+    detailRows.push([line, firstLine, [...fields].sort().join('|')].join(',') + '\r\n');
+    if (detailRows.length === 2048) {
+      detailParts.push(detailRows.join(''));
+      detailRows.length = 0;
+    }
     if (fields.size) conflicts.push(`${line ?? ''},${firstLine ?? ''}`);
     for (const field of fields) {
       const group: DifferenceGroup = differences.get(field) ?? { field, count: 0, examples: [] };
@@ -421,6 +429,9 @@ export function locateImportIssues(
     conflicts: conflicts.length,
     differences: [...differences.values()],
     conflictExamples,
+    repeatDetails: repeats
+      ? new Blob([...detailParts, detailRows.join('')], { type: 'text/csv;charset=utf-8' })
+      : null,
     conflictFile: conflicts.length
       ? new Blob(['source_line,first_id_line\r\n', conflicts.join('\r\n'), '\r\n'], {
           type: 'text/csv;charset=utf-8',
