@@ -1309,7 +1309,7 @@ details.lot-balances summary {
   margin-bottom: 0.5rem;
   max-width: 100%;
 }
-:is(.bitcoin-preview, .ether-preview, .solana-preview) input[type='search'] {
+:is(.bitcoin-preview, .ether-preview, .solana-preview, .robinhood-preview) input[type='search'] {
   display: block;
   width: 100%;
   min-width: 0;
