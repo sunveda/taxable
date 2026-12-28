@@ -133,10 +133,10 @@ it('checks the source and retains the pinned ID and replay mode across compariso
   expect(download).toHaveBeenCalledWith('owner', id, true);
   expect(html).toContain('All saved lot selections were applied');
   expect(html).toContain('name="source"');
-  expect(html).toContain('after=' + after + '&amp;lots=saved&amp;offset=50');
+  expect(html).toContain('after=' + after + '&amp;lots=saved&amp;offset=50#changed-outputs');
   expect(html).not.toContain('private-reference');
   const second = await page({ lots: 'saved', after, offset: '50' });
-  expect(second).toContain('lots=saved&amp;offset=0');
+  expect(second).toContain('lots=saved&amp;offset=0#changed-outputs');
   expect(second).toContain(
     `href="/report/saved/${id}/preview/download?after=${after}&amp;lots=saved"`,
   );
@@ -214,7 +214,9 @@ it('recovers to the last replay page with the same candidate and schedule', asyn
   preview.mockResolvedValueOnce({ ...report, changes: [], totalChanges: 101, nextOffset: null });
   const html = await page({ lots: 'saved', after, offset: '999' });
   expect(html).toContain(
-    'after=' + after + '&amp;lots=saved&amp;offset=100">Go to the last page of changes',
+    'after=' +
+      after +
+      '&amp;lots=saved&amp;offset=100#changed-outputs">Go to the last page of changes',
   );
   expect(html).not.toContain('Previous changes');
 });

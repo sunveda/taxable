@@ -30,6 +30,8 @@ it('reverses a partial final page without changing its position', async () => {
   });
   const html = await renderPage('50');
   expect(html).toContain('Changed output values (51 of 51)');
+  expect(html.match(/<nav /g)).toHaveLength(1);
+  expect(html).toContain('offset=0#changed-outputs');
   expect(html).toContain(
     'href="/report/saved/compare?before=' + after + '&amp;after=' + before + '&amp;offset=50"',
   );
@@ -57,7 +59,7 @@ it.each([
       after +
       '&amp;offset=' +
       lastOffset +
-      '">Go to the last page of changes',
+      '#changed-outputs">Go to the last page of changes',
   );
   expect(html).not.toContain('Previous changes');
 });
@@ -78,8 +80,15 @@ it('keeps both reports on direct jumps and omits the offset from the complete fi
   const html = await renderPage('100');
   expect(html).toContain('Changed output values (101–150 of 229)');
   const pair = 'before=' + before + '&amp;after=' + after;
-  for (const offset of [0, 50, 150, 200])
-    expect(html).toContain('href="/report/saved/compare?' + pair + '&amp;offset=' + offset + '"');
+  const [top = '', bottom = ''] = html.split('</table>');
+  expect(top.indexOf('<nav')).toBeLessThan(top.indexOf('<table'));
+  for (const section of [top, bottom]) {
+    expect(section).toContain('<nav class="comparison-pages" aria-labelledby="changed-outputs">');
+    for (const offset of [0, 50, 150, 200])
+      expect(section).toContain(
+        'href="/report/saved/compare?' + pair + '&amp;offset=' + offset + '#changed-outputs"',
+      );
+  }
   expect(html).toContain('href="/report/saved/compare/download?' + pair + '"');
 });
 
@@ -111,4 +120,5 @@ it('shows no navigation for identical reports even for an out-of-range position'
   expect(html).toContain('The output values are identical.');
   expect(html).not.toContain('Previous changes');
   expect(html).not.toContain('page of changes');
+  expect(html).not.toContain('comparison-pages');
 });

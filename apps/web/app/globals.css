@@ -393,6 +393,19 @@ main > .table-wrap {
   padding-inline: 16px;
 }
 
+.comparison-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  margin-block: 0.75rem;
+}
+
+.comparison-pages a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
 .comparison-table table {
   table-layout: fixed;
 }
@@ -930,6 +943,7 @@ details.import-guide summary,
 .opening-focus,
 tr[id^='broker-line-'],
 tr[id^='worksheet-line-'],
+#changed-outputs,
 #saved-corrections,
 #correction-sources,
 #correction-rows,
@@ -947,6 +961,7 @@ a[id^='contributor-/'],
   .opening-focus,
   tr[id^='broker-line-'],
   tr[id^='worksheet-line-'],
+  #changed-outputs,
   #saved-corrections,
   #correction-sources,
   #correction-rows,
