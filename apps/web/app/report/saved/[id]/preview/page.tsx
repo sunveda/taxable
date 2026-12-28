@@ -11,7 +11,7 @@ import { SubmitButton } from '../../../../submit-button';
 import { saveReport, saveReplayedReport } from '../../actions';
 import { copy } from '../../../identify/copy';
 import { previewInputs, matchesPreview } from './review';
-import { ComparisonChanges } from '../../comparison-changes';
+import { ComparisonReports, ComparisonChanges } from '../../comparison-changes';
 
 export default async function PreviewReport({
   params,
@@ -62,20 +62,7 @@ export default async function PreviewReport({
       </p>
       {result ? (
         <>
-          <dl className="report-download">
-            <dt>{tr.beforeReport}</dt>
-            <dd>
-              <a href={'/report/saved/' + id + '/download'}>
-                <code>{id}</code>
-              </a>
-            </dd>
-            <dt>
-              {tr.previewAfter} · {session.jurisdiction.toUpperCase()} {session.taxYear}
-            </dt>
-            <dd>
-              <code>{result.after}</code>
-            </dd>
-          </dl>
+          <ComparisonReports result={result} lang={session.lang} savedAfter={false} />
           {replay ? (
             <p className="notice">
               {labels.replayInfo}{' '}

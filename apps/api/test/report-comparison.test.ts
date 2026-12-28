@@ -20,6 +20,50 @@ function report(overrides: unknown, extra: Record<string, unknown> = {}) {
   return { ...payload, provenance };
 }
 
+it('keeps verified periods independent of change pages, direction and missing legacy fields', () => {
+  const old = report([], {
+    taxYear: 2024,
+    rulePack: { id: 'jp', privateField: 'ignored' },
+    timeZone: 'Asia/Tokyo',
+    reportingCurrency: 'JPY',
+  });
+  const fresh = report([], {
+    taxYear: 2025,
+    rulePack: { id: 'us' },
+    timeZone: 'America/Chicago',
+    reportingCurrency: 'USD',
+  });
+  const expected = { before: old.provenance.reportId, after: fresh.provenance.reportId };
+  const before = {
+    jurisdiction: 'jp',
+    taxYear: 2024,
+    timeZone: 'Asia/Tokyo',
+    reportingCurrency: 'JPY',
+  };
+  const after = {
+    jurisdiction: 'us',
+    taxYear: 2025,
+    timeZone: 'America/Chicago',
+    reportingCurrency: 'USD',
+  };
+  for (const offset of [0, 50, null]) {
+    const result = ReportComparison.parse(compareSavedReports(old, fresh, expected, offset));
+    expect(result.periods).toEqual({ before, after });
+  }
+  expect(compareReports(fresh, old).periods).toEqual({ before: after, after: before });
+  const partial = report([], {
+    taxYear: 2024,
+    rulePack: { id: 'jp' },
+    timeZone: 'Unknown/City',
+    reportingCurrency: '?',
+  });
+  expect(compareReports(report([]), partial).periods).toEqual({
+    before: null,
+    after: { jurisdiction: 'jp', taxYear: 2024 },
+  });
+  expect(() => compareReports({ ...old, timeZone: 'UTC' }, fresh)).toThrow(/output hash/);
+});
+
 it('matches saved outcomes by both IDs without treating order or private notes as a change', () => {
   const record = { id: 'a', eventId: 'trade', note: 'private note', author: 'reviewer' };
   const left = report([applied, other], { correctionHistory: [record] });

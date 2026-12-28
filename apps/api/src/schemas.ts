@@ -1,4 +1,10 @@
-import { isFiat, validLedgerPeriod, ledgerEventKinds, overrideNoteMaxLength } from '@svdt/domain';
+import {
+  isFiat,
+  isTimeZone,
+  validLedgerPeriod,
+  ledgerEventKinds,
+  overrideNoteMaxLength,
+} from '@svdt/domain';
 import { warningCodes, warningLinePattern } from '@svdt/importers';
 import { z } from '@hono/zod-openapi';
 
@@ -341,15 +347,7 @@ export const OverrideListSchema = z.object({ data: z.array(OverrideSchema) });
 
 const methodEnum = z.enum(['FIFO', 'LIFO', 'HIFO', 'MOVING_AVERAGE', 'TOTAL_AVERAGE']);
 
-/** True when the runtime knows `tz` as an IANA time zone (the engine formats dates with it). */
-export function isTimeZone(tz: string): boolean {
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: tz });
-    return true;
-  } catch {
-    return false;
-  }
-}
+export { isTimeZone };
 
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 export const MatchedOverrideBody = CreateOverrideBody.extend({
@@ -866,10 +864,28 @@ const outcomeChanges = z.strictObject({
   ),
 });
 
+const comparedPeriod = z
+  .object({
+    jurisdiction: z.enum(['us', 'jp']),
+    taxYear: z.number().int().min(1000).max(9999),
+    timeZone: z.string().optional(),
+    reportingCurrency: z
+      .string()
+      .regex(/^[A-Z]{3}$/)
+      .optional(),
+  })
+  .nullable();
+
 export const ReportComparison = z
   .object({
     before: sha256,
     after: sha256,
+    periods: z
+      .object({ before: comparedPeriod, after: comparedPeriod })
+      .optional()
+      .describe(
+        'Reporting settings from the two verified calculations, independent of pagination. An unavailable jurisdiction or year gives a null period.',
+      ),
     correctionOutcomes: outcomeChanges
       .optional()
       .describe(

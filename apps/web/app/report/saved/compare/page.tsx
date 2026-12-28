@@ -1,4 +1,4 @@
-import { ComparisonChanges } from '../comparison-changes';
+import { ComparisonReports, ComparisonChanges } from '../comparison-changes';
 import Link from 'next/link';
 import { snapshotIdPattern } from '../../../../lib/api-types';
 import { getBackend } from '../../../../lib/backend';
@@ -38,20 +38,7 @@ export default async function CompareReports({
         <p role="alert">{backend.mode === 'demo' ? tr.archiveDemo : tr.comparisonError}</p>
       ) : (
         <>
-          <dl className="report-download">
-            <dt>{tr.beforeReport}</dt>
-            <dd>
-              <a href={'/report/saved/' + result.before + '/download'}>
-                <code>{result.before}</code>
-              </a>
-            </dd>
-            <dt>{tr.afterReport}</dt>
-            <dd>
-              <a href={'/report/saved/' + result.after + '/download'}>
-                <code>{result.after}</code>
-              </a>
-            </dd>
-          </dl>
+          <ComparisonReports result={result} lang={session.lang} savedAfter />
           <Link
             prefetch={false}
             href={{ pathname, query: { before: result.after, after: result.before, offset } }}

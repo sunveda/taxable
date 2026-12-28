@@ -3439,6 +3439,14 @@ describe('saved calculation history', () => {
     expect((await save(before)).status).toBe(200);
     const originalHistory = await (await call('GET', path)).json();
     const preview = path + '/' + before + '/preview';
+    const west = await call('POST', preview, {
+      json: { ...settings, timeZone: 'America/Los_Angeles' },
+    });
+    const periods = ReportComparison.parse(await west.json()).periods;
+    expect(periods).toEqual({
+      before: { ...settings, timeZone: 'America/New_York', reportingCurrency: 'USD' },
+      after: { ...settings, timeZone: 'America/Los_Angeles', reportingCurrency: 'USD' },
+    });
     expect(await (await call('POST', preview, { json: settings })).json()).toMatchObject({
       before,
       after: before,

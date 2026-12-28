@@ -911,6 +911,10 @@ const ja = {
     preview: '現在の計算と比較',
     previewTitle: '保存前に再計算の差分を確認',
     previewAfter: '現在の計算',
+    periodChanged: '対象国または対象年が異なります。金額を比較する前に対象範囲をご確認ください。',
+    zoneChanged:
+      '計算のタイムゾーンが異なります。日付の変わり目に行った取引は、計上日や対象年が変わることがあります。',
+    currencyChanged: '表示通貨が異なります。金額は共通の通貨に換算されていません。',
     previewScope: '保存済みレポートと同じ国・対象年を設定してください。',
     previewStale: '確認中に計算結果が変わりました。最新の結果で比較をやり直してください。',
     restartPreview: '比較をやり直す',
@@ -1983,6 +1987,12 @@ const en: Dict = {
     preview: 'Compare with current calculation',
     previewTitle: 'Review a recalculation before saving',
     previewAfter: 'Current calculation',
+    periodChanged:
+      'These reports cover different jurisdictions or tax years. Check the scope before comparing amounts.',
+    zoneChanged:
+      'The reporting time zone changed. Transactions near midnight may fall on a different day or in a different tax year.',
+    currencyChanged:
+      'The reporting currencies differ. These amounts have not been converted to a common currency.',
     previewScope: 'Select the jurisdiction and tax year of the saved report in Settings.',
     previewStale:
       'The calculation changed while you were reviewing it. Restart to see the latest changes.',
