@@ -149,3 +149,46 @@ it.each([true, false])(
     }
   },
 );
+
+it.each(['en', 'ja'] as const)(
+  'labels mobile values and keeps long records and lists on their original side in %s',
+  (lang) => {
+    const token = 'x'.repeat(165);
+    const html = renderToStaticMarkup(
+      createElement(ComparisonChanges, {
+        result: {
+          ...result,
+          changes: [
+            { path: '/income/0', change: 'added', after: { id: token, amount: '0.00000001' } },
+            { path: '/notes', change: 'removed', before: [token] },
+            { path: '/example', change: 'modified', before: null, after: false },
+          ],
+          totalChanges: 3,
+        },
+        pathname: '/report/saved/compare',
+        query: {},
+        offset: '0',
+        savedAfter: true,
+        lang,
+      }),
+    );
+    expect(html).toContain('aria-labelledby="changed-outputs"');
+    expect(html.match(/role="columnheader"/g)).toHaveLength(3);
+    expect(html.match(/role="rowheader"/g)).toHaveLength(3);
+    expect(html.match(/class="comparison-label" aria-hidden="true"/g)).toHaveLength(6);
+    expect(html).toContain(
+      lang === 'en'
+        ? 'View record (2 fields) · After · /income/0'
+        : 'レコードを表示（2項目） · 変更後 · /income/0',
+    );
+    expect(html).toContain(
+      lang === 'en'
+        ? 'View list (1 item) · Before · /notes'
+        : 'リストを表示（1件） · 変更前 · /notes',
+    );
+    expect(html.split(token)).toHaveLength(3);
+    expect(html).toContain('0.00000001');
+    expect(html).toContain('<code>null</code>');
+    expect(html).toContain('<code>false</code>');
+  },
+);
