@@ -1,3 +1,4 @@
+import type { WorkbookLocations } from './workbook-locations';
 import { importSourceLine as startLine } from '@svdt/domain';
 import {
   AmbiguousFormatError,
@@ -653,6 +654,7 @@ async function compareExports(
   if (!workbook && file.size > maxImportBytes) return { error: 'tooLarge' } as const;
   try {
     let bytes: ArrayBuffer;
+    let earlierLocations: WorkbookLocations | undefined;
     if (workbook) {
       const { geminiFormat, prepareGeminiWorkbook } = await import('./gemini-workbook');
       if (current.importer.id !== geminiFormat)
@@ -662,6 +664,7 @@ async function compareExports(
       const prepared = prepareGeminiWorkbook(new Uint8Array(await file.arrayBuffer()));
       if (!prepared.ok) return { error: 'earlierWorkbook', reason: prepared.error } as const;
       // Compare and look up receipts using exactly what an import would send.
+      earlierLocations = prepared.locations;
       bytes = new TextEncoder().encode(prepared.csv).buffer;
     } else bytes = await file.arrayBuffer();
     const original = new Uint8Array(currentBytes);
@@ -776,7 +779,7 @@ async function compareExports(
       new Blob([lines.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' });
     return {
       identical,
-      ...(workbook && { preparedWorkbook: true }),
+      ...(earlierLocations && { preparedWorkbook: true, earlierLocations }),
       earlierUnmatchedStaking: identical
         ? undefined
         : unmatchedStakingReport(earlier.unmatchedStaking),

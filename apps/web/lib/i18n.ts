@@ -173,6 +173,16 @@ const ja = {
     geminiGuide: 'GeminiのExcelファイル（.xlsx）を変換',
     workbookSlot:
       'Geminiの.xlsxファイルは下の「GeminiのExcelファイル（.xlsx）を変換」から選択してください。CSVの選択を解除しました。',
+    currentSheetRows: '今回のExcelファイルの行を探す',
+    earlierSheetRows: '以前のExcelファイルの行を探す',
+    sheetRowsHint:
+      '確認結果にあるCSVの開始行番号を入力してください。空行やセル内の改行により元の行番号と異なることがあります。取り込み前に行番号だけの対応表を保存できます。',
+    currentCsvLine: '今回のCSVの開始行番号',
+    earlierCsvLine: '以前のCSVの開始行番号',
+    sheetRow: (n: number) => '元のシートの行番号は' + n + 'です。',
+    noSheetRow: '該当する開始行がありません。CSVの行番号を確認してください。',
+    currentSheetDownload: '今回の行番号対応表を保存（CSV）',
+    earlierSheetDownload: '以前の行番号対応表を保存（CSV）',
     workbookFile: 'Geminiの取引履歴（Exchange Transaction History）',
     workbookHint:
       'シートが1枚の元のファイルを選ぶと、選択中のCSVが置き換わります。この端末で変換し、取り込み時には変換したCSVだけを送信します。',
@@ -1166,6 +1176,16 @@ const en: Dict = {
     geminiGuide: 'Prepare a Gemini workbook (.xlsx)',
     workbookSlot:
       'For a Gemini .xlsx file, open Prepare a Gemini workbook below. The CSV selection has been cleared.',
+    currentSheetRows: 'Find a row in the current workbook',
+    earlierSheetRows: 'Find a row in the earlier workbook',
+    sheetRowsHint:
+      'Enter the starting CSV line shown in the preview. Blank rows and line breaks inside cells can shift the original row number. Save a copy of the line numbers before importing if you need them later.',
+    currentCsvLine: 'Current CSV start line',
+    earlierCsvLine: 'Earlier CSV start line',
+    sheetRow: (n: number) => 'Original worksheet row ' + n,
+    noSheetRow: 'No record starts on this line. Check the CSV line number.',
+    currentSheetDownload: 'Save current line numbers (CSV)',
+    earlierSheetDownload: 'Save earlier line numbers (CSV)',
     workbookFile: 'Gemini Exchange Transaction History workbook',
     workbookHint:
       'Choose the original single-sheet workbook to replace the selected CSV. Conversion runs on this device. Only the prepared CSV is sent when you choose Import.',

@@ -11,6 +11,7 @@ import type {
   summarizeImportIssues,
 } from '../../lib/preview-import';
 import { t, type Lang } from '../../lib/i18n';
+import { WorkbookLines } from './workbook-lines';
 import { downloadFile } from '../../lib/download-json';
 
 export type PreviewHistory =
@@ -363,6 +364,9 @@ function ExportComparison({
       <h3>{tr.comparisonTitle}</h3>
       <p className="small">{tr.comparisonHint}</p>
       {comparison.preparedWorkbook && <p className="small">{tr.earlierWorkbookConverted}</p>}
+      {comparison.earlierLocations && (
+        <WorkbookLines locations={comparison.earlierLocations} earlier lang={lang} />
+      )}
       {comparison.identical ? (
         <p className="notice warn">
           {comparison.preparedWorkbook ? tr.samePreparedCsv : tr.identicalExports}

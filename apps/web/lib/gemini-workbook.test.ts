@@ -1,3 +1,4 @@
+import { worksheetRow, workbookLineFile } from './workbook-locations';
 import { createHash } from 'node:crypto';
 import { previewImport } from './preview-import';
 import { strToU8, zipSync } from 'fflate';
@@ -347,4 +348,38 @@ it('rejects an unfamiliar fee even when its first value appears late or is zero'
     ok: false,
     error: 'workbookColumns',
   });
+});
+
+it.each(['&#13;&#10;', '&#13;', '&#10;'])(
+  'maps multiline values and skipped rows back to the original worksheet (%s)',
+  async (newline) => {
+    const cells = purchase.replace('Exchange', 'Exchange' + newline + 'Note');
+    const extra = '<row r="3"></row><row r="184"><c r="A184"><v>45660</v></c></row>';
+    const result = prepareGeminiWorkbook(workbook({ cells, extra }));
+    if (!result.ok) throw Error(result.error);
+    expect(result.locations).toEqual({ csvLines: [1, 2, 4], sheetRows: [1, 2, 184] });
+    expect(worksheetRow(result.locations, ' 004 ')).toBe(184);
+    for (const value of ['', '0', '3', '5', '4.0', '4e0', '-4', 'incomplete'])
+      expect(worksheetRow(result.locations, value)).toBeUndefined();
+    const parsed = importCsv(result.csv, { accountId: 'synthetic' });
+    expect(parsed.warnings.some((w) => w.line === 4)).toBe(true);
+    expect(await workbookLineFile(result.locations).text()).toBe(
+      'csv_line,worksheet_row\r\n1,1\r\n2,2\r\n4,184\r\n',
+    );
+  },
+);
+it('retains separate locations for identical CSVs under different worksheet row numbers', async () => {
+  const cells = purchase.replace(/([A-O])2"/g, '$1' + '92"');
+  const earlier = workbook({ cells: '', extra: '<row r="92">' + cells + '</row>' });
+  const result = await previewImport({ ...currentGemini(), earlierFile: earlierWorkbook(earlier) });
+  expect(result).toMatchObject({
+    ok: true,
+    comparison: { identical: true, earlierLocations: { csvLines: [1, 2], sheetRows: [1, 92] } },
+  });
+});
+it('does not offer worksheet numbers for an earlier manual CSV', async () => {
+  const result = await previewImport({ ...currentGemini(), earlierFile: currentGemini().file });
+  expect(result).toMatchObject({ ok: true, comparison: { identical: true } });
+  if (!result.ok) throw Error('preview failed');
+  expect(result.comparison).not.toHaveProperty('earlierLocations');
 });
