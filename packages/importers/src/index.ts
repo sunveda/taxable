@@ -19,7 +19,11 @@ export {
   coinbaseMissingValuationCurrencyLines,
   coinbaseUnitConflictReviews,
 } from './formats/coinbase';
-export { bitflyerAssetLockLines, bitflyerAssetLockReviews } from './formats/japan';
+export {
+  bitflyerAssetLockLines,
+  bitflyerAssetLockReviews,
+  jpIncreaseReviews,
+} from './formats/japan';
 export { geminiWorkbookFields } from './formats/gemini';
 export { decodeText };
 export {
@@ -223,6 +227,7 @@ export function canLinkImportWarning(importerId: string, code: string): boolean 
           importerId === bitbankBrokerageCsv.id ||
           importerId === bitbankExecutionCsv.id))
     );
+  if (importerId === jpIndustryStandardCsv.id) return code === 'invalid_number';
   if (importerId === bitflyerCsv.id) return code === 'unsupported_type';
   return (
     importerId === coinbaseCsv.id && (code === 'unrecognized_row' || code === 'invalid_number')

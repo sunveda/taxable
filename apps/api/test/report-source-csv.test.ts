@@ -96,6 +96,20 @@ describe('check the CSV behind a saved figure offline', () => {
       code: 'coinbase_missing_valuation_currency',
     },
     {
+      importerId: 'jp.industry-standard.csv.v1',
+      columns: '取引日時,取引種別,増加通貨名, 増加数量 ,減少通貨名,減少数量',
+      flagged: '2025/01/01 12:00:00,受取,ETH,－０．２,,',
+      ordinary: '2025/01/02 12:00:00,送付,ETH,-0,ETH,-1',
+      code: 'jp_negative_increase',
+    },
+    {
+      importerId: 'jp.industry-standard.csv.v1',
+      columns: '取引日時,取引種別,増加通貨名,増加数量,減少通貨名,減少数量,増加数量',
+      flagged: '2025/01/01 12:00:00,受取,ETH,1,,,-2',
+      ordinary: '2025/01/02 12:00:00,送付,ETH,0,ETH,-1,0',
+      code: 'jp_ambiguous_increase',
+    },
+    {
       importerId: 'bitflyer.trade-history.csv.v1',
       columns: '取引日時,取引種別,通貨1,通貨1数量,通貨2,通貨2数量,備考',
       flagged: '2025/01/01 12:00:00,送付,BTC,-1,,,AssetLock Start',

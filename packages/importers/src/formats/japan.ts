@@ -186,6 +186,7 @@ export const jpIndustryStandardCsv: CsvImporter = {
     const events: LedgerEvent[] = [];
     const warnings: ImportWarning[] = [];
     const ids = new RowIds(`jpstd:${ctx.accountId}`);
+    const priorEventIdsByLine = new Map<number, readonly string[]>();
     let skipped = 0;
 
     for (const { line, cells, hasExtraValues } of table.rows) {
@@ -216,15 +217,13 @@ export const jpIndustryStandardCsv: CsvImporter = {
           return 'invalid';
         }
         if (q.isZero()) return null;
-        // The shared event builder takes absolute values for signed formats.
-        // An increase column cannot turn a negative correction into a credit.
         if (qtyCol === '増加数量' && q.lt(0)) {
           warnings.push({
             line,
             code: 'invalid_number',
             message: '「増加数量」が負の値です。元の明細を確認してください (negative increase).',
           });
-          return 'invalid';
+          if (!asset) return 'invalid';
         }
         if (!asset) {
           warnings.push(missingCurrency(line, assetCol));
@@ -236,8 +235,14 @@ export const jpIndustryStandardCsv: CsvImporter = {
       const decrease = side('減少通貨名', '減少数量');
       const fee = side('手数料通貨', '手数料数量');
       if (increase === 'invalid' || decrease === 'invalid' || fee === 'invalid') continue;
+      // Older parsers assigned IDs before normalizing the signed quantities.
+      const id = ids.next(cells);
+      if (increase?.quantity.lt(0)) {
+        priorEventIdsByLine.set(line, [id, id + ':fee']);
+        continue;
+      }
       const r = rowToEvents({
-        id: ids.next(cells),
+        id,
         timestamp,
         accountId: ctx.accountId,
         incomeType: industryReceiptIncome(cells, increase),
@@ -252,6 +257,7 @@ export const jpIndustryStandardCsv: CsvImporter = {
     return {
       events,
       warnings,
+      ...(priorEventIdsByLine.size && { priorEventIdsByLine }),
       stats: {
         rows: table.rows.length,
         imported: table.rows.length - skipped - countLines(warnings),
@@ -268,6 +274,18 @@ function isAssetLockRemark(remark: string | undefined): boolean {
 }
 
 type RetainedRows = { header: string[]; rows: { line: number; fields: string[] }[] };
+
+export function jpIncreaseReviews(importerId: string | undefined, source: RetainedRows) {
+  if (importerId !== jpIndustryStandardCsv.id) return [];
+  const columns = source.header.flatMap((name, index) =>
+    normalizeHeader(name) === '増加数量' ? [index] : [],
+  );
+  if (!columns.length) return [];
+  const code = columns.length > 1 ? 'jp_ambiguous_increase' : 'jp_negative_increase';
+  return source.rows
+    .filter(({ fields }) => columns.some((i) => parseAmountOrZero(fields[i])?.lt(0)))
+    .map(({ line }) => ({ line, code }) as const);
+}
 
 function bitflyerRemarkColumns(importerId: string | undefined, header: string[]) {
   return importerId === bitflyerCsv.id

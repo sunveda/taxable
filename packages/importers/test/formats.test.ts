@@ -1223,6 +1223,18 @@ describe('Kraken ledgers', () => {
 });
 
 describe('Japan: 業界標準フォーマット', () => {
+  it('keeps the sign warning but offers no earlier links for structurally invalid increases', () => {
+    const csv = [
+      '取引日時,取引種別,増加通貨名,増加数量,減少通貨名,減少数量',
+      '2025/01/01 09:00:00,受取,,-1,,',
+      '2025/01/01 09:00:00,購入,BTC,-1,JPY,invalid',
+    ].join('\n');
+    const result = importCsv(csv, { accountId: 'wallet' });
+    expect(result.events).toEqual([]);
+    expect(result.warnings.map((w) => w.line)).toEqual([2, 3, 3]);
+    expect(result.priorEventIdsByLine).toBeUndefined();
+  });
+
   it('rejects negative increases without emitting a receipt, trade or attached fee', () => {
     const csv = [
       '取引日時,取引種別,増加通貨名,増加数量,減少通貨名,減少数量,手数料通貨,手数料数量,社名,備考',

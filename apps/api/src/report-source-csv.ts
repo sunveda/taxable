@@ -2,6 +2,7 @@ import { hash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import {
   bitflyerAssetLockReviews,
+  jpIncreaseReviews,
   coinbaseConversionReviewLines,
   coinbaseDuplicateColumns,
   coinbaseMissingValuationCurrencyLines,
@@ -72,6 +73,14 @@ export function checkSourceCsv(evidence: unknown, bytes: Uint8Array, expectedImp
       line,
       code: 'coinbase_amount_unit_conflict',
       message,
+    })),
+    ...jpIncreaseReviews(importerId, sourceRows).map(({ line, code }) => ({
+      line,
+      code,
+      message:
+        code === 'jp_ambiguous_increase'
+          ? 'Multiple increase columns include a negative amount. Check the original columns and any fee.'
+          : 'The increase quantity is negative. Check whether it was recorded as a positive credit and review any fee.',
     })),
     ...bitflyerAssetLockReviews(importerId, sourceRows).map(({ line, code }) => ({
       line,

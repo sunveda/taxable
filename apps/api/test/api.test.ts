@@ -3660,6 +3660,51 @@ describe('saved calculation history', () => {
     });
   });
 
+  it('links negative increases to original Japanese credits and fees by exact occurrence', async () => {
+    const { key, tenantId } = await createApiKey(database, 'direct', 'jp-negative-review');
+    const owner = await newUser(key);
+    const csv = [
+      '取引日時,取引種別,増加通貨名,増加数量,減少通貨名,減少数量,手数料通貨,手数料数量',
+      '2025/01/01 12:00:00,受取,ETH,-2,,,ETH,0.01',
+      '2025/01/01 12:00:00,受取,ETH,-2,,,ETH,0.01',
+    ].join('\n');
+    const id = 'jpstd:wallet:uqt86lxw9g';
+    const event = { accountId: 'wallet', timestamp: '2025-01-01T03:00:00Z', sourceRef: 'line 2' };
+    const received = { asset: 'ETH', quantity: '2' };
+    await withTenant(database, tenantId, (tx) =>
+      saveImport(tx, {
+        tenantId,
+        userId: owner,
+        accountName: 'wallet',
+        importerId: 'jp.industry-standard.csv.v1',
+        content: Buffer.from(csv),
+        filename: 'old.csv',
+        encoding: 'utf-8',
+        stats: { rows: 2, imported: 2, skipped: 0 },
+        warnings: [],
+        events: [
+          { ...event, id, kind: 'external_deposit', received },
+          { ...event, id: id + ':fee', kind: 'fee', fee: { asset: 'ETH', quantity: '0.01' } },
+          { ...event, id: id + ':2', sourceRef: 'line 3', kind: 'external_deposit', received },
+          { ...event, id: id + ':2:fee', kind: 'fee', fee: { asset: 'ETH', quantity: '0.01' } },
+        ],
+      }),
+    );
+    const read = async (content: string, account = 'wallet') => {
+      const receipt = ImportSchema.parse(
+        await (await importCsv(owner, content, account, key)).json(),
+      );
+      const saved = await call('GET', `/v1/users/${owner}/imports/${receipt.importId}/warnings`, {
+        key,
+      });
+      expect(WarningPageSchema.parse(await saved.json()).data).toEqual(receipt.warnings);
+      return receipt.warnings.map((w) => w.previousEventIds);
+    };
+    expect(await read(csv)).toEqual([[id, id + ':fee'], [id + ':2']]);
+    expect(await read(csv + '\n')).toEqual([undefined, undefined]);
+    expect(await read(csv, 'other-wallet')).toEqual([undefined, undefined]);
+  });
+
   it('links a re-upload warning only to ledger entries backed by that source line, file and account', async () => {
     const { key, tenantId } = await createApiKey(database, 'direct', 'legacy-file-review');
     const owner = await newUser(key);

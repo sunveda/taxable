@@ -624,6 +624,10 @@ const ja = {
       `CSVの${line}行目には小計または単価がありますが、価格の通貨が未記入です。Coinbaseの元の記録で通貨を確認してください。`,
     coinbaseConversionReview: (line: number) =>
       `CSVの${line}行目のメモから、交換した資産と数量を特定できません。台帳の取引をCoinbaseの元の記録と照合してください。`,
+    ambiguousIncrease: (line: number) =>
+      `CSVの${line}行目には増加数量の列が複数あり、負の値が含まれています。元の明細の各列と手数料を確認してください。`,
+    negativeIncrease: (line: number) =>
+      `CSVの${line}行目の増加数量が負の値です。正の入金として記録されていないか、手数料とあわせて確認してください。`,
     assetLockAmbiguous: (line: number) =>
       `CSVの${line}行目には備考欄が複数あり、アセットロックの記載があります。移転や手数料を分類する前に、bitFlyerの元の記録と照合してください。`,
     assetLockReview: (line: number) =>
@@ -1651,6 +1655,10 @@ const en: Dict = {
       `CSV line ${line} gives a subtotal or unit price without a price currency. Check the currency against the original Coinbase record.`,
     coinbaseConversionReview: (line: number) =>
       `The conversion note on CSV line ${line} does not identify both assets and quantities clearly. Compare this trade with the original Coinbase record.`,
+    ambiguousIncrease: (line: number) =>
+      `CSV line ${line} has multiple increase columns and a negative amount. Review the original columns and any fee.`,
+    negativeIncrease: (line: number) =>
+      `CSV line ${line} has a negative increase quantity. Check whether it was recorded as a positive credit and review any fee.`,
     assetLockAmbiguous: (line: number) =>
       `CSV line ${line} has multiple remarks columns and an AssetLock marker. Compare the row with the original bitFlyer record before classifying the movement or fee.`,
     assetLockReview: (line: number) =>
