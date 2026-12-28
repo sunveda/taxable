@@ -227,7 +227,7 @@ const copy = {
     next: '次へ',
   },
 };
-export function SolanaPreview({ lang }: { lang: Lang }) {
+export function SolanaPreview({ lang, timeZone }: { lang: Lang; timeZone: string }) {
   return (
     <WalletPreview<LookupHistory, LookupError['error']>
       tr={copy[lang]}
@@ -237,18 +237,26 @@ export function SolanaPreview({ lang }: { lang: Lang }) {
       }
     >
       {(history, address, validate) => (
-        <Results lang={lang} history={history} address={address} validate={validate} />
+        <Results
+          timeZone={timeZone}
+          lang={lang}
+          history={history}
+          address={address}
+          validate={validate}
+        />
       )}
     </WalletPreview>
   );
 }
 function Results({
+  timeZone,
   lang,
   history,
   address,
   validate,
 }: {
   lang: Lang;
+  timeZone: string;
   history: LookupHistory;
   address: string;
   validate: () => boolean;
@@ -423,7 +431,14 @@ function Results({
         </>
       )}
       {!missing.length && !history.interruption && (
-        <FailedFees unit="SOL" history={history} lang={lang} save={saveCsv} />
+        <FailedFees
+          key={timeZone}
+          timeZone={timeZone}
+          unit="SOL"
+          history={history}
+          lang={lang}
+          save={saveCsv}
+        />
       )}
       {history.review && (
         <>

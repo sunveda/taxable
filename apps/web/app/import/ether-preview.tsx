@@ -174,7 +174,7 @@ const copy = {
     },
   },
 };
-export function EtherPreview({ lang }: { lang: Lang }) {
+export function EtherPreview({ lang, timeZone }: { lang: Lang; timeZone: string }) {
   return (
     <WalletPreview<EtherHistory, EtherError['error']>
       className="ether-preview"
@@ -184,7 +184,13 @@ export function EtherPreview({ lang }: { lang: Lang }) {
       }
     >
       {(history, address, validate) => (
-        <Results lang={lang} history={history} address={address} validate={validate} />
+        <Results
+          timeZone={timeZone}
+          lang={lang}
+          history={history}
+          address={address}
+          validate={validate}
+        />
       )}
     </WalletPreview>
   );
@@ -192,12 +198,14 @@ export function EtherPreview({ lang }: { lang: Lang }) {
 
 const pageSize = 10;
 function Results({
+  timeZone,
   lang,
   history,
   address,
   validate,
 }: {
   lang: Lang;
+  timeZone: string;
   history: EtherHistory;
   address: string;
   validate: () => boolean;
@@ -309,7 +317,14 @@ function Results({
           </button>
         </>
       )}
-      <FailedFees unit="ETH" history={history} lang={lang} save={save} />
+      <FailedFees
+        key={timeZone}
+        timeZone={timeZone}
+        unit="ETH"
+        history={history}
+        lang={lang}
+        save={save}
+      />
       {history.review && (
         <>
           <p>{tr.reviewNote}</p>

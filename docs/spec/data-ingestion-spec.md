@@ -328,6 +328,12 @@ A [failed Ethereum transaction can still consume gas](https://ethereum.org/devel
 
 Check the source positions, hashes and amounts against your mainnet records. Select individual fees or all eligible fees across pages. The total uses exact wei. Confirm that the fees have not been recorded elsewhere and choose **Download selected fees (.csv)**. Changing the selection clears confirmation. The file contains one canonical `fee` row per selected transaction in block order, keyed by network and hash. It omits addresses and attempted transfer amounts. Import it separately under the same wallet account as the payment CSV. This does not classify contract activity or change the payment CSV. Wallet, network and completeness checks remain the user's responsibility.
 
+#### Choose a reporting year for ETH or SOL fees
+
+The failed-fee preview shows each charge’s local calendar date in the report time zone alongside the original UTC time. When eligible fees span several years, **Fee year** starts on **All years**. Choose a year to see only its charges. The counts cover eligible fees across all pages. Choosing another year clears the selection and confirmation and returns to the first page. **Select all fees on all pages** now covers the chosen year only. For example, 31 December 2025 at 15:00 UTC belongs to 2026 in Asia/Tokyo.
+
+The CSV keeps each selected transaction’s original UTC timestamp and ID. The year filter only affects this separate fee export. Review and payment files still cover the entire preview. If the browser cannot display the report time zone, the fee download stays unavailable.
+
 ### Bitcoin address lookup
 
 On the writable import page, open **Preview Bitcoin history**. The default is **Saved JSON files**. To request confirmed history for one mainnet wallet, choose **Blockstream**, supply up to 20 public receive and change addresses, review the disclosure, consent and request the lookup. Blockstream can link the addresses and IP. Never enter secrets or extended keys. The browser validates every address and checksum before any lookup. Editing the list, switching modes or starting a request consumes the consent. Cancel stops further requests but cannot retract previous requests.
