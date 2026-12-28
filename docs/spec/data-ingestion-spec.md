@@ -304,6 +304,10 @@ Download all unmatched rows as `svdt-kraken-unmatched.csv` or `svdt-earlier-krak
 | `quantity` | No candidate in that window has a nonzero larger quantity and a difference of at most 2% of that larger quantity. |
 | `already_paired` | All compatible spot rows were already assigned. Suffix rows are processed in file order. The nearest eligible spot row wins, with file order breaking ties. |
 
+### Review reasons in Ethereum and Solana previews
+
+Select **Show only entries for review** to see the count for each reason in the full preview. If every transaction needs review, the breakdown appears automatically. Choose a reason to narrow the list, or **All reasons** to keep all flagged rows. A single reason appears with its count. Text search narrows the displayed rows without changing these counts. Changing a reason returns to page one. Turning off review mode clears the reason and keeps the search. The review CSV includes every flagged entry. Payment exports, fee choices and confirmation requirements stay independent of these filters.
+
 ### Saved Solana mainnet history
 
 Search transaction signatures, token accounts or mints with their original case. Open token details to inspect account and mint matches. Search works together with **Show only entries for review** and returns to page one on edit. Searches stay in the browser. Downloads, signature coverage and the import selection remain independent of the visible matches.

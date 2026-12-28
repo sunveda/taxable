@@ -1,6 +1,6 @@
 'use client';
-import { WalletSearch } from './wallet-search';
-import { etherMatches, receiptPreview } from '../../lib/wallet-search';
+import { ReviewReasons, WalletSearch } from './wallet-search';
+import { matchesReview, etherMatches, receiptPreview } from '../../lib/wallet-search';
 import { ReviewedCsv } from './reviewed-csv';
 import { useMemo, useRef, useState } from 'react';
 import { FailedFees } from './failed-fees';
@@ -212,14 +212,15 @@ function Results({
 }) {
   const tr = copy[lang];
   const [offset, setOffset] = useState(0);
-  const [reviewOnly, setReviewOnly] = useState(false);
+  const [reviewOnly, setReviewOnly] = useState(!history.csv);
   const [checked, setChecked] = useState(false);
   const [partial, setPartial] = useState(false);
   const [failed, setFailed] = useState(false);
   const batches = useMemo(() => receiptBatches(history.entries), [history.entries]);
   const [query, setQuery] = useState('');
+  const [reason, setReason] = useState('');
   const rows = history.entries.filter(
-    (entry) => (!reviewOnly || entry.reason) && etherMatches(entry, query),
+    (entry) => matchesReview(entry, reviewOnly, reason) && etherMatches(entry, query),
   );
   const end = Math.min(rows.length, offset + pageSize);
   const list = useRef<HTMLOListElement>(null);
@@ -331,17 +332,32 @@ function Results({
       {history.review && (
         <>
           <p>{tr.reviewNote}</p>
-          <label className="confirm">
-            <input
-              type="checkbox"
-              checked={reviewOnly}
-              onChange={(e) => {
-                setReviewOnly(e.target.checked);
+          {history.csv && (
+            <label className="confirm">
+              <input
+                type="checkbox"
+                checked={reviewOnly}
+                onChange={(e) => {
+                  setReviewOnly(e.target.checked);
+                  setReason('');
+                  move(0);
+                }}
+              />{' '}
+              {tr.reviewOnly}
+            </label>
+          )}
+          {reviewOnly && (
+            <ReviewReasons
+              lang={lang}
+              entries={history.entries}
+              labels={tr}
+              reason={reason}
+              onChange={(value) => {
+                setReason(value);
                 move(0);
               }}
-            />{' '}
-            {tr.reviewOnly}
-          </label>
+            />
+          )}
           <button
             type="button"
             className="secondary"
