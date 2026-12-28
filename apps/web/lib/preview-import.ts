@@ -350,7 +350,12 @@ export function locateImportIssues(
   const conflicts: string[] = [];
   const repeatExamples: RepeatLocation[] = [];
   const fees = pairedCandidates(events, pairedWithdrawals);
-  let skippedPairs = 0;
+  const pairRows: string[] = [];
+  const pairExamples: {
+    line: number | null;
+    withdrawalLine?: number | null;
+    feeLine?: number | null;
+  }[] = [];
   let repeats = 0;
   // Only internal codes and numeric positions leave the worker. Never copy a cell or message.
   const rows = warnings.map(({ code, line }) => `${code},${line ?? ''},`);
@@ -358,7 +363,23 @@ export function locateImportIssues(
     const line = originalLine(startLine(event.sourceRef));
     const original = first.get(event.id);
     const fee = fees.get(event);
-    if (fee && (original || first.has(fee.id))) skippedPairs++;
+    // One skipped source row can have two different first uses. Keep the
+    // first use of both IDs even when an earlier pair was itself skipped.
+    if (fee) {
+      const firstFee = first.get(fee.id);
+      if (original || firstFee) {
+        const member = original ? (firstFee ? 'both' : 'withdrawal') : 'fee';
+        const withdrawalLine = original ? originalLine(startLine(original.sourceRef)) : null;
+        const feeLine = firstFee ? originalLine(startLine(firstFee.sourceRef)) : null;
+        pairRows.push([line, member, withdrawalLine, feeLine].join(','));
+        if (pairExamples.length < 5)
+          pairExamples.push({
+            line,
+            ...(original && { withdrawalLine }),
+            ...(firstFee && { feeLine }),
+          });
+      }
+    }
     if (!original) {
       first.set(event.id, event);
       continue;
@@ -380,7 +401,20 @@ export function locateImportIssues(
     rows.push(`repeated_id,${line ?? ''},${firstLine ?? ''}`);
   }
   return {
-    ...(skippedPairs ? { skippedPairs } : {}),
+    ...(pairRows.length > 0 && {
+      skippedPairs: pairRows.length,
+      pairConflicts: {
+        examples: pairExamples,
+        file: new Blob(
+          [
+            'source_line,repeated_member,first_withdrawal_id_line,first_fee_id_line\r\n',
+            pairRows.join('\r\n'),
+            '\r\n',
+          ],
+          { type: 'text/csv;charset=utf-8' },
+        ),
+      },
+    }),
     repeats,
     repeatExamples,
     conflicts: conflicts.length,

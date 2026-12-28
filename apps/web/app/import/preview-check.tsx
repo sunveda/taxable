@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { WriteDetails } from './write-details';
+import { ConflictDownload, WriteDetails } from './write-details';
 import type { ImportSummary } from '../../lib/api-types';
 import { useEffect, useRef, useState } from 'react';
 import { useFormStatus } from 'react-dom';
@@ -20,6 +20,7 @@ export type PreviewHistory =
       warningCount: number;
       upserted?: number;
       writeDetails?: ImportSummary['writeDetails'];
+      hasConflictReport?: true;
     })[]
   | null;
 
@@ -611,6 +612,29 @@ export function IssueDetails({
           <strong>{tr.repeatedIds(result.repeats)}</strong>
           <p>{repeatHint ?? tr.repeatHint}</p>
           {result.skippedPairs && <p>{tr.blockedPairsPreview(result.skippedPairs)}</p>}
+          {result.pairConflicts && (
+            <details className="explain import-guide">
+              <summary>{tr.pairConflictSummary}</summary>
+              <p className="small">{tr.pairConflictHint}</p>
+              <ul className="small">
+                {result.pairConflicts.examples.map(({ line, withdrawalLine, feeLine }, index) => (
+                  <li key={index}>
+                    <strong>{line === null ? tr.unknownPairLine : tr.line(line)}</strong>
+                    {withdrawalLine !== undefined && (
+                      <div>{tr.firstWithdrawalId(withdrawalLine)}</div>
+                    )}
+                    {feeLine !== undefined && <div>{tr.firstFeeId(feeLine)}</div>}
+                  </li>
+                ))}
+              </ul>
+              <IssueDownload
+                lang={lang}
+                file={result.pairConflicts.file}
+                filename="svdt-skipped-withdrawal-lines.csv"
+                label={tr.downloadPairConflicts}
+              />
+            </details>
+          )}
           {result.conflictFile && (
             <>
               <p>
@@ -785,6 +809,11 @@ function ReceiptMatches({
                 )}
               </div>
               <WriteDetails details={row.writeDetails} lang={lang} />
+              {row.hasConflictReport && (
+                <div>
+                  <ConflictDownload importId={row.id} lang={lang} />
+                </div>
+              )}
               <Link
                 prefetch={false}
                 target="_blank"

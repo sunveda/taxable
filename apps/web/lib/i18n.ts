@@ -305,7 +305,16 @@ const ja = {
     previousFileLink: '同じ口座・形式で一致した最新の取り込みの現在の取引を見る（新しいタブ）',
     sameReceipts: '同じ口座・形式の取り込み',
     otherReceipts: '別の口座または形式の取り込み',
-    receiptNote: '件数は取り込み時点のものです。リンクは新しいタブで開きます。',
+    receiptNote: '件数は取り込み時点のものです。注意事項と取引は新しいタブで開きます。',
+    pairConflictSummary: '出金と手数料のどちらのIDが重複していますか？',
+    pairConflictHint:
+      '最初の5件を表示します。IDが最初に使われた行も、取り込まれない場合があります。別の口座との重複は送信時に確認します。',
+    unknownPairLine: '行番号不明',
+    firstWithdrawalId: (n: number | null) =>
+      n === null ? '出金IDが重複（初出の行番号不明）' : `出金IDの初出は${n}行目`,
+    firstFeeId: (n: number | null) =>
+      n === null ? '手数料IDが重複（初出の行番号不明）' : `手数料IDの初出は${n}行目`,
+    downloadPairConflicts: '重複で取り込めない出金の行番号をすべて保存（CSV）',
     noFileMatch:
       '読み込んだ履歴にバイト単位で一致するファイルはありません。取引が重複する場合はあります。',
     uncheckedFiles: (count: number) => '照合できなかった履歴が' + count + '件あります。',
@@ -1263,7 +1272,19 @@ const en: Dict = {
       'View current transactions from the latest match for this account and format (new tab)',
     sameReceipts: 'Receipts for this account and format',
     otherReceipts: 'Receipts for another account or format',
-    receiptNote: 'Counts reflect each upload at the time it was saved. Links open in a new tab.',
+    receiptNote:
+      'Counts reflect each upload at the time it was saved. Warnings and transactions open in a new tab.',
+    pairConflictSummary: 'Which withdrawal or fee IDs repeat?',
+    pairConflictHint:
+      'Showing up to five skipped rows. The first use of an ID may also be skipped. Other accounts are checked only on upload.',
+    unknownPairLine: 'Line unknown',
+    firstWithdrawalId: (n: number | null) =>
+      n === null
+        ? 'Withdrawal ID repeated · first line unknown'
+        : `Withdrawal ID first used on line ${n}`,
+    firstFeeId: (n: number | null) =>
+      n === null ? 'Fee ID repeated · first line unknown' : `Fee ID first used on line ${n}`,
+    downloadPairConflicts: 'Download skipped withdrawal lines (CSV)',
     noFileMatch: 'No identical file in the loaded history. Transactions may still overlap.',
     uncheckedFiles: (count: number) => 'Earlier receipts that could not be checked · ' + count,
     fileCheckUnavailable:
