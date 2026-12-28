@@ -1269,7 +1269,7 @@ details.lot-balances summary {
   display: block;
   margin-top: 0.6rem;
 }
-.bitcoin-preview > ol[start] {
+:is(.bitcoin-preview, .ether-preview, .solana-preview) > ol[start] {
   padding-inline-start: 6ch;
 }
 .bitcoin-preview li:has(.bitcoin-trace) {
@@ -1283,7 +1283,7 @@ details.lot-balances summary {
   margin-bottom: 0.5rem;
   max-width: 100%;
 }
-.bitcoin-preview input[type='search'] {
+:is(.bitcoin-preview, .ether-preview, .solana-preview) input[type='search'] {
   display: block;
   width: 100%;
   min-width: 0;

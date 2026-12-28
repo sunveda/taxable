@@ -1,4 +1,6 @@
 'use client';
+import { WalletSearch } from './wallet-search';
+import { solanaMatches } from '../../lib/wallet-search';
 import { ReviewedCsv } from './reviewed-csv';
 import { useRef, useState } from 'react';
 import type { LookupHistory, LookupError } from '../../lib/solana-indexer';
@@ -273,7 +275,10 @@ function Results({
     setStart(i);
     if (list.current) list.current.scrollTop = 0;
   }
-  const rows = only ? history.entries.filter((e) => e.reason) : history.entries;
+  const [query, setQuery] = useState('');
+  const rows = history.entries.filter(
+    (entry) => (!only || entry.reason) && solanaMatches(entry, query),
+  );
   const end = Math.min(start + 10, rows.length);
   const coverage = history.coverage;
   const missing = coverage?.missing ?? [];
@@ -476,56 +481,65 @@ function Results({
           )}
         </>
       )}
+      {history.entries.length > 0 && (
+        <WalletSearch
+          lang={lang}
+          chain="solana"
+          value={query}
+          change={(text) => {
+            setQuery(text);
+            move(0);
+          }}
+          offset={start}
+          end={end}
+          count={rows.length}
+        />
+      )}
       {!!rows.length && (
-        <>
-          <p aria-live="polite">
-            {start + 1}–{end} / {rows.length}
-          </p>
-          <ol ref={list} tabIndex={0} start={start + 1} aria-label={tr.title}>
-            {rows.slice(start, end).map((e) => (
-              <li key={e.signature}>
-                <div className="small">
-                  {tr.position(e.page, e.row)} · {e.timestamp} · Slot {e.slot}
-                </div>
-                <strong>
-                  {e.type === 'unknown' ? tr[e.reason!] : tr[e.type] + ' ' + e.amount + ' SOL'}
-                </strong>
-                {e.fee && (
-                  <div>
-                    {tr.fee} {e.fee} SOL
-                  </div>
-                )}
+        <ol ref={list} tabIndex={0} start={start + 1} aria-label={tr.title}>
+          {rows.slice(start, end).map((e) => (
+            <li key={e.signature}>
+              <div className="small">
+                {tr.position(e.page, e.row)} · {e.timestamp} · Slot {e.slot}
+              </div>
+              <strong>
+                {e.type === 'unknown' ? tr[e.reason!] : tr[e.type] + ' ' + e.amount + ' SOL'}
+              </strong>
+              {e.fee && (
                 <div>
-                  {tr.delta} {e.delta} SOL
+                  {tr.fee} {e.fee} SOL
                 </div>
-                <code>{e.signature}</code>
-                {e.tokenBalances && (
-                  <details>
-                    <summary>{tr.tokens}</summary>
-                    {e.tokenBalances.incomplete && <p>{tr.incompleteTokens}</p>}
-                    {e.tokenBalances.accounts.map((a) => (
-                      <div key={a.account}>
-                        {tr.account} <code>{a.account}</code>
-                        <div>
-                          {tr.mint} <code>{a.mint}</code>
-                        </div>
-                        <div>
-                          {tr.decimals} {a.decimals}
-                        </div>
-                        <div>
-                          {tr.before} {a.beforeRaw ?? '—'} · {tr.after} {a.afterRaw ?? '—'}
-                        </div>
-                        <div>
-                          {tr.change} {a.deltaRaw ?? '—'}
-                        </div>
+              )}
+              <div>
+                {tr.delta} {e.delta} SOL
+              </div>
+              <code>{e.signature}</code>
+              {e.tokenBalances && (
+                <details>
+                  <summary>{tr.tokens}</summary>
+                  {e.tokenBalances.incomplete && <p>{tr.incompleteTokens}</p>}
+                  {e.tokenBalances.accounts.map((a) => (
+                    <div key={a.account}>
+                      {tr.account} <code>{a.account}</code>
+                      <div>
+                        {tr.mint} <code>{a.mint}</code>
                       </div>
-                    ))}
-                  </details>
-                )}
-              </li>
-            ))}
-          </ol>
-        </>
+                      <div>
+                        {tr.decimals} {a.decimals}
+                      </div>
+                      <div>
+                        {tr.before} {a.beforeRaw ?? '—'} · {tr.after} {a.afterRaw ?? '—'}
+                      </div>
+                      <div>
+                        {tr.change} {a.deltaRaw ?? '—'}
+                      </div>
+                    </div>
+                  ))}
+                </details>
+              )}
+            </li>
+          ))}
+        </ol>
       )}
       {rows.length > 10 && (
         <>
