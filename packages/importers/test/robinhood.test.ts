@@ -166,7 +166,10 @@ it.each([
     error,
     page: 2,
     row: 2,
-    ...(error === 'conflict' && { first: { page: 1, row: 1 } }),
+    ...(error === 'conflict' && {
+      first: { page: 1, row: 1 },
+      difference: { fields: ['side' in change ? 'side' : 'asset'] },
+    }),
   });
 });
 it.each([
@@ -302,8 +305,78 @@ it('traces repeats within and across files, including unfilled orders and empty 
 it('locates both conflicting copies after an exact repeat and withholds the report', () => {
   expect(robinhoodHistory([page(sell, buy), page(buy), page({ ...buy, side: 'sell' })])).toEqual({
     error: 'conflict',
+    difference: { fields: ['side'] },
     page: 3,
     row: 1,
     first: { page: 1, row: 2 },
+  });
+});
+
+it('explains the first normalized mismatch with both original fill positions and no raw values', () => {
+  const changed = {
+    ...buy,
+    state: 'canceled',
+    side: 'sell',
+    symbol: 'ETH-USD',
+    filled_asset_quantity: '0.06',
+    executions: [
+      {
+        ...first,
+        quantity: '0.04',
+        effective_price: '99999',
+        timestamp: '2026-03-15T03:02:01.123456001Z',
+      },
+      second,
+    ],
+  };
+  expect(robinhoodHistory([page(sell, buy), page(buy, changed)])).toEqual({
+    error: 'conflict',
+    page: 2,
+    row: 2,
+    first: { page: 1, row: 2 },
+    difference: {
+      fields: ['asset', 'side', 'state'],
+      fill: { sequence: 1, first: 2, other: 1, fields: ['time', 'price', 'quantity'] },
+    },
+  });
+});
+it.each([true, false])('handles a missing trailing fill on either side (%s)', (firstLonger) => {
+  const short = { ...buy, executions: [first], filled_asset_quantity: first.quantity };
+  const result = robinhoodHistory([page(firstLonger ? buy : short, firstLonger ? short : buy)]);
+  expect(result).toEqual({
+    error: 'conflict',
+    page: 1,
+    row: 2,
+    first: { page: 1, row: 1 },
+    difference: {
+      fields: ['count'],
+      fill: {
+        sequence: 2,
+        first: firstLonger ? 1 : null,
+        other: firstLonger ? null : 1,
+        fields: [],
+      },
+    },
+  });
+});
+it('compares normalized instants and decimals before identifying a conflicting execution', () => {
+  const normalized = {
+    ...second,
+    timestamp: '2026-03-15T03:02:01.123457000Z',
+    effective_price: '30001.000',
+  };
+  expect(report(page(buy, { ...buy, executions: [first, normalized] })).duplicates).toBe(1);
+  const conflict = robinhoodHistory([
+    page(buy, { ...buy, executions: [first, { ...normalized, effective_price: '30001.01' }] }),
+  ]);
+  expect(conflict).toEqual({
+    error: 'conflict',
+    page: 1,
+    row: 2,
+    first: { page: 1, row: 1 },
+    difference: {
+      fields: [],
+      fill: { sequence: 2, first: 1, other: 2, fields: ['price'] },
+    },
   });
 });

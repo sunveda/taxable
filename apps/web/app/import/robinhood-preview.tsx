@@ -33,6 +33,20 @@ const copy = {
     onlyRepeats: 'All orders repeated',
     overlap: (row: number, page: number, first: number) =>
       'Order ' + row + ' repeats file ' + page + ', order ' + first + '.',
+    changes: {
+      asset: 'asset',
+      side: 'buy or sell',
+      state: 'order status',
+      count: 'execution count',
+      time: 'time',
+      price: 'effective price',
+      quantity: 'quantity',
+    },
+    changed: 'Order differences',
+    firstMismatch: (n: number) => 'First different execution in sorted order · ' + n,
+    original: 'First copy',
+    other: 'Conflicting copy',
+    absent: 'No execution at this position',
     conflictAt: (page: number, row: number) => 'Compare with file ' + page + ', order ' + row + '.',
     nextRepeats: 'Next repeats',
     previousRepeats: 'Previous repeats',
@@ -105,6 +119,20 @@ const copy = {
     onlyRepeats: 'すべての注文が重複',
     overlap: (row: number, page: number, first: number) =>
       '注文' + row + 'はファイル' + page + 'の注文' + first + 'と重複しています。',
+    changes: {
+      asset: '銘柄',
+      side: '売買区分',
+      state: '注文状況',
+      count: '約定件数',
+      time: '約定日時',
+      price: '約定単価',
+      quantity: '数量',
+    },
+    changed: '注文の相違点',
+    firstMismatch: (n: number) => '並べ替え後に最初に異なる約定 ・ ' + n + '件目',
+    original: '最初の注文',
+    other: '内容が異なる注文',
+    absent: 'この位置に約定なし',
     conflictAt: (page: number, row: number) =>
       'ファイル' + page + 'の注文' + row + 'と照合してください。',
     nextRepeats: '次の重複',
@@ -252,7 +280,17 @@ export function RobinhoodPreview({ lang }: { lang: Lang }) {
                 {result.page && tr.at(result.page, result.row)}
                 {tr.errors[result.error]}
                 {result.error === 'conflict' && result.first && (
-                  <span> {tr.conflictAt(result.first.page, result.first.row)}</span>
+                  <>
+                    <span> {tr.conflictAt(result.first.page, result.first.row)}</span>
+                    {result.difference && result.page && result.row && (
+                      <ConflictDetail
+                        lang={lang}
+                        difference={result.difference}
+                        first={result.first}
+                        other={{ page: result.page, row: result.row }}
+                      />
+                    )}
+                  </>
                 )}
               </p>
             ) : (
@@ -316,6 +354,46 @@ export function RobinhoodPreview({ lang }: { lang: Lang }) {
         </section>
       )}
     </div>
+  );
+}
+
+function ConflictDetail({
+  lang,
+  difference,
+  first,
+  other,
+}: {
+  lang: Lang;
+  difference: NonNullable<RobinhoodError['difference']>;
+  first: NonNullable<RobinhoodError['first']>;
+  other: NonNullable<RobinhoodError['first']>;
+}) {
+  const tr = copy[lang];
+  const { fields, fill } = difference;
+  const separator = lang === 'ja' ? '、' : ', ';
+  return (
+    <>
+      {fields.length > 0 && (
+        <>
+          <br />
+          {tr.changed} · {fields.map((key) => tr.changes[key]).join(separator)}
+        </>
+      )}
+      {fill && (
+        <>
+          <br />
+          {tr.firstMismatch(fill.sequence)}
+          {fill.fields.length > 0 &&
+            ' · ' + fill.fields.map((key) => tr.changes[key]).join(separator)}
+          <br />
+          {tr.original} ·{' '}
+          {fill.first === null ? tr.absent : tr.sourceFill(first.page, first.row, fill.first)}
+          <br />
+          {tr.other} ·{' '}
+          {fill.other === null ? tr.absent : tr.sourceFill(other.page, other.row, fill.other)}
+        </>
+      )}
+    </>
   );
 }
 
