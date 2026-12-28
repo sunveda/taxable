@@ -176,7 +176,21 @@ function CorrectionChanges({
   );
 }
 
+const pageSize = 50;
+
+// A jump is one-based and mutually exclusive with the API's zero-based offset.
+export function comparisonOffset(offset: unknown, change: unknown) {
+  if (change !== undefined) {
+    if (offset !== undefined || typeof change !== 'string' || !/^[1-9][0-9]{0,9}$/.test(change))
+      return;
+    return String(Math.floor((Number(change) - 1) / pageSize) * pageSize);
+  }
+  if (offset === undefined) return '0';
+  if (typeof offset === 'string' && /^(0|[1-9][0-9]{0,9})$/.test(offset)) return offset;
+}
+
 export function ComparisonChanges({
+  selectedChange = 0,
   expandOutcomes = false,
   result,
   lang,
@@ -190,6 +204,7 @@ export function ComparisonChanges({
   pathname: string;
   query: Record<string, string>;
   expandOutcomes?: boolean;
+  selectedChange?: number;
   offset: string;
   savedAfter: boolean;
 }) {
@@ -197,7 +212,7 @@ export function ComparisonChanges({
   const labels = copy(lang);
   const start = Number(offset);
   const count = result.changes.length;
-  const pageSize = 50;
+  const missed = selectedChange > 0 && (selectedChange <= start || selectedChange > start + count);
   const last = Math.floor((result.totalChanges - 1) / pageSize) * pageSize;
   const beyondLastPage = start >= result.totalChanges;
   function pageLink(target: number, text: string) {
@@ -301,6 +316,30 @@ export function ComparisonChanges({
           ? tr.changedOutputRange(start + 1, start + count, result.totalChanges)
           : tr.changedOutputs(result.totalChanges)}
       </h2>
+      {result.totalChanges > pageSize && (
+        <form action={pathname + '#selected-change'} method="get" className="row change-jump">
+          {Object.entries(query).map(([name, value]) => (
+            <input key={name} type="hidden" name={name} value={value} />
+          ))}
+          <label>
+            {tr.changeNumber(result.totalChanges)}
+            <input
+              type="number"
+              name="change"
+              inputMode="numeric"
+              min={1}
+              max={result.totalChanges}
+              required
+            />
+          </label>
+          <button type="submit">{tr.goToChange}</button>
+        </form>
+      )}
+      {missed && (
+        <p id="selected-change" tabIndex={-1} role="alert">
+          {tr.changeMissing}
+        </p>
+      )}
       {count > 1 && pages}
       {result.changes.length ? (
         <div className="table-wrap comparison-table">
@@ -319,9 +358,19 @@ export function ComparisonChanges({
               </tr>
             </thead>
             <tbody role="rowgroup">
-              {result.changes.map((change) => (
+              {result.changes.map((change, index) => (
                 <tr key={change.path} role="row">
-                  <th scope="row" role="rowheader">
+                  <th
+                    scope="row"
+                    role="rowheader"
+                    {...(start + index + 1 === selectedChange && {
+                      id: 'selected-change',
+                      tabIndex: -1,
+                    })}
+                  >
+                    {result.totalChanges > pageSize && (
+                      <span className="change-position">#{start + index + 1} </span>
+                    )}
                     <code>{change.path}</code>
                   </th>
                   <td role="cell">

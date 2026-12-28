@@ -1,4 +1,4 @@
-import { ComparisonReports, ComparisonChanges } from '../comparison-changes';
+import { ComparisonReports, ComparisonChanges, comparisonOffset } from '../comparison-changes';
 import Link from 'next/link';
 import { snapshotIdPattern } from '../../../../lib/api-types';
 import { getBackend } from '../../../../lib/backend';
@@ -12,20 +12,21 @@ export default async function CompareReports({
     outcomes?: string | string[];
     before?: string;
     after?: string;
-    offset?: string;
+    offset?: string | string[];
+    change?: string | string[];
   }>;
 }) {
   const session = await getSession();
   const tr = t(session.lang).report;
   const backend = getBackend();
-  const { before, after, outcomes, offset = '0' } = await searchParams;
+  const { before, after, outcomes, offset: rawOffset, change } = await searchParams;
+  const offset = comparisonOffset(rawOffset, change);
   const valid =
     typeof before === 'string' &&
     snapshotIdPattern.test(before) &&
     typeof after === 'string' &&
     snapshotIdPattern.test(after) &&
-    typeof offset === 'string' &&
-    /^(0|[1-9][0-9]{0,9})$/.test(offset);
+    offset !== undefined;
   const response =
     valid && backend.mode === 'api'
       ? await backend.compareSavedReports(session.userId, before, after, offset).catch(() => null)
@@ -68,7 +69,8 @@ export default async function CompareReports({
             lang={session.lang}
             pathname={pathname}
             query={{ before: result.before, after: result.after }}
-            offset={offset}
+            offset={offset!}
+            selectedChange={Number(change)}
           />
         </>
       )}

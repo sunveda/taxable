@@ -939,6 +939,9 @@ const ja = {
     unchangedInputs: '入力項目のハッシュ値に変更はありません。',
     changedOutputs: (count: number) => `変更された出力値（${count}件）`,
     noChanges: '出力値はすべて一致しています。',
+    changeNumber: (total: number) => '変更番号（1〜' + total + '）',
+    goToChange: '変更に移動',
+    changeMissing: 'この番号の変更はありません。',
     firstChanges: '最初の変更ページへ',
     changedOutputRange: (first: number, last: number, total: number) =>
       `変更された出力値（全${total}件のうち${first === last ? first : first + '〜' + last}件目）`,
@@ -2023,6 +2026,9 @@ const en: Dict = {
     unchangedInputs: 'No input fingerprints changed.',
     changedOutputs: (count: number) => `Changed output values (${count})`,
     noChanges: 'The output values are identical.',
+    changeNumber: (total: number) => 'Change number (1–' + total + ')',
+    goToChange: 'Go to change',
+    changeMissing: 'There is no change with this number.',
     firstChanges: 'Go to the first page of changes',
     changedOutputRange: (first: number, last: number, total: number) =>
       `Changed output values (${first === last ? first : first + '–' + last} of ${total})`,
