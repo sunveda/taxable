@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
-import { countPreviewWarnings } from '../app/import/preview-warning-lookup';
+import { countPreviewWarnings, tracePreviewRepeats } from '../app/import/preview-warning-lookup';
 import { PreviewResult } from '../app/import/preview-check';
 import { importCsv } from '@svdt/importers';
 import {
@@ -1397,4 +1397,105 @@ it('refuses partial warning counts on cancellation or truncated local files', as
   await expect(countPreviewWarnings(groups, 4, new AbortController().signal)).rejects.toThrow(
     'Incomplete warning list',
   );
+});
+
+it('traces both ends of a repeated ID past the examples, including separate first uses for fees', async () => {
+  const result = await check(
+    [
+      'timestamp,type,id,sent_asset,sent_quantity,fee_asset,fee_quantity',
+      '2026-01-01T00:00:00Z,withdrawal,private-out,ETH,1,,',
+      '2026-01-01T00:00:00Z,fee,private-out:fee,,,BTC,0.031',
+      ...Array(7).fill('2026-01-01T00:00:00Z,withdrawal,private-out,ETH,1,BTC,0.031'),
+    ].join('\n'),
+  );
+  if (!result.ok) throw Error('expected a preview');
+  const find = (line: number, differing = false, offset = 0) =>
+    tracePreviewRepeats(result, line, differing, offset, new AbortController().signal);
+  expect((await find(10)).pairs).toEqual([
+    { line: 10, first: 2 },
+    { line: 10, first: 3 },
+  ]);
+  expect((await find(2)).pairs).toHaveLength(5);
+  expect(await find(2, false, 5)).toMatchObject({
+    total: 7,
+    pairs: [
+      { line: 9, first: 2 },
+      { line: 10, first: 2 },
+    ],
+  });
+  expect((await find(1)).total).toBe(0);
+  expect((await find(2, true)).total).toBe(7);
+  expect((await find(3, true)).total).toBe(0);
+  expect(render(result, 'en')).toContain('Find repeated IDs by line');
+  expect(render(result, 'ja')).toContain('行番号で取引IDの重複を検索');
+  expect(JSON.stringify(await find(10))).not.toMatch(/private|BTC/);
+});
+
+it('uses record starts, preserves unknown opposite positions and counts each pair once', async () => {
+  const event = importCsv(csv, { accountId: 'wallet' }).events[0]!;
+  const issues = locateImportIssues({
+    events: ['lines 19,20', 'lines 19,20', 'private', 'lines 119,120'].map((sourceRef) => ({
+      ...event,
+      sourceRef,
+    })),
+    warnings: [],
+  });
+  const find = (line: number) =>
+    tracePreviewRepeats(issues, line, false, 0, new AbortController().signal);
+  expect(await find(19)).toMatchObject({
+    total: 3,
+    pairs: [
+      { line: 19, first: 19 },
+      { line: null, first: 19 },
+      { line: 119, first: 19 },
+    ],
+  });
+  expect((await find(20)).total).toBe(0);
+  expect((await find(119)).total).toBe(1);
+  const mapped = locateImportIssues(
+    {
+      events: [
+        { ...event, sourceRef: 'private' },
+        { ...event, sourceRef: 'lines 19,20' },
+      ],
+      warnings: [],
+    },
+    (n) => (n === 19 ? 52 : null),
+  );
+  expect(
+    (await tracePreviewRepeats(mapped, 52, false, 0, new AbortController().signal)).pairs,
+  ).toEqual([{ line: 52, first: null }]);
+});
+
+it('scans bounded report slices and refuses cancelled, incomplete or malformed repeat lists', async () => {
+  const file = new Blob([
+    'issue,source_line,first_id_line\r\nassumption,4,\r\n',
+    'repeated_id,14,4\r\n'.repeat(6000),
+  ]);
+  const report = { issueFile: file, conflictFile: null, repeats: 6000, conflicts: 0 };
+  const read = vi.spyOn(file, 'slice');
+  const signal = new AbortController().signal;
+  expect(await tracePreviewRepeats(report, 4, false, 5995, signal)).toMatchObject({ total: 6000 });
+  expect(read.mock.calls.length).toBeGreaterThan(1);
+  const stop = new AbortController();
+  stop.abort();
+  await expect(tracePreviewRepeats(report, 4, false, 0, stop.signal)).rejects.toMatchObject({
+    name: 'AbortError',
+  });
+  await expect(
+    tracePreviewRepeats({ ...report, repeats: 6001 }, 4, false, 0, signal),
+  ).rejects.toThrow('Incomplete repeat list');
+  await expect(
+    tracePreviewRepeats(
+      {
+        ...report,
+        conflicts: 1,
+        conflictFile: new Blob(['source_line,first_id_line\r\n4,private\r\n']),
+      },
+      4,
+      true,
+      0,
+      signal,
+    ),
+  ).rejects.toThrow('Invalid positions');
 });

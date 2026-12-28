@@ -2,51 +2,121 @@
 
 import { warningLinePattern, type WarningCode } from '@svdt/importers';
 import { useEffect, useRef, useState } from 'react';
-import type { previewWarningGroups } from '../../lib/preview-import';
+import type { locateImportIssues, previewWarningGroups } from '../../lib/preview-import';
 import { t, type Lang } from '../../lib/i18n';
 
 type Groups = ReturnType<typeof previewWarningGroups>;
 type Count = { code: WarningCode; count: number };
 
-// These blobs contain only ASCII codes and line positions from savedWarningCsv.
-// Read a bounded slice at a time, including records split across slice boundaries.
+// Each report contains only internal ASCII codes and numeric line positions.
+// Split on CRLF after joining the tail of the previous slice.
+async function scanReport(
+  file: Blob,
+  header: string,
+  signal: AbortSignal,
+  visit: (row: string) => void,
+) {
+  const step = 64 * 1024;
+  let tail = '';
+  if (!file.size) throw new Error('Missing report');
+  for (let start = 0; start < file.size; start += step) {
+    signal.throwIfAborted();
+    const chunk = await file.slice(start, start + step).text();
+    signal.throwIfAborted();
+    const rows = (tail + chunk).split('\r\n');
+    tail = rows.pop()!;
+    if (!start && rows.shift() !== header) throw new Error('Missing report header');
+    for (const row of rows) visit(row);
+  }
+  if (tail)
+    throw new Error(
+      header === 'issue,source_line' ? 'Incomplete warning list' : 'Incomplete repeat list',
+    );
+}
+
 export async function countPreviewWarnings(
   groups: Groups,
   line: number | null,
   signal: AbortSignal,
 ) {
   const matches: Count[] = [];
-  const step = 64 * 1024;
   for (const { code, file, count } of groups) {
     const wanted = code + ',' + (line ?? '');
-    let tail = '',
-      seen = 0,
+    let seen = 0,
       found = 0;
-    for (let start = 0; start < file.size; start += step) {
-      signal.throwIfAborted();
-      const chunk = await file.slice(start, start + step).text();
-      signal.throwIfAborted();
-      const rows = (tail + chunk).split('\r\n');
-      tail = rows.pop()!;
-      if (!start && rows.shift() !== 'issue,source_line') throw new Error('Missing warning header');
-      seen += rows.length;
-      for (const row of rows) if (row === wanted) found++;
-    }
-    if (tail || seen !== count) throw new Error('Incomplete warning list');
+    await scanReport(file, 'issue,source_line', signal, (row) => {
+      seen++;
+      if (row === wanted) found++;
+    });
+    if (seen !== count) throw new Error('Incomplete warning list');
     if (found) matches.push({ code, count: found });
   }
   return matches;
 }
 
-export function PreviewWarningLookup({ groups, lang }: { groups: Groups; lang: Lang }) {
+type Repeats = Pick<
+  ReturnType<typeof locateImportIssues>,
+  'repeats' | 'conflicts' | 'issueFile' | 'conflictFile'
+>;
+const pageSize = 5;
+export async function tracePreviewRepeats(
+  report: Repeats,
+  line: number,
+  differing: boolean,
+  offset: number,
+  signal: AbortSignal,
+) {
+  const file = differing ? report.conflictFile : report.issueFile;
+  const expected = differing ? report.conflicts : report.repeats;
+  const pairs: { line: number | null; first: number | null }[] = [];
+  let seen = 0,
+    total = 0;
+  if (file) {
+    const header = differing ? 'source_line,first_id_line' : 'issue,source_line,first_id_line';
+    await scanReport(file, header, signal, (row) => {
+      if (!differing && !row.startsWith('repeated_id,')) return;
+      const values = differing ? row : row.slice('repeated_id,'.length);
+      const [repeat, first, ...extra] = values.split(',');
+      if (
+        repeat === undefined ||
+        first === undefined ||
+        extra.length ||
+        (repeat && !warningLinePattern.test(repeat)) ||
+        (first && !warningLinePattern.test(first))
+      )
+        throw new Error('Invalid positions');
+      seen++;
+      if (repeat !== String(line) && first !== String(line)) return;
+      // A single candidate may point back to its own line. Count the pair once.
+      if (total >= offset && pairs.length < pageSize)
+        pairs.push({ line: repeat ? Number(repeat) : null, first: first ? Number(first) : null });
+      total++;
+    });
+  }
+  if (seen !== expected) throw new Error('Incomplete repeat list');
+  return { line, differing, total, offset, pairs };
+}
+
+type Props = { lang: Lang } & (
+  { groups: Groups; report?: never } | { report: Repeats; groups?: never }
+);
+
+export function PreviewLineLookup({ groups, report, lang }: Props) {
   const tr = t(lang).importPage;
   const [query, setQuery] = useState('');
   const [result, setResult] = useState<
-    'invalid' | 'checking' | 'failed' | { line: number | null; matches: Count[] }
+    | 'invalid'
+    | 'checking'
+    | 'failed'
+    | { line: number | null; matches: Count[] }
+    | Awaited<ReturnType<typeof tracePreviewRepeats>>
   >();
+  const output = useRef<HTMLDivElement>(null);
   const active = useRef<AbortController | null>(null);
-  useEffect(() => () => active.current?.abort(), [groups]);
-  async function lookup(fileLevel: boolean) {
+  const source = report?.issueFile ?? groups;
+  useEffect(() => () => active.current?.abort(), [source]);
+  async function lookup(secondary: boolean, offset = 0) {
+    const fileLevel = secondary && !report;
     active.current?.abort();
     const value = query.trim();
     if (!fileLevel && !warningLinePattern.test(value)) {
@@ -58,16 +128,18 @@ export function PreviewWarningLookup({ groups, lang }: { groups: Groups; lang: L
     active.current = controller;
     setResult('checking');
     try {
-      const matches = await countPreviewWarnings(groups, line, controller.signal);
-      if (!controller.signal.aborted) setResult({ line, matches });
+      const found = report
+        ? await tracePreviewRepeats(report, Number(value), secondary, offset, controller.signal)
+        : { line, matches: await countPreviewWarnings(groups, line, controller.signal) };
+      if (!controller.signal.aborted) setResult(found);
     } catch {
       if (!controller.signal.aborted) setResult('failed');
     }
   }
   return (
     <details className="explain import-guide">
-      <summary>{tr.findPreviewWarnings}</summary>
-      <p className="small">{tr.findPreviewHint}</p>
+      <summary>{report ? tr.traceRepeatTitle : tr.findPreviewWarnings}</summary>
+      <p className="small">{report ? tr.traceRepeatHint : tr.findPreviewHint}</p>
       <label>
         {tr.warningLine}
         <input
@@ -93,17 +165,45 @@ export function PreviewWarningLookup({ groups, lang }: { groups: Groups; lang: L
       </label>
       <div className="row" style={{ marginBlock: 12 }}>
         <button type="button" className="secondary receipt-download" onClick={() => lookup(false)}>
-          {tr.findPreviewLine}
+          {report ? tr.traceRepeatAll : tr.findPreviewLine}
         </button>
-        <button type="button" className="secondary receipt-download" onClick={() => lookup(true)}>
-          {tr.findPreviewFile}
-        </button>
+        {(!report || report.conflicts > 0) && (
+          <button type="button" className="secondary receipt-download" onClick={() => lookup(true)}>
+            {report ? tr.traceRepeatDiffering : tr.findPreviewFile}
+          </button>
+        )}
       </div>
-      <div role="status">
+      <div role="status" ref={output} tabIndex={-1}>
         {result === 'invalid' && tr.invalidPreviewLine}
-        {result === 'checking' && tr.checkingPreviewLine}
-        {result === 'failed' && tr.failedPreviewLine}
-        {typeof result === 'object' && (
+        {result === 'checking' && (report ? tr.traceRepeatChecking : tr.checkingPreviewLine)}
+        {result === 'failed' && (report ? tr.traceRepeatFailed : tr.failedPreviewLine)}
+        {typeof result === 'object' && 'pairs' in result && (
+          <>
+            <strong>
+              {tr.line(result.line)} ·{' '}
+              {result.differing ? tr.traceRepeatDiffering : tr.traceRepeatAll}
+            </strong>
+            {result.total === 0 ? (
+              <p>{tr.traceRepeatNone}</p>
+            ) : (
+              <>
+                <p>
+                  {tr.traceRepeatRange(
+                    result.offset + 1,
+                    result.offset + result.pairs.length,
+                    result.total,
+                  )}
+                </p>
+                <ul>
+                  {result.pairs.map(({ line, first }, i) => (
+                    <li key={i}>{tr.repeatPair(line, first)}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </>
+        )}
+        {typeof result === 'object' && 'matches' in result && (
           <>
             <strong>{tr.line(result.line)}</strong>
             {result.matches.length ? (
@@ -118,6 +218,32 @@ export function PreviewWarningLookup({ groups, lang }: { groups: Groups; lang: L
           </>
         )}
       </div>
+      {typeof result === 'object' && 'pairs' in result && result.total > pageSize && (
+        <div className="row">
+          <button
+            type="button"
+            className="secondary receipt-download"
+            disabled={!result.offset}
+            onClick={() => {
+              output.current?.focus();
+              void lookup(result.differing, result.offset - pageSize);
+            }}
+          >
+            {tr.previousPage}
+          </button>
+          <button
+            type="button"
+            className="secondary receipt-download"
+            disabled={result.offset + pageSize >= result.total}
+            onClick={() => {
+              output.current?.focus();
+              void lookup(result.differing, result.offset + pageSize);
+            }}
+          >
+            {tr.nextPage}
+          </button>
+        </div>
+      )}
     </details>
   );
 }
