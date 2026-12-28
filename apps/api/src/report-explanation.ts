@@ -18,6 +18,7 @@ import { correctionsBySource } from '@svdt/tax-engine/report-provenance';
 import { selectFigure, selectFormTotal, selectRecordTotal } from '@svdt/tax-engine/figure-path';
 import { savedLotBalance } from './report-lots';
 import { verifyReport } from './report-provenance';
+import { decimal, valuationSource } from './schemas';
 
 const row = z.record(z.string(), z.unknown());
 const sourceRow = z.looseObject({
@@ -38,6 +39,7 @@ const match = z.looseObject({
   depositId: z.string(),
 });
 const archive = z.object({
+  taxYear: z.number().int().min(1000).max(9999).optional().catch(undefined),
   reportingCurrency: z.string(),
   rulePack: z.object({ id: z.string(), version: z.string(), status: z.string() }),
   disposals: z.array(sourceRow.extend({ lotId: z.string().nullable() })),
@@ -113,6 +115,40 @@ export const ExplainFigureQuery = z
     'Only supported totals have paged contributors',
   );
 
+const valuationInput = z.object({
+  field: z.enum(['proceeds', 'sellingCosts', 'value']),
+  amount: decimal,
+  source: valuationSource.nullable(),
+});
+
+// Keep the saved amounts. A rounded form line can refer to two distinct valuations.
+function valuationInputs(
+  target: NonNullable<ReturnType<typeof selectFigure>>,
+  record: Record<string, unknown> | undefined,
+  currency: string,
+) {
+  if (!record) return [];
+  const inputs: z.infer<typeof valuationInput>[] = [];
+  const add = (field: z.infer<typeof valuationInput>['field']) => {
+    const amount = decimal.safeParse(record[field]);
+    if (!amount.success) return;
+    const parsed = valuationSource.safeParse(record[field + 'Source']);
+    let source = parsed.success ? parsed.data : null;
+    const leg = source?.kind === 'trade_implied' ? source.from : source;
+    if (leg && 'quote' in leg && leg.quote.currency !== currency) source = null;
+    if (source?.kind === 'non_taxable' && target.collection !== 'income') source = null;
+    if (source?.kind === 'stated_proceeds' && field !== 'proceeds') source = null;
+    inputs.push({ field, amount: amount.data, source });
+  };
+  if (target.field === 'value') add('value');
+  if (target.field === 'sellingCosts') add('sellingCosts');
+  if (target.field === 'proceeds' || target.field === 'gain') {
+    add('proceeds');
+    if (target.collection === 'summary/form8949' || target.field === 'gain') add('sellingCosts');
+  }
+  return inputs;
+}
+
 export const FigureExplanation = z
   .object({
     reportId: z.string(),
@@ -120,6 +156,8 @@ export const FigureExplanation = z
     value: z.string(),
     unit: z.string(),
     reportingCurrency: z.string(),
+    taxYear: z.number().int().optional(),
+    valuationInputs: z.array(valuationInput).optional(),
     row: row,
     disposal: row.nullable(),
     lotHistory: z.object({
@@ -201,6 +239,7 @@ export function explainSavedFigure(
     disposal = report.disposals[index];
   }
   const originatingRow = form ? disposal : report[collection][index];
+  const inputs = valuationInputs(target, originatingRow, report.reportingCurrency);
   const lotId = collection === 'lots' ? report.lots[index]!.id : disposal?.lotId;
   const { trail, complete } =
     lotId != null ? traceLotHistory(report.lots, lotId) : { trail: [], complete: true };
@@ -244,7 +283,9 @@ export function explainSavedFigure(
     value,
     unit: field === 'quantity' ? z.string().parse(selected.asset) : report.reportingCurrency,
     reportingCurrency: report.reportingCurrency,
+    ...(report.taxYear !== undefined && { taxYear: report.taxYear }),
     row: selected,
+    ...(inputs.length && { valuationInputs: inputs }),
     disposal: disposal ?? null,
     lotHistory: { status, lots: trail },
     transferMatches,

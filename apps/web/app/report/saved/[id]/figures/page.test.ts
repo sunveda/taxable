@@ -471,6 +471,82 @@ it('rejects ambiguous correction filters and invalid pages before reading an arc
   expect(savedSource).not.toHaveBeenCalled();
 });
 
+it('explains saved figures with exact inputs and never fetches replacement evidence', async () => {
+  const view = async (path: string, valuationInputs?: unknown[]) => {
+    explainFigure.mockResolvedValueOnce({
+      reportId: id,
+      path,
+      row: {},
+      value: path.startsWith('/summary/') ? '100' : '0',
+      unit: 'USD',
+      reportingCurrency: 'USD',
+      taxYear: 2025,
+      rulePack: { id: 'us' },
+      rules: [],
+      lotHistory: { status: 'not_applicable', lots: [] },
+      sourceTransactions: [],
+      valuationInputs,
+    });
+    return renderToStaticMarkup(
+      await SavedFigures({
+        params: Promise.resolve({ id }),
+        searchParams: Promise.resolve({ path }),
+      }),
+    );
+  };
+  const html = await view('/summary/form8949/0/proceeds', [
+    {
+      field: 'proceeds',
+      amount: '100.002',
+      source: {
+        kind: 'price_quote',
+        asset: 'BTC',
+        quote: {
+          asset: 'BTC',
+          currency: 'USD',
+          timestamp: '2025-05-01T08:00:00+09:00',
+          unitPrice: '0.00000123',
+          source: 'Test & Co',
+        },
+      },
+    },
+    {
+      field: 'sellingCosts',
+      amount: '0.002',
+      source: {
+        kind: 'unit_price_override',
+        asset: 'ETH',
+        unitPrice: '0.02',
+        overrideId: 'fee-id',
+      },
+    },
+  ]);
+  for (const text of [
+    'Saved report · United States · Tax year 2025',
+    'Gross proceeds',
+    '100.002 USD',
+    'Selling costs',
+    '0.002 USD',
+    '0.00000123 USD/BTC',
+    'Test &amp; Co',
+    '2025-05-01T08:00:00+09:00',
+    'Correction fee-id',
+    'rounded after subtracting selling costs',
+  ])
+    expect(html).toContain(text);
+  const missing = await view('/expenses/0/value', [
+    { field: 'value', amount: '0', source: { kind: 'missing_price' } },
+  ]);
+  expect(missing).toContain('No usable price');
+  expect(missing).not.toContain('Form 8949 proceeds');
+  const archived = await view('/income/0/value', [{ field: 'value', amount: '0', source: null }]);
+  expect(archived).toContain('No usable valuation source');
+  expect(archived).not.toContain('No usable price');
+  expect(await view('/expenses/0/value')).not.toContain('Valuation source');
+  expect(downloadSavedCalculation).not.toHaveBeenCalled();
+  expect(savedSource).not.toHaveBeenCalled();
+});
+
 it('links only positive saved correction counts from the selected figure without another read', async () => {
   const path = '/lots/27/quantity';
   explainFigure.mockResolvedValueOnce({

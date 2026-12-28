@@ -274,6 +274,12 @@ export interface SavedFigure {
   unit: string;
   reportingCurrency: string;
   row: Record<string, unknown>;
+  taxYear?: number;
+  valuationInputs?: {
+    field: 'proceeds' | 'sellingCosts' | 'value';
+    amount: string;
+    source: ValuationSource | null;
+  }[];
   disposal: Disposal | null;
   transferMatches?: Calculation['transferMatches'];
   lotHistory: { status: 'recorded' | 'incomplete' | 'not_applicable'; lots: Lot[] };
