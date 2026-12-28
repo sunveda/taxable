@@ -228,7 +228,11 @@ Coinbase buys, sells, sends, withdrawals, receives, deposits and income rows req
 
 ### Gemini exchange history CSV
 
-Download [Exchange Transaction History](https://support.gemini.com/hc/en-us/articles/209113526-How-can-I-view-my-transaction-history). Keep the original Excel file. Save the exchange sheet as a UTF-8 comma-separated file, keeping the original English headings, each currency’s amount and fee columns, and all digits of trade IDs and quantities. Use YYYY-MM-DD dates and a 24-hour UTC clock with seconds and up to three fractional digits. Compare the CSV with the workbook before uploading. An ID rounded by a spreadsheet cannot be recovered from the CSV.
+Download [Exchange Transaction History](https://support.gemini.com/hc/en-us/articles/209113526-How-can-I-view-my-transaction-history) and keep the original Excel file. On **Import**, expand **Prepare a Gemini workbook (.xlsx)** and select the file. The browser replaces the current CSV selection with `gemini-exchange.csv` and selects the Gemini importer. Enter the account and use **Check CSV before upload**. Review every warning before submitting.
+
+The workbook stays on the device. A local worker reads a single visible worksheet, preserving the stored digits of identifiers and amounts. Numeric dates use the workbook’s [Excel date system](https://support.microsoft.com/en-us/excel/date-systems-in-excel), and UTC clock fractions round to milliseconds. Only the prepared CSV can be submitted. It contains the transaction fields including trade IDs, order IDs, transfer hashes and output indices. Session details, balances and destination addresses are omitted. The workbook and resulting CSV are each limited to 4 MiB. The selected XML parts can total up to 24 MiB. Formula cells, merged cells and multiple sheets require manual review.
+
+For manual conversion, save the exchange sheet as UTF-8 CSV. Keep the original English headings, each currency’s amount and fee columns, and all digits of trade IDs and quantities. Use YYYY-MM-DD dates and a 24-hour UTC clock with seconds and up to three fractional digits. An ID already rounded by a spreadsheet cannot be recovered.
 
 Choose **Gemini Exchange Transaction History (CSV)** or automatic detection. This experimental parser uses synthetic data based on [documented columns](https://rdrr.io/cran/cryptoTax/man/data_gemini.html) and [illustrative rows](https://cryptotaxowl.com/export/gemini). Verification against anonymized exports remains open.
 
