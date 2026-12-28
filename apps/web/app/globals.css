@@ -393,6 +393,29 @@ main > .table-wrap {
   padding-inline: 16px;
 }
 
+.change-jump {
+  margin-block: 1rem;
+}
+
+.change-jump input,
+.change-jump button {
+  min-height: 44px;
+}
+
+.change-jump input {
+  inline-size: 10rem;
+  font-size: 1rem;
+}
+
+.change-position {
+  color: var(--muted);
+}
+
+#selected-change {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .comparison-pages {
   display: flex;
   flex-wrap: wrap;
@@ -946,6 +969,7 @@ tr[id^='worksheet-line-'],
 a[id^='outcome-'],
 a[id^='changed-before-'],
 a[id^='changed-after-'],
+#selected-change,
 #changed-outputs,
 #saved-corrections,
 #correction-sources,
@@ -967,6 +991,7 @@ a[id^='contributor-/'],
   a[id^='outcome-'],
   a[id^='changed-before-'],
   a[id^='changed-after-'],
+  #selected-change,
   #changed-outputs,
   #saved-corrections,
   #correction-sources,

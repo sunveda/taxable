@@ -247,6 +247,8 @@ The partner endpoint is `GET /v1/users/{userId}/calculations/{beforeId}/compare?
 
 For long comparisons, use the links above or below the changes to move between pages. Each link returns to the changed output heading and keeps the same saved reports or pinned preview, including the saved lot selection mode. A one-row page or an empty page with a recovery link shows a single set of links.
 
+For more than 50 output changes, enter a **Change number** and choose **Go to change**. The numbers follow the order of the complete changes file, starting at 1. The browser opens the corresponding page and focuses the numbered path. A jump retains the report pair or pinned preview and any saved lot selections. A number is a position within that comparison, not a transaction ID.
+
 Open a linked saved amount and choose **Back to compared amount** to return to that side of the same change. This also works through contributing lines and their original rows. The comparison keeps its own page position independently of the contributing lines. A preview retains its calculation ID and any saved lot selection mode. If the calculation changed, restart the preview to review the new result.
 
 On narrow screens each changed path groups its **Before** and **After** values vertically. **Absent** means the field did not exist on that side. A recorded null appears as `null`. Use **View record** or **View list** to expand long JSON values on either side without another request. The complete download includes all values regardless of which entries are open.

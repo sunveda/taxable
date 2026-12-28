@@ -11,7 +11,7 @@ import { SubmitButton } from '../../../../submit-button';
 import { saveReport, saveReplayedReport } from '../../actions';
 import { copy } from '../../../identify/copy';
 import { previewInputs, matchesPreview } from './review';
-import { ComparisonReports, ComparisonChanges } from '../../comparison-changes';
+import { ComparisonReports, ComparisonChanges, comparisonOffset } from '../../comparison-changes';
 
 export default async function PreviewReport({
   params,
@@ -20,13 +20,15 @@ export default async function PreviewReport({
   params: Promise<{ id: string }>;
   searchParams: Promise<{
     outcomes?: string | string[];
-    offset?: string;
+    offset?: string | string[];
+    change?: string | string[];
     after?: string;
     lots?: string | string[];
   }>;
 }) {
   const { id } = await params;
-  const { outcomes, offset = '0', after, lots } = await searchParams;
+  const { outcomes, offset: rawOffset, change, after, lots } = await searchParams;
+  const offset = comparisonOffset(rawOffset, change);
   const replay = lots === 'saved';
   const session = await getSession();
   const tr = t(session.lang).report;
@@ -41,10 +43,9 @@ export default async function PreviewReport({
     backend.mode === 'api' &&
     (lots === undefined || replay) &&
     snapshotIdPattern.test(id) &&
-    typeof offset === 'string' &&
-    /^(0|[1-9][0-9]{0,9})$/.test(offset) &&
+    offset !== undefined &&
     (after === undefined || (typeof after === 'string' && snapshotIdPattern.test(after))) &&
-    (offset === '0' || after)
+    ((change === undefined && offset === '0') || after)
   ) {
     try {
       const inputs = await previewInputs(backend, session, id, replay);
@@ -95,7 +96,8 @@ export default async function PreviewReport({
             lang={session.lang}
             pathname={pathname}
             query={query}
-            offset={offset}
+            offset={offset!}
+            selectedChange={Number(change)}
           />
           {!backend.readOnly && result.after !== result.before && (
             <form action={replay ? saveReplayedReport : saveReport}>

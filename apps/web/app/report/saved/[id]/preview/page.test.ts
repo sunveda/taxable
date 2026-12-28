@@ -220,3 +220,30 @@ it('recovers to the last replay page with the same candidate and schedule', asyn
   );
   expect(html).not.toContain('Previous changes');
 });
+
+it('requires a pinned candidate for every numbered jump and retains saved lot selections', async () => {
+  await page({ change: '1' });
+  await page({ change: '51', after, offset: '0' });
+  expect(preview).not.toHaveBeenCalled();
+  preview.mockResolvedValue({
+    ...report,
+    nextOffset: null,
+    changes: [{ change: 'added', path: '/new', after: '3' }],
+  });
+  const html = await page({ lots: 'saved', change: '51', after });
+  expect(preview).toHaveBeenCalledWith(
+    'owner',
+    id,
+    expect.objectContaining({ specificIdentifications: choices }),
+    '50',
+    after,
+  );
+  expect(html).toContain('name="lots" value="saved"');
+  expect(html).toContain('name="after" value="' + after + '"');
+  expect(html).toContain('id="selected-change"');
+  expect(html).toContain('lots=saved&amp;offset=0#changed-outputs');
+  preview.mockRejectedValueOnce(new ApiError(409, 'report_changed', 'secret'));
+  const stale = await page({ lots: 'saved', change: '51', after });
+  expect(stale).not.toContain('name="change"');
+  expect(stale).not.toContain('name="source"');
+});

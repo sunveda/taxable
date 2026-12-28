@@ -122,3 +122,63 @@ it('shows no navigation for identical reports even for an out-of-range position'
   expect(html).not.toContain('page of changes');
   expect(html).not.toContain('comparison-pages');
 });
+
+it.each([
+  [1, 0],
+  [50, 0],
+  [51, 50],
+  [101, 100],
+])('focuses change %i on the page at offset %i', async (n, offset) => {
+  compareSavedReports.mockResolvedValue({
+    before,
+    after,
+    changedInputs: [],
+    totalChanges: 101,
+    nextOffset: offset === 100 ? null : offset + 50,
+    changes: Array.from({ length: Math.min(50, 101 - offset) }, (_, i) => ({
+      path: '/test/' + (offset + i),
+      change: 'added',
+      after: i,
+    })),
+  });
+  const jump = async (change: string) =>
+    renderToStaticMarkup(
+      await CompareReports({ searchParams: Promise.resolve({ before, after, change }) }),
+    );
+  const html = await jump(String(n));
+  expect(compareSavedReports).toHaveBeenLastCalledWith('owner', before, after, String(offset));
+  expect(html).toContain('action="/report/saved/compare#selected-change"');
+  expect(html).toContain('pattern="[1-9][0-9]{0,9}"');
+  expect(html).toContain('name="before" value="' + before + '"');
+  expect(html).toContain('name="after" value="' + after + '"');
+  expect(html.match(/id="selected-change"/g)).toHaveLength(1);
+  expect(html).toContain(
+    'id="selected-change" tabindex="-1"><span class="change-position">#' +
+      n +
+      ' </span><code>/test/' +
+      (n - 1) +
+      '</code>',
+  );
+  if (n === 101) expect(await jump('102')).toContain('There is no change with this number.');
+});
+
+it('rejects ambiguous and invalid jump requests before reading a comparison', async () => {
+  compareSavedReports.mockClear();
+  for (const q of [
+    { change: '1', offset: '0' },
+    { change: ['1', '2'] },
+    { change: '0' },
+    { change: '1.2' },
+    { change: '01' },
+    { change: '1.0' },
+    { change: '1e2' },
+    { change: '10000000000' },
+    { change: '-3' },
+  ]) {
+    const html = renderToStaticMarkup(
+      await CompareReports({ searchParams: Promise.resolve({ before, after, ...q }) }),
+    );
+    expect(html).toContain('role="alert"');
+  }
+  expect(compareSavedReports).not.toHaveBeenCalled();
+});
