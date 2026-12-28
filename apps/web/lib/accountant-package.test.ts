@@ -861,3 +861,64 @@ describe('accountant package', () => {
     expect(files['README.txt']).not.toContain('report verify');
   });
 });
+
+it('exports fee sources by expense ID and preserves unknown legacy evidence', async () => {
+  const calc: Calculation = JSON.parse(fixture);
+  const fee = {
+    id: 'fee#0',
+    eventId: 'payment',
+    asset: 'ETH',
+    quantity: '0.25',
+    value: '0',
+    accountId: 'wallet',
+    paidAt: '2025-06-01T00:00:00Z',
+    ruleRefs: [],
+  };
+  calc.expenses = [
+    fee,
+    { ...fee, id: 'fee#1', valueSource: { kind: 'missing_price' } },
+    {
+      ...fee,
+      id: 'fee#2',
+      valueSource: {
+        kind: 'unit_price_override',
+        asset: 'ETH',
+        overrideId: 'explicit-zero',
+        unitPrice: '0',
+      },
+    },
+    {
+      ...fee,
+      id: 'fee#3',
+      value: '2.5',
+      valueSource: {
+        kind: 'price_quote',
+        asset: 'ETH',
+        quote: {
+          asset: 'ETH',
+          currency: 'USD',
+          unitPrice: '10',
+          timestamp: fee.paidAt,
+          source: 'Test desk',
+        },
+      },
+    },
+  ];
+  const json = JSON.stringify(calc);
+  const files = await unpack(json);
+  expect(files['calculation.json']).toBe(json);
+  const fees = rows(files['valuations.csv']!).filter((r) => r.field === 'expenseValue');
+  expect(fees.map((r) => r.recordId)).toEqual(rows(files['expenses.csv']!).map((r) => r.id));
+  expect(fees).toMatchObject([
+    { sourceKind: 'unrecorded', unitPrice: '' },
+    { sourceKind: 'missing_price', unitPrice: '' },
+    { sourceKind: 'unit_price_override', unitPrice: '0', overrideId: 'explicit-zero' },
+    {
+      sourceKind: 'price_quote',
+      provider: 'Test desk',
+      amount: '2.5',
+      unitPrice: '10',
+      quotedAt: fee.paidAt,
+    },
+  ]);
+});

@@ -251,6 +251,7 @@ export interface Calculation {
     quantity: string;
     paidAt: string;
     value: string;
+    valueSource?: ValuationSource;
     ruleRefs: string[];
   }[];
   lots: Lot[];

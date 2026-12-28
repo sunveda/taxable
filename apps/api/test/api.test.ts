@@ -2365,6 +2365,45 @@ describe('saved price snapshots', () => {
 
   const readMeta = async (response: Response) => PriceSnapshotMeta.parse(await response.json());
 
+  it('retains expense valuation evidence through the calculation response and verified archive', async () => {
+    const user = await newUser();
+    await importCsv(
+      user,
+      'timestamp,type,id,sent_asset,sent_quantity,to_account,fee_asset,fee_quantity\n2025-04-01T10:00:00Z,transfer,move,BTC,1,cold,ETH,0.002\n',
+      'wallet',
+    );
+    const missing = CalculationSchema.parse(await (await run(user, undefined, 'jp')).json());
+    expect(missing.expenses).toMatchObject([
+      { value: '0', valueSource: { kind: 'missing_price' } },
+    ]);
+    const snapshot = await readMeta(await save(user, [jpy]));
+    const report = await (await run(user, snapshot.id, 'jp')).json();
+    const { provenance } = verifyReport(report);
+    expect(CalculationSchema.parse(report).expenses).toMatchObject([
+      {
+        value: '800',
+        valueSource: {
+          kind: 'price_quote',
+          asset: 'ETH',
+          quote: { ...jpy, timestamp: '2025-04-01T10:00:00.000Z' },
+        },
+      },
+    ]);
+    const saved = await requestReport(user, {
+      jurisdiction: 'jp',
+      priceSnapshotId: snapshot.id,
+      archiveReportId: provenance.reportId,
+    });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toEqual(report);
+    const archived = await call(
+      'GET',
+      '/v1/users/' + user + '/calculations/' + provenance.reportId + '?verify=1',
+    );
+    expect(archived.status).toBe(200);
+    expect(await archived.text()).toBe(JSON.stringify(report));
+  });
+
   it('pages saved quote metadata within the authenticated owner', async () => {
     const owner = await newUser();
     const ids: string[] = [];

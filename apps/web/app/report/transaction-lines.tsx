@@ -1,3 +1,4 @@
+import { describeValuation } from '../../lib/describe-valuation';
 import { indexLots } from '@svdt/tax-engine';
 import type { Calculation, Lot } from '../../lib/api-types';
 import { date, asset, money, qty } from '../../lib/format';
@@ -203,7 +204,15 @@ export function Expenses({ calc, lang }: { calc: Records; lang: Lang }) {
                 </td>
                 <td>{e.accountId}</td>
                 <td>{date(e.paidAt, lang, calc.timeZone)}</td>
-                <td className="num">{money(e.value, calc.reportingCurrency)}</td>
+                <td className="num">
+                  {money(e.value, calc.reportingCurrency)}
+                  {e.valueSource && (
+                    <details className="explain">
+                      <summary>{tr.report.priceSource}</summary>
+                      {describeValuation(e.valueSource, lang, calc.reportingCurrency)}
+                    </details>
+                  )}
+                </td>
                 <td>
                   <SourceLinks id={e.eventId} match={pairs.get(e.eventId)} />
                   {e.ruleRefs.length > 0 && (

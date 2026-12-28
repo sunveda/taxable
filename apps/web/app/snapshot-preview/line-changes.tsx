@@ -130,7 +130,7 @@ function LineValues({
             <dt>{tr.value}</dt>
             <dd>
               {qty(line.value)}
-              {'valueSource' in line && line.valueSource && describe(line.valueSource)}
+              {line.valueSource && describe(line.valueSource)}
             </dd>
           </>
         )}

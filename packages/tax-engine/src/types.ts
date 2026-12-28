@@ -231,6 +231,7 @@ export interface ExpenseRecord {
   paidAt: Timestamp;
   taxYear: number;
   value: Decimal;
+  valueSource: ValuationSource;
   ruleRefs: RuleId[];
 }
 

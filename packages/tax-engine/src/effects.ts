@@ -89,6 +89,7 @@ export type Effect =
     }
   | {
       type: 'expense';
+      valueSource: ValuationSource;
       accountId: AccountId;
       asset: AssetId;
       quantity: Decimal;
@@ -271,6 +272,7 @@ function feeEffects(
       asset: fee.asset,
       quantity,
       value: feeValue.value,
+      valueSource: feeValue.source,
       ruleRefs: [rule.rule],
     });
   }

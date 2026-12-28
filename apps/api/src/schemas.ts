@@ -955,7 +955,8 @@ export const CalculationSchema = z
       }),
     ),
     income: z.array(z.looseObject({ valueSource: valuationSource })),
-    expenses: z.array(json),
+    // Saved calculations before 0.14.0 have no expense valuation evidence.
+    expenses: z.array(z.looseObject({ valueSource: valuationSource.optional() })),
     lots: z.array(json),
     holdings: z.array(json),
     issues: z.array(
