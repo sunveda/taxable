@@ -1,11 +1,40 @@
 import { describe, expect, it } from 'vitest';
-import { importCsv, parseBrokerStatement, UnknownFormatError } from '../src';
+import {
+  inspectBrokerStatement,
+  importCsv,
+  parseBrokerStatement,
+  UnknownFormatError,
+} from '../src';
 
 const header = 'kind,asset,quantity,date_sold,proceeds_usd,basis_usd,coverage';
 const sale = 'sale,BTC,0.000000000000000001,2026-09-05,100.00,,noncovered';
 const parse = (csv: string) => parseBrokerStatement(csv, 2026);
 
 describe('broker statement CSV', () => {
+  it('checks the first problem per record without changing strict import or returning partial sales', () => {
+    const text = [
+      header,
+      sale,
+      'sale,"private\nasset",0,2026-01-01,5,,unknown',
+      '',
+      sale.replace('2026', '2025'),
+      sale.replace('noncovered', 'unrecognized'),
+      sale + ',extra',
+    ].join('\r\n');
+    expect(inspectBrokerStatement(text, 2026)).toEqual({
+      ok: false,
+      issues: [
+        { line: 3, code: 'asset' },
+        { line: 6, code: 'date_sold' },
+        { line: 7, code: 'coverage' },
+        { line: 8, code: 'fields' },
+      ],
+    });
+    expect(() => parse(text)).toThrow('Invalid asset identifier.');
+    const valid = [header, sale].join('\n');
+    expect(inspectBrokerStatement(valid, 2026)).toEqual({ ok: true, lines: parse(valid) });
+  });
+
   it('preserves precision, original lines, blank and zero basis, and aggregate rows', () => {
     const csv = [header, sale, '', 'aggregate,USDC,12.00,,12.00,0,unknown'].join('\r\n');
     const rows = parse('\uFEFF' + csv);

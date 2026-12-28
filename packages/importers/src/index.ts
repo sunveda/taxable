@@ -140,6 +140,8 @@ export function importCsv(
 }
 export {
   checkBrokerStatementRows,
+  inspectBrokerStatement,
+  type StatementIssueCode,
   parseBrokerStatement,
   BrokerStatementError,
 } from './broker-statement';

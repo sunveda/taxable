@@ -12,6 +12,115 @@ export function brokerCopy(lang: Lang) {
       'Compare a broker’s reported USD figures with sales in the same ledger account and year.',
       'ブローカーが報告した米ドル建ての金額と、同じ口座・年の台帳上の売却を照合します。',
     ),
+    localPreview: label('Check CSV before upload', '送信前にCSVを確認'),
+    localNote: label(
+      'Checks the file and year on this device. Only Save and compare uploads the file.',
+      'この端末でファイルと対象年を確認します。「保存して照合」を押すまでファイルは送信されません。',
+    ),
+    clearPreview: label('Clear file check', '確認結果をクリア'),
+    cancelPreview: label('Cancel file check', '確認を中止'),
+    checkingFile: label('Checking statement…', '明細を確認中…'),
+    checkPassed: label('CSV format checked', 'CSV形式の確認が完了しました'),
+    checkScope: label(
+      'Nothing has been saved or compared with the ledger. Check the account and year before saving.',
+      '保存や台帳との照合はまだ行っていません。口座と対象年を確認してから保存してください。',
+    ),
+    checkCounts: {
+      sales: label('Individual sales', '個別売却'),
+      aggregates: label('Aggregate rows', '集計行'),
+      missingBasis: label('Blank basis', '取得原価が空欄'),
+      zeroBasis: label('Zero basis', '取得原価がゼロ'),
+      unknownCoverage: label('Unknown coverage', '対象区分が不明'),
+    },
+    checkFailure: {
+      file: label(
+        'Choose a nonempty CSV up to 1 MiB.',
+        '1 MiB以下の空でないCSVを選択してください。',
+      ),
+      year: label(
+        'Enter a statement year from 2025 to 9999.',
+        '対象年を2025年から9999年までの整数で入力してください。',
+      ),
+      encoding: label(
+        'Save the statement as a UTF-8 CSV and try again.',
+        'UTF-8のCSVとして保存してから、もう一度確認してください。',
+      ),
+      failed: label(
+        'Could not check the file on this device. Choose the file again and retry.',
+        'この端末でファイルを確認できませんでした。選び直してから再試行してください。',
+      ),
+    },
+    checkProblem: {
+      columns: label(
+        'Use the blank template. Include the required columns once and remove extra columns.',
+        '空のひな形を使い、必須列を1つずつ指定し、余分な列を削除してください。',
+      ),
+      row_count: label('Include 1 to 1,000 data rows.', 'データ行を1〜1,000行にしてください。'),
+      fields: label(
+        'Match the number of fields to the header.',
+        '項目数をヘッダーに合わせてください。',
+      ),
+      invalid_csv_quote: label(
+        'Check the placement of double quotes.',
+        '二重引用符の位置を確認してください。',
+      ),
+      unclosed_csv_quote: label('Close the quoted field.', '二重引用符を閉じてください。'),
+      duplicate_csv_column: label(
+        'Remove the duplicate column.',
+        '重複している列を削除してください。',
+      ),
+      sale_transaction_id: label(
+        'Check sale_transaction_id. Use up to 256 characters without control characters.',
+        'sale_transaction_id は制御文字を含めず256文字以内にしてください。',
+      ),
+      kind: label('Set kind to sale or aggregate.', 'kind は sale または aggregate です。'),
+      asset: label(
+        'Enter an asset identifier of up to 128 characters without control characters.',
+        'asset には制御文字を含まない128文字以内の資産IDを入力してください。',
+      ),
+      quantity: label(
+        'Enter a positive decimal for quantity.',
+        'quantity は正の数を十進表記で入力してください。',
+      ),
+      date_sold: label(
+        'Check date_sold against the selected year. Use YYYY-MM-DD.',
+        'date_sold は対象年内の日付を YYYY-MM-DD 形式で入力してください。',
+      ),
+      date_acquired: label(
+        'Check date_acquired. Use YYYY-MM-DD on or before the sale or year end.',
+        'date_acquired は売却日または年末までの日付を YYYY-MM-DD 形式で入力してください。',
+      ),
+      proceeds_usd: label(
+        'Enter proceeds_usd as a decimal without currency symbols.',
+        'proceeds_usd は通貨記号なしの十進表記で入力してください。',
+      ),
+      basis_usd: label(
+        'Use a nonnegative decimal for basis_usd or leave it blank if omitted.',
+        'basis_usd は0以上の十進表記で入力し、未記載なら空欄にしてください。',
+      ),
+      coverage: label(
+        'Set coverage to covered, noncovered or unknown.',
+        'coverage は covered、noncovered、unknown のいずれかです。',
+      ),
+      basis_reported: label(
+        'Set basis_reported to yes, no or blank.',
+        'basis_reported は yes、no、または空欄です。',
+      ),
+    },
+    issueCount: (count: number) =>
+      label(
+        count === 1 ? '1 row needs correction' : count + ' rows need correction',
+        count + '行に修正が必要です',
+      ),
+    issueNote: label(
+      'Showing the first problem on up to five rows. Correct the CSV and check again.',
+      '各行の最初の問題を最大5行分表示します。CSVを修正し、もう一度確認してください。',
+    ),
+    issueFile: label('Download all affected lines (CSV)', '修正が必要な全行の番号を保存（CSV）'),
+    issueDownloadError: label(
+      'Could not download the line numbers. Try again.',
+      '行番号を保存できませんでした。再試行してください。',
+    ),
     upload: label('Upload statement', '明細をアップロード'),
     file: label('Statement CSV', '明細CSV'),
     format: label(
