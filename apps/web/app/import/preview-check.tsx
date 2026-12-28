@@ -11,6 +11,7 @@ import type {
   summarizeImportIssues,
 } from '../../lib/preview-import';
 import { t, type Lang } from '../../lib/i18n';
+import { PreviewWarningLookup } from './preview-warning-lookup';
 import { WorkbookLines } from './workbook-lines';
 import { downloadFile } from '../../lib/download-json';
 
@@ -719,6 +720,7 @@ export function IssueDetails({
       {result.warnings.length ? (
         <>
           <h3>{tr.warnings}</h3>
+          <PreviewWarningLookup groups={result.warnings} lang={lang} />
           <p className="muted small">{tr.exampleLines}</p>
           <ul>
             {result.warnings.map((group) => (

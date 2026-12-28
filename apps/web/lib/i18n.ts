@@ -459,6 +459,15 @@ const ja = {
     unitConflictHint:
       '元のファイルで、数値の末尾の単位と資産・通貨の列を照合してください。先頭の5件まで表示します。CSVには元の行番号と変換先の列名だけが含まれます。',
     unitConflictDownload: '単位が一致しない列の一覧をダウンロード（CSV）',
+    findPreviewWarnings: '行番号で注意事項を検索',
+    findPreviewHint:
+      '元のCSVでレコードが始まる行を入力してください。表示例以外も検索できます。取引IDの重複は対象外です。',
+    findPreviewLine: '注意事項を検索',
+    findPreviewFile: 'ファイル全体の注意事項',
+    invalidPreviewLine: '先頭に0を付けず、1〜9桁の行番号を入力してください。',
+    checkingPreviewLine: '注意事項を検索中…',
+    failedPreviewLine: '注意事項を読み取れませんでした。もう一度お試しください。',
+    emptyPreviewLine: '該当する注意事項はありません。',
     exampleLines: '警告の種類ごとに、該当する行を最大5件表示します。',
     checkLimit:
       '台帳との照合は取り込み時に行うため、実際に保存される取引数は変わる場合があります。',
@@ -1492,6 +1501,15 @@ const en: Dict = {
     unitConflictHint:
       'Compare the code after each amount with its asset or currency in the original file. The first five lines appear here. The CSV lists all affected source lines and template column pairs only.',
     unitConflictDownload: 'Download all conflicting unit pairs (CSV)',
+    findPreviewWarnings: 'Find warnings by line',
+    findPreviewHint:
+      'Enter the first line of a record in the original CSV. This checks all warnings, including those beyond the examples. Repeated transaction IDs are excluded.',
+    findPreviewLine: 'Find warnings',
+    findPreviewFile: 'File-level warnings',
+    invalidPreviewLine: 'Enter a positive line number of up to nine digits without leading zeros.',
+    checkingPreviewLine: 'Checking warnings…',
+    failedPreviewLine: 'Could not read the warning list. Try again.',
+    emptyPreviewLine: 'No matching warnings.',
     exampleLines: 'Up to five source lines are shown for each warning type.',
     checkLimit: 'Import checks against the existing ledger, so the number saved may differ.',
     format: 'Format',

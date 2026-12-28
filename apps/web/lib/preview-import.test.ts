@@ -1,6 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
+import { countPreviewWarnings } from '../app/import/preview-warning-lookup';
 import { PreviewResult } from '../app/import/preview-check';
 import { importCsv } from '@svdt/importers';
 import {
@@ -723,6 +724,15 @@ it('keeps separate warnings on one line and places file warnings last without le
     { ...privateDetails, code: 'assumption', line: 3 },
     { ...privateDetails, code: 'assumption', line: 3 },
   ]);
+  const signal = new AbortController().signal;
+  expect(await countPreviewWarnings(groups, 3, signal)).toEqual([
+    { code: 'assumption', count: 2 },
+    { code: 'invalid_timestamp', count: 1 },
+  ]);
+  expect(await countPreviewWarnings(groups, null, signal)).toEqual([
+    { code: 'assumption', count: 1 },
+  ]);
+  expect(await countPreviewWarnings(groups, 4, signal)).toEqual([]);
   expect(groups.map((g) => [g.code, g.count])).toEqual([
     ['assumption', 4],
     ['invalid_timestamp', 1],
@@ -784,6 +794,11 @@ it('caps examples while counting every warning with physical line numbers', asyn
   });
   expect(JSON.stringify(result)).not.toContain('private-');
   if (!result.ok) throw Error('expected preview');
+  expect(await countPreviewWarnings(result.warnings, 11, new AbortController().signal)).toEqual([
+    { code: 'unknown_type', count: 1 },
+  ]);
+  expect(render(result, 'en')).toContain('Find warnings by line');
+  expect(render(result, 'ja')).toContain('行番号で注意事項を検索');
   const lines = (await result.issueFile?.text())?.trimEnd().split('\r\n');
   expect(lines).toHaveLength(10);
   expect(lines?.at(-1)).toBe('unknown_type,11,');
@@ -1348,4 +1363,38 @@ it('offers separate, bounded unpaired Kraken reviews without exposing file conte
   if (!same.ok || !same.comparison || !('identical' in same.comparison))
     throw Error('missing comparison');
   expect(same.comparison.earlierUnmatchedStaking).toBeUndefined();
+});
+
+it('keeps warning rows across bounded reads and ignores partial line matches', async () => {
+  const groups = previewWarningGroups(
+    Array.from({ length: 9000 }, (_, i) => ({
+      line: i % 3 === 0 ? 2 : 12,
+      code: 'assumption',
+      message: 'private',
+    })),
+  );
+  const read = vi.spyOn(groups[0]!.file, 'slice');
+  const signal = new AbortController().signal;
+  expect(await countPreviewWarnings(groups, 2, signal)).toEqual([
+    { code: 'assumption', count: 3000 },
+  ]);
+  expect(read.mock.calls.length).toBeGreaterThan(1);
+  expect(await countPreviewWarnings(groups, 12, signal)).toEqual([
+    { code: 'assumption', count: 6000 },
+  ]);
+});
+it('refuses partial warning counts on cancellation or truncated local files', async () => {
+  const groups = previewWarningGroups([
+    { code: 'assumption', line: 4, message: 'private' },
+    { code: 'unknown_type', line: 8, message: 'private' },
+  ]);
+  const stop = new AbortController();
+  stop.abort();
+  await expect(countPreviewWarnings(groups, 4, stop.signal)).rejects.toMatchObject({
+    name: 'AbortError',
+  });
+  groups[1]!.file = groups[1]!.file.slice(0, -1);
+  await expect(countPreviewWarnings(groups, 4, new AbortController().signal)).rejects.toThrow(
+    'Incomplete warning list',
+  );
 });
