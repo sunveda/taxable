@@ -131,7 +131,7 @@ export function ImportForm({
             <input
               ref={earlier}
               type="file"
-              accept=".csv,text/csv"
+              accept=".csv,text/csv,.xlsx"
               onChange={(event) => setHasEarlier(!!event.currentTarget.files?.length)}
             />
           </label>

@@ -50,7 +50,9 @@ The authenticated imports endpoint returns original byte checksums only with `in
 
 ### Compare overlapping CSV exports
 
-On the writable import page, choose the current file, its account and format. Expand **Compare with an earlier CSV** and choose an earlier export from the same account. Select **Check CSV before upload**. Each file has a 4 MB limit. The browser uses the same account and format setting for both files. With automatic detection, both files must resolve to the same importer. The earlier file stays on the device and is excluded from the upload form data. Remove it to return to a single-file check.
+On the writable import page, choose the current file, its account and format. Expand **Compare with an earlier CSV or Gemini workbook** and choose an earlier export from the same account. Select **Check CSV before upload**. Each file has a 4 MB limit. The browser uses the same account and format setting for both files. With automatic detection, both files must resolve to the same importer. The earlier file stays on the device and is excluded from the upload form data. Remove it to return to a single-file check.
+
+For Gemini Exchange Transaction History, the earlier file can be an original single-sheet .xlsx workbook. The preview converts it locally using the same rules as the current workbook. Line numbers, exact matches and receipt lookups refer to the prepared CSV. Different workbooks can produce the same CSV, for example if only a balance changed. A conversion failure leaves the current preview available. The earlier workbook and its CSV are excluded from submission.
 
 If the earlier CSV repeats a recognized column name or has a misplaced or unclosed quote, the preview identifies the affected line in that file. When formats differ it names both formats. For an ambiguous header it lists the possible formats, and for an unrecognized header it shows the columns required by the current format. The current file’s check stays visible. Correct or replace the earlier file and run the check again. No column values or parser messages are displayed.
 

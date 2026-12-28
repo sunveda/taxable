@@ -169,7 +169,7 @@ const ja = {
     },
     account: '口座名',
     accountHint: '例: bitflyer, coincheck, wallet',
-    earlierSelected: '比較用のCSVを選択済み',
+    earlierSelected: '比較用のファイルを選択済み',
     geminiGuide: 'GeminiのExcelファイル（.xlsx）を変換',
     workbookSlot:
       'Geminiの.xlsxファイルは下の「GeminiのExcelファイル（.xlsx）を変換」から選択してください。CSVの選択を解除しました。',
@@ -190,11 +190,16 @@ const ja = {
     workbookFormula: '数式が含まれています。値のみの元のファイルを選んでください。',
     geminiInstructions:
       '手動で変換する場合は元のファイルを保管し、Exchange Transaction History のシートをUTF-8のCSV形式で保存します。日付はYYYY-MM-DD、UTC時刻はHH:MM:SS.000で表示し、取引IDと数量の桁数を元のファイルと照合してください。手数料の列は削除しないでください。対応するのは一部の現物取引と入出金です。送信前にCSVを確認してください。',
-    compareEarlier: '以前のCSVと比較',
-    earlierFile: '比較専用の以前のCSV',
+    compareEarlier: '以前のCSVまたはGeminiのExcelファイルと比較',
+    earlierFile: '比較専用の以前のファイル（CSVまたはGeminiの.xlsx）',
     earlierHint:
       '同じ口座、同じ形式のファイルを選んでください。送信されるのは今回のファイルだけです。「送信前にCSVを確認」を押すと、この端末内で比較します。',
-    removeEarlier: '以前のCSVを外す',
+    removeEarlier: '以前のファイルを外す',
+    earlierWorkbookFailed: '以前のExcelファイルを比較できません。',
+    workbookMismatch: 'Geminiの.xlsxはGeminiの取引履歴とだけ比較できます。',
+    earlierWorkbookConverted:
+      '以前のExcelファイルをこの端末で変換しました。行番号、履歴の照合、ファイルの一致判定には変換後のCSVを使用します。',
+    samePreparedCsv: '変換後の以前のCSVと今回のCSVはバイト単位で一致します。',
     comparisonTitle: '2つのファイルの取引IDを比較',
     comparisonHint:
       '各IDの最初の候補を比較します。別のIDが付く手数料は別件です。自動IDの行を編集すると、両方に別々の取引として表示されることがあります。台帳との照合は行いません。',
@@ -1155,7 +1160,7 @@ const en: Dict = {
     },
     account: 'Account name',
     accountHint: 'e.g. bitflyer, coincheck, wallet',
-    earlierSelected: 'Earlier CSV selected for comparison',
+    earlierSelected: 'Earlier file selected for comparison',
     geminiGuide: 'Prepare a Gemini workbook (.xlsx)',
     workbookSlot:
       'For a Gemini .xlsx file, open Prepare a Gemini workbook below. The CSV selection has been cleared.',
@@ -1176,11 +1181,17 @@ const en: Dict = {
     workbookFormula: 'This sheet contains formulas. Choose an original export with values only.',
     geminiInstructions:
       'For manual conversion, keep the original workbook. Export the Exchange Transaction History sheet as UTF-8 CSV with YYYY-MM-DD dates and HH:MM:SS.000 UTC times. Keep all fee columns. Compare every digit of trade IDs and quantities with the original. Only selected spot trades and transfers are supported. Check the CSV before uploading.',
-    compareEarlier: 'Compare with an earlier CSV',
-    earlierFile: 'Earlier CSV for comparison only',
+    compareEarlier: 'Compare with an earlier CSV or Gemini workbook',
+    earlierFile: 'Earlier file for comparison only (CSV or Gemini .xlsx)',
     earlierHint:
       'Choose an export from the same account in the same format. Only the current file can be uploaded. Select Check CSV before upload to compare on this device.',
-    removeEarlier: 'Remove earlier CSV',
+    removeEarlier: 'Remove earlier file',
+    earlierWorkbookFailed: 'Cannot compare the earlier workbook.',
+    workbookMismatch:
+      'A Gemini workbook can only be compared with Gemini Exchange Transaction History.',
+    earlierWorkbookConverted:
+      'The earlier workbook was converted on this device. Line numbers, import history and exact matches refer to the prepared CSV.',
+    samePreparedCsv: 'The earlier prepared CSV and the current CSV are byte-for-byte identical.',
     comparisonTitle: 'Transaction IDs across both files',
     comparisonHint:
       'Only the first candidate for each ID is compared. Separate fee IDs count separately. An edited row with a generated ID may appear once on each side. This comparison does not check the ledger.',
