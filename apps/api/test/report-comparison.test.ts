@@ -302,9 +302,68 @@ it('matches the entire fix queue across pages independently of rank and preserve
       becameUnknown: 1,
     });
   const file = compareSavedReports(old, current, expected, null);
+  const changes = ReportComparison.parse(
+    compareSavedReports(old, current, expected, 50),
+  ).issueChanges;
+  expect(changes).toEqual([
+    {
+      kind: 'basis',
+      asset: null,
+      eventIds: [],
+      before: { rank: 2, impactKnown: true },
+      after: { rank: 1, impactKnown: false },
+    },
+    {
+      kind: 'basis',
+      asset: 'BTC',
+      eventIds: ['a', 'b'],
+      before: { rank: 1, impactKnown: false },
+      after: { rank: 2, impactKnown: true },
+    },
+    {
+      kind: 'basis',
+      asset: 'BTC',
+      eventIds: ['b', 'a'],
+      before: null,
+      after: { rank: 3, impactKnown: true },
+    },
+    {
+      kind: 'basis',
+      asset: 'BTC',
+      eventIds: ['a', 'b'],
+      before: { rank: 3, impactKnown: false },
+      after: null,
+    },
+  ]);
+  expect(file).not.toHaveProperty('issueChanges');
   expect(file).not.toHaveProperty('issueCounts');
   expect(checkReportComparison(old, current, file, expected).totalChanges).toBeGreaterThan(60);
   expect(compareReports(old, current)).not.toHaveProperty('issueCounts');
+});
+
+it('bounds both directions independently without losing rank or counting a reorder as an impact change', () => {
+  const items = (name: string) =>
+    Array.from({ length: 12 }, (_, i) => ({
+      id: name + i,
+      kind: 'price',
+      asset: null,
+      eventIds: [],
+      taxYear: 2025,
+      impactKnown: true,
+    }));
+  const common = items('shared');
+  const a = report([], { issues: [...common, ...items('old')] });
+  const b = report([], { issues: [...items('new'), ...common.reverse()] });
+  const page = compareSavedReports(
+    a,
+    b,
+    { before: a.provenance.reportId, after: b.provenance.reportId },
+    0,
+  );
+  expect(page.issueChanges).toHaveLength(20);
+  expect(page.issueChanges?.[9]?.after?.rank).toBe(10);
+  expect(page.issueChanges?.[10]?.before?.rank).toBe(13);
+  expect(page.issueCounts).toMatchObject({ both: 12, beforeOnly: 12, afterOnly: 12 });
 });
 
 it('distinguishes absent, ambiguous and recorded empty queues', () => {

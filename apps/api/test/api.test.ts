@@ -3480,6 +3480,13 @@ describe('saved calculation history', () => {
     expect(page).toEqual({
       ...expected,
       issueCounts: fromEmptyQueue(sales.length),
+      issueChanges: Array.from({ length: 10 }, (_, index) => ({
+        before: null,
+        after: { rank: index + 1, impactKnown: true },
+        asset: 'BTC',
+        kind: 'negative_balance',
+        eventIds: [expect.stringMatching(/^canonical:coinbase:preview-/)],
+      })),
       changes: expected.changes.slice(0, 50),
       totalChanges: expected.changes.length,
       nextOffset: 50,
@@ -3511,6 +3518,7 @@ describe('saved calculation history', () => {
       before,
       after: page.after,
       issueCounts: page.issueCounts,
+      issueChanges: page.issueChanges,
       changes: expected.changes.slice(50, 100),
     });
     expect((await call('POST', preview + '?offset=50', { json: settings })).status).toBe(400);

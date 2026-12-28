@@ -358,6 +358,13 @@ export interface SavedReportComparison {
   before: string;
   after: string;
   lotSelections?: { before: number; after: number; unchanged: boolean };
+  issueChanges?: {
+    kind: string;
+    asset: string | null;
+    eventIds: string[];
+    before: { rank: number; impactKnown: boolean } | null;
+    after: { rank: number; impactKnown: boolean } | null;
+  }[];
   issueCounts?: {
     beforeOnly: number;
     both: number;

@@ -240,3 +240,36 @@ it('labels unknown impact separately from matches and cautions against assuming 
   expect(render('ja', issueCounts)).toContain('解決済みとは限りません');
   expect(render('ja', { ...issueCounts, beforeOnly: 0 })).not.toContain('解決済みとは限りません');
 });
+
+it('links to exact archived ranks and keeps preview ranks read-only', () => {
+  const queue = {
+    ...result,
+    issueCounts: {
+      beforeOnly: 0,
+      afterOnly: 0,
+      both: 1,
+      unknownBefore: 1,
+      unknownAfter: 0,
+      becameKnown: 1,
+      becameUnknown: 0,
+    },
+    issueChanges: [
+      {
+        kind: 'missing_price',
+        asset: 'BTC',
+        eventIds: ['event<&>'],
+        before: { rank: 12, impactKnown: false },
+        after: { rank: 3, impactKnown: true },
+      },
+    ],
+  };
+  const render = (savedAfter: boolean) =>
+    renderToStaticMarkup(
+      createElement(ComparisonReports, { result: queue, savedAfter, lang: 'en' }),
+    );
+  expect(render(true)).toContain(result.before + '/issues?rank=12');
+  expect(render(true)).toContain(result.after + '/issues?rank=3');
+  expect(render(false)).toContain('Current calculation #3');
+  expect(render(false)).not.toContain(result.after + '/issues');
+  expect(render(false)).toContain('event&lt;&amp;&gt;');
+});
