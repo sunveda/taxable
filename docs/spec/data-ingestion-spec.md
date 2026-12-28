@@ -209,7 +209,8 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 | bitFlyer | JP | CSV (取引履歴) | 🟡 implemented, unverified |
 | Coincheck lending-account staking reward history | JP | CSV | ⏳ format needed |
 | Crypto.com App Token Wallet | US | CSV | 🟡 implemented, unverified |
-| Gemini, Robinhood Crypto, Binance.US | US | CSV, then API | ⏳ |
+| Binance.US | US | Tax report CSV, selected trades, transfers and staking rewards | 🟡 experimental, unverified |
+| Gemini, Robinhood Crypto | US | CSV, then API | ⏳ |
 | GMO Coin 明細 CSV | JP | JPY spot exchange and dealer trades | 🟡 implemented, unverified |
 | bitbank brokerage (販売所 売買履歴) | JP | CSV | 🟡 implemented, unverified |
 | bitbank exchange (取引所 約定履歴) | JP | 14-column CSV, JPY spot executions | 🟡 implemented, unverified |
@@ -223,6 +224,15 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 For canonical and exchange CSVs, a populated field beyond the final heading prevents that row from entering the ledger. The receipt identifies the source line. Quote a quantity such as `"1,234"` to keep it in one field. Empty trailing fields are accepted. For a Kraken trade, an invalid leg or fee-credit row with the same reference withholds the whole trade. Independent deposits and withdrawals are checked individually.
 
 Coinbase buys, sells, sends, withdrawals, receives, deposits and income rows require an `Asset` value. If it is blank, the importer reports the source line and omits that row. A trailing code on `Quantity Transacted` must match that asset, including recognized aliases such as XBT for BTC. Coinbase amount cells also accept short, long and alphanumeric tickers such as `OP`, `RENDER`, `ETH2` and `1INCH`. This applies to quantities, subtotals, fallback unit prices and fees. For example, `0.5 ETH2` matches an ETH asset, and `1 234e2 OP` denotes 123400 OP. A mismatch flags the source line and excludes the transaction. Conversions identify both assets in the `Notes` field. When a conversion uses the reported quantity and a fiat unit price to calculate its value, a stated quantity code must match a traded asset in `Notes` and the `Asset` column if supplied.
+
+### Binance.US tax report CSV
+
+Use the [Binance.US report download](https://support.binance.us/en/articles/9842967-how-to-download-your-transaction-history-or-tax-report) and keep one source account per user. Choose **Binance.US tax report (CSV)** or use automatic detection. This experimental parser uses synthetic examples based on [published column descriptions](https://daybook.griffen.codes/docs/source-adapters) and [reported direct purchase differences](https://discuss.koinly.io/t/binance-us-unknown-binance-operation-buy/15738). It still needs a real anonymized export. Check amounts and fees against the exchange before relying on the preview.
+
+- Keep the original headings. The preview recognizes Time, Category, Operation and the Primary, Quote and Fee asset and realized quantity pairs. Base columns are optional. Each accepted row needs its own Transaction_Id or Transaction_ID. Order IDs cannot distinguish fills. Overlapping identical rows are counted once. Conflicting copies and mixed user IDs stay out of the ledger.
+- Use year-first timestamps. The parser respects an explicit offset. A missing zone produces a file warning and assumes UTC. Verify the zone before importing.
+- On a two-asset trade or conversion the negative side is sent and the positive side is received. With two positive magnitudes, only a direct Buy or Sell with matching category and operation and exactly one USD side in Base and Quote is accepted. Check that the trade amounts exclude the separate fee. A nonzero fee is recorded by magnitude in its own asset. USD estimates never replace the actual amounts traded.
+- A single primary crypto amount can record a positive deposit, a negative withdrawal or a named positive staking reward. A positive reported USD value can value a staking reward. Deposits receive no assumed basis. Transfers with separate fees, unsigned swaps, other distributions and unknown operations require manual review. If needed, convert just the omitted activity to [canonical CSV](canonical-csv.md) after checking for earlier entries.
 
 ### CSV quoting across formats
 

@@ -1,5 +1,6 @@
 import { decodeText } from './text';
 import { CsvInputError, findHeaderIndex, parseCsvRecords, tableFromHeader, toTable } from './csv';
+import { binanceUsCsv } from './formats/binance-us';
 import { bitbankBrokerageCsv, bitbankExecutionCsv } from './formats/bitbank';
 import { canonicalCsv } from './formats/canonical';
 import { coinbaseCsv } from './formats/coinbase';
@@ -42,6 +43,7 @@ export {
 export const csvImporters: readonly CsvImporter[] = [
   canonicalCsv,
   coinbaseCsv,
+  binanceUsCsv,
   cryptoComCsv,
   krakenLedgersCsv,
   jpIndustryStandardCsv,
@@ -198,7 +200,12 @@ export function readSourceRows(
 
 type EarlierSourceEvent = { id: string; sourceRef?: string | null | undefined };
 
-const stableTradeIds = new Set([gmoCoinCsv.id, bitbankBrokerageCsv.id, bitbankExecutionCsv.id]);
+const stableTradeIds = new Set([
+  binanceUsCsv.id,
+  gmoCoinCsv.id,
+  bitbankBrokerageCsv.id,
+  bitbankExecutionCsv.id,
+]);
 
 export function canLinkImportWarning(importerId: string, code: string): boolean {
   if (stableTradeIds.has(importerId))
@@ -207,7 +214,9 @@ export function canLinkImportWarning(importerId: string, code: string): boolean 
       code === 'invalid_number' ||
       code === 'invalid_timestamp' ||
       (code === 'unsupported_type' &&
-        (importerId === bitbankBrokerageCsv.id || importerId === bitbankExecutionCsv.id))
+        (importerId === binanceUsCsv.id ||
+          importerId === bitbankBrokerageCsv.id ||
+          importerId === bitbankExecutionCsv.id))
     );
   if (importerId === bitflyerCsv.id) return code === 'unsupported_type';
   return (
@@ -215,7 +224,7 @@ export function canLinkImportWarning(importerId: string, code: string): boolean 
   );
 }
 
-/** GMO and bitbank trade IDs survive statement changes. Other formats require the original file and line. */
+/** Binance.US, GMO and bitbank transaction IDs survive statement changes. Other formats require the original file and line. */
 export async function linkEarlierImportEntries<W extends { line: number | null; code: string }>(
   {
     warnings,
