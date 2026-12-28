@@ -126,6 +126,7 @@ it.each([
     error,
     page: 2,
     row: 2,
+    ...(error === 'conflict' && { first: { page: 1, row: 1 } }),
   });
 });
 it.each([
@@ -219,4 +220,50 @@ it('retains the smallest fractional USD digit alongside a 36-digit product', () 
   const [g] = report(page(a, b)).groups;
   expect(g?.quantity).toBe(large + '.000000000000000001');
   expect(g?.usd).toBe('999999999999999998000000000000000001.' + '0'.repeat(35) + '1');
+});
+
+it('traces repeats within and across files, including unfilled orders and empty pages', () => {
+  const a = page(canceled, buy, buy),
+    b = page(sell, canceled),
+    c = page({ ...buy, executions: [first, second] }, sell);
+  const result = report(a, page(), b, c);
+  expect(result.pages).toEqual([
+    {
+      page: 1,
+      orders: 3,
+      executions: 2,
+      unfilled: 1,
+      repeats: [{ row: 3, first: { page: 1, row: 2 } }],
+    },
+    { page: 2, orders: 0, executions: 0, unfilled: 0, repeats: [] },
+    {
+      page: 3,
+      orders: 2,
+      executions: 1,
+      unfilled: 0,
+      repeats: [{ row: 2, first: { page: 1, row: 1 } }],
+    },
+    {
+      page: 4,
+      orders: 2,
+      executions: 0,
+      unfilled: 0,
+      repeats: [
+        { row: 1, first: { page: 1, row: 2 } },
+        { row: 2, first: { page: 3, row: 1 } },
+      ],
+    },
+  ]);
+  expect(result.csv).toEqual(report(c, b, a).csv);
+  expect(result.pages.reduce((n, p) => n + p.executions, 0)).toBe(result.rows.length);
+  expect(result.pages.reduce((n, p) => n + p.repeats.length, 0)).toBe(result.duplicates);
+  expect(JSON.stringify(result.pages)).not.toMatch(/private|11111111/);
+});
+it('locates both conflicting copies after an exact repeat and withholds the report', () => {
+  expect(robinhoodHistory([page(sell, buy), page(buy), page({ ...buy, side: 'sell' })])).toEqual({
+    error: 'conflict',
+    page: 3,
+    row: 1,
+    first: { page: 1, row: 2 },
+  });
 });
