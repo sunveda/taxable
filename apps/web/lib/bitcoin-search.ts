@@ -7,6 +7,15 @@ export interface BitcoinSearchEntry {
   recipient?: string;
 }
 
+export const bitcoinPageSize = 25;
+
+// An input references one exact transaction, even when several IDs share a prefix.
+export function spendingPosition(rows: readonly { id: string }[], spendingId: string) {
+  const index = rows.findIndex((row) => row.id === spendingId);
+  if (index < 0) return undefined;
+  return { index, start: index - (index % bitcoinPageSize) };
+}
+
 export function bitcoinMatches(item: BitcoinSearchEntry, term: string) {
   const folded = term.toLowerCase();
   // Hashes and SegWit addresses are normalized to lowercase by the importer.

@@ -1,7 +1,12 @@
 'use client';
-import { bitcoinMatches, type BitcoinSearchEntry } from '../../lib/bitcoin-search';
+import {
+  bitcoinMatches,
+  bitcoinPageSize,
+  spendingPosition,
+  type BitcoinSearchEntry,
+} from '../../lib/bitcoin-search';
 import { ReviewedCsv } from './reviewed-csv';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { BitcoinBatch, BitcoinHistory, BitcoinMixed } from '@svdt/importers/bitcoin';
 import type { BitcoinResult } from '../../lib/bitcoin-files';
 import { readWalletPages } from '../../lib/wallet-pages';
@@ -61,6 +66,10 @@ const copy = {
     findPayment: 'Find a transaction ID or recipient address',
     findOutput: 'Find an output address',
     findMixed: 'Find an input address or earlier transaction ID',
+    trace: 'Show spending transaction',
+    backToInput: 'Back to unmatched input',
+    tracing: (n: number, total: number) =>
+      'Spending transaction ' + n + ' of ' + total + ' in full history',
     findGap: 'Find an earlier or spending transaction ID',
     noMatches: 'No matches. Clear the search or check the text you entered.',
     allRows: 'Search only filters the preview. Download and import use the full CSV.',
@@ -172,6 +181,10 @@ const copy = {
     findPayment: '取引IDまたは送金先アドレスで検索',
     findOutput: '出力先アドレスで検索',
     findMixed: '入力元アドレスまたは過去の取引IDで検索',
+    trace: '使用した取引を表示',
+    backToInput: '未照合の入力に戻る',
+    tracing: (n: number, total: number) =>
+      'この入力を使用した取引は全' + total + '件中' + n + '件目です。',
     findGap: '過去の取引IDまたは使用した取引IDで検索',
     noMatches: '該当する項目はありません。検索欄を空にするか、入力内容を確認してください。',
     allRows: '検索の対象はプレビューのみです。ダウンロードと取り込みにはCSV全体が使われます。',
@@ -252,17 +265,24 @@ function SearchResults<T extends BitcoinSearchEntry>({
   label,
   children,
   history = false,
+  position,
+  onNavigate,
 }: {
   lang: Lang;
   items: readonly T[];
   label: string;
   children: (page: readonly T[], first: number) => ReactNode;
   history?: boolean;
+  position?: ReturnType<typeof spendingPosition>;
+  onNavigate?: () => void;
 }) {
   const [query, setQuery] = useState('');
   const [start, setStart] = useState(0);
   const tr = copy[lang];
-  const size = history ? 25 : 5;
+  const size = history ? bitcoinPageSize : 5;
+  // Temporarily show the original page without replacing the user's search or page.
+  if (position)
+    return children(items.slice(position.start, position.start + size), position.start + 1);
   const term = query.trim();
   const matches = term ? items.filter((item) => bitcoinMatches(item, term)) : items;
   const count = matches.length;
@@ -280,6 +300,7 @@ function SearchResults<T extends BitcoinSearchEntry>({
           spellCheck={false}
           maxLength={128}
           onChange={(event) => {
+            onNavigate?.();
             setQuery(event.target.value);
             setStart(0);
           }}
@@ -293,7 +314,10 @@ function SearchResults<T extends BitcoinSearchEntry>({
             type="button"
             className="secondary"
             disabled={start === 0}
-            onClick={() => setStart(start - size)}
+            onClick={() => {
+              onNavigate?.();
+              setStart(start - size);
+            }}
           >
             {tr.previous}
           </button>{' '}
@@ -301,7 +325,10 @@ function SearchResults<T extends BitcoinSearchEntry>({
             type="button"
             className="secondary"
             disabled={end === count}
-            onClick={() => setStart(end)}
+            onClick={() => {
+              onNavigate?.();
+              setStart(end);
+            }}
           >
             {tr.next}
           </button>
@@ -393,7 +420,17 @@ function AddressCoverage({ lang, history }: { lang: Lang; history: BitcoinHistor
   );
 }
 
-function InputCoverage({ lang, history }: { lang: Lang; history: BitcoinHistory }) {
+function InputCoverage({
+  lang,
+  history,
+  trace,
+  clear,
+}: {
+  lang: Lang;
+  history: BitcoinHistory;
+  trace: (id: string, source: HTMLButtonElement) => void;
+  clear: () => void;
+}) {
   const tr = copy[lang];
   const { walletInputs, missingInputs } = history;
   if (!walletInputs) return null;
@@ -407,7 +444,7 @@ function InputCoverage({ lang, history }: { lang: Lang; history: BitcoinHistory 
             {tr.gaps} ({count})
           </summary>
           <p>{tr.gapHelp}</p>
-          <SearchResults lang={lang} items={missingInputs} label={tr.findGap}>
+          <SearchResults lang={lang} items={missingInputs} label={tr.findGap} onNavigate={clear}>
             {(page) =>
               page.map((input) => (
                 <div className="movement" key={input.parentId + ':' + input.outputIndex}>
@@ -421,6 +458,13 @@ function InputCoverage({ lang, history }: { lang: Lang; history: BitcoinHistory 
                   <div>
                     {tr.spend} <code>{input.spendingId}</code>
                   </div>
+                  <button
+                    className="secondary"
+                    type="button"
+                    onClick={(event) => trace(input.spendingId, event.currentTarget)}
+                  >
+                    {tr.trace}
+                  </button>
                 </div>
               ))
             }
@@ -635,36 +679,7 @@ function Panel({ lang, close }: { lang: Lang; close: () => void }) {
           <>
             <p role="status">{tr.summary(result.rows.length, result.duplicates)}</p>
             <AddressCoverage lang={lang} history={result} />
-            <InputCoverage lang={lang} history={result} />
-            <p>{tr.warning}</p>
-            <SearchResults lang={lang} items={result.rows} label={tr.findPayment} history>
-              {(page, first) => (
-                <ol start={first} key={page[0]?.id} tabIndex={0} aria-label={tr.title}>
-                  {page.map((row) => (
-                    <li key={row.id}>
-                      <div className="small">{row.timestamp}</div>
-                      <strong>
-                        {tr[row.type]} {row.amount && row.amount + ' BTC'}
-                      </strong>
-                      {row.recipient && (
-                        <div>
-                          {tr.recipient} <code>{row.recipient}</code>
-                        </div>
-                      )}
-                      {row.fee && (
-                        <div>
-                          {row.type !== 'fee' && tr.fee + ' '}
-                          {row.fee} BTC
-                        </div>
-                      )}
-                      <div className="small">
-                        {tr.id} <code>{row.id}</code>
-                      </div>
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </SearchResults>
+            <HistoryReview result={result} lang={lang} />
             {result.csv && (
               <>
                 <p>{tr.guide}</p>
@@ -698,5 +713,92 @@ function Panel({ lang, close }: { lang: Lang; close: () => void }) {
           </>
         ))}
     </section>
+  );
+}
+
+function HistoryReview({ result, lang }: { result: BitcoinHistory; lang: Lang }) {
+  const tr = copy[lang];
+  const [trace, setTrace] = useState<{
+    position: NonNullable<ReturnType<typeof spendingPosition>>;
+    source: HTMLButtonElement;
+  }>();
+  const marker = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    if (!trace || !marker.current) return;
+    marker.current.focus({ preventScroll: true });
+    marker.current.scrollIntoView({ block: 'center' });
+  }, [trace]);
+  return (
+    <>
+      <InputCoverage
+        lang={lang}
+        history={result}
+        clear={() => setTrace(undefined)}
+        trace={(id, source) => {
+          const position = spendingPosition(result.rows, id);
+          if (position) setTrace({ position, source });
+        }}
+      />
+      <p>{tr.warning}</p>
+      <SearchResults
+        lang={lang}
+        items={result.rows}
+        label={tr.findPayment}
+        history
+        position={trace?.position}
+      >
+        {(page, first) => (
+          <ol
+            start={first}
+            key={(trace ? 'trace-' : '') + page[0]?.id}
+            tabIndex={0}
+            aria-label={tr.title}
+          >
+            {page.map((row, i) => (
+              <li key={row.id}>
+                {trace && first - 1 + i === trace.position.index && (
+                  <div className="bitcoin-trace">
+                    <p ref={marker} tabIndex={-1}>
+                      {tr.tracing(trace.position.index + 1, result.rows.length)}
+                    </p>
+                    <button
+                      className="secondary"
+                      type="button"
+                      onClick={() => {
+                        const parent = trace.source.closest('details');
+                        if (parent) parent.open = true;
+                        setTrace(undefined);
+                        trace.source.focus({ preventScroll: true });
+                        trace.source.scrollIntoView({ block: 'center' });
+                      }}
+                    >
+                      {tr.backToInput}
+                    </button>
+                  </div>
+                )}
+                <div className="small">{row.timestamp}</div>
+                <strong>
+                  {tr[row.type]} {row.amount && row.amount + ' BTC'}
+                </strong>
+                {row.recipient && (
+                  <div>
+                    {tr.recipient} <code>{row.recipient}</code>
+                  </div>
+                )}
+                {row.fee && (
+                  <div>
+                    {row.type !== 'fee' && tr.fee + ' '}
+                    {row.fee} BTC
+                  </div>
+                )}
+                <div className="small">
+                  {tr.id} <code>{row.id}</code>
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+      </SearchResults>
+    </>
   );
 }

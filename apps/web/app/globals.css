@@ -1272,6 +1272,17 @@ details.lot-balances summary {
 .bitcoin-preview > ol[start] {
   padding-inline-start: 6ch;
 }
+.bitcoin-preview li:has(.bitcoin-trace) {
+  border-inline-start: 3px solid var(--accent);
+  padding-inline-start: 0.5rem;
+}
+.bitcoin-trace p {
+  margin-block: 0.25rem;
+}
+.bitcoin-trace button {
+  margin-bottom: 0.5rem;
+  max-width: 100%;
+}
 .bitcoin-preview input[type='search'] {
   display: block;
   width: 100%;
