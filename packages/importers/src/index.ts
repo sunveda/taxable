@@ -5,6 +5,7 @@ import { bitbankBrokerageCsv, bitbankExecutionCsv } from './formats/bitbank';
 import { canonicalCsv } from './formats/canonical';
 import { coinbaseCsv } from './formats/coinbase';
 import { cryptoComCsv } from './formats/cryptocom';
+import { geminiCsv } from './formats/gemini';
 import { gmoCoinCsv } from './formats/gmo-coin';
 import { bitflyerCsv, jpIndustryStandardCsv } from './formats/japan';
 import { krakenLedgersCsv } from './formats/kraken';
@@ -44,6 +45,7 @@ export const csvImporters: readonly CsvImporter[] = [
   canonicalCsv,
   coinbaseCsv,
   binanceUsCsv,
+  geminiCsv,
   cryptoComCsv,
   krakenLedgersCsv,
   jpIndustryStandardCsv,
@@ -202,6 +204,7 @@ type EarlierSourceEvent = { id: string; sourceRef?: string | null | undefined };
 
 const stableTradeIds = new Set([
   binanceUsCsv.id,
+  geminiCsv.id,
   gmoCoinCsv.id,
   bitbankBrokerageCsv.id,
   bitbankExecutionCsv.id,
@@ -214,7 +217,8 @@ export function canLinkImportWarning(importerId: string, code: string): boolean 
       code === 'invalid_number' ||
       code === 'invalid_timestamp' ||
       (code === 'unsupported_type' &&
-        (importerId === binanceUsCsv.id ||
+        (importerId === geminiCsv.id ||
+          importerId === binanceUsCsv.id ||
           importerId === bitbankBrokerageCsv.id ||
           importerId === bitbankExecutionCsv.id))
     );
@@ -224,7 +228,7 @@ export function canLinkImportWarning(importerId: string, code: string): boolean 
   );
 }
 
-/** Binance.US, GMO and bitbank transaction IDs survive statement changes. Other formats require the original file and line. */
+/** Gemini, Binance.US, GMO and bitbank transaction IDs survive statement changes. Other formats require the original file and line. */
 export async function linkEarlierImportEntries<W extends { line: number | null; code: string }>(
   {
     warnings,

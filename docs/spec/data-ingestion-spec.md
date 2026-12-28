@@ -210,7 +210,8 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 | Coincheck lending-account staking reward history | JP | CSV | ⏳ format needed |
 | Crypto.com App Token Wallet | US | CSV | 🟡 implemented, unverified |
 | Binance.US | US | Tax report CSV, selected trades, transfers and staking rewards | 🟡 experimental, unverified |
-| Gemini, Robinhood Crypto | US | CSV, then API | ⏳ |
+| Gemini | US | Exchange Transaction History sheet saved as CSV | 🟡 experimental, unverified |
+| Robinhood Crypto | US | CSV, then API | ⏳ |
 | GMO Coin 明細 CSV | JP | JPY spot exchange and dealer trades | 🟡 implemented, unverified |
 | bitbank brokerage (販売所 売買履歴) | JP | CSV | 🟡 implemented, unverified |
 | bitbank exchange (取引所 約定履歴) | JP | 14-column CSV, JPY spot executions | 🟡 implemented, unverified |
@@ -224,6 +225,15 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 For canonical and exchange CSVs, a populated field beyond the final heading prevents that row from entering the ledger. The receipt identifies the source line. Quote a quantity such as `"1,234"` to keep it in one field. Empty trailing fields are accepted. For a Kraken trade, an invalid leg or fee-credit row with the same reference withholds the whole trade. Independent deposits and withdrawals are checked individually.
 
 Coinbase buys, sells, sends, withdrawals, receives, deposits and income rows require an `Asset` value. If it is blank, the importer reports the source line and omits that row. A trailing code on `Quantity Transacted` must match that asset, including recognized aliases such as XBT for BTC. Coinbase amount cells also accept short, long and alphanumeric tickers such as `OP`, `RENDER`, `ETH2` and `1INCH`. This applies to quantities, subtotals, fallback unit prices and fees. For example, `0.5 ETH2` matches an ETH asset, and `1 234e2 OP` denotes 123400 OP. A mismatch flags the source line and excludes the transaction. Conversions identify both assets in the `Notes` field. When a conversion uses the reported quantity and a fiat unit price to calculate its value, a stated quantity code must match a traded asset in `Notes` and the `Asset` column if supplied.
+
+### Gemini exchange history CSV
+
+Download [Exchange Transaction History](https://support.gemini.com/hc/en-us/articles/209113526-How-can-I-view-my-transaction-history). Keep the original Excel file. Save the exchange sheet as a UTF-8 comma-separated file, keeping the original English headings, each currency’s amount and fee columns, and all digits of trade IDs and quantities. Use YYYY-MM-DD dates and a 24-hour UTC clock with seconds and up to three fractional digits. Compare the CSV with the workbook before uploading. An ID rounded by a spreadsheet cannot be recovered from the CSV.
+
+Choose **Gemini Exchange Transaction History (CSV)** or automatic detection. This experimental parser uses synthetic data based on [documented columns](https://rdrr.io/cran/cryptoTax/man/data_gemini.html) and [illustrative rows](https://cryptotaxowl.com/export/gemini). Verification against anonymized exports remains open.
+
+- For Exchange buys and sells, the symbol must agree with two opposite signed quantities. Negative amounts and accounting parentheses represent debits. A single negative fee is recorded separately. Balances and fee rates never substitute for amounts. Each fill needs its own Trade ID. Repeats count once and conflicting copies are withheld together.
+- Single-asset crypto credits marked Deposit and debits marked Withdrawal require a transaction hash, consistent symbol and direction, and no separate fee. Keep output indices when supplied. Transfers without a hash, interest, rewards, reversals, rebates and other unsupported entries need separate review. Check for earlier records before adding omitted activity via [canonical CSV](canonical-csv.md).
 
 ### Binance.US tax report CSV
 
