@@ -1,6 +1,6 @@
 import 'server-only';
 import { checkDemoSettings } from './public-demo';
-import { localDate } from '@svdt/domain';
+import { isTimeZone, localDate } from '@svdt/domain';
 import { resolveTimeZone, rulePacks } from '@svdt/rule-packs';
 import { cookies } from 'next/headers';
 import type { Jurisdiction, Method } from './api-types';
@@ -28,15 +28,7 @@ export interface Session {
   timeZone: string | null;
 }
 
-/** True when the runtime knows `tz` as an IANA time zone. */
-export function isTimeZone(tz: string): boolean {
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: tz });
-    return true;
-  } catch {
-    return false;
-  }
-}
+export { isTimeZone };
 
 /**
  * The API user the app acts as. With a real API configured it must be set: the demo id

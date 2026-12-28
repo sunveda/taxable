@@ -1,5 +1,5 @@
 import { saleCopy } from '../../../../preview-sale/copy';
-import { TotalDetail, isContributor, completeContributorPage } from './total-detail';
+import { SavedScope, TotalDetail, isContributor, completeContributorPage } from './total-detail';
 import Link from 'next/link';
 import { selectFigure, selectFormTotal, selectRecordTotal } from '@svdt/tax-engine/figure-path';
 import { OriginalRows } from '../../../../original-rows';
@@ -131,6 +131,12 @@ export default async function SavedFigures({
     return (
       <>
         {header}
+        <SavedScope
+          lang={lang}
+          jurisdiction={report.rulePack?.id}
+          taxYear={report.taxYear}
+          timeZone={report.timeZone}
+        />
         <p>
           {tr.reportId} <code className="figure-id">{id}</code>
         </p>
@@ -433,13 +439,12 @@ export default async function SavedFigures({
         <code className="figure-id">{id}</code>
       </p>
       <section className="card">
-        {figure.taxYear !== undefined &&
-          (figure.rulePack?.id === 'us' || figure.rulePack?.id === 'jp') && (
-            <p className="muted">
-              {tr.savedScope} · {labels.jurisdiction[figure.rulePack.id]} ·{' '}
-              {labels.yearLabel(figure.taxYear)}
-            </p>
-          )}
+        <SavedScope
+          lang={lang}
+          jurisdiction={figure.rulePack?.id}
+          taxYear={figure.taxYear}
+          timeZone={figure.timeZone}
+        />
         <h2>
           {selected.yearEnd
             ? selected.field === 'quantity'

@@ -5295,13 +5295,17 @@ describe('saved calculation history', () => {
       nextOffset: 50,
     });
     expect(first.lines.length).toBe(50);
+    expect(first.lines[0]?.date).toBe('2025-03-03');
     const last = FormTotalExplanation.parse(await (await call('GET', at(path, '50'))).json());
     expect(last).toMatchObject({
       value: '0.51',
       lineSum: '0.51',
       offset: 50,
       nextOffset: null,
-      lines: [{ value: '0.01' }],
+      jurisdiction: 'us',
+      taxYear: 2025,
+      timeZone: 'America/New_York',
+      lines: [{ value: '0.01', date: '2025-03-03' }],
     });
     const all = [...first.lines, ...last.lines];
     expect(new Set(all.map((x) => x.path)).size).toBe(51);
@@ -5801,6 +5805,37 @@ describe('saved calculation history', () => {
     expect((await call('GET', url + '/summary/disposals/gain')).status).toBe(404);
   });
 
+  it('dates receipts only from valid saved instants and zones without changing amounts', () => {
+    const receipt = (timeZone: unknown, receivedAt: unknown = '2025-05-01T00:30:00Z') =>
+      explainUsOrdinaryIncome(
+        {
+          reportingCurrency: 'USD',
+          taxYear: 2025,
+          timeZone,
+          rulePack: { id: 'us' },
+          summary: { model: 'us_capital_gains', ordinaryIncome: '12' },
+          income: [{ id: '1', asset: 'ETH', value: '12', taxable: true, receivedAt }],
+        },
+        'id',
+        '/summary/ordinaryIncome',
+        0,
+      );
+    expect(receipt('America/New_York')?.lines[0]?.date).toBe('2025-04-30');
+    expect(receipt('Asia/Tokyo', '2025-05-01T17:30:00+01:00')?.lines[0]?.date).toBe('2025-05-02');
+    for (const result of [
+      receipt(undefined),
+      receipt('Unknown/Zone'),
+      receipt('Asia/Tokyo', '2025-02-30T00:00:00Z'),
+      receipt('UTC', '2025-03-01T00:00:00'),
+      receipt('UTC', 42),
+    ]) {
+      expect(result?.lines).toEqual([
+        { path: '/income/0/value', recordId: '1', description: 'ETH', value: '12' },
+      ]);
+      expect(result?.matchesRecordedLines).toBe(true);
+    }
+  });
+
   it('preserves original indices across non-taxable receipts and missing older rounding metadata', () => {
     const payload = {
       reportingCurrency: 'USD',
@@ -5908,7 +5943,12 @@ describe('saved calculation history', () => {
         unit: 'JPY',
         lineSum: amount,
         matchesRecordedLines: true,
-        lines: [{ path: row, value: amount }],
+        jurisdiction: 'jp',
+        taxYear: 2025,
+        timeZone: 'Asia/Tokyo',
+        lines: [
+          { path: row, value: amount, date: field === 'expenses' ? '2025-04-01' : '2025-03-01' },
+        ],
       });
       expect(await explain(total.lines[0]!.path)).toMatchObject({ value: amount });
       expect((await call('GET', url, { key: keyB })).status).toBe(404);
@@ -5923,6 +5963,7 @@ describe('saved calculation history', () => {
       value: '250',
       unit: 'JPY',
       row: { incomeType: 'staking' },
+      timeZone: 'Asia/Tokyo',
       taxYear: 2025,
       valuationInputs: [
         { field: 'value', amount: '250', source: { kind: 'event_value', asset: 'ETH' } },

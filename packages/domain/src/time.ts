@@ -62,6 +62,16 @@ export function formatLocalDate(d: LocalDate): string {
   return `${pad(d.year, 4)}-${pad(d.month, 2)}-${pad(d.day, 2)}`;
 }
 
+/** True when the runtime knows `tz` as an IANA time zone. */
+export function isTimeZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** A year-end selection is meaningful only with the time zone used for the report. */
 export function validLedgerPeriod({
   throughYear,
@@ -79,12 +89,7 @@ export function validLedgerPeriod({
     !timeZone
   )
     return false;
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone });
-    return true;
-  } catch {
-    return false;
-  }
+  return isTimeZone(timeZone);
 }
 
 /** Exclusive SQL bound using the same local calendar as the tax engine.

@@ -275,6 +275,7 @@ export interface SavedFigure {
   reportingCurrency: string;
   row: Record<string, unknown>;
   taxYear?: number;
+  timeZone?: string;
   valuationInputs?: {
     field: 'proceeds' | 'sellingCosts' | 'value';
     amount: string;
@@ -301,6 +302,9 @@ export interface SavedFigure {
 }
 export interface SavedFormTotal {
   kind: 'form8949_total';
+  taxYear?: number;
+  jurisdiction?: Jurisdiction;
+  timeZone?: string;
   reportId: string;
   path: string;
   part: 'I' | 'II';
@@ -311,13 +315,13 @@ export interface SavedFormTotal {
   offset: number;
   totalLines: number;
   nextOffset: number | null;
-  lines: { path: string; disposalId: string; description: string; value: string }[];
+  lines: { path: string; date?: string; disposalId: string; description: string; value: string }[];
 }
 
 export type SavedJapaneseTotal = Omit<SavedFormTotal, 'kind' | 'part' | 'lines'> & {
   kind: 'jp_record_total';
   collection: 'income' | 'expenses' | 'disposals';
-  lines: { path: string; recordId: string; description: string; value: string }[];
+  lines: { path: string; date?: string; recordId: string; description: string; value: string }[];
 };
 export type SavedUsOrdinaryIncome = Omit<SavedJapaneseTotal, 'kind' | 'collection'> & {
   kind: 'us_ordinary_income';
