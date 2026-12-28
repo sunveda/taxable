@@ -1,6 +1,6 @@
 import { selectFigure, selectFormTotal, selectRecordTotal } from '@svdt/tax-engine/figure-path';
 import Link from 'next/link';
-import { amountAnchor, comparisonToken } from './comparison-return';
+import { amountAnchor, comparisonToken, correctionAnchor } from './comparison-return';
 import type { ComparedPeriod, SavedReportComparison } from '../../../lib/api-types';
 import { correctionReason, t, type Lang } from '../../../lib/i18n';
 import { copy } from '../identify/copy';
@@ -78,6 +78,8 @@ export function ComparisonReports({
 }
 
 function CorrectionChanges({
+  expanded,
+  token,
   result,
   savedAfter,
   lang,
@@ -85,6 +87,8 @@ function CorrectionChanges({
   result: SavedReportComparison;
   savedAfter: boolean;
   lang: Lang;
+  expanded: boolean;
+  token: (side: 'before' | 'after') => string;
 }) {
   const outcomes = result.correctionOutcomes;
   if (!outcomes) return null;
@@ -100,7 +104,7 @@ function CorrectionChanges({
       </p>
       <p className="small muted">{tr.outcomeScope}</p>
       {total > 0 && (
-        <details>
+        <details open={expanded}>
           <summary>{tr.showOutcomes(outcomes.rows.length, total)}</summary>
           <ol className="correction-history" role="list">
             {outcomes.rows.map((row) => (
@@ -136,10 +140,14 @@ function CorrectionChanges({
                               )}
                               {outcome.details && saved && (
                                 <Link
+                                  id={correctionAnchor(side, {
+                                    id: row.overrideId,
+                                    eventId: row.eventId,
+                                  })}
                                   prefetch={false}
                                   href={{
                                     pathname: '/report/saved/' + result[side] + '/figures',
-                                    query: { correction: row.overrideId },
+                                    query: { correction: row.overrideId, outcome: token(side) },
                                     hash: 'linked-corrections',
                                   }}
                                 >
@@ -169,6 +177,7 @@ function CorrectionChanges({
 }
 
 export function ComparisonChanges({
+  expandOutcomes = false,
   result,
   lang,
   pathname,
@@ -180,6 +189,7 @@ export function ComparisonChanges({
   lang: Lang;
   pathname: string;
   query: Record<string, string>;
+  expandOutcomes?: boolean;
   offset: string;
   savedAfter: boolean;
 }) {
@@ -208,6 +218,14 @@ export function ComparisonChanges({
           pageLink(last, tr.lastChanges)}
       </nav>
     ) : null;
+  function token(side: 'before' | 'after', rounded = false) {
+    return comparisonToken(
+      savedAfter ? side : query.lots === 'saved' ? 'replay' : 'preview',
+      side === 'before' ? result.after : result.before,
+      offset,
+      rounded,
+    );
+  }
   function value(side: 'before' | 'after', path: string, amount: unknown) {
     const id = side === 'before' ? result.before : savedAfter ? result.after : undefined;
     const raw = JSON.stringify(amount);
@@ -238,12 +256,7 @@ export function ComparisonChanges({
       !selectRecordTotal(evidencePath)
     )
       return text;
-    const comparison = comparisonToken(
-      savedAfter ? side : query.lots === 'saved' ? 'replay' : 'preview',
-      side === 'before' ? result.after : result.before,
-      offset,
-      roundedIncome,
-    );
+    const comparison = token(side, roundedIncome);
     return (
       <Link
         id={amountAnchor(side, path)}
@@ -276,7 +289,13 @@ export function ComparisonChanges({
       ) : (
         <p>{tr.unchangedInputs}</p>
       )}
-      <CorrectionChanges result={result} savedAfter={savedAfter} lang={lang} />
+      <CorrectionChanges
+        expanded={expandOutcomes}
+        token={token}
+        result={result}
+        savedAfter={savedAfter}
+        lang={lang}
+      />
       <h2 id="changed-outputs" tabIndex={-1}>
         {count > 0 && count < result.totalChanges
           ? tr.changedOutputRange(start + 1, start + count, result.totalChanges)

@@ -6,6 +6,7 @@ import { dateTime } from '../../../../../lib/format';
 import { correctionReason, t, type Lang } from '../../../../../lib/i18n';
 
 export function SourceCorrections({
+  back,
   report,
   sourceId,
   correctionId,
@@ -14,6 +15,7 @@ export function SourceCorrections({
   lang,
 }: {
   report: Calculation;
+  back?: { href: string; query: { outcome: string; compared: string } } | undefined;
   sourceId?: string;
   correctionId: string;
   pathname: string;
@@ -40,7 +42,12 @@ export function SourceCorrections({
       prefetch={false}
       href={{
         pathname,
-        query: { ...query, correction: id, ...(sourceId !== undefined && { event: sourceId }) },
+        query: {
+          ...query,
+          ...back?.query,
+          correction: id,
+          ...(sourceId !== undefined && { event: sourceId }),
+        },
         hash: 'linked-corrections',
       }}
     >
@@ -54,6 +61,11 @@ export function SourceCorrections({
       <p className="small muted figure-id">
         {labels.title(report.taxYear)} · {report.reportingCurrency} · {report.timeZone}
       </p>
+      {back && (
+        <p>
+          <a href={back.href}>{labels.backToOutcome}</a>
+        </p>
+      )}
       {query.history && <a href="#saved-corrections">{labels.savedCorrections}</a>}
       <ol>
         {entries.map((entry) => {

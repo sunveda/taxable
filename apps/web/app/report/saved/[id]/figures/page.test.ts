@@ -327,6 +327,8 @@ it('keeps absolute lot indices and only links recorded closing amounts, includin
 });
 
 type HistoryQuery = {
+  outcome?: string | string[];
+  compared?: string | string[];
   historySource?: string | string[];
   history?: string | string[];
   historyPage?: string | string[];
@@ -792,4 +794,72 @@ it('ignores ambiguous or invalid return targets without changing the verified to
     expect(html).not.toContain('comparison=');
     expect(html).not.toContain('Back to compared amount');
   }
+});
+
+it.each(['before', 'after', 'preview', 'replay'])(
+  'returns to the same %s outcome through the source and withdrawal',
+  async (origin) => {
+    const other = 'b'.repeat(64);
+    const outcome = origin + ':' + other + ':50';
+    const calc = matchedCalculation();
+    downloadSavedCalculation.mockImplementation(async () => Response.json(calc));
+    const detail = await historyPage({ correction: 'transfer-fix', outcome });
+    const target = detail.match(/href="([^"]+)">Back to compared correction/)?.[1];
+    const prefix =
+      origin === 'preview' || origin === 'replay'
+        ? '/report/saved/' +
+          id +
+          '/preview?after=' +
+          other +
+          '&amp;offset=50' +
+          (origin === 'replay' ? '&amp;lots=saved' : '')
+        : '/report/saved/compare?before=' +
+          (origin === 'before' ? id : other) +
+          '&amp;after=' +
+          (origin === 'before' ? other : id) +
+          '&amp;offset=50';
+    expect(target).toMatch(
+      new RegExp(
+        '^' +
+          prefix.replace('?', '[?]') +
+          '&amp;outcomes=open#outcome-' +
+          (origin === 'after' ? 'after' : 'before') +
+          '-[0-9a-f]{64}$',
+      ),
+    );
+    const carried = 'outcome=' + encodeURIComponent(outcome) + '&amp;compared=transfer-fix';
+    expect(detail).toContain(carried + '&amp;correction=undo#linked-corrections');
+    expect(detail).toContain(carried + '&amp;event=canonical%3Avault%3Arx%261#correction-rows');
+    const undo = await historyPage({
+      correction: 'undo',
+      event,
+      outcome,
+      compared: 'transfer-fix',
+    });
+    expect(undo).toContain('href="' + target + '"');
+    expect(undo).toContain(carried + '&amp;correction=transfer-fix');
+    expect(undo).not.toContain('outcome=' + encodeURIComponent(outcome) + '&amp;compared=undo');
+  },
+);
+
+it('omits correction return navigation for malformed or unrelated histories', async () => {
+  const calc = matchedCalculation();
+  const outcome = 'after:' + 'b'.repeat(64) + ':50';
+  downloadSavedCalculation.mockImplementation(async () => Response.json(calc));
+  for (const query of [
+    { outcome: [outcome, outcome] },
+    { outcome: outcome + ':rounded' },
+    { outcome, compared: 'deposit-fix' },
+    { outcome, compared: ['undo'] },
+    { outcome: 'https://example.org' },
+  ]) {
+    const html = await historyPage({ correction: 'transfer-fix', ...query });
+    expect(html).not.toContain('Back to compared correction');
+    expect(html).not.toContain('outcome=');
+  }
+  const original = calc.overrides.find((x) => x.overrideId === 'transfer-fix')!;
+  original.eventId = 'other';
+  expect(await historyPage({ outcome, correction: 'transfer-fix' })).not.toContain(
+    'Back to compared correction',
+  );
 });

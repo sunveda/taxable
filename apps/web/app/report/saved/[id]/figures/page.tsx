@@ -1,7 +1,7 @@
 import { saleCopy } from '../../../../preview-sale/copy';
 import { SavedScope, TotalDetail, isContributor, completeContributorPage } from './total-detail';
 import Link from 'next/link';
-import { comparisonReturn } from '../../comparison-return';
+import { comparisonReturn, correctionReturn } from '../../comparison-return';
 import { selectFigure, selectFormTotal, selectRecordTotal } from '@svdt/tax-engine/figure-path';
 import { OriginalRows } from '../../../../original-rows';
 import { getBackend } from '../../../../../lib/backend';
@@ -38,6 +38,8 @@ export default async function SavedFigures({
     offset?: string;
     event?: string;
     comparison?: string | string[];
+    outcome?: string | string[];
+    compared?: string | string[];
     fromTotal?: string;
     listOffset?: string;
     correction?: string | string[];
@@ -53,6 +55,8 @@ export default async function SavedFigures({
     offset = '0',
     event,
     comparison,
+    outcome,
+    compared,
     fromTotal,
     listOffset = '0',
     correction,
@@ -115,6 +119,9 @@ export default async function SavedFigures({
     const transfer =
       correctionTarget &&
       report.transferMatches?.find((match) => match.transferId === correctionTarget.eventId);
+    const back = correctionTarget
+      ? correctionReturn(outcome, report, correctionId, compared)
+      : undefined;
     const missingLegs = transfer
       ? (
           [
@@ -238,6 +245,7 @@ export default async function SavedFigures({
                         offset,
                         ...selection,
                         ...(correctionId && { correction: correctionId }),
+                        ...back?.query,
                         event: eventId,
                       },
                       hash: 'correction-rows',
@@ -274,6 +282,7 @@ export default async function SavedFigures({
           <SourceCorrections
             report={report}
             pathname={pathname}
+            back={back}
             query={{ section, offset, ...selection }}
             correctionId={correctionId}
             lang={lang}
@@ -294,6 +303,7 @@ export default async function SavedFigures({
                   report={report}
                   sourceId={selectedSource.eventId}
                   pathname={pathname}
+                  back={back}
                   query={{ section, offset, ...selection }}
                   correctionId={correctionId}
                   lang={lang}

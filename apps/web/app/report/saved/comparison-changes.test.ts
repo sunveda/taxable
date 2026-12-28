@@ -1,3 +1,4 @@
+import { hash } from 'node:crypto';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
@@ -67,8 +68,16 @@ it('encodes the correction ID and links each saved side to its own evidence', ()
   expect(html).toContain('&lt;event&gt;');
   expect(html).toContain('View differences (1 of 1)');
   for (const id of [result.before, result.after]) {
+    const side = id === result.before ? 'before' : 'after';
+    const other = side === 'before' ? result.after : result.before;
+    const anchor = hash('sha256', JSON.stringify([row.overrideId, row.eventId]));
+    expect(html).toContain('id="outcome-' + side + '-' + anchor + '"');
     expect(html).toContain(
-      '/report/saved/' + id + '/figures?correction=a%26%3C1%3E#linked-corrections',
+      '/report/saved/' +
+        id +
+        '/figures?correction=a%26%3C1%3E&amp;outcome=' +
+        encodeURIComponent(side + ':' + other + ':0') +
+        '#linked-corrections',
     );
   }
   expect(html).toContain('/example');
@@ -78,7 +87,9 @@ it('shows the Japanese transfer explanation but never links an unsaved preview',
   const html = render(changes, false, 'ja');
   expect(html).toContain('振替の一部');
   expect(html).toContain('修正の詳細 · 変更前');
-  expect(html).not.toContain(result.after);
+  expect(html).not.toContain('/report/saved/' + result.after);
+  expect(html).toContain('outcome=preview%3A' + result.after + '%3A0');
+  expect(html).not.toContain('id="outcome-after-');
   expect(html).not.toContain('event_not_found');
 });
 
