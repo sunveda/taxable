@@ -78,6 +78,13 @@ it('keeps both reports on direct jumps and omits the offset from the complete fi
     })),
   });
   const html = await renderPage('100');
+  const commands = html.split('<pre class="verification-commands">')[1]!.split('</pre>')[0]!;
+  expect(commands).toContain('svdt-' + before + '.json');
+  expect(commands).toContain('svdt-' + after + '.json');
+  expect(commands).toContain('svdt-comparison-' + before + '-' + after + '.json');
+  expect(commands).toContain('check-report-comparison');
+  expect(commands).toContain(before + ' ' + after);
+  expect(commands).not.toContain('offset');
   expect(html).toContain('Changed output values (101–150 of 229)');
   const pair = 'before=' + before + '&amp;after=' + after;
   const [top = '', bottom = ''] = html.split('</table>');
