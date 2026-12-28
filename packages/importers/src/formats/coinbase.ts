@@ -302,6 +302,7 @@ export const coinbaseCsv: CsvImporter = {
       if (!qty) return warn('invalid_number', 'Quantity Transacted is missing or not a number.');
       const id = cells['ID'] ? `coinbase:${accountId}:${cells['ID']}` : rowIds.next(cells);
       if (hasExtraValues) {
+        priorEventIdsByLine.set(line, [id]);
         warnings.push(extraValuesWarning(line));
         return;
       }

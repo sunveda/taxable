@@ -228,8 +228,10 @@ export function canLinkImportWarning(importerId: string, code: string): boolean 
           importerId === bitbankBrokerageCsv.id ||
           importerId === bitbankExecutionCsv.id))
     );
-  if (importerId === jpIndustryStandardCsv.id) return code === 'invalid_number';
-  if (importerId === bitflyerCsv.id) return code === 'unsupported_type';
+  if (importerId === jpIndustryStandardCsv.id)
+    return code === 'invalid_number' || code === 'unrecognized_row';
+  if (importerId === bitflyerCsv.id)
+    return code === 'unsupported_type' || code === 'unrecognized_row';
   return (
     importerId === coinbaseCsv.id && (code === 'unrecognized_row' || code === 'invalid_number')
   );

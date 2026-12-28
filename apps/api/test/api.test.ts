@@ -3,7 +3,7 @@ import * as db from '@svdt/db';
 import { compareArchiveSummaries, compareUploadSummaries } from '../src/verification-comparison';
 import { compareLedgerExports } from '../src/ledger-comparison';
 import { LedgerExport } from '../src/ledger-export';
-import { parseCsvRecords } from '@svdt/importers';
+import { importCsv as parseExchangeCsv, parseCsvRecords } from '@svdt/importers';
 import {
   CalculationSchema,
   DisposalPreviewResult,
@@ -3659,6 +3659,65 @@ describe('saved calculation history', () => {
       data: [warning],
     });
   });
+
+  it.each([
+    [
+      'coinbase',
+      'ID,Timestamp,Transaction Type,Asset,Price Currency,Quantity Transacted',
+      'tx-1,2025-01-01T03:00:00Z,Receive,BTC,USD,1',
+    ],
+    [
+      'jpstd',
+      '取引日時,取引種別,増加通貨名,減少通貨名,減少数量,手数料通貨,手数料数量,増加数量',
+      '2025/01/01 12:00:00,受取,BTC,,,BTC,0.01,1',
+    ],
+    [
+      'bitflyer',
+      '取引日時,取引種別,通貨1,通貨2,通貨2数量,手数料,通貨1数量',
+      '2025/01/01 12:00:00,受取,BTC,,,0.01,1',
+    ],
+  ])(
+    'links earlier %s entries for populated extra cells on the original line only',
+    async (format, header, row) => {
+      const { key, tenantId } = await createApiKey(database, 'direct', 'legacy-extra-' + format);
+      const owner = await newUser(key);
+      // Model the older parser that discarded the unheaded part of 1,234.
+      const before = parseExchangeCsv(header + '\n' + row, { accountId: 'wallet' });
+      const ids = before.events.map((event) => event.id);
+      expect(ids).toHaveLength(format === 'coinbase' ? 1 : 2);
+      const csv = header + '\n' + row + ',234';
+      await withTenant(database, tenantId, (tx) =>
+        saveImport(tx, {
+          tenantId,
+          userId: owner,
+          accountName: 'wallet',
+          importerId: before.importer.id,
+          content: Buffer.from(csv),
+          filename: 'before.csv',
+          encoding: 'utf-8',
+          stats: { rows: 1, imported: 1, skipped: 0 },
+          warnings: [],
+          events: before.events,
+        }),
+      );
+      const links = async (text: string, account = 'wallet') => {
+        const receipt = ImportSchema.parse(
+          await (await importCsv(owner, text, account, key)).json(),
+        );
+        expect(receipt.warnings).toMatchObject([{ line: 2, code: 'unrecognized_row' }]);
+        const saved = await call(
+          'GET',
+          `/v1/users/${owner}/imports/${receipt.importId}/warnings?code=unrecognized_row`,
+          { key },
+        );
+        expect(WarningPageSchema.parse(await saved.json()).data).toEqual(receipt.warnings);
+        return receipt.warnings[0]!.previousEventIds;
+      };
+      expect(await links(csv)).toEqual(ids);
+      expect(await links(csv, 'other-wallet')).toBeUndefined();
+      expect(await links(csv + '\n')).toBeUndefined();
+    },
+  );
 
   it('links negative increases to original Japanese credits and fees by exact occurrence', async () => {
     const { key, tenantId } = await createApiKey(database, 'direct', 'jp-negative-review');

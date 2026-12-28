@@ -192,7 +192,8 @@ export const jpIndustryStandardCsv: CsvImporter = {
     for (const { line, cells, hasExtraValues } of table.rows) {
       if (hasExtraValues) {
         // Keep later identical rows on the occurrence IDs used by older imports.
-        ids.next(cells);
+        const id = ids.next(cells);
+        priorEventIdsByLine.set(line, [id, id + ':fee']);
         warnings.push(extraValuesWarning(line, 'ja'));
         continue;
       }
@@ -378,7 +379,8 @@ export const bitflyerCsv: CsvImporter = {
       }
       if (hasExtraValues) {
         // Keep later identical rows on the occurrence IDs used by older imports.
-        ids.next(cells);
+        const id = ids.next(cells);
+        priorEventIdsByLine.set(line, [id, id + ':fee']);
         warnings.push(extraValuesWarning(line, 'ja'));
         continue;
       }
