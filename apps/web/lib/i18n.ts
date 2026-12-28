@@ -459,6 +459,9 @@ const ja = {
     unitConflictHint:
       '元のファイルで、数値の末尾の単位と資産・通貨の列を照合してください。先頭の5件まで表示します。CSVには元の行番号と変換先の列名だけが含まれます。',
     unitConflictDownload: '単位が一致しない列の一覧をダウンロード（CSV）',
+    repeatChanges: (names: string) => '異なる項目　' + names,
+    repeatUnchanged: '取引内容が一致しています。',
+    downloadRepeatDetails: 'すべての重複行と異なる項目を保存（CSV）',
     traceRepeatTitle: '行番号で取引IDの重複を検索',
     traceRepeatHint:
       '元のCSVで最初の候補または重複した候補の開始行を入力してください。取引と手数料は別々に数えます。',
@@ -1511,6 +1514,9 @@ const en: Dict = {
     unitConflictHint:
       'Compare the code after each amount with its asset or currency in the original file. The first five lines appear here. The CSV lists all affected source lines and template column pairs only.',
     unitConflictDownload: 'Download all conflicting unit pairs (CSV)',
+    repeatChanges: (names: string) => 'Changed fields · ' + names,
+    repeatUnchanged: 'Transaction details match.',
+    downloadRepeatDetails: 'Download all repeats and changed fields (CSV)',
     traceRepeatTitle: 'Find repeated IDs by line',
     traceRepeatHint:
       'Enter the starting line of either the first or a repeated candidate in the original CSV. Transactions and their separate fees count individually.',

@@ -624,6 +624,14 @@ export function IssueDetails({
           <strong>{tr.repeatedIds(result.repeats)}</strong>
           <p>{repeatHint ?? tr.repeatHint}</p>
           <PreviewLineLookup report={result} lang={lang} />
+          {result.repeatDetails && (
+            <IssueDownload
+              file={result.repeatDetails}
+              lang={lang}
+              filename="svdt-repeat-details.csv"
+              label={tr.downloadRepeatDetails}
+            />
+          )}
           {result.skippedPairs && <p>{tr.blockedPairsPreview(result.skippedPairs)}</p>}
           {result.pairConflicts && (
             <details className="explain import-guide">

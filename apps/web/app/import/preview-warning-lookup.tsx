@@ -56,7 +56,7 @@ export async function countPreviewWarnings(
 
 type Repeats = Pick<
   ReturnType<typeof locateImportIssues>,
-  'repeats' | 'conflicts' | 'issueFile' | 'conflictFile'
+  'repeats' | 'conflicts' | 'repeatDetails'
 >;
 const pageSize = 5;
 export async function tracePreviewRepeats(
@@ -66,34 +66,47 @@ export async function tracePreviewRepeats(
   offset: number,
   signal: AbortSignal,
 ) {
-  const file = differing ? report.conflictFile : report.issueFile;
-  const expected = differing ? report.conflicts : report.repeats;
-  const pairs: { line: number | null; first: number | null }[] = [];
+  const file = report.repeatDetails;
+  const labels = t('en').importPage.differenceNames;
+  type Field = keyof typeof labels;
+  const pairs: { line: number | null; first: number | null; fields: Field[] }[] = [];
   let seen = 0,
+    changed = 0,
     total = 0;
   if (file) {
-    const header = differing ? 'source_line,first_id_line' : 'issue,source_line,first_id_line';
-    await scanReport(file, header, signal, (row) => {
-      if (!differing && !row.startsWith('repeated_id,')) return;
-      const values = differing ? row : row.slice('repeated_id,'.length);
-      const [repeat, first, ...extra] = values.split(',');
+    await scanReport(file, 'source_line,first_id_line,changed_fields', signal, (row) => {
+      const [repeat, first, codes, ...extra] = row.split(',');
       if (
         repeat === undefined ||
         first === undefined ||
+        codes === undefined ||
         extra.length ||
         (repeat && !warningLinePattern.test(repeat)) ||
         (first && !warningLinePattern.test(first))
       )
         throw new Error('Invalid positions');
+      const fields = codes ? codes.split('|') : [];
+      if (
+        !fields.every((code): code is Field => Object.hasOwn(labels, code)) ||
+        (fields.length > 1 && new Set(fields).size !== fields.length)
+      )
+        throw new Error('Invalid fields');
       seen++;
+      if (fields.length) changed++;
+      if (differing && !fields.length) return;
       if (repeat !== String(line) && first !== String(line)) return;
       // A single candidate may point back to its own line. Count the pair once.
       if (total >= offset && pairs.length < pageSize)
-        pairs.push({ line: repeat ? Number(repeat) : null, first: first ? Number(first) : null });
+        pairs.push({
+          line: repeat ? Number(repeat) : null,
+          first: first ? Number(first) : null,
+          fields,
+        });
       total++;
     });
   }
-  if (seen !== expected) throw new Error('Incomplete repeat list');
+  if (seen !== report.repeats || changed !== report.conflicts)
+    throw new Error('Incomplete repeat list');
   return { line, differing, total, offset, pairs };
 }
 
@@ -113,7 +126,7 @@ export function PreviewLineLookup({ groups, report, lang }: Props) {
   >();
   const output = useRef<HTMLDivElement>(null);
   const active = useRef<AbortController | null>(null);
-  const source = report?.issueFile ?? groups;
+  const source = report?.repeatDetails ?? groups;
   useEffect(() => () => active.current?.abort(), [source]);
   async function lookup(secondary: boolean, offset = 0) {
     const fileLevel = secondary && !report;
@@ -195,8 +208,19 @@ export function PreviewLineLookup({ groups, report, lang }: Props) {
                   )}
                 </p>
                 <ul>
-                  {result.pairs.map(({ line, first }, i) => (
-                    <li key={i}>{tr.repeatPair(line, first)}</li>
+                  {result.pairs.map(({ line, first, fields }, i) => (
+                    <li key={i}>
+                      <span>{tr.repeatPair(line, first)}</span>
+                      <div>
+                        {fields.length
+                          ? tr.repeatChanges(
+                              fields
+                                .map((code) => tr.differenceNames[code])
+                                .join(lang === 'ja' ? '、' : ', '),
+                            )
+                          : tr.repeatUnchanged}
+                      </div>
+                    </li>
                   ))}
                 </ul>
               </>
