@@ -12,13 +12,13 @@ export function ReviewedCsv({
   disabled,
 }: {
   name: string;
-  csv: string;
+  csv: string | Blob;
   disabled: boolean;
 }) {
   const form = useContext(ReviewedFiles);
   const [failed, setFailed] = useState(false);
-  const size = useMemo(() => new Blob([csv]).size, [csv]);
-  if (!form || !csv) return null;
+  const size = useMemo(() => (typeof csv === 'string' ? new Blob([csv]).size : csv.size), [csv]);
+  if (!form || !size) return null;
   const ja = form.lang === 'ja';
   // Use the same bytes and acknowledgements as the adjacent CSV download.
   if (size > maxImportBytes)

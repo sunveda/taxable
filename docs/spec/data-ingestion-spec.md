@@ -231,7 +231,7 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 | Kraken | US | CSV (ledgers) | 🟡 implemented, unverified |
 | Coincheck (業界標準フォーマット) | JP | CSV | 🟡 implemented, unverified |
 | bitFlyer | JP | CSV (取引履歴) | 🟡 implemented, unverified |
-| Coincheck lending-account staking reward history | JP | CSV | ⏳ format needed |
+| Coincheck lending-account staking reward history | JP | [Manually map reward columns](#coincheck-lending-account-staking-rewards) | 🟡 experimental, native format unverified |
 | Crypto.com App Token Wallet | US | CSV | 🟡 implemented, unverified |
 | Binance.US | US | Tax report CSV, selected trades, transfers and staking rewards | 🟡 experimental, unverified |
 | Gemini | US | Exchange Transaction History sheet saved as CSV | 🟡 experimental, unverified |
@@ -250,6 +250,14 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 For canonical and exchange CSVs, a populated field beyond the final heading prevents that row from entering the ledger. The receipt identifies the source line. Quote a quantity such as `"1,234"` to keep it in one field. Empty trailing fields are accepted. For Coinbase, bitFlyer and Japanese industry-standard rows rejected for extra values, re-uploading the identical file to the same account can link the warning to surviving entries recorded by an earlier importer. The source line and event ID must match, including the occurrence for row-based IDs. Review separate Japanese fee entries as well as the transaction. No earlier event is corrected automatically. For a Kraken trade, an invalid leg or fee-credit row with the same reference withholds the whole trade. Independent deposits and withdrawals are checked individually.
 
 Coinbase buys, sells, sends, withdrawals, receives, deposits and income rows require an `Asset` value. If it is blank, the importer reports the source line and omits that row. A trailing code on `Quantity Transacted` must match that asset, including recognized aliases such as XBT for BTC. Coinbase amount cells also accept short, long and alphanumeric tickers such as `OP`, `RENDER`, `ETH2` and `1INCH`. This applies to quantities, subtotals, fallback unit prices and fees. For example, `0.5 ETH2` matches an ETH asset, and `1 234e2 OP` denotes 123400 OP. A mismatch flags the source line and excludes the transaction. Conversions identify both assets in the `Notes` field. When a conversion uses the reported quantity and a fiat unit price to calculate its value, a stated quantity code must match a traded asset in `Notes` and the `Asset` column if supplied.
+
+### Coincheck lending account staking rewards
+
+Use **Map Coincheck lending account staking rewards** in Import for the separate reward history described in [Coincheck’s download instructions](https://faq.coincheck.com/answer/6875ea449cb3d9ba8e3572c6/). Trading account rewards belong in the industry-standard import. Keep loan principal, lending fees and transfers out of this mapping. The tool cannot verify the source or decide which rows qualify.
+
+Map the receipt timestamp, token ticker and positive decimal quantity. Map a consistent transaction ID when available. Explicitly omit other columns. Choose how to handle times without a zone, or require offsets on every row. The tool preserves explicit offsets. Confirm the full file contains only staking rewards. Changing any choice resets confirmation. Column suggestions and saved mappings are unavailable for this mode.
+
+The local check creates one canonical income event with subtype `staking` per row and a source line guide. Check the original against the result. Use a distinct account for the lending history. You can download the CSV or place it in the import form for preview. Neither action uploads it. Check for overlap before submitting, especially when IDs are generated. This workflow uses synthetic tests. Automated detection still requires an anonymized export with verified headings, units and timestamp conventions.
 
 ### Check SBI VC Trade files
 
