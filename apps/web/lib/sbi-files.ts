@@ -1,14 +1,25 @@
 import { CsvInputError, decodeText, parseCsvRecords } from '@svdt/importers';
 import { maxImportBytes } from './upload-limits';
 
+export type SbiColumns = { trades: number; cash: number };
+type Occurrence = { line: number; count: number };
+type ColumnIndex = { byValue: Map<string, Occurrence>; blank: number; repeated: number };
+type MatchSummary = { distinct: number; blank: number; repeated: number };
+type Overlap = {
+  trades: MatchSummary;
+  cash: MatchSummary;
+  shared: number;
+  examples: { trades: Occurrence; cash: Occurrence }[];
+};
+
 export type SbiCheck =
-  | { issue: 'pair' | 'archive' | 'size' | 'duplicate' | 'failed' }
+  | { issue: 'pair' | 'archive' | 'size' | 'duplicate' | 'failed' | 'column' }
   | {
       issue: 'encoding' | 'header' | 'quotes' | 'width' | 'empty';
       part: 'trades' | 'cash';
       line?: number;
     }
-  | { issue: null; trades: Shape; cash: Shape };
+  | { issue: null; trades: Shape; cash: Shape; overlap?: Overlap };
 
 type Shape = { encoding: 'utf-8' | 'shift_jis'; columns: number; rows: number };
 
@@ -16,10 +27,27 @@ type Shape = { encoding: 'utf-8' | 'shift_jis'; columns: number; rows: number };
 const trades = /^TRADE_RECORD_LIST(?:_[^/\\\r\n]+)?\.csv$/i;
 const cash = /^CASHFLOW(?:_[^/\\\r\n]+)?\.csv$/i;
 
+function summarize(index: ColumnIndex): MatchSummary {
+  return { distinct: index.byValue.size, blank: index.blank, repeated: index.repeated };
+}
+
+function compare(trades: ColumnIndex, cash: ColumnIndex): Overlap {
+  const examples: Overlap['examples'] = [];
+  let shared = 0;
+  for (const [value, first] of trades.byValue) {
+    const second = cash.byValue.get(value);
+    if (!second) continue;
+    shared++;
+    if (examples.length < 5) examples.push({ trades: first, cash: second });
+  }
+  return { trades: summarize(trades), cash: summarize(cash), shared, examples };
+}
+
 function inspect(
   bytes: Uint8Array,
   part: 'trades' | 'cash',
-): Shape | Extract<SbiCheck, { part: string }> {
+  column?: number,
+): { shape: Shape; index?: ColumnIndex } | Exclude<SbiCheck, { issue: null }> {
   const { text, encoding } = decodeText(bytes);
   if (text.includes('\0') || text.includes('\uFFFD')) return { issue: 'encoding', part };
   try {
@@ -35,14 +63,32 @@ function inspect(
       return { issue: 'header', part, line: header.line };
     const mismatch = rows.find((r) => r.fields.length !== keys.length);
     if (mismatch) return { issue: 'width', part, line: mismatch.line };
-    return { encoding, columns: keys.length, rows: rows.length };
+    const shape = { encoding, columns: keys.length, rows: rows.length };
+    if (column === undefined) return { shape };
+    if (!Number.isInteger(column) || column < 1 || column > keys.length) return { issue: 'column' };
+    const index: ColumnIndex = { byValue: new Map(), blank: 0, repeated: 0 };
+    for (const row of rows) {
+      const value = row.fields[column - 1]!;
+      // Exclude whitespace-only cells, but preserve meaningful spaces and leading zeros.
+      if (!value.trim()) {
+        index.blank++;
+        continue;
+      }
+      const seen = index.byValue.get(value);
+      if (!seen) index.byValue.set(value, { line: row.line, count: 1 });
+      else if (++seen.count === 2) index.repeated++;
+    }
+    return { shape, index };
   } catch (error) {
     if (error instanceof CsvInputError) return { issue: 'quotes', part, line: error.line };
     throw error;
   }
 }
 
-export async function checkSbiFiles(files: readonly File[]): Promise<SbiCheck> {
+export async function checkSbiFiles(
+  files: readonly File[],
+  columns?: SbiColumns,
+): Promise<SbiCheck> {
   try {
     if (files.some((f) => /\.zip$/i.test(f.name))) return { issue: 'archive' };
     const tradeFile = files.find((f) => trades.test(f.name));
@@ -53,11 +99,14 @@ export async function checkSbiFiles(files: readonly File[]): Promise<SbiCheck> {
     const b = new Uint8Array(await cashFile.arrayBuffer());
     if (a.length === b.length && a.every((value, i) => value === b[i]))
       return { issue: 'duplicate' };
-    const tradeShape = inspect(a, 'trades');
+    const tradeShape = inspect(a, 'trades', columns?.trades);
     if ('issue' in tradeShape) return tradeShape;
-    const cashShape = inspect(b, 'cash');
+    const cashShape = inspect(b, 'cash', columns?.cash);
     if ('issue' in cashShape) return cashShape;
-    return { issue: null, trades: tradeShape, cash: cashShape };
+    const result = { issue: null, trades: tradeShape.shape, cash: cashShape.shape };
+    if (columns === undefined) return result;
+    if (!tradeShape.index || !cashShape.index) return { issue: 'column' };
+    return { ...result, overlap: compare(tradeShape.index, cashShape.index) };
   } catch {
     return { issue: 'failed' };
   }

@@ -1388,6 +1388,28 @@ details.lot-balances summary {
   width: 100%;
   display: block;
 }
+.sbi-summary:not(:empty) {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+.sbi-summary dl {
+  margin: 0.25rem 0 0.75rem;
+}
+.sbi-summary dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.sbi-summary dd {
+  margin: 0;
+}
+.sbi-summary ol {
+  padding-inline-start: 1.25rem;
+}
+.sbi-summary li + li {
+  margin-top: 0.6rem;
+}
 .column-mapper button {
   margin: 0.75rem 0.5rem 0 0;
   max-width: 100%;
