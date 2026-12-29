@@ -17,6 +17,7 @@ import { RobinhoodPreview } from './robinhood-preview';
 import { BitcoinPreview } from './bitcoin-preview';
 import { GeminiWorkbook } from './gemini-workbook';
 import { CsvMapper } from './csv-mapper';
+import { SbiFiles } from './sbi-files';
 import { PreviewCheck, type PreviewHistory } from './preview-check';
 
 const tradeExample = {
@@ -262,6 +263,7 @@ export function ImportForm({
 
       <TransferCheck lang={lang} formats={formats} />
       <CsvMapper lang={lang} />
+      <SbiFiles lang={lang} />
       <ReviewedFiles.Provider value={{ lang, pending, choose: replaceCsv }}>
         <RobinhoodPreview lang={lang} />
         <BitcoinPreview lang={lang} />

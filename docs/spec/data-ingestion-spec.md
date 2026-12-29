@@ -239,7 +239,8 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 | GMO Coin 明細 CSV | JP | JPY spot exchange and dealer trades | 🟡 implemented, unverified |
 | bitbank brokerage (販売所 売買履歴) | JP | CSV | 🟡 implemented, unverified |
 | bitbank exchange (取引所 約定履歴) | JP | 14-column CSV, JPY spot executions | 🟡 implemented, unverified |
-| SBI VC Trade, bitTrade | JP | CSV (several may offer 業界標準フォーマット) | ⏳ |
+| SBI VC Trade | JP | [Local check of two extracted CSVs](#check-sbi-vc-trade-files) | 🟡 structure only, importer pending |
+| bitTrade | JP | CSV | ⏳ |
 | Exchange API sync (Coinbase, Kraken, bitFlyer) | US/JP | Read-only API keys (ADR-0014) | ⏳ |
 | BTC mainnet wallet | all | Saved Esplora pages or opt-in Blockstream lookup to canonical CSV | 🟡 experimental, unverified |
 | Ethereum mainnet | all | Saved Etherscan V2 normal transactions to canonical CSV | 🟡 experimental, unverified |
@@ -249,6 +250,12 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 For canonical and exchange CSVs, a populated field beyond the final heading prevents that row from entering the ledger. The receipt identifies the source line. Quote a quantity such as `"1,234"` to keep it in one field. Empty trailing fields are accepted. For Coinbase, bitFlyer and Japanese industry-standard rows rejected for extra values, re-uploading the identical file to the same account can link the warning to surviving entries recorded by an earlier importer. The source line and event ID must match, including the occurrence for row-based IDs. Review separate Japanese fee entries as well as the transaction. No earlier event is corrected automatically. For a Kraken trade, an invalid leg or fee-credit row with the same reference withholds the whole trade. Independent deposits and withdrawals are checked individually.
 
 Coinbase buys, sells, sends, withdrawals, receives, deposits and income rows require an `Asset` value. If it is blank, the importer reports the source line and omits that row. A trailing code on `Quantity Transacted` must match that asset, including recognized aliases such as XBT for BTC. Coinbase amount cells also accept short, long and alphanumeric tickers such as `OP`, `RENDER`, `ETH2` and `1INCH`. This applies to quantities, subtotals, fallback unit prices and fees. For example, `0.5 ETH2` matches an ETH asset, and `1 234e2 OP` denotes 123400 OP. A mismatch flags the source line and excludes the transaction. Conversions identify both assets in the `Notes` field. When a conversion uses the reported quantity and a fiat unit price to calculate its value, a stated quantity code must match a traded asset in `Notes` and the `Asset` column if supplied.
+
+### Check SBI VC Trade files
+
+Use **Check SBI VC Trade files** in Import. Extract the two CSVs from the same report before selecting them together. [SBI’s export guide](https://www.sbivc.co.jp/columns/content/n7rgh0osqvel) identifies `TRADE_RECORD_LIST` for executions and `CASHFLOW` for cash flows. See also the [SBI report FAQ](https://www.sbivc.co.jp/faqs/content/apvc2fpgs6). This experimental check recognizes the base names with an optional underscore suffix. File names cannot establish ownership, date coverage or origin.
+
+Both files stay in a browser worker. Each must fit within 4 MiB, decode as UTF-8 or Shift_JIS and contain 2–64 distinct nonempty column headings followed by consistent comma-separated records. The tool reports the first malformed record by source line, identifies identical bytes and flags a header without data. Results contain counts, encoding and fixed file roles only. No automatic field mapping, financial interpretation or ledger writes. Tests use invented headings. Anonymized real exports are still needed to verify field meanings and avoid counting an execution and its related cash flows twice.
 
 ### Saved Robinhood Crypto orders
 
