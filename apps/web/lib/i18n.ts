@@ -790,6 +790,10 @@ const ja = {
     importHistory: '不足している取引履歴を取り込む',
     event: '対象の取引',
     resolved: '修正履歴',
+    showSpam: (count: number) => 'スパムの指定履歴を確認（' + count + '件）',
+    showAllCorrections: '選択範囲のすべての修正を表示',
+    spamScope: '過去の指定と取り消しの記録を含みます。適用中のスパム指定だけが入金を除外します。',
+    noSpam: '選択範囲にスパムの指定履歴はありません。',
     originalCorrection: '取り消し前の修正',
     statusUnavailable: '適用状況を確認できません',
     matchedSourceCorrection: (id: string) =>
@@ -1918,6 +1922,11 @@ const en: Dict = {
     importHistory: 'Import the missing history',
     event: 'Transaction',
     resolved: 'Your corrections',
+    showSpam: (count: number) => 'Review spam decisions (' + count + ')',
+    showAllCorrections: 'Show all corrections in this selection',
+    spamScope:
+      'Includes past decisions and undo records. Only applied spam decisions exclude a deposit.',
+    noSpam: 'No spam decisions in this selection.',
     originalCorrection: 'Original correction',
     statusUnavailable: 'Status unavailable',
     matchedSourceCorrection: (id: string) =>
