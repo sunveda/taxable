@@ -321,6 +321,7 @@ function Results({
             {tr.receiptDownload}
           </button>
           <EtherSpam
+            validate={validate}
             entries={history.entries}
             lang={lang}
             inspect={(asset) => {

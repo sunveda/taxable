@@ -401,6 +401,10 @@ Open **Review token spam** to inspect each contract across the selected receipts
 
 Choose **Keep** or **Mark as spam** to override a label for this exact chain and contract. Select **Manual decisions** to find overrides and **Auto** to undo one. **Show transactions** replaces the current search and review filters with the contract. The labels reset with the preview. They never remove evidence or change downloaded files. All token movements remain outside ETH imports, pricing and reports regardless of the label.
 
+**Reuse manual decisions** saves just the current preview’s manual labels. Keep the file private. It reveals the contracts you reviewed. Load a trusted list to preview the number of matching decisions, existing overrides and absent contracts. Choose **Apply matching decisions** to add only matching rules where the current decision is **Auto**. Existing manual decisions win. To replace one, return it to **Auto** before applying. Rules apply by contract across wallets on Ethereum mainnet. No rule is saved automatically. Saving again includes only the current preview’s manual decisions, so retain your original file for other contracts.
+
+The UTF-8 text file starts with `ethereum-token-rules-v1`. Each subsequent line contains `keep` or `spam`, one space and a lowercase `1:0x` contract ID with 40 hexadecimal digits after `0x`. Every line ends in LF or CRLF. Lists over 1 MiB, empty lists, duplicate contracts and invalid entries are rejected in full.
+
 #### Record gas on failed Ethereum transactions
 
 A [failed Ethereum transaction can still consume gas](https://ethereum.org/developers/docs/gas/). Open **Gas paid on failed transactions** to review positive execution charges on failed transactions sent by the selected wallet. This section appears only for fees backed by matching receipts. It accepts receipt types 0–2 and excludes contract creation results and blob fee indicators. Failures with missing receipts and charges paid by other senders stay out of this export. The original review list keeps all failures.
