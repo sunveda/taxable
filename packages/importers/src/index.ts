@@ -1,4 +1,5 @@
 import { decodeText } from './text';
+export { isFiatTicker } from './assets';
 import { CsvInputError, findHeaderIndex, parseCsvRecords, tableFromHeader, toTable } from './csv';
 import { binanceUsCsv } from './formats/binance-us';
 import { bitbankBrokerageCsv, bitbankExecutionCsv } from './formats/bitbank';

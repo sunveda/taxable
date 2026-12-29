@@ -3,6 +3,7 @@ import {
   InvalidCsvQuoteError,
   decodeText,
   importCsv,
+  isFiatTicker,
   ledgerTextEncoding,
   parseCsvRecords,
   type WarningCode,
@@ -36,10 +37,18 @@ export const targets = [
 const format = 'svdt.csv-mapping.v1';
 const known = new Set<string>(targets);
 
+const stakingRequired = ['timestamp', 'received_asset', 'received_quantity'] as const;
+export const stakingTargets = [...stakingRequired, 'id'] as const;
+export type RewardZone = 'explicit' | 'jst' | 'utc';
 export type MappingInput =
-  | { file: File; action: 'inspect' }
+  | { file: File; action: 'inspect'; staking?: boolean }
   | { file: File; action: 'load'; recipe: File }
-  | { file: File; action: 'convert'; choices: string[] };
+  | {
+      file: File;
+      action: 'convert';
+      choices: string[];
+      staking?: { zone: RewardZone; confirmed: true };
+    };
 type Failure =
   | 'size'
   | 'encoding'
@@ -48,6 +57,10 @@ type Failure =
   | 'width'
   | 'quotes'
   | 'choices'
+  | 'rewardFile'
+  | 'rewardChoices'
+  | 'rewardZone'
+  | 'rewardValue'
   | 'recipe'
   | 'invalid'
   | 'repeat'
@@ -77,7 +90,7 @@ export type MappingResult =
 
 const required = ['timestamp', 'type'] as const;
 
-export function mappingProgress(choices: readonly string[]) {
+export function mappingProgress(choices: readonly string[], staking = false) {
   const pending = choices.filter((choice) => !choice).length;
   const omitted = choices.filter((choice) => choice === 'skip').length;
   return {
@@ -85,19 +98,24 @@ export function mappingProgress(choices: readonly string[]) {
     omitted,
     mapped: choices.length - pending - omitted,
     firstPending: choices.indexOf(''),
-    missing: required.filter((name) => !choices.includes(name)),
+    missing: (staking ? stakingRequired : required).filter((name) => !choices.includes(name)),
   };
 }
 
-export function validChoices(choices: unknown, width: number): choices is string[] {
+export function validChoices(
+  choices: unknown,
+  width: number,
+  staking = false,
+): choices is string[] {
   if (!Array.isArray(choices) || choices.length !== width) return false;
+  const allowed = staking ? new Set<string>(stakingTargets) : known;
   const selected = new Set<string>();
   for (const name of choices) {
     if (name === 'skip') continue;
-    if (!known.has(name) || selected.has(name)) return false;
+    if (!allowed.has(name) || selected.has(name)) return false;
     selected.add(name);
   }
-  return required.every((name) => selected.has(name));
+  return (staking ? stakingRequired : required).every((name) => selected.has(name));
 }
 
 // Bind a recipe to the ordered headings without storing headings, file names or samples.
@@ -127,6 +145,15 @@ export async function mapCsv(input: MappingInput): Promise<MappingResult> {
       keys.includes('text_encoding')
     )
       return { kind: 'error', reason: 'header', line: header.line };
+    const rewards =
+      input.action !== 'load' && input.staking !== undefined && input.staking !== false;
+    if (
+      rewards &&
+      (keys.includes('income_type') ||
+        (keys.includes('type') && keys.includes('timestamp')) ||
+        ['取引種別', '増加数量', '減少数量'].every((key) => keys.includes(key)))
+    )
+      return { kind: 'error', reason: 'rewardFile', line: header.line };
     const mismatches = rows.filter((row) => row.fields.length !== headings.length);
     if (mismatches.length) {
       const locations = mismatches.map((row) => 'column_count,' + row.line);
@@ -144,9 +171,9 @@ export async function mapCsv(input: MappingInput): Promise<MappingResult> {
     }
     const info = { kind: 'columns' as const, headings, rows: rows.length, encoding };
     if (input.action === 'inspect') {
-      return { ...info, choices: headings.map((h) => (known.has(h) ? h : '')) };
+      return { ...info, choices: headings.map((h) => (!rewards && known.has(h) ? h : '')) };
     }
-    const digest = await signature(headings).catch(() => null);
+    const digest = rewards ? null : await signature(headings).catch(() => null);
     if (input.action === 'load') {
       try {
         if (digest && input.recipe.size <= 8192) {
@@ -165,7 +192,14 @@ export async function mapCsv(input: MappingInput): Promise<MappingResult> {
       return { kind: 'error', reason: 'recipe' };
     }
     const { choices } = input;
-    if (!validChoices(choices, headings.length)) return { kind: 'error', reason: 'choices' };
+    if (!validChoices(choices, headings.length, rewards))
+      return { kind: 'error', reason: rewards ? 'rewardChoices' : 'choices' };
+    const preset = input.staking;
+    if (
+      rewards &&
+      (preset?.confirmed !== true || !['explicit', 'jst', 'utc'].includes(preset.zone))
+    )
+      return { kind: 'error', reason: 'rewardChoices' };
     const indices = targets.map((name) => choices.indexOf(name));
     const lines = [[...targets, 'text_encoding'].join(',')];
     const sourceLines = new Map<number, number>();
@@ -175,6 +209,26 @@ export async function mapCsv(input: MappingInput): Promise<MappingResult> {
     for (const row of rows) {
       // Quote spreadsheet prefixes reversibly using the canonical reader's text marker.
       const cells = indices.map((i) => (i < 0 ? '' : csvCell(row.fields[i]!.trim())));
+      if (preset) {
+        const read = (name: string) => row.fields[choices.indexOf(name)]?.trim() ?? '';
+        const timestamp = read('timestamp');
+        if (!/(?:Z|UTC|[+-]\d{2}:?\d{2})$/i.test(timestamp)) {
+          if (preset.zone === 'explicit')
+            return { kind: 'error', reason: 'rewardZone', line: row.line };
+          cells[targets.indexOf('timestamp')] = csvCell(
+            timestamp + (preset.zone === 'jst' ? '+09:00' : 'Z'),
+          );
+        }
+        if (
+          !/^[A-Za-z][A-Za-z0-9]{0,19}$/.test(read('received_asset')) ||
+          isFiatTicker(read('received_asset')) ||
+          !/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(read('received_quantity')) ||
+          (choices.includes('id') && !read('id'))
+        )
+          return { kind: 'error', reason: 'rewardValue', line: row.line };
+        cells[targets.indexOf('type')] = 'income';
+        cells[targets.indexOf('income_type')] = 'staking';
+      }
       const record = [...cells, ledgerTextEncoding].join(',');
       characters += record.length + 2;
       if (characters > maxImportBytes) return { kind: 'error', reason: 'output' };

@@ -262,9 +262,10 @@ export function ImportForm({
       ) : null}
 
       <TransferCheck lang={lang} formats={formats} />
-      <CsvMapper lang={lang} />
-      <SbiFiles lang={lang} />
       <ReviewedFiles.Provider value={{ lang, pending, choose: replaceCsv }}>
+        <CsvMapper lang={lang} />
+        <CsvMapper lang={lang} staking />
+        <SbiFiles lang={lang} />
         <RobinhoodPreview lang={lang} />
         <BitcoinPreview lang={lang} />
         <EtherPreview lang={lang} timeZone={timeZone} />

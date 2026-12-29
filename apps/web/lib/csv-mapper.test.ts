@@ -411,3 +411,139 @@ describe('mapping an external CSV on the device', () => {
     }
   });
 });
+
+describe('manual Coincheck lending account staking mapping', () => {
+  const fields = ['timestamp', 'received_asset', 'received_quantity', 'id', 'skip'];
+  const header = 'When,Token,Units,Receipt,Memo\n';
+  const first = '2026/1/1 00:01:02,ETH,0.000000000000000001,=id1,"private\nnote"';
+  const rewards = (data: string, zone: 'explicit' | 'jst' | 'utc' = 'jst', selected = fields) =>
+    mapCsv({
+      file: file(header + data),
+      action: 'convert',
+      choices: selected,
+      staking: { zone, confirmed: true },
+    });
+  it('requires a fresh mapping and rejects trading history and prior canonical exports', async () => {
+    expect(
+      await mapCsv({
+        file: file('timestamp,id,received_asset\n1,a,ETH'),
+        action: 'inspect',
+        staking: true,
+      }),
+    ).toMatchObject({ choices: ['', '', ''] });
+    for (const columns of [
+      'timestamp,type,amount',
+      '取引日時,取引種別,増加数量,減少数量',
+      'Symbol,Income_Type,Units',
+    ]) {
+      expect(
+        await mapCsv({ file: file(columns + '\n1,2,3'), action: 'inspect', staking: true }),
+      ).toMatchObject({ kind: 'error', reason: 'rewardFile' });
+    }
+    expect(mappingProgress(['timestamp', 'id', 'skip'], true).missing).toEqual([
+      'received_asset',
+      'received_quantity',
+    ]);
+    for (const invalid of ['account', 'type', 'fee_quantity', 'income_type', 'timestamp', '']) {
+      expect(await rewards(first, 'jst', [...fields.slice(0, 4), invalid])).toEqual({
+        kind: 'error',
+        reason: 'rewardChoices',
+      });
+    }
+    for (const bad of [{ zone: 'utc', confirmed: false }, { zone: 'guess', confirmed: true }, {}]) {
+      expect(
+        await mapCsv({
+          action: 'convert',
+          file: file(header + first),
+          choices: fields,
+          staking: bad,
+        } as Parameters<typeof mapCsv>[0]),
+      ).toEqual({ kind: 'error', reason: 'rewardChoices' });
+    }
+    expect(
+      await mapCsv({ action: 'convert', file: file(header + first), choices: fields }),
+    ).toMatchObject({ kind: 'error', reason: 'choices' });
+  });
+  it('keeps the supplied offset and exact amounts, emits only staking and binds original lines', async () => {
+    const built = await rewards(first + '\n2026-01-02T01:01:02-05:00,eth,1.5,id2,private');
+    if (built.kind !== 'ready') throw Error('missing staking CSV');
+    expect(built).toMatchObject({
+      imported: 2,
+      events: 2,
+      skipped: 0,
+      recipe: null,
+      generatedFees: 0,
+    });
+    const csv = await built.csv.text();
+    expect(csv).not.toMatch(/private|Receipt|Memo/);
+    expect(csv).toContain("'=id1");
+    const check = importCsv(csv, { accountId: 'lending' });
+    expect(check.warnings).toEqual([]);
+    expect(check.events).toMatchObject([
+      {
+        kind: 'income',
+        incomeType: 'staking',
+        accountId: 'lending',
+        id: 'canonical:lending:=id1',
+        timestamp: '2026-01-01T00:01:02+09:00',
+        received: { asset: 'ETH', quantity: '0.000000000000000001' },
+      },
+      {
+        kind: 'income',
+        incomeType: 'staking',
+        accountId: 'lending',
+        timestamp: '2026-01-02T01:01:02-05:00',
+        received: { asset: 'ETH', quantity: '1.5' },
+      },
+    ]);
+    expect(await built.lineGuide.text()).toContain('2,2,1,0\r\n4,3,1,0');
+  });
+  it('supports UTC or required offsets, reports invalid dates and never skips bad rows', async () => {
+    expect(await rewards(first, 'explicit')).toEqual({
+      kind: 'error',
+      reason: 'rewardZone',
+      line: 2,
+    });
+    const utc = await rewards(first, 'utc');
+    if (utc.kind !== 'ready') throw Error('missing UTC CSV');
+    expect(await utc.csv.text()).toContain('2026/1/1 00:01:02Z');
+    expect(await rewards(first.replace('00:01:02', '00:01:02+0900'), 'explicit')).toMatchObject({
+      kind: 'ready',
+    });
+    expect(await rewards(first + '\n2026/2/30 02:00,ETH,1,id2,x')).toMatchObject({
+      kind: 'error',
+      warning: 'invalid_timestamp',
+      line: 4,
+    });
+    expect(await rewards(first + '\n' + first)).toMatchObject({
+      kind: 'error',
+      reason: 'repeat',
+      line: 4,
+    });
+    expect(await rewards(first.replace('0.000000000000000001', '0'))).toMatchObject({
+      kind: 'error',
+      reason: 'invalid',
+    });
+    for (const cells of [
+      'ETH,1 USD,k',
+      'ETH,-4,k',
+      'ETH,¥42,k',
+      'ETH,2,',
+      'JPY,1,k',
+      '999,1,k',
+      '=ETH,1,k',
+      'ETH,1e99,k',
+    ]) {
+      expect(await rewards(first + '\n2026/3/1 00:00,' + cells + ',x')).toEqual({
+        kind: 'error',
+        reason: 'rewardValue',
+        line: 4,
+      });
+    }
+    expect(await rewards(first, 'jst', [...fields.slice(0, 3), 'skip', 'skip'])).toMatchObject({
+      kind: 'ready',
+      events: 1,
+      generatedIds: {},
+    });
+  });
+});

@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { maxImportBytes } from '../../lib/upload-limits';
 import { ReviewedCsv, ReviewedFiles } from './reviewed-csv';
 
-function render(csv: string, disabled = false, pending = false, lang: 'en' | 'ja' = 'en') {
+function render(csv: string | Blob, disabled = false, pending = false, lang: 'en' | 'ja' = 'en') {
   return renderToStaticMarkup(
     <ReviewedFiles.Provider
       value={{
@@ -43,4 +43,12 @@ it('offers no form action in a standalone preview', () => {
   expect(
     renderToStaticMarkup(<ReviewedCsv name="wallet.csv" csv="sample" disabled={false} />),
   ).toBe('');
+});
+
+it('uses the same size and pending gates for local mapper blobs', () => {
+  expect(render(new Blob([]))).toBe('');
+  expect(render(new Blob(['private data']))).toContain('type="button"');
+  expect(render(new Blob(['private data']))).not.toContain('private data');
+  expect(render(new Blob(['private data']), false, true)).toContain('disabled');
+  expect(render(new Blob([new Uint8Array(maxImportBytes + 1)]))).not.toContain('<button');
 });
