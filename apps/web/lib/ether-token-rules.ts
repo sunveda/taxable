@@ -60,3 +60,33 @@ export function planRules(
   }
   return { keep, spam, absent, decided, additions };
 }
+
+// Saving a combined copy is independent of applying rules to this wallet.
+export function combineRules(
+  rules: ReadonlyMap<string, Manual>,
+  choices: ReadonlyMap<string, Decision>,
+  replacements: ReadonlySet<string>,
+) {
+  const combined = new Map(rules);
+  const conflicts: { asset: string; file: Manual; preview: Manual }[] = [];
+  let replaced = 0;
+  for (const [asset, preview] of choices) {
+    if (preview === 'auto') continue;
+    const file = rules.get(asset);
+    if (file && file !== preview) {
+      conflicts.push({ asset, file, preview });
+      if (!replacements.has(asset)) continue;
+      replaced++;
+    }
+    combined.set(asset, preview);
+  }
+  // Both v1 labels are four ASCII bytes and contract IDs have a fixed width.
+  const bytes = header.length + 1 + combined.size * ('keep '.length + '1:0x'.length + 40 + 1);
+  return {
+    combined,
+    conflicts,
+    added: combined.size - rules.size,
+    replaced,
+    tooLarge: bytes > maxRuleBytes,
+  };
+}

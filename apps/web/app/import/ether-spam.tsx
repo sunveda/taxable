@@ -1,5 +1,11 @@
 import { downloadFile } from '../../lib/download-json';
-import { readRules, writeRules, planRules, maxRuleBytes } from '../../lib/ether-token-rules';
+import {
+  combineRules,
+  readRules,
+  writeRules,
+  planRules,
+  maxRuleBytes,
+} from '../../lib/ether-token-rules';
 import { useMemo, useRef, useState } from 'react';
 import type { EtherEntry } from '@svdt/importers/ether';
 import type { Lang } from '../../lib/i18n';
@@ -12,6 +18,15 @@ const copy = {
     privacy:
       'Load only lists you trust. The text file reveals contract IDs and your labels. It contains no wallet address, amounts or transaction hashes. Only matching contracts without a manual decision will change.',
     save: 'Save manual decisions (.txt)',
+    combine: 'Save a combined copy',
+    combineHelp:
+      'Save before applying or discarding the list. This copy retains all loaded contracts, including ones outside this wallet. It adds new manual decisions. For each conflict, the loaded decision wins unless you select the preview decision. Saving leaves the preview and original file unchanged.',
+    combined: (n: number, added: number, replaced: number, total: number) =>
+      `${n} contracts · ${added} added · ${replaced} of ${total} conflicts replaced`,
+    fromFile: 'Loaded decision',
+    prefer: 'Use preview decision in copy',
+    tooLarge: 'Combined file exceeds 1 MiB. Save the preview decisions separately.',
+    downloadCopy: 'Download combined list (.txt)',
     load: 'Load a decision list (up to 1 MiB)',
     apply: 'Apply matching decisions',
     cancel: 'Discard list',
@@ -50,6 +65,15 @@ const copy = {
     privacy:
       '信頼できるリストのみ使用してください。保存ファイルにはコントラクトIDと判定が含まれます。ウォレットアドレス、金額、取引ハッシュは含まれません。一致する未判定のコントラクトにのみ適用されます。',
     save: '手動判定を保存（.txt）',
+    combine: '判定リストを統合して保存',
+    combineHelp:
+      'リストを適用・破棄する前に保存します。別のウォレットの分も含めて読み込んだ判定をすべて残し、新たな手動判定を追加します。判定が異なる場合は、選択した項目だけプレビューの判定に変更します。保存してもプレビューと元のファイルは変わりません。',
+    combined: (n: number, added: number, replaced: number, total: number) =>
+      `合計${n}件・追加${added}件・異なる判定${total}件のうち${replaced}件を変更`,
+    fromFile: '読み込んだ判定',
+    prefer: '統合版にプレビューの判定を使用',
+    tooLarge: '統合版が1 MiBを超えます。プレビューの手動判定は別に保存してください。',
+    downloadCopy: '統合版を保存（.txt）',
     load: '判定リストを読み込む（1 MiBまで）',
     apply: '一致する判定を適用',
     cancel: 'リストを破棄',
@@ -104,10 +128,24 @@ export function EtherSpam({
   const [loaded, setLoaded] = useState<{ file: File; rules: ReturnType<typeof readRules> }>();
   const [invalid, setInvalid] = useState(false);
   const [saveError, setSaveError] = useState(false);
+  const [replacements, setReplacements] = useState(new Set<string>());
+  const [conflictStart, setConflictStart] = useState(0);
+  const merged = useMemo(
+    () => loaded && combineRules(loaded.rules, choices, replacements),
+    [loaded, choices, replacements],
+  );
+  const conflicts = merged?.conflicts ?? [];
+  const conflictOffset = Math.min(
+    conflictStart,
+    Math.max(0, Math.floor((conflicts.length - 1) / size) * size),
+  );
   const [applied, setApplied] = useState(0);
   const plan = loaded && planRules(loaded.rules, tokens, choices);
   async function load(file?: File) {
     setInvalid(false);
+    setReplacements(new Set());
+    setConflictStart(0);
+    setSaveError(false);
     setLoaded(undefined);
     setApplied(0);
     if (!file) return;
@@ -121,15 +159,24 @@ export function EtherSpam({
   }
   function discard() {
     if (input.current) input.current.value = '';
+    setReplacements(new Set());
+    setSaveError(false);
     setLoaded(undefined);
   }
-  function save() {
+  function save(combined = false) {
+    if (
+      combined &&
+      (!loaded || input.current?.files?.[0] !== loaded.file || !merged || merged.tooLarge)
+    )
+      return;
     setSaveError(false);
     if (!validate()) return;
     try {
       downloadFile(
-        'ethereum-token-rules.txt',
-        new Blob([writeRules(choices)], { type: 'text/plain;charset=utf-8' }),
+        combined ? 'ethereum-token-rules-combined.txt' : 'ethereum-token-rules.txt',
+        new Blob([writeRules(combined && merged ? merged.combined : choices)], {
+          type: 'text/plain;charset=utf-8',
+        }),
       );
     } catch {
       setSaveError(true);
@@ -160,7 +207,7 @@ export function EtherSpam({
       <details>
         <summary>{tr.rules}</summary>
         <p className="small">{tr.privacy}</p>
-        <button type="button" className="secondary" disabled={!choices.size} onClick={save}>
+        <button type="button" className="secondary" disabled={!choices.size} onClick={() => save()}>
           {tr.save}
         </button>
         {saveError && <p role="alert">{tr.saveError}</p>}
@@ -177,6 +224,72 @@ export function EtherSpam({
         {loaded && plan && (
           <>
             <p role="status">{tr.plan(plan)}</p>
+            {merged && choices.size > 0 && (
+              <details className="rule-copy">
+                <summary>{tr.combine}</summary>
+                <p className="small">{tr.combineHelp}</p>
+                <p role="status">
+                  {tr.combined(
+                    merged.combined.size,
+                    merged.added,
+                    merged.replaced,
+                    conflicts.length,
+                  )}
+                </p>
+                {conflicts
+                  .slice(conflictOffset, conflictOffset + size)
+                  .map(({ asset, file, preview }) => (
+                    <div className="movement" key={asset}>
+                      <p id={'rule-' + asset}>
+                        <code>{asset}</code>
+                        <br />
+                        {tr.fromFile} · {tr[file]}
+                      </p>
+                      <label className="confirm">
+                        <input
+                          type="checkbox"
+                          aria-describedby={'rule-' + asset}
+                          checked={replacements.has(asset)}
+                          onChange={(e) => {
+                            const next = new Set(replacements);
+                            if (e.currentTarget.checked) next.add(asset);
+                            else next.delete(asset);
+                            setReplacements(next);
+                          }}
+                        />{' '}
+                        {tr.prefer} · {tr[preview]}
+                      </label>
+                    </div>
+                  ))}
+                {conflicts.length > size && (
+                  <p>
+                    <button
+                      type="button"
+                      disabled={!conflictOffset}
+                      onClick={() => setConflictStart(conflictOffset - size)}
+                    >
+                      {tr.prev}
+                    </button>{' '}
+                    {conflictOffset + 1}–{Math.min(conflictOffset + size, conflicts.length)} /{' '}
+                    {conflicts.length}{' '}
+                    <button
+                      type="button"
+                      disabled={conflictOffset + size >= conflicts.length}
+                      onClick={() => setConflictStart(conflictOffset + size)}
+                    >
+                      {tr.next}
+                    </button>
+                  </p>
+                )}
+                {merged.tooLarge ? (
+                  <p role="alert">{tr.tooLarge}</p>
+                ) : (
+                  <button type="button" className="secondary" onClick={() => save(true)}>
+                    {tr.downloadCopy}
+                  </button>
+                )}
+              </details>
+            )}
             <button
               type="button"
               disabled={!plan.additions.size}
@@ -230,6 +343,11 @@ export function EtherSpam({
               value={t.decision}
               onChange={(e) => {
                 const value = e.target.value as Decision;
+                if (replacements.has(t.asset)) {
+                  const remaining = new Set(replacements);
+                  remaining.delete(t.asset);
+                  setReplacements(remaining);
+                }
                 const next = new Map(choices);
                 if (value === 'auto') next.delete(t.asset);
                 else next.set(t.asset, value);
