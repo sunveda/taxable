@@ -79,3 +79,49 @@ it('reports the correct file and original physical line without leaking field te
     part: 'cash',
   });
 });
+
+it('counts distinct shared values with first physical lines and multiplicity only', async () => {
+  const a = trades('Id,Memo\n001,"a\nb"\nPrivate,x\n001,y\n001,z\n ,a\n,b\nprivate,k\n Private,q');
+  const b = cash('Other,Ref\r\nx,Private\r\ny,001\r\nz,Private\r\nw,1\r\nq,');
+  const result = await checkSbiFiles([b, a], { trades: 1, cash: 2 });
+  if (result.issue !== null) throw Error('expected a valid pair');
+  expect(result.overlap).toEqual({
+    trades: { distinct: 4, blank: 2, repeated: 1 },
+    cash: { distinct: 3, blank: 1, repeated: 1 },
+    shared: 2,
+    examples: [
+      { trades: { line: 2, count: 3 }, cash: { line: 3, count: 1 } },
+      { trades: { line: 4, count: 1 }, cash: { line: 2, count: 2 } },
+    ],
+  });
+  expect(JSON.stringify(result)).not.toMatch(/private|001|Memo|Other/i);
+});
+
+it('bounds examples without capping totals or folding text', async () => {
+  const keys = ['__proto__', 'constructor', 'a', 'b', '01', 'x', 'y', 'z'];
+  const a = trades(
+    ['Key,Memo', ...keys.map((key) => key + ',note'), ' A,x', 'Ａ,y', '1,z'].join('\n'),
+  );
+  const b = cash(['Ref,Unit', ...keys.map((key) => key + ',JPY'), 'A,n', '01,n'].join('\n'));
+  const result = await checkSbiFiles([a, b], { trades: 1, cash: 1 });
+  if (result.issue !== null) throw Error('expected a valid pair');
+  expect(result.overlap?.shared).toBe(8);
+  expect(result.overlap?.examples).toHaveLength(5);
+  expect(result.overlap?.examples.at(-1)?.cash.count).toBe(2);
+  expect(JSON.stringify(result)).not.toContain('__proto__');
+});
+
+it('validates each one-based column and still rejects malformed records during comparison', async () => {
+  for (const invalid of [0, -1, 1.5, NaN, 3, Infinity]) {
+    for (const columns of [
+      { trades: 1, cash: invalid },
+      { trades: invalid, cash: 2 },
+    ])
+      expect(await checkSbiFiles([trades(), cash()], columns)).toEqual({ issue: 'column' });
+  }
+  expect(await checkSbiFiles([trades(), cash('x,y\ninvalid')], { trades: 1, cash: 2 })).toEqual({
+    issue: 'width',
+    part: 'cash',
+    line: 2,
+  });
+});

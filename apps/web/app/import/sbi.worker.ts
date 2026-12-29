@@ -1,5 +1,5 @@
-import { checkSbiFiles } from '../../lib/sbi-files';
+import { checkSbiFiles, type SbiColumns } from '../../lib/sbi-files';
 
-self.onmessage = async ({ data }: MessageEvent<File[]>) => {
-  self.postMessage(await checkSbiFiles(data));
+self.onmessage = async ({ data }: MessageEvent<{ files: File[]; columns?: SbiColumns }>) => {
+  self.postMessage(await checkSbiFiles(data.files, data.columns));
 };

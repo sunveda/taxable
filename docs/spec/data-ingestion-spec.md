@@ -239,7 +239,7 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 | GMO Coin 明細 CSV | JP | JPY spot exchange and dealer trades | 🟡 implemented, unverified |
 | bitbank brokerage (販売所 売買履歴) | JP | CSV | 🟡 implemented, unverified |
 | bitbank exchange (取引所 約定履歴) | JP | 14-column CSV, JPY spot executions | 🟡 implemented, unverified |
-| SBI VC Trade | JP | [Local check of two extracted CSVs](#check-sbi-vc-trade-files) | 🟡 structure only, importer pending |
+| SBI VC Trade | JP | [Local check of two extracted CSVs](#check-sbi-vc-trade-files) | 🟡 structure and reference comparison, importer pending |
 | bitTrade | JP | CSV | ⏳ |
 | Exchange API sync (Coinbase, Kraken, bitFlyer) | US/JP | Read-only API keys (ADR-0014) | ⏳ |
 | BTC mainnet wallet | all | Saved Esplora pages or opt-in Blockstream lookup to canonical CSV | 🟡 experimental, unverified |
@@ -255,7 +255,11 @@ Coinbase buys, sells, sends, withdrawals, receives, deposits and income rows req
 
 Use **Check SBI VC Trade files** in Import. Extract the two CSVs from the same report before selecting them together. [SBI’s export guide](https://www.sbivc.co.jp/columns/content/n7rgh0osqvel) identifies `TRADE_RECORD_LIST` for executions and `CASHFLOW` for cash flows. See also the [SBI report FAQ](https://www.sbivc.co.jp/faqs/content/apvc2fpgs6). This experimental check recognizes the base names with an optional underscore suffix. File names cannot establish ownership, date coverage or origin.
 
-Both files stay in a browser worker. Each must fit within 4 MiB, decode as UTF-8 or Shift_JIS and contain 2–64 distinct nonempty column headings followed by consistent comma-separated records. The tool reports the first malformed record by source line, identifies identical bytes and flags a header without data. Results contain counts, encoding and fixed file roles only. No automatic field mapping, financial interpretation or ledger writes. Tests use invented headings. Anonymized real exports are still needed to verify field meanings and avoid counting an execution and its related cash flows twice.
+Both files stay in a browser worker. Each must fit within 4 MiB, decode as UTF-8 or Shift_JIS and contain 2–64 distinct nonempty column headings followed by consistent comma-separated records. The tool reports the first malformed record by source line, identifies identical bytes and flags a header without data. The initial check returns only counts, encoding and file roles.
+
+When both files have data and you know they share a reference, choose its column in each CSV by number, starting at 1. **Compare locally** counts distinct values in common. A repeated value counts once even if it occurs on several rows. Whitespace-only cells count as blank. Other values match exactly, preserving case, spaces and leading zeros. For up to five shared values in trade file order, use the first physical line and row count on each side to check the originals. Only counts and positions leave the worker. A shared reference can associate multiple cash flows with one execution. It does not establish duplicate transactions.
+
+No automatic field mapping, financial interpretation or ledger writes. Tests use invented headings. Anonymized real exports are still needed to verify field meanings and avoid counting an execution and its related cash flows twice.
 
 ### Saved Robinhood Crypto orders
 
