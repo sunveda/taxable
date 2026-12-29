@@ -27,6 +27,34 @@ const correctionReasons = new Map<string, Record<Lang, string>>([
     },
   ],
   [
+    'spam_source_changed',
+    {
+      en: 'The account, time, asset or quantity no longer matches the deposit you reviewed.',
+      ja: '口座、日時、資産、数量のいずれかが確認時と異なります。',
+    },
+  ],
+  [
+    'spam_return',
+    {
+      en: 'This deposit includes assets returned from an earlier withdrawal.',
+      ja: '以前の出金に対応する資産がこの入金に含まれます。',
+    },
+  ],
+  [
+    'spam_transfer',
+    {
+      en: 'This deposit now belongs to a matched transfer.',
+      ja: 'この入金は現在、送金と照合されています。',
+    },
+  ],
+  [
+    'spam_value',
+    {
+      en: 'This deposit has a value, basis, acquisition date or monetary correction.',
+      ja: '評価額、取得価額、取得日、または金額の修正がある入金です。',
+    },
+  ],
+  [
     'event_kind_mismatch',
     {
       en: 'This correction applies to a different type of transaction.',
@@ -787,11 +815,23 @@ const ja = {
     historyUnavailable: '修正履歴を読み込めませんでした。',
     noOverrides: 'まだ修正はありません。',
     empty: '要確認の項目はありません。',
+    spamConflict:
+      '入金内容が変更されたか、修正済み、または送金と照合済みです。最新の台帳を確認してください。',
+    spamTitle: '心当たりのない入金ですか？',
+    spamHelp:
+      'スパムと確認できた入金だけを除外してください。米国・日本両方の計算で評価と保有残高の対象外になります。元の記録は台帳に残り、修正履歴から取り消せます。',
+    spamConfirm: (quantity: string, asset: string, account: string) =>
+      `${account} で受け取った ${quantity} ${asset} がスパムであることを確認しました。`,
+    spamSave: 'スパムとして除外',
     undo: '取り消す',
     action(a: OverrideAction, reportCurrency: string, timeZone: string): string {
       const currency =
-        a.type === 'revoke' ? '' : (a.currency ?? `${reportCurrency}（元の通貨は未記録）`.trim());
+        a.type === 'revoke' || a.type === 'mark_spam'
+          ? ''
+          : (a.currency ?? `${reportCurrency}（元の通貨は未記録）`.trim());
       switch (a.type) {
+        case 'mark_spam':
+          return `${a.accountId} の入金 ${a.quantity} ${a.asset} をスパムとして指定`;
         case 'set_unit_price':
           return `${a.asset} の単価を ${a.unitPrice} ${currency} に設定`;
         case 'set_cost_basis':
@@ -1902,13 +1942,23 @@ const en: Dict = {
     historyUnavailable: 'Correction history could not be loaded.',
     noOverrides: 'No corrections yet.',
     empty: 'Nothing to fix.',
+    spamConflict:
+      'The deposit changed, already has a correction or belongs to a transfer. Review the current ledger.',
+    spamTitle: 'Unsolicited deposit?',
+    spamHelp:
+      'Exclude only confirmed spam. This removes the deposit from valuation and holdings in both US and Japan calculations. The ledger keeps the source. Undo in correction history.',
+    spamConfirm: (quantity: string, asset: string, account: string) =>
+      `I confirm that ${quantity} ${asset} received in ${account} is spam.`,
+    spamSave: 'Exclude as spam',
     undo: 'Undo',
     action(a: OverrideAction, reportCurrency: string, timeZone: string): string {
       const currency =
-        a.type === 'revoke'
+        a.type === 'revoke' || a.type === 'mark_spam'
           ? ''
           : (a.currency ?? `${reportCurrency} (original currency not recorded)`.trim());
       switch (a.type) {
+        case 'mark_spam':
+          return `Marked deposit of ${a.quantity} ${a.asset} in ${a.accountId} as spam`;
         case 'set_unit_price':
           return `Set ${a.asset} price to ${a.unitPrice} ${currency}`;
         case 'set_cost_basis':

@@ -43,7 +43,7 @@ import type {
 } from './types';
 import { Valuer } from './valuation';
 
-export const ENGINE_VERSION = '0.14.0';
+export const ENGINE_VERSION = '0.15.0';
 
 // Colons delimit opening lot IDs. Escape percent first to keep literal escape sequences distinct.
 const openingIdPart = (value: string) => value.replaceAll('%', '%25').replaceAll(':', '%3A');
@@ -220,6 +220,7 @@ export function calculate(input: CalculationInput): CalculationResult {
   const items: Item[] = [];
   const firstEventMs = new Map<AssetId, number>();
   for (const e of resolved.events) {
+    if (resolved.spam.has(e.id)) continue;
     const year = yearOf(e.timestamp);
     if (year > input.taxYear) continue;
     const ms = parseInstant(e.timestamp);
@@ -280,7 +281,7 @@ export function calculate(input: CalculationInput): CalculationResult {
     });
   }
   items.sort((a, b) => a.ms - b.ms || a.rank - b.rank || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  routeReturningDeposits(items);
+  routeReturningDeposits(items, resolved.returns);
 
   // --- State ------------------------------------------------------------------------------
   const pools = new Map<string, Pool>();
@@ -841,31 +842,26 @@ export function calculate(input: CalculationInput): CalculationResult {
  * at a basis of 0. Rewritten before any year runs, so total-average pools are announced
  * only the deposits that really are new acquisitions.
  */
-function routeReturningDeposits(items: Item[]): void {
-  const parked = new Map<AssetId, Decimal>();
+function routeReturningDeposits(items: Item[], returns: ReadonlyMap<EventId, Decimal>): void {
   for (const item of items) {
+    if (item.eventId === null) continue;
+    const back = returns.get(item.eventId);
+    if (!back) continue;
     let returned: { asset: AssetId; back: Decimal; rest: Decimal } | null = null;
     const next: Effect[] = [];
     for (const eff of item.effects) {
-      if (eff.type === 'remove' && eff.withdrawal) {
-        parked.set(eff.asset, (parked.get(eff.asset) ?? ZERO).plus(eff.quantity));
-      } else if (eff.type === 'acquire' && eff.returnable) {
-        const available = parked.get(eff.asset) ?? ZERO;
-        const back = available.lessThan(eff.quantity) ? available : eff.quantity;
-        if (back.greaterThan(ZERO)) {
-          parked.set(eff.asset, available.minus(back));
-          const rest = eff.quantity.minus(back);
-          returned = { asset: eff.asset, back, rest };
-          next.push({
-            type: 'move',
-            fromAccountId: UNCONNECTED_WALLETS,
-            toAccountId: eff.accountId,
-            asset: eff.asset,
-            quantity: back,
-          });
-          if (rest.greaterThan(ZERO)) next.push({ ...eff, quantity: rest });
-          continue;
-        }
+      if (eff.type === 'acquire' && eff.returnable) {
+        const rest = eff.quantity.minus(back);
+        returned = { asset: eff.asset, back, rest };
+        next.push({
+          type: 'move',
+          fromAccountId: UNCONNECTED_WALLETS,
+          toAccountId: eff.accountId,
+          asset: eff.asset,
+          quantity: back,
+        });
+        if (rest.greaterThan(ZERO)) next.push({ ...eff, quantity: rest });
+        continue;
       }
       next.push(eff);
     }
@@ -877,12 +873,18 @@ function routeReturningDeposits(items: Item[]): void {
         }
         if (!rest.greaterThan(ZERO)) return [];
         const share = rest.dividedBy(rest.plus(back));
+        const params = {
+          ...eff.params,
+          quantity: rest.toString(),
+          returned: back.toString(),
+        } as Record<string, string>;
+        delete params['spamAccount'];
         return [
           {
             ...eff,
             impact: { min: eff.impact.min.times(share), max: eff.impact.max.times(share) },
             message: `Cost basis unknown for ${rest.toString()} ${asset} received from an external wallet; assumed 0. (${back.toString()} more were matched to coins sent earlier to your own wallet and keep their basis.)`,
-            params: { ...eff.params, quantity: rest.toString(), returned: back.toString() },
+            params,
           },
         ];
       });

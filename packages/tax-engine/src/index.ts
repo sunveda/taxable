@@ -7,6 +7,7 @@ export { indexLotHistory, indexLots, traceLotHistory } from './lot-history';
 export { previewDisposal, type ProposedSale, type DisposalPreview } from './disposal-preview';
 export {
   matchLedgerTransfers,
+  canRecordSpam,
   isCurrentLedgerTransfer,
   currentTransferCorrection,
   type TransferCorrectionGuard,

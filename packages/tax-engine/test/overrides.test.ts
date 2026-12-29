@@ -389,3 +389,101 @@ it('treats explicit zero proceeds as an amount limited to the recorded currency'
   expect(run({ ...input, rulePack: us }).overrides[0]?.reason).toBe('currency_mismatch');
   expect(run({ ...input, rulePack: jp }).overrides[0]?.status).toBe('applied');
 });
+
+describe('reversible spam decisions', () => {
+  const action = {
+    type: 'mark_spam' as const,
+    accountId: deposit.accountId,
+    asset: 'ETH',
+    quantity: '1',
+    receivedAt: deposit.timestamp,
+  };
+  const mark = override(deposit.id, action);
+  it('omits only this receipt before pricing and inventory and restores both on undo', () => {
+    const events = [deposit, { ...deposit, id: 'other' }];
+    const before = JSON.stringify(events);
+    const prices = [quote('ETH', 'USD', deposit.timestamp, '1800')];
+    for (const rulePack of [us, jp]) {
+      const original = run({ events, rulePack, prices });
+      const filtered = run({ events, rulePack, prices, overrides: [mark] });
+      expect(filtered.overrides[0]?.status).toBe('applied');
+      expect(filtered.issues.map((i) => i.eventIds)).toEqual([['other']]);
+      const one = run({ events: [events[1]!], rulePack, prices });
+      expect(filtered.lots).toEqual(one.lots);
+      expect(filtered.summary).toEqual(one.summary);
+      const undo = override(deposit.id, { type: 'revoke', overrideId: mark.id });
+      const restored = run({ events, rulePack, prices, overrides: [mark, undo] });
+      expect(restored.overrides.map((o) => o.status)).toEqual(['revoked', 'applied']);
+      expect(restored.issues).toEqual(original.issues);
+      expect(restored.lots).toEqual(original.lots);
+    }
+    expect(JSON.stringify(events)).toBe(before);
+  });
+  it('keeps a real sale and flags the shortfall when the deposit is excluded', () => {
+    const result = run({ events: [deposit, sellEth], overrides: [mark] });
+    expect(result.issues.some((i) => i.kind === 'negative_balance')).toBe(true);
+    expect(result.disposals).toHaveLength(1);
+  });
+  it('revokes a dormant decision even while the underlying receipt differs', () => {
+    const undo = override(deposit.id, { type: 'revoke', overrideId: mark.id });
+    for (const quantity of ['2', '1']) {
+      const restored = run({
+        events: [{ ...deposit, received: amt(quantity, 'ETH') }],
+        overrides: [mark, undo],
+      });
+      expect(restored.overrides.map((o) => o.status)).toEqual(['revoked', 'applied']);
+      expect(restored.issues.map((i) => i.kind)).toEqual(['missing_basis']);
+    }
+  });
+  it('protects a partial return discovered after classification and leaves only the remainder unresolved', () => {
+    const sent = { ...withdrawal, timestamp: '2025-01-04T13:00:00Z', sent: amt('0.75', 'ETH') };
+    const purchase = buy('2025-01-02T13:00:00Z', 'a', amt('1', 'ETH'), usd('900'));
+    const events = [deposit, sent, purchase];
+    const normal = run({ events });
+    const guarded = run({ events, overrides: [mark] });
+    expect(guarded.overrides[0]).toMatchObject({ status: 'not_applicable', reason: 'spam_return' });
+    expect(guarded.holdings).toEqual(normal.holdings);
+    const basis = guarded.issues.find((i) => i.kind === 'missing_basis');
+    expect(basis?.params).toMatchObject({ quantity: '0.25', returned: '0.75' });
+    expect(basis?.params).not.toHaveProperty('spamAccount');
+    const spent = override(sent.id, { type: 'classify_withdrawal', as: 'spent', proceeds: '1' });
+    expect(run({ events, overrides: [mark, spent] }).overrides[0]?.status).toBe('applied');
+  });
+  it('protects a differently valued receipt even across report currencies', () => {
+    for (const overrideAction of [
+      { type: 'set_cost_basis', costBasis: '0', currency: 'JPY' },
+      { type: 'set_unit_price', asset: 'ETH', unitPrice: '5', currency: 'JPY' },
+    ] as const) {
+      const correction = override(deposit.id, overrideAction);
+      for (const overrides of [
+        [mark, correction],
+        [correction, mark],
+      ]) {
+        const result = run({ events: [deposit], overrides });
+        expect(result.overrides.find((o) => o.overrideId === mark.id)).toMatchObject({
+          status: 'not_applicable',
+          reason: 'spam_value',
+        });
+        expect(result.issues.map((i) => i.kind)).toContain('missing_basis');
+      }
+    }
+  });
+  it('refuses other event kinds and mismatched, dated, or valued sources', () => {
+    for (const event of [
+      { ...withdrawal, id: deposit.id },
+      { ...airdrop, id: deposit.id },
+      { ...deposit, accountId: 'elsewhere' },
+      { ...deposit, timestamp: '2025-01-02T00:00:00Z' },
+      { ...deposit, received: amt('2', 'ETH') },
+      { ...deposit, received: amt('1', 'BTC') },
+      { ...deposit, received: amt('1', 'fiat:USD') },
+      { ...deposit, costBasis: { amount: '0', currency: 'USD' } },
+      { ...deposit, acquiredAt: deposit.timestamp },
+      { ...deposit, received: amt('1', 'ETH', ['0', 'USD']) },
+    ]) {
+      const result = run({ events: [event], overrides: [mark] });
+      expect(result.overrides[0]?.status).toBe('not_applicable');
+      expect(result.issues.map((i) => i.kind)).toContain('invalid_override');
+    }
+  });
+});

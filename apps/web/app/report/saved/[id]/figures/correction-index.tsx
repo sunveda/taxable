@@ -33,6 +33,7 @@ export function historySelection(
 function missingCurrency(action: OverrideAction) {
   return (
     action.type !== 'revoke' &&
+    action.type !== 'mark_spam' &&
     action.currency === undefined &&
     (action.type !== 'classify_withdrawal' ||
       (action.as === 'spent' && action.proceeds !== undefined))

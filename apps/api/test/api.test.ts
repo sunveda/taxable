@@ -6196,3 +6196,97 @@ describe('matched transfer corrections', () => {
     expect(await history()).toHaveLength(1);
   });
 });
+
+describe('confirmed spam deposits', () => {
+  async function setupSpam() {
+    const user = await newUser(),
+      root = '/v1/users/' + user,
+      eventId = 'canonical:vault:receive';
+    await importCsv(
+      user,
+      'timestamp,type,received_asset,received_quantity,id\n2025-01-01T05:05:00Z,deposit,BTC,0.99,receive',
+      'vault',
+    );
+    const report = async (jurisdiction = 'us') =>
+      CalculationSchema.parse(
+        await (
+          await call('POST', root + '/calculations', { json: { jurisdiction, taxYear: 2025 } })
+        ).json(),
+      );
+    const original = await report();
+    const { spamAccount, receivedAt, asset, quantity } = original.issues.find(
+      (i) => i.kind === 'missing_basis',
+    )!.params;
+    expect(spamAccount).toBe('vault');
+    const action = { type: 'mark_spam', accountId: spamAccount, asset, quantity, receivedAt };
+    const post = (value: unknown, key = keyA) =>
+      call('POST', root + '/overrides', { key, json: { eventId, action: value } });
+    return { user, eventId, root, report, original, action, post };
+  }
+  it('retains source evidence and reversible history across both reports', async () => {
+    const { root, report, original, action, post } = await setupSpam();
+    expect((await post(action, keyB)).status).toBe(404);
+    expect((await post({ ...action, currency: 'USD' })).status).toBe(400);
+    expect((await post({ ...action, quantity: '2' })).status).toBe(422);
+    const r = await post(action);
+    expect(r.status).toBe(201);
+    const saved = (await r.json()) as { id: string };
+    expect((await post(action)).status).toBe(422);
+    for (const country of ['us', 'jp']) {
+      const current = await report(country);
+      expect(current.issues).toEqual([]);
+      expect(current.overrides).toMatchObject([{ overrideId: saved.id, status: 'applied' }]);
+      expect(current.provenance?.inputs.ledger).toEqual(original.provenance?.inputs.ledger);
+      expect(current.provenance?.inputs.overrides).not.toEqual(
+        original.provenance?.inputs.overrides,
+      );
+    }
+    const ledger = await (await call('GET', root + '/ledger-export?format=json')).json();
+    expect(ledger).toMatchObject({ overrides: [{ action }] });
+    expect((await post({ type: 'revoke', overrideId: saved.id })).status).toBe(201);
+    const restored = await report();
+    expect(restored.issues).toEqual(original.issues);
+    expect(restored.overrides[0]?.status).toBe('revoked');
+  });
+  it('preserves the matched transfer when the other leg arrives later', async () => {
+    const { user, report, action, post } = await setupSpam();
+    expect((await post(action)).status).toBe(201);
+    await importCsv(
+      user,
+      'timestamp,type,sent_asset,sent_quantity,id\n2025-01-01T04:55:00Z,withdrawal,BTC,1,send',
+    );
+    const current = await report();
+    expect(current.transferMatches).toHaveLength(1);
+    expect(current.overrides[0]).toMatchObject({
+      status: 'not_applicable',
+      reason: 'spam_transfer',
+    });
+    expect((await post(action)).status).toBe(422);
+  });
+  it('refuses partial returns even without a direct transfer match', async () => {
+    const { user, action, post, report } = await setupSpam();
+    await importCsv(
+      user,
+      'timestamp,type,sent_asset,sent_quantity,id\n2024-12-20T04:55:00Z,withdrawal,BTC,0.5,send',
+    );
+    const current = await report();
+    expect(current.transferMatches).toHaveLength(0);
+    const issue = current.issues.find((i) => i.kind === 'missing_basis');
+    expect(issue?.params).toMatchObject({ returned: '0.5', quantity: '0.49' });
+    expect(issue?.params).not.toHaveProperty('spamAccount');
+    expect((await post(action)).status).toBe(422);
+  });
+  it('rejects a current transfer and a basis entered only in yen', async () => {
+    const { user, action, post } = await setupSpam();
+    await importCsv(
+      user,
+      'timestamp,type,sent_asset,sent_quantity,id\n2025-01-01T04:55:00Z,withdrawal,BTC,1,send',
+    );
+    expect((await post(action)).status).toBe(422);
+    const other = await setupSpam();
+    expect(
+      (await other.post({ type: 'set_cost_basis', costBasis: '0', currency: 'JPY' })).status,
+    ).toBe(201);
+    expect((await other.post(other.action)).status).toBe(422);
+  });
+});

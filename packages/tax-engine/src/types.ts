@@ -70,6 +70,14 @@ export type OverrideAction =
       proceeds?: DecimalString;
       currency?: CurrencyCode;
     }
+  /** Explicit manual decision, pinned to the exact incoming movement in the source ledger. */
+  | {
+      type: 'mark_spam';
+      accountId: string;
+      asset: AssetId;
+      quantity: DecimalString;
+      receivedAt: Timestamp;
+    }
   /** Withdraws an earlier override on the same event. */
   | { type: 'revoke'; overrideId: string };
 

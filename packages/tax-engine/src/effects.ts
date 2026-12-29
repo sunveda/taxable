@@ -484,6 +484,9 @@ export function effectsOfEvent(ctx: EffectContext, e: LedgerEvent): Effect[] {
             asset: e.received.asset,
             quantity: e.received.quantity,
             receivedAt: e.timestamp,
+            ...(!e.acquiredAt && !e.costBasis && !e.received.value
+              ? { spamAccount: e.accountId }
+              : {}),
           },
         });
       } else if (!e.acquiredAt && ctx.rules.holdingPeriod) {
