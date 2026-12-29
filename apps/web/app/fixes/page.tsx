@@ -12,7 +12,7 @@ import { dateTime } from '../../lib/format';
 import { correctionReason, t } from '../../lib/i18n';
 import { CorrectionForm } from '../correction-form';
 import { validGroupKey } from './issue-groups';
-import { FixQueue, type QueueParams } from './queue';
+import { FixQueue, queueSelection, type QueueParams } from './queue';
 import { canFilterFixes, indexTransferMatches, SourceLinks } from '../source-links';
 import { YearSwitcher } from '../year-switcher';
 
@@ -42,8 +42,22 @@ export default async function Fixes({ searchParams }: { searchParams: Promise<Qu
   const issues = eventId
     ? calc?.issues.filter((issue) => issue.eventIds.some((id) => ids.has(id)))
     : calc?.issues;
-  const history =
+  const { spamOnly, historyHref } = queueSelection(params, eventId);
+  const scoped =
     eventId && overrides ? overrides.filter((entry) => ids.has(entry.eventId)) : overrides;
+  // Include same-event undo records even when history is newer than the calculation.
+  // Only correctionLinks can confirm a successful undo and link the two records.
+  const marks = new Map(
+    (scoped ?? []).filter((o) => o.action.type === 'mark_spam').map((o) => [o.id, o.eventId]),
+  );
+  const history =
+    spamOnly && scoped
+      ? scoped.filter(
+          (o) =>
+            o.action.type === 'mark_spam' ||
+            (o.action.type === 'revoke' && marks.get(o.action.overrideId) === o.eventId),
+        )
+      : scoped;
   const { originals, withdrawals } = correctionLinks(history ?? [], status);
   // History can contain a newer undo than the calculation. Only its own transaction counts.
   const revoked = new Set(
@@ -128,11 +142,25 @@ export default async function Fixes({ searchParams }: { searchParams: Promise<Qu
       </section>
 
       <section className="card">
-        <h2>{tr.fixes.resolved}</h2>
+        <h2 id="corrections">{tr.fixes.resolved}</h2>
+        {(spamOnly || marks.size > 0) && (
+          <p>
+            <Link prefetch={false} href={historyHref}>
+              {spamOnly ? tr.fixes.showAllCorrections : tr.fixes.showSpam(marks.size)}
+            </Link>
+          </p>
+        )}
+        {spamOnly && history && <p className="small muted">{tr.fixes.spamScope}</p>}
         {history === null ? (
           <p className="notice error">{tr.fixes.historyUnavailable}</p>
         ) : history.length === 0 ? (
-          <p className="empty">{eventId ? tr.fixes.noSourceOverrides : tr.fixes.noOverrides}</p>
+          <p className="empty">
+            {spamOnly
+              ? tr.fixes.noSpam
+              : eventId
+                ? tr.fixes.noSourceOverrides
+                : tr.fixes.noOverrides}
+          </p>
         ) : (
           <ol className="correction-history" role="list" aria-label={tr.fixes.resolved}>
             {[...history].reverse().map((o) => {

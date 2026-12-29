@@ -907,3 +907,78 @@ it('allows withdrawing a dormant spam decision only with matching history and a 
   data.readOnly = true;
   expect(await render()).not.toContain(undo);
 });
+
+it('filters spam history by source, pairing only same-event undo records without hiding issues', async () => {
+  const mark = {
+    id: 'flag',
+    eventId: 'vault & 2',
+    createdAt: '2025-01-01T00:00:00Z',
+    action: {
+      type: 'mark_spam',
+      accountId: 'vault',
+      asset: 'XYZ',
+      quantity: '1',
+      receivedAt: '2024-12-01T00:00:00Z',
+    },
+    note: 'original flag',
+  };
+  const undo = {
+    ...mark,
+    id: 'undo',
+    action: { type: 'revoke', overrideId: mark.id },
+    note: 'valid undo',
+  };
+  listOverrides.mockResolvedValue([
+    mark,
+    undo,
+    { ...mark, id: 'other', eventId: 'elsewhere', note: 'second flag' },
+    { ...undo, id: 'bad', eventId: 'elsewhere', note: 'wrong target' },
+    {
+      ...mark,
+      id: 'other-fix',
+      action: { type: 'set_cost_basis', costBasis: '12' },
+      note: 'manual basis',
+    },
+  ]);
+  data.outcomes = [
+    { overrideId: 'flag', eventId: mark.eventId, status: 'revoked' },
+    { overrideId: 'undo', eventId: mark.eventId, status: 'applied' },
+  ];
+  data.issues = Array.from({ length: 26 }, (_, i) => ({
+    ...problem('case' + i),
+    eventIds: [mark.eventId],
+  }));
+  const params = { eventId: mark.eventId, impact: 'amount', page: '2' };
+  const all = await queue(params);
+  expect(all).toContain('Review spam decisions (1)');
+  expect(all).toContain(
+    'href="/fixes?eventId=vault+%26+2&amp;impact=amount&amp;history=spam&amp;page=2#corrections"',
+  );
+  const filtered = await queue({ ...params, history: 'spam' });
+  expect(filtered).toContain(
+    'href="/fixes?eventId=vault+%26+2&amp;impact=amount&amp;page=2#corrections"',
+  );
+  expect(filtered).toContain('Check case25');
+  expect(filtered).toContain('name="history" value="spam"');
+  expect(filtered).toContain('original flag');
+  expect(filtered).toContain('valid undo');
+  expect(filtered).toContain('href="#correction-ZmxhZw"');
+  expect(filtered).not.toMatch(/manual basis|second flag|wrong target/);
+  data.unavailable = true;
+  const stale = await queue({ history: 'spam' });
+  expect(stale).toContain('valid undo');
+  expect(stale).toContain('second flag');
+  expect(stale).not.toMatch(/wrong target|manual basis|href="#correction-|name="overrideId"/);
+  expect(await queue({ history: ['spam', 'spam'] })).toContain('manual basis');
+});
+
+it('distinguishes an empty spam view from inaccessible correction history', async () => {
+  const filter = { history: 'spam' };
+  expect(await queue(filter)).toContain('No spam decisions in this selection.');
+  listOverrides.mockRejectedValueOnce(new Error('offline'));
+  const failed = await queue(filter);
+  expect(failed).toContain('Correction history could not be loaded.');
+  expect(failed).not.toContain('No spam decisions');
+  data.lang = 'ja';
+  expect(await queue(filter)).toContain('選択範囲にスパムの指定履歴はありません。');
+});
