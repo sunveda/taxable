@@ -12,7 +12,7 @@ import { dateTime } from '../../lib/format';
 import { correctionReason, t } from '../../lib/i18n';
 import { CorrectionForm } from '../correction-form';
 import { validGroupKey } from './issue-groups';
-import { FixQueue, queueSelection, type QueueParams } from './queue';
+import { decisions, type Decision, FixQueue, queueSelection, type QueueParams } from './queue';
 import { canFilterFixes, indexTransferMatches, SourceLinks } from '../source-links';
 import { YearSwitcher } from '../year-switcher';
 
@@ -42,7 +42,7 @@ export default async function Fixes({ searchParams }: { searchParams: Promise<Qu
   const issues = eventId
     ? calc?.issues.filter((issue) => issue.eventIds.some((id) => ids.has(id)))
     : calc?.issues;
-  const { spamOnly, historyHref } = queueSelection(params, eventId);
+  const { spamOnly, historyHref, decision, decisionHref } = queueSelection(params, eventId);
   const scoped =
     eventId && overrides ? overrides.filter((entry) => ids.has(entry.eventId)) : overrides;
   // Include same-event undo records even when history is newer than the calculation.
@@ -50,12 +50,27 @@ export default async function Fixes({ searchParams }: { searchParams: Promise<Qu
   const marks = new Map(
     (scoped ?? []).filter((o) => o.action.type === 'mark_spam').map((o) => [o.id, o.eventId]),
   );
+  const counts = { all: marks.size, applied: 0, inactive: 0, unknown: 0 };
+  const selected = new Map<string, string>();
+  if (spamOnly) {
+    for (const [id, source] of marks) {
+      const outcome = status.get(id);
+      const group: Decision =
+        outcome?.eventId !== source
+          ? 'unknown'
+          : outcome.status === 'applied'
+            ? 'applied'
+            : 'inactive';
+      counts[group]++;
+      if (decision === 'all' || decision === group) selected.set(id, source);
+    }
+  }
   const history =
     spamOnly && scoped
       ? scoped.filter(
           (o) =>
-            o.action.type === 'mark_spam' ||
-            (o.action.type === 'revoke' && marks.get(o.action.overrideId) === o.eventId),
+            (o.action.type === 'mark_spam' && selected.has(o.id)) ||
+            (o.action.type === 'revoke' && selected.get(o.action.overrideId) === o.eventId),
         )
       : scoped;
   const { originals, withdrawals } = correctionLinks(history ?? [], status);
@@ -150,13 +165,36 @@ export default async function Fixes({ searchParams }: { searchParams: Promise<Qu
             </Link>
           </p>
         )}
-        {spamOnly && history && <p className="small muted">{tr.fixes.spamScope}</p>}
+        {spamOnly && history && (
+          <>
+            <p className="small muted">{tr.fixes.spamScope}</p>
+            {(marks.size > 0 || decision !== 'all') && (
+              <nav className="figure-sections" aria-label={tr.fixes.spamOutcomes}>
+                <ul>
+                  {decisions.map((key) => (
+                    <li key={key}>
+                      <Link
+                        prefetch={false}
+                        href={decisionHref(key)}
+                        aria-current={decision === key ? 'page' : undefined}
+                      >
+                        {tr.fixes.decision[key]} ({counts[key]})
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            )}
+          </>
+        )}
         {history === null ? (
           <p className="notice error">{tr.fixes.historyUnavailable}</p>
         ) : history.length === 0 ? (
           <p className="empty">
             {spamOnly
-              ? tr.fixes.noSpam
+              ? decision === 'all'
+                ? tr.fixes.noSpam
+                : tr.fixes.noMatchingSpam
               : eventId
                 ? tr.fixes.noSourceOverrides
                 : tr.fixes.noOverrides}

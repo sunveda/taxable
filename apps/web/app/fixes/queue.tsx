@@ -9,6 +9,8 @@ import { categoryOf, isCategory, issueTypes } from './issue-types';
 
 export type QueueParams = Record<string, string | string[] | undefined>;
 const pageSize = 25;
+export const decisions = ['all', 'applied', 'inactive', 'unknown'] as const;
+export type Decision = (typeof decisions)[number];
 
 // Keep the issue list and correction history independently filterable.
 export function queueSelection(params: QueueParams, eventId: string | undefined) {
@@ -22,7 +24,8 @@ export function queueSelection(params: QueueParams, eventId: string | undefined)
   const requested =
     typeof params.page === 'string' && /^[1-9]\d*$/.test(params.page) ? Number(params.page) : 1;
   const spamOnly = params.history === 'spam';
-  function href(target: number, selectedImpact = impact, spam = spamOnly) {
+  const decision = decisions.find((d) => spamOnly && d === params.decision) ?? 'all';
+  function href(target: number, selectedImpact = impact, spam = spamOnly, outcome = decision) {
     const query = new URLSearchParams();
     if (eventId) query.set('eventId', eventId);
     if (kind) query.set('kind', kind);
@@ -31,6 +34,7 @@ export function queueSelection(params: QueueParams, eventId: string | undefined)
     if (selectedImpact) query.set('impact', selectedImpact);
     if (suggestion) query.set('suggestion', suggestion);
     if (spam) query.set('history', 'spam');
+    if (spam && outcome !== 'all') query.set('decision', outcome);
     if (Number.isSafeInteger(target) && target > 1) query.set('page', String(target));
     return query.size ? '/fixes?' + query : '/fixes';
   }
@@ -40,7 +44,11 @@ export function queueSelection(params: QueueParams, eventId: string | undefined)
     eventId || spamOnly
       ? {
           pathname: '/fixes',
-          query: { ...(eventId && { eventId }), ...(spamOnly && { history: 'spam' }) },
+          query: {
+            ...(eventId && { eventId }),
+            ...(spamOnly && { history: 'spam' }),
+            ...(decision !== 'all' && { decision }),
+          },
         }
       : '/fixes';
   return {
@@ -53,6 +61,8 @@ export function queueSelection(params: QueueParams, eventId: string | undefined)
     spamOnly,
     href,
     historyHref,
+    decision,
+    decisionHref: (value: Decision) => href(requested, impact, true, value) + '#corrections',
     clearHref,
   };
 }
@@ -67,8 +77,18 @@ export function FixQueue({
   eventId: string | undefined;
 }) {
   const { fixes: copy, tx } = t(props.lang);
-  const { impact, suggestion, kind, asset, wallet, requested, spamOnly, href, clearHref } =
-    queueSelection(params, eventId);
+  const {
+    impact,
+    suggestion,
+    kind,
+    asset,
+    wallet,
+    requested,
+    spamOnly,
+    decision,
+    href,
+    clearHref,
+  } = queueSelection(params, eventId);
   const wallets = issueGroups(issues, props.lang, 'wallet', wallet);
   const filtered = !!(kind || asset || wallet || impact || suggestion);
   const candidates = issues.filter((issue) => {
@@ -96,6 +116,7 @@ export function FixQueue({
     <>
       <form className="row fix-filters" method="get" action="/fixes" key={href(page)}>
         {spamOnly && <input type="hidden" name="history" value="spam" />}
+        {decision !== 'all' && <input type="hidden" name="decision" value={decision} />}
         {eventId && <input type="hidden" name="eventId" value={eventId} />}
         <label>
           {copy.issueType}
