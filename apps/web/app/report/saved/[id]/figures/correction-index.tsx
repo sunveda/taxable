@@ -4,7 +4,7 @@ import type { Calculation, OverrideAction } from '../../../../../lib/api-types';
 import { dateTime } from '../../../../../lib/format';
 import { t, type Lang } from '../../../../../lib/i18n';
 
-const filters = ['all', 'unrecorded', 'excluded'] as const;
+const filters = ['all', 'unrecorded', 'excluded', 'spam', 'inactiveSpam'] as const;
 const pageSize = 20;
 
 type Selection = {
@@ -74,6 +74,13 @@ export function CorrectionIndex({
     .reverse();
   const groups = {
     all,
+    // Never promote a flag to an exclusion without a matching archived outcome.
+    spam: all.filter(
+      ({ entry, outcome }) => entry.action.type === 'mark_spam' && outcome?.status === 'applied',
+    ),
+    inactiveSpam: all.filter(
+      ({ entry, outcome }) => entry.action.type === 'mark_spam' && outcome?.status !== 'applied',
+    ),
     unrecorded: all.filter(
       ({ entry, outcome }) => outcome?.status === 'applied' && missingCurrency(entry.action),
     ),
@@ -121,19 +128,29 @@ export function CorrectionIndex({
       )}
       <nav className="figure-sections" aria-label={tr.savedCorrections}>
         <ul>
-          {filters.map((key) => (
-            <li key={key}>
-              <Link
-                prefetch={false}
-                href={browse(key)}
-                aria-current={history === key ? 'page' : undefined}
-              >
-                {tr.correctionGroups[key]} ({groups[key].length})
-              </Link>
-            </li>
-          ))}
+          {filters
+            .filter(
+              (key) =>
+                (key !== 'spam' && key !== 'inactiveSpam') ||
+                history === key ||
+                groups.spam.length + groups.inactiveSpam.length > 0,
+            )
+            .map((key) => (
+              <li key={key}>
+                <Link
+                  prefetch={false}
+                  href={browse(key)}
+                  aria-current={history === key ? 'page' : undefined}
+                >
+                  {tr.correctionGroups[key]} ({groups[key].length})
+                </Link>
+              </li>
+            ))}
         </ul>
       </nav>
+      {(history === 'spam' || history === 'inactiveSpam') && (
+        <p className="small muted">{tr.savedSpamScope}</p>
+      )}
       {groups.unrecorded.length > 0 && (!history || history === 'unrecorded') && (
         <p className="notice">{tr.checkCorrectionCurrency}</p>
       )}

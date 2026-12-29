@@ -915,7 +915,11 @@ const ja = {
       all: 'すべての修正',
       unrecorded: '元の通貨が未記録の適用額',
       excluded: '通貨の違いで除外',
+      spam: '保存時に適用されたスパム指定',
+      inactiveSpam: 'その他のスパム指定',
     },
+    savedSpamScope:
+      '指定のみを集計します。取り消しの記録は詳細から確認できます。その他には保存時に適用状況を確認できなかった指定も含まれます。',
     checkCorrectionCurrency:
       '元の通貨が記録されていない金額をレポートの通貨として扱いました。取引記録と照合してください。',
     correctionPages: '修正履歴のページ',
@@ -2047,7 +2051,11 @@ const en: Dict = {
       all: 'All corrections',
       unrecorded: 'Applied without a recorded currency',
       excluded: 'Excluded for a different currency',
+      spam: 'Spam decisions applied when saved',
+      inactiveSpam: 'Other spam decisions',
     },
+    savedSpamScope:
+      'These counts include flags only. Open a flag to inspect a linked undo. Other decisions include flags whose saved status could not be verified.',
     checkCorrectionCurrency:
       'Some amounts used the report currency because their original currency was not recorded. Check them against the original transactions.',
     correctionPages: 'Correction pages',
