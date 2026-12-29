@@ -2,7 +2,8 @@
 import { ReviewReasons, WalletSearch } from './wallet-search';
 import { matchesReview, solanaMatches } from '../../lib/wallet-search';
 import { ReviewedCsv } from './reviewed-csv';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { balanceChanges, changeCounts, matchesToken, mintActivity } from '../../lib/solana-mints';
 import type { LookupHistory, LookupError } from '../../lib/solana-indexer';
 import type { Lang } from '../../lib/i18n';
 import { downloadFile, downloadJson } from '../../lib/download-json';
@@ -111,6 +112,30 @@ const copy = {
     saveDifferences: 'Save all balance differences (.json)',
     account: 'Token account',
     mint: 'Mint',
+    program: 'Token program',
+    selectMint: 'Filter by mint, program and decimals',
+    all: 'All entries',
+    changeFilter: 'Token balance change',
+    allChanges: 'No filter',
+    changes: {
+      increase: 'Increased',
+      decrease: 'Decreased',
+      unchanged: 'Unchanged',
+      beforeOnly: 'Before only',
+      afterOnly: 'After only',
+    },
+    counts:
+      'Counts show transactions before search and review filters. A transaction can appear in several categories. A missing balance is unknown.',
+    scope:
+      'Across all replies, before other filters. The filter only changes this list. Downloads and imports stay the same.',
+    observed: 'Transactions',
+    paired: 'Account pairs',
+    unchanged: 'Unchanged',
+    unpaired: 'One-sided records',
+    increases: 'Increases',
+    decreases: 'Decreases',
+    amounts: 'Raw units from pairs only. These totals can include moves between your own accounts.',
+    selected: 'Selected token',
     decimals: 'Decimals',
     before: 'Before',
     after: 'After',
@@ -218,6 +243,31 @@ const copy = {
     saveDifferences: 'すべての残高差を保存（.json）',
     account: 'トークン口座',
     mint: 'ミント',
+    program: 'トークンプログラム',
+    selectMint: 'ミント・プログラム・小数桁数で絞り込む',
+    all: 'すべての取引',
+    changeFilter: 'トークン残高の変化',
+    allChanges: '指定なし',
+    changes: {
+      increase: '増加',
+      decrease: '減少',
+      unchanged: '変動なし',
+      beforeOnly: '取引前のみ',
+      afterOnly: '取引後のみ',
+    },
+    counts:
+      '件数は検索・要確認の条件を適用する前の取引数です。複数の項目に該当する取引もあります。記録がない側の残高は不明です。',
+    scope:
+      '他の条件で絞り込む前の全応答を集計しています。絞り込みはこの一覧にのみ適用され、保存・取り込みの内容は変わりません。',
+    observed: '取引数',
+    paired: '取引前後の残高がある口座の延べ数',
+    unchanged: 'うち変動なし',
+    unpaired: '片側のみの記録',
+    increases: '増加分',
+    decreases: '減少分',
+    amounts:
+      '取引前後の残高がそろった口座のみを最小単位で集計します。自分の口座間の移動も含まれることがあります。',
+    selected: '選択中のトークン',
     decimals: '小数桁数',
     before: '取引前',
     after: '取引後',
@@ -277,8 +327,20 @@ function Results({
   }
   const [query, setQuery] = useState('');
   const [reason, setReason] = useState('');
+  const groups = useMemo(() => mintActivity(history.entries), [history.entries]);
+  const [mintId, setMintId] = useState('');
+  const selected = groups.get(mintId);
+  const [change, setChange] = useState('');
+  const counts = useMemo(() => changeCounts(history.entries, mintId), [history.entries, mintId]);
+  const filteringTokens = !!(mintId || change);
   const rows = history.entries.filter(
-    (entry) => matchesReview(entry, only, reason) && solanaMatches(entry, query),
+    (entry) =>
+      matchesReview(entry, only, reason) &&
+      (filteringTokens
+        ? entry.tokenBalances?.accounts.some((account) =>
+            matchesToken(account, entry.signature, query, mintId, change),
+          )
+        : solanaMatches(entry, query)),
   );
   const end = Math.min(start + 10, rows.length);
   const coverage = history.coverage;
@@ -495,6 +557,74 @@ function Results({
           )}
         </>
       )}
+      {groups.size > 0 && (
+        <div className="solana-mints">
+          <label>
+            {tr.selectMint}
+            <select
+              value={mintId}
+              onChange={(event) => {
+                setMintId(event.target.value);
+                setChange('');
+                move(0);
+              }}
+            >
+              <option value="">{tr.all}</option>
+              {Array.from(groups, ([id, group], index) => (
+                <option key={id} value={id}>
+                  {index + 1}. {group.mint.slice(0, 4)}…{group.mint.slice(-4)} ·{' '}
+                  {group.program.slice(0, 4)}…{group.program.slice(-4)} · {group.decimals}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {tr.changeFilter}
+            <select
+              value={change}
+              onChange={(event) => {
+                setChange(event.target.value);
+                move(0);
+              }}
+            >
+              <option value="">{tr.allChanges}</option>
+              {balanceChanges.map((value) => (
+                <option key={value} value={value} disabled={!counts[value]}>
+                  {tr.changes[value]} ({counts[value]})
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="small">{tr.counts}</p>
+          {selected && (
+            <div role="status">
+              <p className="small">{tr.scope}</p>
+              <div>
+                {tr.mint} <code>{selected.mint}</code>
+              </div>
+              <div>
+                {tr.program} <code>{selected.program}</code>
+              </div>
+              <div>
+                {tr.decimals} {selected.decimals} · {tr.observed} {selected.signatures.size}
+              </div>
+              <div>
+                {tr.paired} {selected.paired} · {tr.unchanged} {selected.unchanged} · {tr.unpaired}{' '}
+                {selected.unpaired}
+              </div>
+              {selected.paired > 0 && (
+                <>
+                  <div>
+                    {tr.increases} {String(selected.increases)} · {tr.decreases}{' '}
+                    {String(selected.decreases)}
+                  </div>
+                  <p className="small">{tr.amounts}</p>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      )}
       {history.entries.length > 0 && (
         <WalletSearch
           lang={lang}
@@ -534,9 +664,17 @@ function Results({
                   {e.tokenBalances.incomplete && <p>{tr.incompleteTokens}</p>}
                   {e.tokenBalances.accounts.map((a) => (
                     <div key={a.account}>
+                      {filteringTokens && matchesToken(a, e.signature, query, mintId, change) && (
+                        <div>
+                          <strong>{tr.selected}</strong>
+                        </div>
+                      )}
                       {tr.account} <code>{a.account}</code>
                       <div>
                         {tr.mint} <code>{a.mint}</code>
+                      </div>
+                      <div>
+                        {tr.program} <code>{a.program}</code>
                       </div>
                       <div>
                         {tr.decimals} {a.decimals}
