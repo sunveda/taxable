@@ -1437,6 +1437,16 @@ details.lot-balances summary {
   border-inline-start: 3px solid var(--accent);
   padding-inline-start: 0.5rem;
 }
+.solana-mints {
+  margin-block: 1rem;
+  overflow-wrap: anywhere;
+}
+.solana-mints select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
 .bitcoin-trace p {
   margin-block: 0.25rem;
 }
