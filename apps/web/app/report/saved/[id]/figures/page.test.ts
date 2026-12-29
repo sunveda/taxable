@@ -863,3 +863,56 @@ it('omits correction return navigation for malformed or unrelated histories', as
     'Back to compared correction',
   );
 });
+
+it('separates applied spam flags using only exact saved outcomes and keeps notes behind detail links', async () => {
+  const base = matchedCalculation();
+  const correctionHistory = ['live', 'revoked', 'dormant', 'missing', 'mismatch'].map((id) => ({
+    ...base.correctionHistory[0],
+    id,
+    eventId: event,
+    note: 'private decision',
+    action: {
+      type: 'mark_spam',
+      accountId: 'vault',
+      asset: 'XYZ',
+      quantity: '1',
+      receivedAt: '2025-01-01T00:00:00Z',
+    },
+  }));
+  const overrides = [
+    { overrideId: 'live', eventId: event, status: 'applied' },
+    { overrideId: 'revoked', eventId: event, status: 'revoked' },
+    { overrideId: 'dormant', eventId: event, status: 'not_applicable', reason: 'spam_return' },
+    { overrideId: 'mismatch', eventId: 'another', status: 'applied' },
+    { overrideId: 'undo', eventId: event, status: 'applied' },
+  ];
+  downloadSavedCalculation.mockImplementation(async () =>
+    Response.json({
+      ...base,
+      correctionHistory: [
+        ...correctionHistory,
+        {
+          ...base.correctionHistory[0],
+          id: 'undo',
+          eventId: event,
+          action: { type: 'revoke', overrideId: 'revoked' },
+        },
+      ],
+      overrides,
+    }),
+  );
+  const applied = await historyPage({ history: 'spam' });
+  expect(applied).toContain('Spam decisions applied when saved (1)');
+  expect(applied).toContain('Other spam decisions (4)');
+  expect(applied).toContain('Applied without a recorded currency (0)');
+  expect(applied).toContain('history=spam&amp;historyPage=1&amp;correction=live');
+  expect(applied).not.toMatch(
+    /private decision|correction=(revoked|missing|mismatch|dormant|undo)/,
+  );
+  const other = await historyPage({ history: 'inactiveSpam', historySource: event });
+  expect(other).toContain('historySource=canonical%3Avault%3Arx%261&amp;history=inactiveSpam');
+  for (const name of ['revoked', 'missing', 'mismatch', 'dormant'])
+    expect(other).toContain('correction=' + name);
+  expect(other).not.toMatch(/private decision|correction=(undo|live)/);
+  expect(savedSource).not.toHaveBeenCalled();
+});

@@ -84,6 +84,8 @@ Active exclusions skip valuation and lot creation. Spending remains visible, inc
 
 Choose **Review spam decisions** in correction history to see all manual flags in the current selection, including inactive decisions and their undo records. The number counts decisions, including those since revoked. Each status comes from the selected calculation. Switching history views keeps the transaction scope, issue filters and page. The issue list stays separate.
 
+In a saved report’s figures, **Spam decisions applied when saved** shows only flags with a matching applied outcome for the same transaction and correction. **Other spam decisions** includes revoked, superseded, inapplicable and unverified flags. The lists count flags, excluding undo records. Open a decision to inspect its note, linked undo or archived source evidence when available. Later corrections cannot change this view.
+
 ### Year-end balances by lot
 
 Engine 0.9.0 records `yearEnd.quantity` and `yearEnd.costBasis` on each lot still open in a FIFO, LIFO or HIFO pool after the last event through the report year. Both are exact decimal strings in the JSON response. The top-level lot quantities and costs still describe their original acquisition or transfer. A partial transfer can leave balances on both the source and destination lots. Fully consumed lots, lots replaced by opening positions and average-cost pools have no individual year-end fields. Older reports retain their original format.
