@@ -84,6 +84,8 @@ Active exclusions skip valuation and lot creation. Spending remains visible, inc
 
 Choose **Review spam decisions** in correction history to see all manual flags in the current selection, including inactive decisions and their undo records. The number counts decisions, including those since revoked. Each status comes from the selected calculation. Switching history views keeps the transaction scope, issue filters and page. The issue list stays separate.
 
+The live spam history separates **Applied in this calculation**, **Inactive** and **Status unavailable**. A flag without a calculation result matching both its correction and transaction IDs stays in the last group. Counts exclude undo records. A same-transaction undo appears alongside its flag even if the calculation has yet to process it. Only a confirmed undo links the records.
+
 In a saved report’s figures, **Spam decisions applied when saved** shows only flags with a matching applied outcome for the same transaction and correction. **Other spam decisions** includes revoked, superseded, inapplicable and unverified flags. The lists count flags, excluding undo records. Open a decision to inspect its note, linked undo or archived source evidence when available. Later corrections cannot change this view.
 
 ### Year-end balances by lot

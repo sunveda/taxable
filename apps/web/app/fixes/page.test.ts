@@ -964,8 +964,41 @@ it('filters spam history by source, pairing only same-event undo records without
   expect(filtered).toContain('valid undo');
   expect(filtered).toContain('href="#correction-ZmxhZw"');
   expect(filtered).not.toMatch(/manual basis|second flag|wrong target/);
+  const inactive = await queue({ ...params, history: 'spam', decision: 'inactive' });
+  expect(inactive).toContain('Inactive (1)');
+  expect(inactive).toContain('Applied in this calculation (0)');
+  expect(inactive).toContain('valid undo');
+  expect(inactive).toContain('name="decision" value="inactive"');
+  expect(inactive).toContain(
+    'href="/fixes?eventId=vault+%26+2&amp;impact=amount&amp;history=spam&amp;decision=applied&amp;page=2#corrections"',
+  );
+  const empty = await queue({ ...params, history: 'spam', decision: 'applied' });
+  expect(empty).toContain('No spam decisions with this status');
+  expect(empty).not.toMatch(/original flag|valid undo/);
+  expect(empty).toContain('Check case25');
+
+  data.outcomes = [
+    { overrideId: 'flag', eventId: mark.eventId, status: 'applied' },
+    { overrideId: 'other', eventId: mark.eventId, status: 'applied' },
+  ];
+  const applied = await queue({ history: 'spam', decision: 'applied' });
+  expect(applied).toContain('Applied in this calculation (1)');
+  expect(applied).toContain('Status unavailable (1)');
+  expect(applied).toContain('original flag');
+  expect(applied).toContain('valid undo');
+  expect(applied).not.toMatch(/second flag|wrong target|href="#correction-|name="overrideId"/);
+  const unknown = await queue({ history: 'spam', decision: 'unknown' });
+  expect(unknown).toContain('second flag');
+  expect(unknown).not.toMatch(/original flag|wrong target|valid undo/);
+  expect(await queue({ history: 'spam', decision: ['applied', 'unknown'] })).toContain(
+    'second flag',
+  );
+  expect(await queue({ decision: 'applied' })).toContain('manual basis');
+
   data.unavailable = true;
   const stale = await queue({ history: 'spam' });
+  expect(stale).toContain('Status unavailable (2)');
+  expect(stale).toContain('Applied in this calculation (0)');
   expect(stale).toContain('valid undo');
   expect(stale).toContain('second flag');
   expect(stale).not.toMatch(/wrong target|manual basis|href="#correction-|name="overrideId"/);
