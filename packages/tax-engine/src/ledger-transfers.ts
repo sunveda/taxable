@@ -1,5 +1,5 @@
 import { matchTransfers, type CurrencyCode, type LedgerEvent } from '@svdt/domain';
-import { resolveOverrides } from './overrides';
+import { resolveOverrides, spamSourceProblem } from './overrides';
 import type { Override } from './types';
 
 /** Resolve source decisions before pairing. Apply amounts only during calculation,
@@ -35,6 +35,31 @@ export function matchLedgerTransfers(
     ...result,
     matchedSources: matchedIds.size ? events.filter((e) => matchedIds.has(e.id)) : [],
   };
+}
+
+/**
+ * Check the current source and both match sets inside the caller's ledger write.
+ * Later imports can change matches, so the engine rechecks on every calculation.
+ */
+export function canRecordSpam(
+  events: readonly LedgerEvent[],
+  overrides: readonly Override[],
+  eventId: string,
+  action: Extract<Override['action'], { type: 'mark_spam' }>,
+) {
+  const target = events.find((e) => e.id === eventId);
+  if (!target || spamSourceProblem(target, action)) return false;
+  const prior = overrides.filter((o) => o.eventId === eventId);
+  const decisions = new Set(prior.filter((o) => o.action.type !== 'revoke').map((o) => o.id));
+  for (const currency of ['USD', 'JPY']) {
+    const matched = matchLedgerTransfers(events, overrides, currency);
+    if (matched.matches.some((pair) => pair.depositId === eventId)) return false;
+    const current = resolveOverrides(matched.events, overrides, currency, matched.matchedSources);
+    if (current.returns.has(eventId)) return false;
+    if (current.outcomes.some((o) => decisions.has(o.overrideId) && o.status === 'applied'))
+      return false;
+  }
+  return true;
 }
 
 /** Legacy untagged corrections apply to both reports, so require the same pair in both. */

@@ -880,3 +880,30 @@ it('paginates the 90 percent list and recalculates its last page after correctio
   expect(empty).not.toContain('Check unpriced');
   expect(empty).not.toContain('Check review');
 });
+
+it('allows withdrawing a dormant spam decision only with matching history and a writable session', async () => {
+  listOverrides.mockResolvedValue([
+    {
+      id: 'spam',
+      eventId: 'deposit-a',
+      createdAt: '2025-01-01T00:00:00Z',
+      action: {
+        type: 'mark_spam',
+        accountId: 'vault',
+        asset: 'XYZ',
+        quantity: '0.001',
+        receivedAt: '2025-01-01T00:00:00Z',
+      },
+    },
+  ]);
+  const render = async () =>
+    renderToStaticMarkup(await Fixes({ searchParams: Promise.resolve({}) }));
+  const undo = 'name="overrideId" value="spam"';
+  expect(await render()).not.toContain(undo);
+  data.outcomes = [
+    { overrideId: 'spam', eventId: 'deposit-a', status: 'not_applicable', reason: 'spam_return' },
+  ];
+  expect(await render()).toContain(undo);
+  data.readOnly = true;
+  expect(await render()).not.toContain(undo);
+});

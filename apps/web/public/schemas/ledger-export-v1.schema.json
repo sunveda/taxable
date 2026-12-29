@@ -366,6 +366,31 @@
                     "properties": {
                       "type": {
                         "type": "string",
+                        "const": "mark_spam"
+                      },
+                      "accountId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "asset": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "quantity": {
+                        "$ref": "#/$defs/__schema5"
+                      },
+                      "receivedAt": {
+                        "$ref": "#/$defs/__schema0"
+                      }
+                    },
+                    "required": ["type", "accountId", "asset", "quantity", "receivedAt"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
                         "const": "revoke"
                       },
                       "overrideId": {

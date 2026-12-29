@@ -36,6 +36,7 @@ import {
 import {
   calculate,
   matchLedgerTransfers,
+  canRecordSpam,
   currentTransferCorrection,
   isCurrentLedgerTransfer,
   IdentificationError,
@@ -578,6 +579,17 @@ export const demoBackend: Backend = {
     if (demoBackend.readOnly)
       throw new ApiError(403, 'read_only_demo', 'Shared demo is read-only.');
     const s = store(userId);
+    if (
+      action.type === 'mark_spam' &&
+      !canRecordSpam(
+        sortedEvents(s).map((r) => r.event),
+        calculationOverrides(s),
+        eventId,
+        action,
+      )
+    ) {
+      throw new ApiError(422, 'spam_conflict', 'Review the current deposit.');
+    }
     // Keep validation and append synchronous so another demo request cannot intervene.
     if (
       match &&
@@ -596,7 +608,7 @@ export const demoBackend: Backend = {
         'Review the current pair before correcting this event.',
       );
     const exists =
-      action.type !== 'revoke' && eventId.startsWith('transfer:')
+      action.type !== 'revoke' && action.type !== 'mark_spam' && eventId.startsWith('transfer:')
         ? isCurrentLedgerTransfer(
             Array.from(s.events.values(), (row) => row.event),
             calculationOverrides(s),

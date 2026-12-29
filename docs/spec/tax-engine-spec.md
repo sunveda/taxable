@@ -74,6 +74,14 @@ Each event gets a **taxable meaning** from a closed set:
   rule pack decides *what it means for tax*.
 - **Unknowns are never silently dropped.** They become fix-queue issues.
 
+### Mark a confirmed spam deposit
+
+From engine 0.15.0, the writable Fix queue offers **Unsolicited deposit?** for a missing-basis deposit with no supplied value, acquisition date or cost basis. Review the original transaction, then explicitly confirm the account, asset and quantity. A missing basis alone never marks anything as spam. This is a manual ledger decision separate from experimental token labels in the Ethereum preview.
+
+The append-only correction uses `type: "mark_spam"` and the original `accountId`, `asset`, `quantity` and `receivedAt` strings from the missing-basis evidence (`spamAccount` holds the account ID). It targets one event ID across report currencies. At write time the server checks the current deposit, monetary corrections and both report currencies under the ledger lock. It rejects matched transfers and full or partial returns from unconnected wallets. A stale or ineligible request returns HTTP 422 with `spam_conflict`.
+
+Active exclusions skip valuation and lot creation. Spending remains visible, including any resulting shortfall. Every calculation checks the source again. Changed source details, a monetary correction in either currency, a match or returned coins can make an exclusion inapplicable. It can apply again if that conflict disappears. The ledger retains the import and the correction. Choose **Undo** in correction history to revoke it permanently. A saved calculation retains the inputs it used.
+
 ### Year-end balances by lot
 
 Engine 0.9.0 records `yearEnd.quantity` and `yearEnd.costBasis` on each lot still open in a FIFO, LIFO or HIFO pool after the last event through the report year. Both are exact decimal strings in the JSON response. The top-level lot quantities and costs still describe their original acquisition or transfer. A partial transfer can leave balances on both the source and destination lots. Fully consumed lots, lots replaced by opening positions and average-cost pools have no individual year-end fields. Older reports retain their original format.

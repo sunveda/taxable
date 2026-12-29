@@ -149,7 +149,8 @@ export default async function Fixes({ searchParams }: { searchParams: Promise<Qu
               const canUndo =
                 !backend.readOnly &&
                 o.action.type !== 'revoke' &&
-                s?.status === 'applied' &&
+                (s?.status === 'applied' ||
+                  (o.action.type === 'mark_spam' && s?.status === 'not_applicable')) &&
                 !revoked.has(o.id);
               return (
                 <li key={o.id} id={correctionAnchor(o.id)} tabIndex={-1}>

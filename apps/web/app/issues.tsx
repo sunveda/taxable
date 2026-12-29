@@ -266,21 +266,42 @@ function ManualFix({
       // Both are fixed with set_cost_basis; when only the date is missing, the known basis
       // is filled in and the date is required.
       const dateOnly = issue.kind === 'missing_acquisition_date';
+      const { spamAccount, asset: token, quantity, receivedAt } = issue.params;
       return (
-        <details className="manual">
-          <summary>{tr.fixes.orManual}</summary>
-          <CorrectionForm lang={lang} submitLabel={tr.fixes.save} secondary className="row">
-            {hidden}
-            <BasisFields
-              lang={lang}
-              currency={currency}
-              timeZone={timeZone}
-              receivedAt={issue.params['receivedAt']}
-              dateOnly={dateOnly}
-              knownBasis={issue.params['costBasis']}
-            />
-          </CorrectionForm>
-        </details>
+        <>
+          <details className="manual">
+            <summary>{tr.fixes.orManual}</summary>
+            <CorrectionForm lang={lang} submitLabel={tr.fixes.save} secondary className="row">
+              {hidden}
+              <BasisFields
+                lang={lang}
+                currency={currency}
+                timeZone={timeZone}
+                receivedAt={issue.params['receivedAt']}
+                dateOnly={dateOnly}
+                knownBasis={issue.params['costBasis']}
+              />
+            </CorrectionForm>
+          </details>
+          {!dateOnly && spamAccount && token && quantity && receivedAt && (
+            <details className="manual">
+              <summary>{tr.fixes.spamTitle}</summary>
+              <p>{tr.fixes.spamHelp}</p>
+              <CorrectionForm lang={lang} submitLabel={tr.fixes.spamSave} secondary>
+                {hidden}
+                <input type="hidden" name="type" value="mark_spam" />
+                <input type="hidden" name="accountId" value={spamAccount} />
+                <input type="hidden" name="asset" value={token} />
+                <input type="hidden" name="quantity" value={quantity} />
+                <input type="hidden" name="receivedAt" value={receivedAt} />
+                <label className="confirm">
+                  <input name="confirmed" value="spam" type="checkbox" required />{' '}
+                  {tr.fixes.spamConfirm(quantity, token, spamAccount)}
+                </label>
+              </CorrectionForm>
+            </details>
+          )}
+        </>
       );
     }
     case 'unmatched_withdrawal':

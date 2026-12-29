@@ -320,6 +320,15 @@ export const OverrideActionSchema = z
       as: z.enum(['own_wallet', 'spent']),
       proceeds: decimal.optional(),
     }),
+    z
+      .object({
+        type: z.literal('mark_spam'),
+        accountId: z.string().min(1),
+        asset: z.string().min(1),
+        quantity: decimal,
+        receivedAt: instant,
+      })
+      .strict(),
     z.object({ type: z.literal('revoke'), overrideId: z.uuid() }),
   ])
   .openapi('OverrideAction');

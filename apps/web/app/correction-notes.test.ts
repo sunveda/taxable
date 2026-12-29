@@ -74,3 +74,26 @@ describe('correction submission after a ledger change', () => {
     await expect(addOverride(null, correction())).rejects.toBe(error);
   });
 });
+
+it('requires explicit confirmation of one exact deposit and reports a stale source', async () => {
+  write.mockReset();
+  const action = {
+    type: 'mark_spam',
+    accountId: 'wallet',
+    asset: 'XYZ',
+    quantity: '1',
+    receivedAt: '2025-01-01T00:00:00Z',
+  };
+  const form = new FormData();
+  form.set('eventId', 'original');
+  for (const [key, value] of Object.entries(action)) form.set(key, value);
+  expect(await addOverride(null, form)).toBe('invalidCorrection');
+  form.set('confirmed', 'spam');
+  form.append('quantity', '2');
+  expect(await addOverride(null, form)).toBe('invalidCorrection');
+  expect(write).not.toHaveBeenCalled();
+  form.set('quantity', '1');
+  write.mockRejectedValueOnce(new ApiError(422, 'spam_conflict', 'refresh'));
+  expect(await addOverride(null, form)).toBe('spamConflict');
+  expect(write).toHaveBeenCalledWith('user', { eventId: 'original', action });
+});

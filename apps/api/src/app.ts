@@ -91,6 +91,7 @@ import { getRulePack, UnsupportedTaxYearError } from '@svdt/rule-packs';
 import {
   calculate,
   matchLedgerTransfers,
+  canRecordSpam,
   isCurrentLedgerTransfer,
   currentTransferCorrection,
   IdentificationError,
@@ -1038,7 +1039,7 @@ export function createApp(database: Database) {
         'Records a correction (ADR-0009). Overrides are append-only: to undo one, add a ' +
         '`revoke`. A suggested resolution from a calculation can be posted as-is. `eventId` ' +
         'is a stored event or a matched transfer (`transfer:<withdrawal>><deposit>`). ' +
-        'A transfer must be current for the supplied currency or for both reports if untagged. Send action.currency (USD or JPY) with monetary corrections. Omitting it retains legacy behavior in every report currency.',
+        'A transfer must be current for the supplied currency or for both reports if untagged. Send action.currency (USD or JPY) with monetary corrections. Omitting it retains legacy behavior in every report currency. To mark an unvalued unmatched deposit as spam, provide its exact account, asset, quantity and timestamp. The decision spans both reports and can be revoked.',
       request: {
         params: UserIdParams,
         body: { content: { 'application/json': { schema: CreateOverrideBody } } },
@@ -1056,9 +1057,21 @@ export function createApp(database: Database) {
       const body = c.req.valid('json');
       const { tenantId, keyName } = c.var.caller;
       const result = await ledgerWrite(c, userId, async (tx) => {
+        if (
+          body.action.type === 'mark_spam' &&
+          !canRecordSpam(
+            await loadTransferCandidates(tx, tenantId, userId),
+            calculationOverrides(await listOverrides(tx, tenantId, userId)),
+            body.eventId,
+            body.action,
+          )
+        )
+          return 'spam_conflict' as const;
         // An undo can refer to a previously matched pair after the ledger changes.
         const exists =
-          body.action.type !== 'revoke' && body.eventId.startsWith('transfer:')
+          body.action.type !== 'revoke' &&
+          body.action.type !== 'mark_spam' &&
+          body.eventId.startsWith('transfer:')
             ? isCurrentLedgerTransfer(
                 await loadTransferCandidates(tx, tenantId, userId),
                 calculationOverrides(await listOverrides(tx, tenantId, userId)),
@@ -1077,6 +1090,14 @@ export function createApp(database: Database) {
         });
       });
       if (result === null) return c.json(noUser, 404);
+      if (result === 'spam_conflict')
+        return c.json(
+          errorBody(
+            'spam_conflict',
+            'Review the original deposit and its active corrections before marking spam.',
+          ),
+          422,
+        );
       if (result === 'no_event') {
         return c.json(errorBody('unknown_event', `No event "${body.eventId}"`), 422);
       }

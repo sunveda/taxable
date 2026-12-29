@@ -147,6 +147,7 @@ type CorrectionError =
   | 'invalidCorrection'
   | 'invalidAmount'
   | 'currencyChanged'
+  | 'spamConflict'
   | 'wrongCurrency'
   | 'invalidNote'
   | 'targetUnavailable'
@@ -265,6 +266,13 @@ export async function addOverride(
       ...(match && { match }),
     });
   } catch (error) {
+    if (
+      action.type === 'mark_spam' &&
+      error instanceof ApiError &&
+      error.status === 422 &&
+      error.code === 'spam_conflict'
+    )
+      return 'spamConflict';
     if (match && error instanceof ApiError) {
       if (error.status === 409 && error.code === 'match_changed') return 'matchChanged';
       if (error.status === 404 || error.status === 405) return 'matchUnavailable';
@@ -316,6 +324,28 @@ function correctionAmount(value: FormDataEntryValue | null): string | null | und
 function parseAction(form: FormData): OverrideAction | 'invalidAmount' | null {
   const type = form.get('type');
   switch (type) {
+    case 'mark_spam': {
+      const [accountId, asset, quantity, receivedAt, confirmed] = [
+        'accountId',
+        'asset',
+        'quantity',
+        'receivedAt',
+        'confirmed',
+      ].map((name) => (form.getAll(name).length === 1 ? form.get(name) : null));
+      if (
+        confirmed !== 'spam' ||
+        typeof accountId !== 'string' ||
+        !accountId ||
+        typeof asset !== 'string' ||
+        !asset ||
+        typeof quantity !== 'string' ||
+        !quantity ||
+        typeof receivedAt !== 'string' ||
+        !receivedAt
+      )
+        return null;
+      return { type, accountId, asset, quantity, receivedAt };
+    }
     case 'set_unit_price': {
       const asset = String(form.get('asset') ?? '');
       const unitPrice = correctionAmount(form.get('unitPrice'));

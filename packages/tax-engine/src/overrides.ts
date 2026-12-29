@@ -1,8 +1,11 @@
 import {
   dec,
+  ZERO,
   fiatAsset,
+  isFiat,
   parseInstant,
   type AssetAmount,
+  type AssetId,
   type CurrencyCode,
   type Decimal,
   type EventId,
@@ -22,6 +25,9 @@ export interface ResolvedOverrides {
   /** Input events with price and basis overrides written into them. Same ids, same order. */
   events: LedgerEvent[];
   withdrawals: Map<EventId, WithdrawalTreatment>;
+  /** Retain these source events for audit, but do not value them or create lots. */
+  spam: Set<EventId>;
+  returns: ReadonlyMap<EventId, Decimal>;
   priceOverrides: Map<AssetAmount, { overrideId: string; unitPrice: string }>;
   /** One per input override, oldest first. */
   outcomes: OverrideOutcome[];
@@ -81,6 +87,13 @@ export function resolveOverrides(
     }
   }
 
+  // A changed receipt can make a spam decision dormant. Revoking it must
+  // still clear the warning and prevent reactivation if the source returns.
+  for (const id of revoked) {
+    const target = known.get(id);
+    if (target?.action.type === 'mark_spam') set(target, 'revoked');
+  }
+
   // Latest active override per slot wins.
   const winners = new Map<string, Override>();
   for (const o of valid) {
@@ -93,6 +106,7 @@ export function resolveOverrides(
     const action = o.action;
     if (
       action.type !== 'revoke' &&
+      action.type !== 'mark_spam' &&
       (action.type !== 'classify_withdrawal' || action.proceeds !== undefined) &&
       action.currency !== undefined &&
       action.currency !== reportingCurrency
@@ -108,9 +122,26 @@ export function resolveOverrides(
   }
 
   const priceOverrides: ResolvedOverrides['priceOverrides'] = new Map();
+  const spam = new Set<EventId>();
+  // A valid manual price or basis in either reporting currency protects the source.
+  const valued = new Set(
+    valid
+      .filter(
+        (o) =>
+          !revoked.has(o.id) &&
+          (o.action.type === 'set_cost_basis' || o.action.type === 'set_unit_price'),
+      )
+      .map((o) => o.eventId),
+  );
   const patched = new Map<EventId, LedgerEvent>();
   const withdrawals = new Map<EventId, WithdrawalTreatment>();
   for (const o of winners.values()) {
+    if (o.action.type === 'mark_spam') {
+      if (matched.has(o.eventId)) set(o, 'not_applicable', 'spam_transfer');
+      else if (valued.has(o.eventId)) set(o, 'not_applicable', 'spam_value');
+      else spam.add(o.eventId);
+      continue;
+    }
     // A matched leg remains a valid target for history and own-wallet confirmation.
     // Its price is not a price for the derived transfer fee. Keep the existing
     // matched_transfer_source explanation for that unapplied correction.
@@ -157,10 +188,22 @@ export function resolveOverrides(
     }
   }
 
+  const corrected = events.map((e) => patched.get(e.id) ?? e);
+  const returns = returningQuantities(corrected, withdrawals);
+  if (spam.size) {
+    for (const o of winners.values()) {
+      if (o.action.type === 'mark_spam' && spam.has(o.eventId) && returns.has(o.eventId)) {
+        spam.delete(o.eventId);
+        set(o, 'not_applicable', 'spam_return');
+      }
+    }
+  }
   return {
-    events: events.map((e) => patched.get(e.id) ?? e),
+    events: corrected,
     withdrawals,
     priceOverrides,
+    spam,
+    returns,
     outcomes: ordered.map((o) => status.get(o.id)!),
   };
 }
@@ -170,6 +213,8 @@ function slotOf(o: Override): string {
   switch (a.type) {
     case 'set_unit_price':
       return `${o.eventId}\u0000price\u0000${a.asset}`;
+    case 'mark_spam':
+      return `${o.eventId}\u0000spam`;
     case 'set_cost_basis':
       return `${o.eventId}\u0000basis`;
     case 'classify_withdrawal':
@@ -177,6 +222,23 @@ function slotOf(o: Override): string {
     case 'revoke':
       return `${o.eventId}\u0000revoke\u0000${o.id}`;
   }
+}
+
+export function spamSourceProblem(
+  event: LedgerEvent,
+  a: Extract<Override['action'], { type: 'mark_spam' }>,
+): string | null {
+  if (event.kind !== 'external_deposit' || isFiat(event.received.asset))
+    return 'event_kind_mismatch';
+  if (
+    event.accountId !== a.accountId ||
+    event.timestamp !== a.receivedAt ||
+    event.received.asset !== a.asset ||
+    event.received.quantity !== a.quantity
+  )
+    return 'spam_source_changed';
+  if (event.costBasis || event.acquiredAt || event.received.value) return 'spam_value';
+  return null;
 }
 
 /** Why an override can't apply to its event, or `null` if it can. */
@@ -193,6 +255,8 @@ function checkOverride(
         return 'report_currency_has_no_price';
       if (!amountsOf(event).some((x) => x.asset === a.asset)) return 'asset_not_in_event';
       return nonNegative(a.unitPrice) ? null : 'invalid_amount';
+    case 'mark_spam':
+      return spamSourceProblem(event, a);
     case 'set_cost_basis':
       if (event.kind !== 'external_deposit') return 'event_kind_mismatch';
       if (!nonNegative(a.costBasis)) return 'invalid_amount';
@@ -269,4 +333,39 @@ function instantOrNull(ts: string): number | null {
   } catch {
     return null;
   }
+}
+
+/** Identify returns before valuing any potentially excluded deposits. Use the same
+ * order as engine items: receipts before withdrawals at equal instants, then ID. */
+function returningQuantities(
+  events: readonly LedgerEvent[],
+  withdrawals: ReadonlyMap<EventId, WithdrawalTreatment>,
+) {
+  const returned = new Map<EventId, Decimal>();
+  const movements = events.flatMap((e) => {
+    if (
+      e.kind === 'external_withdrawal' &&
+      !isFiat(e.sent.asset) &&
+      withdrawals.get(e.id)?.as !== 'spent'
+    )
+      return [{ ms: parseInstant(e.timestamp), id: e.id, amount: e.sent, rank: 2 }];
+    if (e.kind === 'external_deposit' && !e.costBasis && !e.acquiredAt && !isFiat(e.received.asset))
+      return [{ ms: parseInstant(e.timestamp), id: e.id, amount: e.received, rank: 1 }];
+    return [];
+  });
+  movements.sort(
+    (a, b) => a.ms - b.ms || a.rank - b.rank || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  );
+  const parked = new Map<AssetId, Decimal>();
+  for (const { id, amount, rank } of movements) {
+    const available = parked.get(amount.asset) ?? ZERO;
+    const quantity = dec(amount.quantity);
+    if (rank === 2) parked.set(amount.asset, available.plus(quantity));
+    else if (available.greaterThan(ZERO)) {
+      const back = available.lessThan(quantity) ? available : quantity;
+      parked.set(amount.asset, available.minus(back));
+      returned.set(id, back);
+    }
+  }
+  return returned;
 }
