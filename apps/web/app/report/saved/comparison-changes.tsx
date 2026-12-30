@@ -1,5 +1,8 @@
 import { selectFigure, selectFormTotal, selectRecordTotal } from '@svdt/tax-engine/figure-path';
+import { Decimal } from '@svdt/domain';
+import { jp } from '@svdt/rule-packs';
 import Link from 'next/link';
+import { money } from '../../../lib/format';
 import {
   amountAnchor,
   comparisonToken,
@@ -15,6 +18,43 @@ import {
 import { correctionReason, t, type Lang } from '../../../lib/i18n';
 import { issueLabel } from '../../fixes/issue-types';
 import { copy } from '../identify/copy';
+
+// Two signed 60-digit amounts can differ by 61 digits. Use only the reported
+// integers here, without recalculating any tax or rounding the inputs again.
+const ExactYen = Decimal.clone({ precision: 61 });
+
+function wholeYen(value: unknown): value is string {
+  return typeof value === 'string' && /^-?\d{1,60}$/.test(value);
+}
+
+function yenDifference(
+  periods: SavedReportComparison['periods'],
+  row: SavedReportComparison['changes'][number],
+) {
+  if (
+    row.change !== 'modified' ||
+    !reportedYenField(row.path) ||
+    !wholeYen(row.before) ||
+    !wholeYen(row.after)
+  )
+    return;
+  const { before, after } = periods ?? {};
+  if (
+    before?.jurisdiction !== 'jp' ||
+    after?.jurisdiction !== 'jp' ||
+    before.reportingCurrency !== 'JPY' ||
+    after.reportingCurrency !== 'JPY' ||
+    before.timeZone !== jp.defaultTimeZone ||
+    after.timeZone !== jp.defaultTimeZone ||
+    !Number.isInteger(before.taxYear) ||
+    before.taxYear !== after.taxYear ||
+    before.taxYear < jp.supportedYears.from ||
+    before.taxYear > jp.supportedYears.to
+  )
+    return;
+  const difference = new ExactYen(row.after).minus(row.before);
+  return money(difference.toFixed(), 'JPY', { sign: true });
+}
 
 function periodLabel(period: ComparedPeriod | null | undefined, lang: Lang) {
   if (!period) return '';
@@ -331,6 +371,12 @@ export function ComparisonChanges({
       rounded,
     );
   }
+  function difference(row: SavedReportComparison['changes'][number]) {
+    const amount = yenDifference(result.periods, row);
+    return (
+      amount && <span className="comparison-delta">{tr.afterMinusBefore + ' · ' + amount}</span>
+    );
+  }
   function value(side: 'before' | 'after', path: string, amount: unknown) {
     const id = side === 'before' ? result.before : savedAfter ? result.after : undefined;
     const raw = JSON.stringify(amount);
@@ -360,7 +406,7 @@ export function ComparisonChanges({
         period?.jurisdiction !== 'jp' ||
         period.reportingCurrency !== 'JPY' ||
         !snapshotIdPattern.test(id) ||
-        !/^-?\d{1,60}$/.test(amount)
+        !wholeYen(amount)
       )
         return text;
       const { overview } = t(lang);
@@ -508,6 +554,7 @@ export function ComparisonChanges({
                     ) : (
                       value('after', change.path, change.after)
                     )}
+                    {difference(change)}
                   </td>
                 </tr>
               ))}
