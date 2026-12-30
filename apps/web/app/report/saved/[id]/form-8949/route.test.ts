@@ -2,6 +2,8 @@ import { inflateSync } from 'node:zlib';
 import { PDFDocument, PDFArray, PDFRawStream, PDFName } from 'pdf-lib';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { GET } from './route';
+import { GET as schedule } from '../schedule-d/route';
+import { scheduleTotals } from '../schedule-d/totals';
 
 const { download, mode } = vi.hoisted(() => ({ download: vi.fn(), mode: { value: 'api' } }));
 vi.mock('../../../../../lib/backend', () => ({
@@ -62,11 +64,19 @@ function fixture() {
     })),
   };
 }
-const request = (report: ReturnType<typeof fixture>, query = '', key = id) => {
+const request = (report: ReturnType<typeof fixture>, query = '', key = id, route = GET) => {
   download.mockResolvedValueOnce(Response.json(report));
-  return GET(new Request('http://localhost/report/saved/' + key + '/form-8949' + query), {
-    params: Promise.resolve({ id: key }),
-  });
+  return route(
+    new Request(
+      'http://localhost/report/saved/' +
+        key +
+        (route === schedule ? '/schedule-d' : '/form-8949') +
+        query,
+    ),
+    {
+      params: Promise.resolve({ id: key }),
+    },
+  );
 };
 
 async function inspect(res: Response) {
@@ -193,10 +203,12 @@ it.each([
       r.reconciliation.lines[0]!.disposalIds.push('private-1');
       break;
   }
-  const res = await request(r);
-  expect(res.status).toBe(422);
-  expect(res.headers.get('Content-Disposition')).toBeNull();
-  expect(await res.text()).not.toContain('private');
+  for (const route of [GET, schedule]) {
+    const res = await request(r, '', id, route);
+    expect(res.status).toBe(422);
+    expect(res.headers.get('Content-Disposition')).toBeNull();
+    expect(await res.text()).not.toContain('private');
+  }
 });
 it('refuses filtered requests, demo mode, malformed IDs and unrelated archives', async () => {
   expect((await request(fixture(), '?box=G')).status).toBe(400);
@@ -209,4 +221,52 @@ it('refuses filtered requests, demo mode, malformed IDs and unrelated archives',
   const wrong = fixture();
   wrong.provenance.reportId = 'd'.repeat(64);
   expect((await request(wrong)).status).toBe(404);
+});
+
+it('transfers all six box totals without exposing descriptions or adding overall gains', async () => {
+  const res = await request(fixture(), '', id, schedule);
+  expect(res.status).toBe(200);
+  expect(download).toHaveBeenCalledExactlyOnceWith('owner', id, true);
+  expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+  expect(res.headers.get('Content-Type')).toBe('application/pdf');
+  expect(res.headers.get('Content-Disposition')).toContain('svdt-2025-schedule-d-DRAFT.pdf');
+  const pages = await inspect(res);
+  expect(pages).toHaveLength(1);
+  const fields = pages[0]!;
+  expect(fields[0]).toContain('DIGITAL ASSET SUBTOTALS ONLY');
+  expect(fields[0]).toContain('DO NOT FILE');
+  expect(fields.at(-1)).toContain('Blank fields');
+  expect(fields.slice(1, -1)).toEqual([
+    '50.40',
+    '52.68',
+    '-2.28',
+    ...Array<string[]>(5).fill(['4.20', '4.39', '-0.19']).flat(),
+  ]);
+  expect(fields.join(' ')).not.toMatch(/private|ASSET\d/);
+});
+it('preserves zero while omitting empty boxes, and rejects combined overflow and arithmetic drift', () => {
+  const totals = { proceeds: '99999999999.99', costBasis: '99999999999.99', gain: '0.00' };
+  const page = { box: 'L' as const, lines: [], totals };
+  const rows = scheduleTotals([page, page]);
+  expect(rows?.size).toBe(1);
+  expect(rows?.get('10')).toEqual({
+    proceeds: '199999999999.98',
+    costBasis: '199999999999.98',
+    gain: '0.00',
+  });
+  expect(scheduleTotals(Array<typeof page>(11).fill(page))).toBeNull();
+  expect(scheduleTotals([{ ...page, totals: { ...totals, gain: '0.01' } }])).toBeNull();
+  expect(scheduleTotals([])).toBeNull();
+});
+it('requires the full, owner-verified saved report for the Schedule D transfer', async () => {
+  expect((await request(fixture(), '?line=1b', id, schedule)).status).toBe(400);
+  expect((await request(fixture(), '', 'bad', schedule)).status).toBe(404);
+  mode.value = 'demo';
+  expect((await request(fixture(), '', id, schedule)).status).toBe(404);
+  expect(download).not.toHaveBeenCalled();
+  mode.value = 'api';
+  download.mockReset();
+  const wrong = fixture();
+  wrong.provenance.reportId = 'a'.repeat(64);
+  expect((await request(wrong, '', id, schedule)).status).toBe(404);
 });
