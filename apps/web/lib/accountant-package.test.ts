@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { parseCsvRecords } from '@svdt/importers';
 import { unzipSync, strFromU8 } from 'fflate';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { sampleStatementId, type Statement } from './broker-statements';
 import { demoBackend } from './demo-backend';
 import { describeValuation } from './describe-valuation';
@@ -25,6 +25,24 @@ function rows(csv: string) {
   );
 }
 describe('accountant package', () => {
+  it('repeats the same ZIP bytes across download times and out-of-order original checks', async () => {
+    const a = ['11111111-1111-4111-8111-111111111111', new Uint8Array([1, 2, 3])] as const;
+    const b = ['22222222-2222-4222-8222-222222222222', new Uint8Array([6, 5, 4])] as const;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date(2026, 0, 1));
+      const plain = await accountantPackage(fixture, false);
+      const first = await accountantPackage(fixture, false, undefined, undefined, new Map([a, b]));
+      vi.setSystemTime(new Date(2027, 5, 10));
+      const second = await accountantPackage(fixture, false, undefined, undefined, new Map([b, a]));
+      expect(Buffer.from(first).equals(second)).toBe(true);
+      expect(Buffer.from(plain).equals(await accountantPackage(fixture, false))).toBe(true);
+      expect(Buffer.from(plain).equals(second)).toBe(false);
+      expect(strFromU8(unzipSync(second)['calculation.json']!)).toBe(fixture);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('includes identified lots and spreadsheet-safe record references only for reports that contain them', async () => {
     const calc: Calculation = JSON.parse(fixture);
     expect((await unpack(fixture))['lot-identifications.csv']).toBeUndefined();

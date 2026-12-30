@@ -38,6 +38,41 @@ export async function compareLocalCopy(id: string, file: Blob, signal: AbortSign
   return sameBytes(file, await verifiedBytes(id, signal));
 }
 
+type PackageKind = 'package' | 'originals';
+
+// Compare the container itself. Never inflate or execute anything from a local ZIP.
+export async function compareAccountantZip(
+  id: string,
+  file: Blob,
+  kind: PackageKind,
+  signal: AbortSignal,
+) {
+  if (!snapshotIdPattern.test(id)) throw new Error('Invalid saved report ID');
+  const originals = kind === 'originals';
+  const url = '/report/saved/' + id + '/accountant-package' + (originals ? '?originals=1' : '');
+  const filename = 'svdt-' + id + '-accountant' + (originals ? '-with-originals' : '') + '.zip';
+  const response = await fetch(url, { cache: 'no-store', redirect: 'error', signal });
+  if (
+    response.status !== 200 ||
+    response.headers.get('content-type')?.split(';')[0] !== 'application/zip' ||
+    response.headers.get('content-disposition') !== 'attachment; filename="' + filename + '"'
+  )
+    throw new Error('Package unavailable');
+  const reference = new Uint8Array(await response.arrayBuffer());
+  if (!reference.length) throw new Error('Empty package');
+  if (file.size !== reference.length) return false;
+  // Bound reads of the selected file, even if a very large archive was selected.
+  const chunk = 1024 * 1024;
+  for (let start = 0; start < reference.length; start += chunk) {
+    signal.throwIfAborted();
+    if (
+      !(await sameBytes(file.slice(start, start + chunk), reference.subarray(start, start + chunk)))
+    )
+      return false;
+  }
+  return true;
+}
+
 type Check = {
   name: WorksheetFile;
   result: 'same' | 'changed' | 'missing' | 'extra' | 'duplicate';
@@ -47,6 +82,8 @@ type Result = {
     | 'pending'
     | 'match'
     | 'different'
+    | 'zipMatch'
+    | 'zipDifferent'
     | 'failed'
     | 'unsupported'
     | 'unavailable'
@@ -96,12 +133,15 @@ export async function compareWorksheetCopies(
 export function LocalCopy({
   id,
   messages,
-  worksheets = false,
+  kind = 'json',
 }: {
   id: string;
   messages: Messages;
-  worksheets?: boolean;
+  kind?: 'json' | 'worksheets' | PackageKind;
 }) {
+  const worksheets = kind === 'worksheets';
+  const archive = kind === 'package' || kind === 'originals';
+  const labels = kind === 'json' ? messages : messages[kind];
   const active = useRef<AbortController | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -121,13 +161,16 @@ export function LocalCopy({
     active.current = controller;
     setResult({ status: 'pending' });
     try {
-      const next: Result = worksheets
-        ? await compareWorksheetCopies(id, files, controller.signal)
-        : {
-            status: (await compareLocalCopy(id, files[0], controller.signal))
-              ? 'match'
-              : 'different',
-          };
+      let next: Result;
+      if (archive) {
+        const match = await compareAccountantZip(id, files[0], kind, controller.signal);
+        next = { status: match ? 'zipMatch' : 'zipDifferent' };
+      } else if (worksheets) {
+        next = await compareWorksheetCopies(id, files, controller.signal);
+      } else {
+        const match = await compareLocalCopy(id, files[0], controller.signal);
+        next = { status: match ? 'match' : 'different' };
+      }
       if (!controller.signal.aborted) setResult(next);
     } catch {
       if (!controller.signal.aborted) setResult({ status: 'failed' });
@@ -140,8 +183,8 @@ export function LocalCopy({
         if (!e.currentTarget.open) clear();
       }}
     >
-      <summary>{worksheets ? messages.worksheetTitle : messages.title}</summary>
-      <p>{worksheets ? messages.worksheetHint : messages.hint}</p>
+      <summary>{labels.title}</summary>
+      <p>{labels.hint}</p>
       {worksheets && (
         <ul>
           {worksheetFiles.map((name) => (
@@ -152,12 +195,18 @@ export function LocalCopy({
         </ul>
       )}
       <label>
-        {worksheets ? messages.worksheetPick : messages.pick}
+        {labels.pick}
         <input
           type="file"
           ref={picker}
           multiple={worksheets}
-          accept={worksheets ? '.csv,text/csv' : '.json,application/json'}
+          accept={
+            archive
+              ? '.zip,application/zip'
+              : worksheets
+                ? '.csv,text/csv'
+                : '.json,application/json'
+          }
           onChange={(e) => void check(Array.from(e.currentTarget.files ?? []))}
         />
       </label>

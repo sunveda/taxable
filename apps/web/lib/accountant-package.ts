@@ -511,7 +511,9 @@ export function accountantPackage(
     ),
   };
   if (verifiedOriginals) {
-    for (const [id, bytes] of verifiedOriginals) {
+    // Parallel source checks may finish in any order. Keep the archive order stable.
+    for (const id of Array.from(verifiedOriginals.keys()).sort()) {
+      const bytes = verifiedOriginals.get(id)!;
       files[`originals/${statementFileStem(id, false)}.csv`] = bytes;
     }
   }
@@ -572,7 +574,9 @@ export function accountantPackage(
   if (evidence) files['broker-statement-evidence.csv'] = strToU8(brokerStatementHistory(evidence));
   for (const [name, content] of Object.entries(worksheets.files)) files[name] = strToU8(content);
   return new Promise((resolve, reject) => {
-    zip(files, { level: 1 }, (err, bytes) => {
+    // ZIP stores local calendar fields. A fixed local date keeps repeat downloads
+    // identical across server time zones without altering any dates in the files.
+    zip(files, { level: 1, mtime: new Date(2000, 0, 1) }, (err, bytes) => {
       if (err) reject(err);
       else resolve(bytes);
     });

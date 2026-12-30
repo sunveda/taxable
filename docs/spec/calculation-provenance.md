@@ -259,6 +259,14 @@ In saved reports, find the report ID you retained and open **Check a local JSON 
 
 Whitespace and encoding changes count as differences. If the verified report or the local file cannot be read, the check stays inconclusive. A match covers only the selected JSON. It cannot establish tax accuracy or verify the ZIP's other files.
 
+### Check the entire accountant ZIP
+
+Under **Saved reports**, open **Check an accountant ZIP** for the report you expect and choose the standard ZIP. For the package containing broker originals, open **Saved figures and evidence** and use **Check a ZIP with broker originals**. This second option is available only when the selected sources support a package with originals. Selecting a file there downloads the originals again as part of the reference ZIP.
+
+The browser requests the corresponding package for that saved report and compares every byte locally without opening the selected archive. It sends neither the file nor its name. A failed reference download or unreadable selection leaves the result inconclusive. Clear the file or close the panel to discard the result.
+
+A match establishes equality with the current export, not tax accuracy. Repacking, earlier exporter versions and switching package types can change bytes even when the figures match. For older archives, compare the extracted calculation and schedules separately. ZIP entries use a fixed calendar date (1 January 2000) for reproducibility. Use the report history for the actual save date.
+
 ### Verify exported worksheet rows and subtotals
 
 In **Saved reports**, open **Check worksheet CSVs** under the saved report ID. Select all the listed CSVs present in the extracted package together. Keep their original filenames. Each selection replaces the previous one. The browser requests the verified calculation once and regenerates the expected schedules locally. Selected files and filenames stay on your device.

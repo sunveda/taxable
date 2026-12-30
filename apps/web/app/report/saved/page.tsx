@@ -60,7 +60,8 @@ export default async function SavedReports({
           <Link href={{ pathname: '/report/saved', query: { before: id } }}>{tr.chooseBefore}</Link>
         )}
         <LocalCopy key={id} id={id} messages={tr.localCopy} />
-        <LocalCopy key={id + '-worksheets'} id={id} messages={tr.localCopy} worksheets />
+        <LocalCopy key={id + '-worksheets'} id={id} messages={tr.localCopy} kind="worksheets" />
+        <LocalCopy key={id + '-package'} id={id} messages={tr.localCopy} kind="package" />
       </>
     );
   }
