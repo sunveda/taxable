@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { WorksheetLink } from '../worksheet-link';
 import { SavedScope } from '../figures/total-detail';
 import { dec, sum } from '@svdt/domain';
 import type { Calculation } from '../../../../../lib/api-types';
@@ -178,7 +179,21 @@ export default async function LedgerPrint({ params }: { params: Promise<{ id: st
                         <span aria-hidden="true" className="ledger-mobile-label">
                           {tr[field]}
                         </span>
-                        {dec(line[field]).toFixed(2)}
+                        <WorksheetLink
+                          id={id}
+                          path={'/summary/form8949/' + (line.number - 1) + '/' + field}
+                          label={
+                            '#' +
+                            line.number +
+                            ' · ' +
+                            tr[field] +
+                            ' · ' +
+                            dec(line[field]).toFixed(2) +
+                            ' USD'
+                          }
+                        >
+                          {dec(line[field]).toFixed(2)}
+                        </WorksheetLink>
                       </td>
                     ))}
                   </tr>
@@ -192,7 +207,15 @@ export default async function LedgerPrint({ params }: { params: Promise<{ id: st
                       <span aria-hidden="true" className="ledger-mobile-label">
                         {tr[field]}
                       </span>
-                      {dec(totals[field]).toFixed(2)}
+                      <WorksheetLink
+                        id={id}
+                        path={'/summary/form8949Totals/' + key + '/' + field}
+                        label={
+                          label + ' · ' + tr[field] + ' · ' + dec(totals[field]).toFixed(2) + ' USD'
+                        }
+                      >
+                        {dec(totals[field]).toFixed(2)}
+                      </WorksheetLink>
                     </td>
                   ))}
                 </tr>

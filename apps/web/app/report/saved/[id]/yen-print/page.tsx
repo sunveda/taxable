@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { WorksheetLink } from '../worksheet-link';
 import { SavedScope } from '../figures/total-detail';
 import { qty } from '../../../../../lib/format';
 import { dec, max, roundTo, ZERO } from '@svdt/domain';
@@ -76,9 +77,9 @@ export default async function YenPrint({ params }: { params: Promise<{ id: strin
       <div className={source ? undefined : 'yen-total'}>
         <dt>
           {source ? (
-            <Link prefetch={false} href={{ pathname, query: { path: '/summary/' + source } }}>
+            <WorksheetLink id={id} path={'/summary/' + source}>
               {label}
-            </Link>
+            </WorksheetLink>
           ) : (
             label
           )}

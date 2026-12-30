@@ -1,6 +1,7 @@
 import { saleCopy } from '../../../../preview-sale/copy';
 import { SavedScope, TotalDetail, isContributor, completeContributorPage } from './total-detail';
 import Link from 'next/link';
+import { worksheetReturn } from '../worksheet-link';
 import { comparisonReturn, correctionReturn } from '../../comparison-return';
 import { selectFigure, selectFormTotal, selectRecordTotal } from '@svdt/tax-engine/figure-path';
 import { OriginalRows } from '../../../../original-rows';
@@ -34,6 +35,7 @@ export default async function SavedFigures({
   params: Promise<{ id: string }>;
   searchParams: Promise<{
     path?: string;
+    worksheet?: string | string[];
     section?: string;
     offset?: string;
     event?: string;
@@ -51,6 +53,7 @@ export default async function SavedFigures({
   const { id } = await params;
   const {
     path,
+    worksheet,
     section,
     offset = '0',
     event,
@@ -395,6 +398,7 @@ export default async function SavedFigures({
     )
       return invalid;
     const back = comparisonReturn(comparison, id, path);
+    const print = worksheetReturn(id, path, worksheet, result.jurisdiction);
     return (
       <>
         {header}
@@ -403,8 +407,13 @@ export default async function SavedFigures({
             <a href={back.href}>{tr.backToChange}</a>
           </p>
         )}
+        {print && (
+          <p>
+            <a href={print.href}>{tr.backToWorksheet}</a>
+          </p>
+        )}
         <TotalDetail
-          comparison={back?.query}
+          origin={{ ...back?.query, ...print?.query }}
           result={result}
           listOffset={originOffset}
           field={total?.field ?? (record?.collection === 'disposals' ? record.field : 'value')}
@@ -431,6 +440,10 @@ export default async function SavedFigures({
     fromTotal !== undefined && !returnContext
       ? undefined
       : comparisonReturn(comparison, id, returnContext?.fromTotal ?? path);
+  const print =
+    fromTotal !== undefined && !returnContext
+      ? undefined
+      : worksheetReturn(id, returnContext?.fromTotal ?? path, worksheet, figure.rulePack?.id);
   const sourceRef = figure.sourceTransactions.find((s) => s.eventId === event);
   const selectedSource = event && sourceRef?.archivedSourceHref ? await archivedRows(event) : null;
   // A native fragment navigation restores keyboard focus to the amount as well as scrolling to it.
@@ -464,6 +477,12 @@ export default async function SavedFigures({
             {' · '}
           </>
         )}
+        {print && (
+          <>
+            <a href={print.href}>{tr.backToWorksheet}</a>
+            {' · '}
+          </>
+        )}
         {returnContext && (
           <>
             <a
@@ -473,6 +492,7 @@ export default async function SavedFigures({
                   offset: returnContext.offset,
                   listOffset: returnContext.listOffset,
                   ...back?.query,
+                  ...print?.query,
                 },
                 'contributor-' + path,
               )}
@@ -582,7 +602,13 @@ export default async function SavedFigures({
                         prefetch={false}
                         href={{
                           pathname,
-                          query: { path, event: id, ...back?.query },
+                          query: {
+                            path,
+                            event: id,
+                            ...returnContext,
+                            ...back?.query,
+                            ...print?.query,
+                          },
                           hash: 'original-rows',
                         }}
                       >
@@ -616,7 +642,13 @@ export default async function SavedFigures({
                       prefetch={false}
                       href={{
                         pathname,
-                        query: { path, event: row.eventId, ...returnContext, ...back?.query },
+                        query: {
+                          path,
+                          event: row.eventId,
+                          ...returnContext,
+                          ...back?.query,
+                          ...print?.query,
+                        },
                         hash: 'original-rows',
                       }}
                     >
