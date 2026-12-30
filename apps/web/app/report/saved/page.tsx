@@ -80,7 +80,7 @@ export default async function SavedReports({
         ) : (
           <Link
             prefetch={false}
-            href={{ pathname: '/report/saved', query: { before: id, cursor } }}
+            href={{ pathname: '/report/saved', query: { before: id, ...(cursor && { cursor }) } }}
           >
             {tr.chooseBefore}
           </Link>
@@ -108,8 +108,21 @@ export default async function SavedReports({
         <p className="report-download">
           {tr.beforeReport} · {selected && <>{reportPeriod(selected)} · </>}
           <code>{baseline}</code> ·{' '}
-          <Link prefetch={false} href="/report/saved">
-            {tr.history}
+          <Link
+            prefetch={false}
+            href={{ pathname: '/report/saved', query: cursor ? { cursor } : {} }}
+          >
+            {tr.clearBefore}
+          </Link>
+        </p>
+      )}
+      {cursor && (
+        <p>
+          <Link
+            prefetch={false}
+            href={{ pathname: '/report/saved', query: baseline ? { before: baseline } : {} }}
+          >
+            {tr.firstSaved}
           </Link>
         </p>
       )}
@@ -138,7 +151,10 @@ export default async function SavedReports({
       )}
       {page?.nextCursor && (
         <Link
-          href={{ pathname: '/report/saved', query: { cursor: page.nextCursor, before: baseline } }}
+          href={{
+            pathname: '/report/saved',
+            query: { cursor: page.nextCursor, ...(baseline && { before: baseline }) },
+          }}
         >
           {tr.nextSaved}
         </Link>

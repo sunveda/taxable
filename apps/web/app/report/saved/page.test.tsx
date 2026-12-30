@@ -81,6 +81,39 @@ it.each(['en', 'ja'])('keeps the selected period while paging in %s', async (lan
       lang === 'ja' ? '比較元のレポートを確認できません。' : 'The before report is unavailable.',
     );
     expect(fallback).not.toContain('/saved/compare?');
+    expect(fallback).toContain('href="/report/saved?cursor=' + third + '"');
     expect(fallback).toContain('/report/saved?before=' + second);
   }
 });
+
+it.each(['en', 'ja'])(
+  'can return to the first page with a selection or clear it in place in %s',
+  async (lang) => {
+    getSession.mockResolvedValue({ lang, userId: 'owner' });
+    const reset = lang === 'ja' ? '比較元の選択を解除' : 'Clear before report';
+    const back = lang === 'ja' ? '最初のページへ' : 'First page';
+    async function render(before?: string, cursor?: string, baseline?: unknown) {
+      listSavedCalculations.mockReset().mockResolvedValue({ data: [], nextCursor: null, baseline });
+      return renderToStaticMarkup(
+        await SavedReports({
+          searchParams: Promise.resolve({ ...(before && { before }), ...(cursor && { cursor }) }),
+        }),
+      );
+    }
+    const selected = await render(first, second, row);
+    expect(selected).toContain('href="/report/saved?cursor=' + second + '">' + reset + '</a>');
+    expect(selected).toContain('href="/report/saved?before=' + first + '">' + back + '</a>');
+    const legacy = await render(first, second);
+    expect(legacy).toContain('href="/report/saved?before=' + first + '">' + back + '</a>');
+    const missing = await render(first, second, null);
+    expect(missing).toContain('href="/report/saved">' + back + '</a>');
+    expect(missing).not.toContain(first);
+    expect(missing).not.toContain(reset);
+    const start = await render(first);
+    expect(start).not.toContain(back);
+    expect(start).toContain('href="/report/saved">' + reset + '</a>');
+    const clear = await render();
+    expect(clear).not.toContain(back);
+    expect(clear).not.toContain(reset);
+  },
+);
