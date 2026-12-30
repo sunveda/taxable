@@ -135,6 +135,7 @@ export function ComparisonReports({
   workspace,
   offset = '0',
   replay = false,
+  history,
   expandIssues = false,
   result,
   savedAfter,
@@ -143,6 +144,7 @@ export function ComparisonReports({
   workspace?: Pick<Session, 'jurisdiction' | 'taxYear' | 'timeZone'>;
   offset?: string;
   replay?: boolean;
+  history?: string;
   expandIssues?: boolean;
   result: SavedReportComparison;
   savedAfter: boolean;
@@ -250,6 +252,7 @@ export function ComparisonReports({
                         side === 'before' ? result.after : result.before,
                         offset,
                         false,
+                        history,
                       );
                       const name =
                         side === 'before'
@@ -457,6 +460,7 @@ export function ComparisonChanges({
       side === 'before' ? result.after : result.before,
       offset,
       rounded,
+      query.history,
     );
   }
   const yenNames = {

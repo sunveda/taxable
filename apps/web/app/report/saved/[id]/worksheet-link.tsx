@@ -1,10 +1,10 @@
 import { selectFigure, selectFormTotal } from '@svdt/tax-engine/figure-path';
-import { comparisonReturn, reportedYenField } from '../comparison-return';
+import { comparisonReturn, maxComparisonToken, reportedYenField } from '../comparison-return';
 
 // A worksheet can be opened from a comparison of a different amount.
 // Keep that return separate from direct comparisons of the input itself.
 function yenReturn(id: string, flag: string) {
-  if (!flag.startsWith('yen:') || flag.length > 150) return;
+  if (!flag.startsWith('yen:') || flag.length > maxComparisonToken + 50) return;
   const end = flag.indexOf(':', 4);
   if (end < 0) return;
   const path = '/summary/reported/' + flag.slice(4, end);
