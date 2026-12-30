@@ -545,6 +545,12 @@ it('paginates excluded sales in worksheet order without adding any to drafts', a
   };
   const html = await browse({ group: 'account-awaiting_confirmation', offset: '25' }, report);
   expect(html).toContain('Awaiting confirmation (51)');
+  expect(await browse({ excludedSale: '25' }, report)).toBe(html);
+  const end = await browse({ excludedSale: '0' }, report);
+  expect(end).toContain('Rows 51–51 / 51');
+  expect(end).toContain('Disposal ID <bdi>sale-1</bdi>');
+  expect(end).toContain('id="schedule-sale-0"');
+  expect(end).not.toContain('secret');
   expect(html).toContain('Rows 26–50 / 51');
   expect(html.match(/Disposal ID <bdi>/g)).toHaveLength(25);
   expect(html).toContain('<bdi>sale-26</bdi>');
@@ -591,4 +597,49 @@ it('preserves a legacy exclusion count without reflecting an arbitrary saved rea
   expect(html).toContain('Review reason unavailable (1)');
   expect(html).toContain('Disposal ID <bdi>pending</bdi>');
   expect(html).not.toContain('private-');
+});
+
+it('returns a sale to its original exclusion even if it also contributes to a statement subtotal', async () => {
+  const report = {
+    ...saved,
+    unreportedSalesWorksheet: {
+      accountName: broker.accountName,
+      statementIds: [statementId],
+      entries: saved.disposals
+        .filter((row) => row.accountId === broker.accountName)
+        .map((row) => ({ disposalId: row.id, status: 'reported' }))
+        .reverse(),
+    },
+  };
+  const excluded = await browse({ excludedSale: '0' }, report);
+  expect(excluded).toBe(await browse({ group: 'account-reported' }, report));
+  expect(excluded).toContain('href="#reason-account-reported"');
+  expect(excluded).toContain(
+    'id="schedule-sale-0" href="/report/saved/' +
+      id +
+      '/figures?path=%2Fdisposals%2F0%2Fgain&amp;worksheet=excluded"',
+  );
+  expect(excluded.indexOf('Sale #5')).toBeLessThan(excluded.indexOf('Sale #1'));
+  const included = await browse({ sale: '0' }, report);
+  expect(included).toContain('href="#subtotal-draft-G"');
+  expect(included).not.toContain('worksheet=excluded');
+});
+
+it('does not guess a ledger sale from an unresolved statement or an invalid exclusion return', async () => {
+  const unresolved = await browse({ group: 'statement-unresolved_match' });
+  expect(unresolved).not.toContain('schedule-sale-');
+  for (const query of [
+    { excludedSale: '7', group: 'account-awaiting_confirmation' },
+    { excludedSale: '7', offset: '0' },
+    { excludedSale: '7', sale: '7' },
+    { excludedSale: '7', printGroup: 'all' },
+    ...['0', '5', '6', '8', '07', '7.0', '7e0', '-1', '', ['7', '7']].map((excludedSale) => ({
+      excludedSale,
+    })),
+  ]) {
+    const html = await browse(query);
+    expect(html).toContain('role="alert"');
+    expect(html).not.toContain('schedule-sale-');
+    expect(html).not.toContain('<table');
+  }
 });

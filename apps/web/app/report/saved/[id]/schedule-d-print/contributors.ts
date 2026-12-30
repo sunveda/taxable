@@ -5,6 +5,7 @@ export type Selection = {
   group?: string | string[];
   offset?: string | string[];
   sale?: string | string[];
+  excludedSale?: string | string[];
   printGroup?: string | string[];
 };
 type Checked = NonNullable<ReturnType<typeof scheduleReview>>;

@@ -1025,6 +1025,10 @@ it('returns from unrounded US gains only to the corresponding linked worksheet i
 it('returns from US disposal gains and their source rows only to that sale in the saved schedule', async () => {
   for (const [path, pack, worksheet, allowed] of [
     ['/disposals/39/gain', 'us', 'schedule', true],
+    ['/disposals/39/gain', 'us', 'excluded', true],
+    ['/disposals/39/gain', 'jp', 'excluded', false],
+    ['/disposals/39/quantity', 'us', 'excluded', false],
+    ['/summary/form8949/39/gain', 'us', 'excluded', false],
     ['/disposals/39/gain', 'jp', 'schedule', false],
     ['/disposals/39/gain', 'us', 'schedule/other', false],
     ['/disposals/39/quantity', 'us', 'schedule', false],
@@ -1042,7 +1046,16 @@ it('returns from US disposal gains and their source rows only to that sale in th
       sourceTransactions: [{ eventId: event, archivedSourceHref: '/csv' }],
     });
     const html = await openFigure({ path, worksheet });
-    expect(html.includes('/schedule-d-print?sale=39#schedule-sale-39')).toBe(allowed);
-    expect(html.includes('worksheet=schedule#original-rows')).toBe(allowed);
+    for (const [flag, param] of [
+      ['schedule', 'sale'],
+      ['excluded', 'excludedSale'],
+    ] as const) {
+      expect(html.includes('/schedule-d-print?' + param + '=39#schedule-sale-39')).toBe(
+        allowed && flag === worksheet,
+      );
+      expect(html.includes('worksheet=' + flag + '#original-rows')).toBe(
+        allowed && flag === worksheet,
+      );
+    }
   }
 });
