@@ -110,9 +110,10 @@ function normalizedCell(value: string) {
 
 type Fixture = NonNullable<ReturnType<typeof inspect>>;
 
-function retainedValues(original: Fixture, candidate: Fixture) {
-  const columns = original.records[original.index]!.fields.map((name) =>
-    reviewHeadings.has(normalizedCell(name).replace(/[ _-]/g, '')),
+function retainedValues(original: Fixture, candidate: Fixture, extra: ReadonlySet<number>) {
+  const columns = original.records[original.index]!.fields.map(
+    (name, index) =>
+      extra.has(index + 1) || reviewHeadings.has(normalizedCell(name).replace(/[ _-]/g, '')),
   );
   const values = new Map<string, { originalLine: number; originalColumn: number }>();
   let checkedCells = 0;
@@ -189,7 +190,15 @@ type Position = {
 export function compareFixture(
   original: Uint8Array,
   candidate: Uint8Array,
-  { locate = false, checkRedaction = false } = {},
+  {
+    locate = false,
+    checkRedaction = false,
+    reviewColumns,
+  }: {
+    locate?: boolean;
+    checkRedaction?: boolean;
+    reviewColumns?: readonly number[];
+  } = {},
 ) {
   function different(reason: Difference, at?: Position) {
     return { status: 'different', reason, ...(locate && at ? { at } : {}) } as const;
@@ -199,6 +208,17 @@ export function compareFixture(
     const a = inspect(original),
       b = inspect(candidate);
     if (!a || !b) return invalid;
+    const extra = new Set(reviewColumns);
+    if (
+      reviewColumns !== undefined &&
+      (!checkRedaction ||
+        !extra.size ||
+        extra.size !== reviewColumns.length ||
+        reviewColumns.some(
+          (n) => !Number.isSafeInteger(n) || n < 1 || n > a.records[a.index]!.fields.length,
+        ))
+    )
+      return invalid;
     if (a.importer !== b.importer) return different('importer');
     if (a.encoding !== b.encoding) return different('encoding');
     const header = a.records[a.index]!,
@@ -280,7 +300,7 @@ export function compareFixture(
       });
     }
     if (!equal(a.stats, b.stats)) return different('counts');
-    const scan = checkRedaction ? retainedValues(a, b) : undefined;
+    const scan = checkRedaction ? retainedValues(a, b, extra) : undefined;
     if (scan?.retainedCells) {
       return {
         status: 'review_required',

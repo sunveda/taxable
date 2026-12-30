@@ -200,9 +200,17 @@ The check looks for those **whole values** in every non-header cell of the candi
 
 - Exit 3 means `review_required`. Inspect the copy locally. With `--locate`, `at` gives the first matching candidate cell and its first occurrence among checked original cells. Line numbers point to the start of the record. A shared value such as standard wording may be harmless.
 - `checkedCells` counts original cells, including repeated values. `retainedCells` counts each matching candidate cell once. Zero checked cells means the scan had no values to compare. With no hits, exit 0 still means only `structure_match`.
-- Exit 1 or 2 means the structural check did not pass and the scan did not run. Put both flags before the paths. Prefix a filename beginning with `--` with `./`.
+- Exit 1 or 2 means the structural check did not pass and the scan did not run. Put all flags before the paths. Prefix a filename beginning with `--` with `./`.
 
-**Always review the entire file privately.** The scan can miss part of a note, an ID embedded in longer text, custom fields, dates and amounts. It never marks privacy as reviewed. It writes no files.
+To include custom source fields, count from 1 at the left of the original CSV header. Count CSV fields, including empty fields. A comma inside quotes stays in the same field. For example, if columns 8 and 9 contain a customer name and desk identifier, run
+
+```sh
+pnpm --filter @svdt/api --silent check-fixture --check-redaction --review-columns=8,9 --locate /private/original.csv /private/candidate.csv
+```
+
+This adds those positions to the standard checks. A standard field selected again still counts once. The scan continues to check every candidate column for matches. Use a single comma-separated list of distinct positive decimal positions with no spaces or leading zeros. Missing `--check-redaction`, an empty list, repeated positions or a position outside the original header returns exit 2. Keep names and cell values out of command arguments.
+
+**Always review the entire file privately.** The scan can miss part of a note, an ID embedded in longer text, unselected custom fields, dates and amounts. It never marks privacy as reviewed. It writes no files.
 
 **A match cannot establish anonymity or numerical correctness.** A single changed cell can leave private data elsewhere. Review every field locally, including free text and unused columns. Check the intended normalized values independently and add an expected-output test for the reviewed fixture. Never commit the original. This command does not create files or change importer verification status.
 
