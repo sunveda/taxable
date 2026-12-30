@@ -1011,6 +1011,7 @@ const ja = {
     archive: '表示中のレポートを保存',
     history: '保存済みレポート',
     savedAt: '保存日時',
+    missingReportZone: 'タイムゾーン不明',
     downloadSaved: 'ダウンロード（JSON）',
     localCopy: {
       title: '手元のJSONと照合',
@@ -2264,6 +2265,7 @@ const en: Dict = {
     archive: 'Save this report',
     history: 'Saved reports',
     savedAt: 'Saved at',
+    missingReportZone: 'Time zone unavailable',
     downloadSaved: 'Download JSON',
     localCopy: {
       title: 'Check a local JSON copy',

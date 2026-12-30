@@ -555,6 +555,11 @@ export const SavedCalculationPage = z
         id: sha256,
         jurisdiction: z.enum(['us', 'jp']),
         taxYear: z.number().int(),
+        timeZone: z
+          .string()
+          .refine(isTimeZone)
+          .optional()
+          .describe('Recorded reporting time zone, when available.'),
         savedAt: z.iso.datetime(),
       }),
     ),

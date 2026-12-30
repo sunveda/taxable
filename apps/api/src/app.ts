@@ -4,7 +4,7 @@ import {
   UsOrdinaryIncomeExplanation,
   UsTermTotalExplanation,
 } from './record-total-explanation';
-import { importConflictCsv, localDate } from '@svdt/domain';
+import { importConflictCsv, isTimeZone, localDate } from '@svdt/domain';
 import { FormTotalExplanation } from './form-total-explanation';
 import { hash } from 'node:crypto';
 import { ledgerExportRoute, selectionExportRoute, exportLedger } from './ledger-export';
@@ -1835,7 +1835,8 @@ export function createApp(database: Database) {
       method: 'get',
       path: '/v1/users/{userId}/calculations',
       security,
-      description: 'List explicitly saved calculations in report ID order.',
+      description:
+        'List saved calculations in report ID order. Time zones come from the archived reports, when available.',
       request: { params: UserIdParams, query: SnapshotListQuery },
       responses: {
         200: ok(SavedCalculationPage, 'Saved report metadata'),
@@ -1855,7 +1856,11 @@ export function createApp(database: Database) {
           : null,
       );
       if (!rows) return c.json(noUser, 404);
-      const data = rows.slice(0, 50).map((row) => ({ ...row, savedAt: row.savedAt.toISOString() }));
+      const data = rows.slice(0, 50).map(({ timeZone, ...row }) => ({
+        ...row,
+        savedAt: row.savedAt.toISOString(),
+        ...(timeZone && timeZone.length <= 128 && isTimeZone(timeZone) ? { timeZone } : {}),
+      }));
       return c.json({ data, nextCursor: rows.length > 50 ? data[49]!.id : null }, 200);
     },
   );

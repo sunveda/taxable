@@ -401,6 +401,7 @@ export interface SavedCalculation {
   id: string;
   jurisdiction: Jurisdiction;
   taxYear: number;
+  timeZone?: string;
   savedAt: string;
 }
 
