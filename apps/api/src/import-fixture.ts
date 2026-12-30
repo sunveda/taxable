@@ -191,7 +191,20 @@ function changedReference(original: Fixture, candidate: Fixture) {
   }
 }
 
-function retainedValues(original: Fixture, candidate: Fixture, extra: ReadonlySet<number>) {
+const retainedPageSize = 20;
+type RetainedLocation = {
+  originalLine: number;
+  originalColumn: number;
+  candidateLine: number;
+  candidateColumn: number;
+};
+
+function retainedValues(
+  original: Fixture,
+  candidate: Fixture,
+  extra: ReadonlySet<number>,
+  retainedFrom?: number,
+) {
   const columns = original.records[original.index]!.fields.map((name, index) => {
     const key = heading(name);
     const reference = references.get(original.importer)?.includes(key);
@@ -222,17 +235,25 @@ function retainedValues(original: Fixture, candidate: Fixture, extra: ReadonlySe
   }
   // Search every candidate column, including ignored fields and rows with warnings.
   let retainedCells = 0;
-  let first;
+  let first: RetainedLocation | undefined;
+  const retainedLocations: RetainedLocation[] = [];
   for (const [index, record] of candidate.records.entries()) {
     if (index === candidate.index) continue;
     for (const [column, field] of record.fields.entries()) {
       const source = values.get(normalizedCell(field));
       if (!source) continue;
       retainedCells++;
-      first ??= { ...source, candidateLine: record.line, candidateColumn: column + 1 };
+      const inPage =
+        retainedFrom !== undefined &&
+        retainedCells >= retainedFrom &&
+        retainedLocations.length < retainedPageSize;
+      if (first && !inPage) continue;
+      const position = { ...source, candidateLine: record.line, candidateColumn: column + 1 };
+      first ??= position;
+      if (inPage) retainedLocations.push(position);
     }
   }
-  return { checkedCells, retainedCells, first };
+  return { checkedCells, retainedCells, first, retainedLocations };
 }
 
 type Difference =
@@ -286,10 +307,12 @@ export function compareFixture(
   {
     locate = false,
     checkRedaction = false,
+    retainedFrom,
     reviewColumns,
   }: {
     locate?: boolean;
     checkRedaction?: boolean;
+    retainedFrom?: number;
     reviewColumns?: readonly number[];
   } = {},
 ) {
@@ -301,6 +324,11 @@ export function compareFixture(
     const a = inspect(original),
       b = inspect(candidate);
     if (!a || !b) return invalid;
+    if (
+      retainedFrom !== undefined &&
+      (!checkRedaction || !Number.isSafeInteger(retainedFrom) || retainedFrom < 1)
+    )
+      return invalid;
     const extra = new Set(reviewColumns);
     if (
       reviewColumns !== undefined &&
@@ -395,7 +423,9 @@ export function compareFixture(
       });
     }
     if (!equal(a.stats, b.stats)) return different('counts');
-    const scan = checkRedaction ? retainedValues(a, b, extra) : undefined;
+    const scan = checkRedaction ? retainedValues(a, b, extra, retainedFrom) : undefined;
+    if (scan && retainedFrom !== undefined && retainedFrom > Math.max(1, scan.retainedCells))
+      return invalid;
     if (scan?.retainedCells) {
       return {
         status: 'review_required',
@@ -403,6 +433,13 @@ export function compareFixture(
         retainedCells: scan.retainedCells,
         privacyReviewed: false,
         ...(locate && { at: scan.first }),
+        ...(retainedFrom !== undefined && {
+          retainedLocations: scan.retainedLocations,
+          nextRetained:
+            retainedFrom + retainedPageSize <= scan.retainedCells
+              ? retainedFrom + retainedPageSize
+              : null,
+        }),
       } as const;
     }
     return {

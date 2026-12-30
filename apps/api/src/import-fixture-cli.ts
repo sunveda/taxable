@@ -25,13 +25,20 @@ async function read(path: string) {
 async function run(paths: string[]) {
   const flags = paths.slice(0, -2);
   const prefix = '--review-columns=';
+  const listPrefix = '--list-retained=';
+  const pages = flags.filter((flag) => flag.startsWith(listPrefix));
   const columns = flags.filter((flag) => flag.startsWith(prefix));
   if (
     paths.length < 2 ||
     flags.some(
-      (flag) => flag !== '--locate' && flag !== '--check-redaction' && !flag.startsWith(prefix),
+      (flag) =>
+        flag !== '--locate' &&
+        flag !== '--check-redaction' &&
+        !flag.startsWith(prefix) &&
+        !flag.startsWith(listPrefix),
     ) ||
     columns.length > 1 ||
+    pages.length > 1 ||
     new Set(flags).size !== flags.length ||
     paths.slice(-2).some((path) => path.startsWith('--'))
   )
@@ -39,6 +46,12 @@ async function run(paths: string[]) {
   const [original, candidate] = paths.slice(-2);
   const locate = flags.includes('--locate');
   const checkRedaction = flags.includes('--check-redaction');
+  const start = pages[0]?.slice(listPrefix.length);
+  if (
+    start !== undefined &&
+    (!checkRedaction || !/^[1-9][0-9]*$/.test(start) || !Number.isSafeInteger(Number(start)))
+  )
+    return { status: 'invalid' } as const;
   const positions = columns[0]?.slice(prefix.length).split(',');
   if (positions && (!checkRedaction || positions.some((value) => !/^[1-9][0-9]*$/.test(value))))
     return { status: 'invalid' } as const;
@@ -46,6 +59,7 @@ async function run(paths: string[]) {
     return compareFixture(await read(original!), await read(candidate!), {
       locate,
       checkRedaction,
+      ...(start !== undefined && { retainedFrom: Number(start) }),
       ...(positions && { reviewColumns: positions.map(Number) }),
     });
   } catch {
