@@ -128,6 +128,7 @@ export const ledgerEventKinds = [
 export interface LedgerEventFilters {
   eventId?: string;
   importId?: string;
+  fromYear?: string;
   throughYear?: string;
   timeZone?: string;
   asset?: AssetId;
@@ -145,11 +146,17 @@ export function matchesLedgerFilters(
   },
   filters: LedgerEventFilters,
 ): boolean {
+  if (filters.throughYear !== undefined || filters.fromYear !== undefined) {
+    if (!filters.timeZone || !filters.throughYear) return false;
+    const year = localDate(row.event.timestamp, filters.timeZone).year;
+    if (
+      year > Number(filters.throughYear) ||
+      (filters.fromYear !== undefined && year < Number(filters.fromYear))
+    )
+      return false;
+  }
   return (
     (filters.eventId === undefined || row.id === filters.eventId) &&
-    (filters.throughYear === undefined ||
-      (!!filters.timeZone &&
-        localDate(row.event.timestamp, filters.timeZone).year <= Number(filters.throughYear))) &&
     (filters.importId === undefined || row.importId === filters.importId) &&
     (!filters.account || row.accountName === filters.account) &&
     (!filters.wallet ||

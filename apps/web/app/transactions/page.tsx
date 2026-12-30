@@ -47,11 +47,14 @@ export default async function Transactions({
   const selectedKind = first(params.kind);
   const kind = ledgerEventKinds.find((value) => value === selectedKind);
   if (selectedKind && !kind) notFound();
-  const { throughYear, timeZone } = params;
+  const { fromYear, throughYear, timeZone } = params;
   if (
+    Array.isArray(fromYear) ||
     Array.isArray(throughYear) ||
     Array.isArray(timeZone) ||
-    !validLedgerPeriod({ throughYear, timeZone })
+    !validLedgerPeriod({ throughYear, timeZone }) ||
+    (fromYear !== undefined &&
+      (!throughYear || !validLedgerPeriod({ throughYear: fromYear, timeZone })))
   )
     notFound();
   const baseFilters = {
@@ -61,7 +64,33 @@ export default async function Transactions({
     ...(assetId && { asset: assetId }),
     ...(kind && { kind }),
   };
-  const filters = { ...baseFilters, ...(throughYear && timeZone && { throughYear, timeZone }) };
+  if (fromYear && throughYear && timeZone && fromYear > throughYear) {
+    return (
+      <>
+        <h1>{tr.title}</h1>
+        <p className="notice warn">{tr.reversedYears(fromYear, throughYear)}</p>
+        <Link
+          href={{
+            pathname: '/transactions',
+            query: {
+              ...baseFilters,
+              fromYear: throughYear,
+              throughYear: fromYear,
+              timeZone,
+              ...(eventId && { eventId }),
+            },
+          }}
+        >
+          {tr.swapYears}
+        </Link>
+      </>
+    );
+  }
+  const filters = {
+    ...baseFilters,
+    ...(fromYear && { fromYear }),
+    ...(throughYear && timeZone && { throughYear, timeZone }),
+  };
   const filtered = !!(importId || account || wallet || assetId || kind || throughYear);
   const downloadUrl = (format: 'json' | 'csv') =>
     '/transactions/export?' +
@@ -98,12 +127,20 @@ export default async function Transactions({
       <>
         <h1>{tr.title}</h1>
         <p className="notice warn">
-          {importId ? tr.importUnavailable : throughYear ? tr.yearUnavailable : tr.assetUnavailable}
+          {fromYear
+            ? tr.rangeUnavailable
+            : importId
+              ? tr.importUnavailable
+              : throughYear
+                ? tr.yearUnavailable
+                : tr.assetUnavailable}
         </p>
         <Link href="/transactions">{tr.clearFilters}</Link>
       </>
     );
   const tz = timeZone ?? resolveTimeZone(getRulePack(session.jurisdiction), session.timeZone);
+  const lastYear = throughYear ?? String(session.taxYear);
+  const cutoff = { ...baseFilters, throughYear: lastYear, timeZone: tz };
 
   return (
     <>
@@ -161,6 +198,7 @@ export default async function Transactions({
           className="card row"
         >
           {importId && <input type="hidden" name="importId" value={importId} />}
+          {fromYear && <input type="hidden" name="fromYear" value={fromYear} />}
           {throughYear && (
             <>
               <input type="hidden" name="throughYear" value={throughYear} />
@@ -208,24 +246,71 @@ export default async function Transactions({
         </p>
       )}
       <div className="row small">
-        {throughYear && <span>{tr.throughYear(throughYear, tz)}</span>}
-        {!eventId &&
-          (throughYear ? (
-            <Link prefetch={false} href={{ pathname: '/transactions', query: baseFilters }}>
-              {tr.showAllYears}
-            </Link>
-          ) : (
-            <Link
-              prefetch={false}
-              href={{
-                pathname: '/transactions',
-                query: { ...baseFilters, throughYear: String(session.taxYear), timeZone: tz },
-              }}
-            >
-              {tr.throughYear(String(session.taxYear), tz)}
-            </Link>
-          ))}
+        {throughYear && (
+          <strong>
+            {fromYear ? tr.yearRange(fromYear, throughYear, tz) : tr.throughYear(throughYear, tz)}
+          </strong>
+        )}
+        {!eventId && (
+          <>
+            {fromYear !== lastYear && (
+              <Link
+                prefetch={false}
+                href={{ pathname: '/transactions', query: { ...cutoff, fromYear: lastYear } }}
+              >
+                {tr.yearOnly(lastYear, tz)}
+              </Link>
+            )}
+            {(!throughYear || fromYear) && (
+              <Link prefetch={false} href={{ pathname: '/transactions', query: cutoff }}>
+                {tr.throughYear(lastYear, tz)}
+              </Link>
+            )}
+            {throughYear && (
+              <Link prefetch={false} href={{ pathname: '/transactions', query: baseFilters }}>
+                {tr.showAllYears}
+              </Link>
+            )}
+          </>
+        )}
       </div>
+      {!eventId && (
+        <details className="import-guide" key={'years-' + JSON.stringify(filters)}>
+          <summary>{tr.chooseYears}</summary>
+          <form action="/transactions" method="get" className="row">
+            {Object.entries(baseFilters).map(([name, value]) => (
+              <input key={name} type="hidden" name={name} value={value} />
+            ))}
+            <input type="hidden" name="timeZone" value={tz} />
+            <label>
+              {tr.startYear}
+              <input
+                type="number"
+                name="fromYear"
+                min="2009"
+                max="2100"
+                required
+                defaultValue={fromYear ?? lastYear}
+              />
+            </label>
+            <label>
+              {tr.endYear}
+              <input
+                type="number"
+                name="throughYear"
+                min="2009"
+                max="2100"
+                required
+                defaultValue={lastYear}
+              />
+            </label>
+            <button type="submit" className="button secondary">
+              {tr.applyYears}
+            </button>
+          </form>
+          <p className="small">{tr.rangeHint(tz)}</p>
+        </details>
+      )}
       <section className="card">
         {!eventId && filtered && page?.total !== undefined && page.total > 0 && (
           <p className="muted small">{tr.matchCount(page.data.length, page.total)}</p>

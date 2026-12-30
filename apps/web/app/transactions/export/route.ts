@@ -12,6 +12,7 @@ export async function GET(request: Request) {
   const account = params.get('account');
   const wallet = params.get('wallet');
   const asset = params.get('asset')?.trim();
+  const fromYear = params.get('fromYear') ?? undefined;
   const throughYear = params.get('throughYear') ?? undefined;
   const timeZone = params.get('timeZone') ?? undefined;
   const selectedKind = params.get('kind');
@@ -31,6 +32,7 @@ export async function GET(request: Request) {
           ...(wallet && { wallet }),
           ...(asset && { asset }),
           ...(kind && { kind }),
+          ...(fromYear && { fromYear }),
           ...(throughYear && timeZone && { throughYear, timeZone }),
         }
       : undefined;
@@ -44,7 +46,8 @@ export async function GET(request: Request) {
     (params.has('account') && !account) ||
     (params.has('wallet') && !wallet) ||
     (params.has('asset') && (!asset || asset.includes('\0'))) ||
-    !validLedgerPeriod({ throughYear, timeZone }) ||
+    !validLedgerPeriod({ fromYear, throughYear, timeZone }) ||
+    params.getAll('fromYear').length > 1 ||
     params.getAll('throughYear').length > 1 ||
     params.getAll('timeZone').length > 1 ||
     params.getAll('asset').length > 1 ||

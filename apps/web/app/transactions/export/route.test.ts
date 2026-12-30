@@ -111,6 +111,55 @@ it('requires the API to acknowledge the asset for both pages and files', async (
   expect((await list()).total).toBe(0);
 });
 
+it('requires confirmation of the lower bound independently on lists and downloads', async () => {
+  vi.stubEnv('SVDT_API_URL', 'http://ledger-api.test');
+  vi.stubEnv('SVDT_API_KEY', 'test');
+  const request = vi.fn<typeof fetch>();
+  vi.stubGlobal('fetch', request);
+  const path =
+    'http://web.test/transactions/export?format=csv&throughYear=2025&timeZone=UTC&fromYear=';
+  for (const q of ['', '2008', '2026', '2025&fromYear=2024']) {
+    expect((await GET(new Request(path + q))).status).toBe(400);
+  }
+  expect((await GET(new Request('http://web.test/transactions/export?fromYear=2025'))).status).toBe(
+    400,
+  );
+  expect(request).not.toHaveBeenCalled();
+  const headers = { 'X-Svdt-Through-Year-Filter': 'applied' };
+  const filters = { fromYear: '2024', throughYear: '2025', timeZone: 'UTC', limit: 2 };
+  request.mockResolvedValueOnce(new Response('includes old transactions', { headers }));
+  const refused = await GET(new Request(path + '2024'));
+  expect(refused.status).toBe(502);
+  expect(await refused.text()).not.toContain('old transactions');
+  request.mockResolvedValueOnce(Response.json({ total: 500, data: [] }, { headers }));
+  await expect(getBackend().listEvents('owner', filters)).rejects.toMatchObject({
+    code: 'unsupported_filter',
+  });
+  const both = { ...headers, 'X-Svdt-From-Year-Filter': 'applied' };
+  request.mockResolvedValueOnce(new Response('selected rows', { headers: both }));
+  expect(await (await GET(new Request(path + '2024'))).text()).toBe('selected rows');
+  request.mockResolvedValueOnce(
+    Response.json(
+      {
+        data: [
+          { id: 'old', event: { timestamp: '2023-12-31T23:59:59Z' } },
+          { id: 'first', event: { timestamp: '2024-01-01T00:00:00Z' } },
+        ],
+        nextCursor: null,
+      },
+      { headers: both },
+    ),
+  );
+  expect(await getBackend().listEvents('owner', filters)).toMatchObject({
+    data: [{ id: 'first' }],
+  });
+  for (const [url] of request.mock.calls) {
+    const q = new URL(String(url)).searchParams;
+    expect(q.getAll('fromYear')).toEqual(['2024']);
+    expect(q.get('throughYear')).toBe('2025');
+  }
+});
+
 it('never broadens an incomplete or ignored cutoff to an all-years export', async () => {
   vi.stubEnv('SVDT_API_URL', 'http://ledger-api.test');
   vi.stubEnv('SVDT_API_KEY', 'test');

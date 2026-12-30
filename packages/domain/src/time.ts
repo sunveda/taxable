@@ -72,20 +72,25 @@ export function isTimeZone(tz: string): boolean {
   }
 }
 
+function ledgerYear(value: string): boolean {
+  return /^\d{4}$/.test(value) && +value >= 2009 && +value <= 2100;
+}
+
 /** A year-end selection is meaningful only with the time zone used for the report. */
 export function validLedgerPeriod({
+  fromYear,
   throughYear,
   timeZone,
 }: {
+  fromYear?: string | undefined;
   throughYear?: string | undefined;
   timeZone?: string | undefined;
 }): boolean {
-  if (throughYear === undefined && timeZone === undefined) return true;
+  if (throughYear === undefined && timeZone === undefined) return fromYear === undefined;
   if (
     !throughYear ||
-    !/^\d{4}$/.test(throughYear) ||
-    +throughYear < 2009 ||
-    +throughYear > 2100 ||
+    !ledgerYear(throughYear) ||
+    (fromYear !== undefined && (!ledgerYear(fromYear) || fromYear > throughYear)) ||
     !timeZone
   )
     return false;
@@ -98,13 +103,23 @@ export function validLedgerPeriod({
 export function afterLedgerYear(throughYear: string, timeZone: string | undefined): Date {
   if (!timeZone || !validLedgerPeriod({ throughYear, timeZone }))
     throw new Error('Invalid ledger cutoff');
-  const year = Number(throughYear);
-  const jan1 = Date.UTC(year + 1, 0, 1);
+  return startOfYear(Number(throughYear) + 1, timeZone);
+}
+
+/** Inclusive lower bound, including the earliest selectable year. */
+export function startOfLedgerYear(fromYear: string, timeZone: string | undefined): Date {
+  if (!timeZone || !ledgerYear(fromYear) || !isTimeZone(timeZone))
+    throw new Error('Invalid ledger start');
+  return startOfYear(Number(fromYear), timeZone);
+}
+
+function startOfYear(year: number, timeZone: string): Date {
+  const jan1 = Date.UTC(year, 0, 1);
   let low = jan1 - 86_400_000;
   let high = jan1 + 86_400_000;
   while (low + 1 < high) {
     const mid = Math.floor((low + high) / 2);
-    if (localDate(new Date(mid).toISOString(), timeZone).year <= year) low = mid;
+    if (localDate(new Date(mid).toISOString(), timeZone).year < year) low = mid;
     else high = mid;
   }
   return new Date(high);

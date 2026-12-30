@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addYears,
   afterLedgerYear,
+  startOfLedgerYear,
   validLedgerPeriod,
   allocateProportionally,
   dec,
@@ -69,8 +70,19 @@ describe('report-year cutoff', () => {
   ])('locates the first instant after 2025 in %s', (zone, expected) => {
     const limit = afterLedgerYear('2025', zone);
     expect(limit.toISOString()).toBe(expected);
+    expect(startOfLedgerYear('2026', zone)).toEqual(limit);
     expect(localDate(new Date(limit.getTime() - 1).toISOString(), zone).year).toBe(2025);
     expect(localDate(expected, zone).year).toBe(2026);
+  });
+  it('rejects partial and reversed ranges, and includes the first allowed midnight', () => {
+    const cutoff = { throughYear: '2025', timeZone: 'UTC' };
+    expect(startOfLedgerYear('2009', 'Asia/Tokyo').toISOString()).toBe('2008-12-31T15:00:00.000Z');
+    for (const fromYear of ['2009', '2025'])
+      expect(validLedgerPeriod({ ...cutoff, fromYear })).toBe(true);
+    for (const fromYear of ['', '2008', '2026', ' 2011', '2e3'])
+      expect(validLedgerPeriod({ ...cutoff, fromYear })).toBe(false);
+    expect(validLedgerPeriod({ fromYear: '2025' })).toBe(false);
+    expect(validLedgerPeriod({ fromYear: '2025', timeZone: 'UTC' })).toBe(false);
   });
   it('requires both fields or neither and enforces reporting years', () => {
     expect(validLedgerPeriod({})).toBe(true);

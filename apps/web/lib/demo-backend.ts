@@ -501,12 +501,14 @@ export const demoBackend: Backend = {
       wallet,
       asset,
       kind,
+      fromYear,
       throughYear,
       timeZone,
       includeTotal,
     },
   ) {
-    if (!validLedgerPeriod({ throughYear, timeZone })) throw new Error('Invalid ledger cutoff');
+    if (!validLedgerPeriod({ fromYear, throughYear, timeZone }))
+      throw new Error('Invalid ledger cutoff');
     const s = store(userId);
     const match = eventId ? s.events.get(eventId) : undefined;
     const filters = {
@@ -514,6 +516,7 @@ export const demoBackend: Backend = {
       ...(account && { account }),
       ...(wallet && { wallet }),
       ...(asset && { asset }),
+      ...(fromYear && { fromYear }),
       ...(throughYear && timeZone && { throughYear, timeZone }),
       ...(kind && { kind }),
     };

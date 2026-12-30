@@ -155,6 +155,68 @@ it('preserves the linked cutoff and its local display time across workspace chan
   expect(html).toMatch(/href="\/transactions\?asset=BTC"[^>]*>Show all years</);
   expect(html).toContain('name="throughYear" value="2024"');
 });
+it('keeps an inclusive range across filtering, detail, pagination and both exports', async () => {
+  const filters = { wallet: 'desk', fromYear: '2023', throughYear: '2024', timeZone: 'Asia/Tokyo' };
+  const row = {
+    id: 'one',
+    accountName: 'src',
+    occurredAt: '2023-01-01T00:00:00Z',
+    event: { kind: 'fee', fee: { asset: 'BTC', quantity: '1' } },
+  };
+  listEvents.mockResolvedValueOnce({ data: [row], total: 3, nextCursor: 'after' });
+  const html = renderToStaticMarkup(
+    await Transactions({ searchParams: Promise.resolve({ ...filters, cursor: 'before' }) }),
+  );
+  expect(listEvents).toHaveBeenLastCalledWith(
+    'owner',
+    expect.objectContaining({ ...filters, includeTotal: true, cursor: 'before' }),
+  );
+  const query = 'wallet=desk&amp;fromYear=2023&amp;throughYear=2024&amp;timeZone=Asia%2FTokyo';
+  expect(html).toContain('2023–2024 (Asia/Tokyo)');
+  expect(html).toContain('name="fromYear" value="2023"');
+  expect(html).toContain(query + '&amp;cursor=before&amp;eventId=one');
+  expect(html).toContain(query + '&amp;cursor=after');
+  for (const format of ['csv', 'json'])
+    expect(html).toContain('format=' + format + '&amp;' + query + '"');
+  expect(html).toContain(
+    'href="/transactions?wallet=desk&amp;throughYear=2024&amp;timeZone=Asia%2FTokyo&amp;fromYear=2024"',
+  );
+  listEvents.mockResolvedValueOnce({ data: [row], nextCursor: null });
+  const detail = renderToStaticMarkup(
+    await Transactions({
+      searchParams: Promise.resolve({ ...filters, eventId: 'one', cursor: 'before' }),
+    }),
+  );
+  expect(detail).toContain(query + '&amp;cursor=before"');
+  expect(detail).toContain(query + '&amp;eventId=one"');
+  expect(detail).not.toContain('Choose a year range');
+});
+
+it('offers an explicit swap for reversed years and rejects invalid or repeated ranges before reading', async () => {
+  listEvents.mockClear();
+  const render = async (fromYear: string | string[]) =>
+    renderToStaticMarkup(
+      await Transactions({
+        searchParams: Promise.resolve({
+          account: 'a',
+          throughYear: '2024',
+          timeZone: 'UTC',
+          fromYear,
+        }),
+      }),
+    );
+  for (const invalid of [['2023', '2024'], '2008', ''])
+    await expect(render(invalid)).rejects.toThrow();
+  const swapped = await render('2025');
+  expect(swapped).toContain('account=a&amp;fromYear=2024&amp;throughYear=2025&amp;timeZone=UTC');
+  expect(swapped).not.toContain('/transactions/export');
+  expect(listEvents).not.toHaveBeenCalled();
+  listEvents.mockRejectedValueOnce(new ApiError(502, 'unsupported_filter', 'Unsupported'));
+  const unsupported = await render('2024');
+  expect(unsupported).toContain('cannot yet filter transactions by year range');
+  expect(unsupported).not.toContain('/transactions/export');
+});
+
 it('offers the current report cutoff without forwarding a previous cursor', async () => {
   listEvents.mockResolvedValueOnce({ data: [], nextCursor: null });
   const html = renderToStaticMarkup(

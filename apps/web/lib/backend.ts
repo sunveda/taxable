@@ -265,6 +265,14 @@ function httpBackend(base: string, key: string): Backend {
         void file.body?.cancel().catch(() => {});
         throw new ApiError(502, 'unsupported_filter', 'This API cannot export one import.');
       }
+      if (filters?.fromYear && file.headers.get('X-Svdt-From-Year-Filter') !== 'applied') {
+        void file.body?.cancel().catch(() => {});
+        throw new ApiError(
+          502,
+          'unsupported_filter',
+          'This API cannot export a reporting year range.',
+        );
+      }
       if (filters?.throughYear && file.headers.get('X-Svdt-Through-Year-Filter') !== 'applied') {
         void file.body?.cancel().catch(() => {});
         throw new ApiError(
@@ -346,6 +354,7 @@ function httpBackend(base: string, key: string): Backend {
         wallet,
         asset,
         kind,
+        fromYear,
         throughYear,
         timeZone,
         includeTotal,
@@ -357,6 +366,7 @@ function httpBackend(base: string, key: string): Backend {
       if (account) q.set('account', account);
       if (wallet) q.set('wallet', wallet);
       if (asset) q.set('asset', asset);
+      if (fromYear) q.set('fromYear', fromYear);
       if (throughYear) q.set('throughYear', throughYear);
       if (timeZone) q.set('timeZone', timeZone);
       if (kind) q.set('kind', kind);
@@ -369,6 +379,14 @@ function httpBackend(base: string, key: string): Backend {
       if (importId && response.headers.get('X-Svdt-Import-Filter') !== 'applied') {
         void response.body?.cancel().catch(() => {});
         throw new ApiError(502, 'unsupported_filter', 'This API cannot list one import.');
+      }
+      if (fromYear && response.headers.get('X-Svdt-From-Year-Filter') !== 'applied') {
+        void response.body?.cancel().catch(() => {});
+        throw new ApiError(
+          502,
+          'unsupported_filter',
+          'This API cannot list a reporting year range.',
+        );
       }
       if (throughYear && response.headers.get('X-Svdt-Through-Year-Filter') !== 'applied') {
         void response.body?.cancel().catch(() => {});
@@ -393,6 +411,7 @@ function httpBackend(base: string, key: string): Backend {
         ...(account && { account }),
         ...(wallet && { wallet }),
         ...(asset && { asset }),
+        ...(fromYear && { fromYear }),
         ...(throughYear && timeZone && { throughYear, timeZone }),
         ...(kind && { kind }),
       };
