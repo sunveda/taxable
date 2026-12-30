@@ -2,6 +2,7 @@ import type { Calculation } from '../../../../../lib/api-types';
 import type { Lang } from '../../../../../lib/i18n';
 import { brokerCopy } from '../../../../broker-statements/copy';
 import { worksheetCopy } from '../../../../broker-statements/unreported/copy';
+import { SaleLink } from './sale-link';
 import { scheduleCopy } from './copy';
 import { pageSize, pageStart, type Selection } from './contributors';
 
@@ -60,6 +61,30 @@ export function exclusionGroups(report: Calculation, lang: Lang) {
   return Array.from(groups.values());
 }
 
+// The same sale can be on a statement and excluded from the account list.
+// Return to the requested side of that comparison using only the saved data.
+export function exclusionReturn(report: Calculation, groups: Group[], selection: Selection) {
+  const { excludedSale, group, offset, sale } = selection;
+  if (excludedSale === undefined) return selection;
+  if (
+    typeof excludedSale !== 'string' ||
+    !/^(0|[1-9]\d{0,8})$/.test(excludedSale) ||
+    group !== undefined ||
+    offset !== undefined ||
+    sale !== undefined
+  )
+    return null;
+  const source = report.disposals[Number(excludedSale)]?.id;
+  if (!source) return null;
+  for (const reason of groups) {
+    if (reason.statement) continue;
+    const index = reason.sources.indexOf(source);
+    if (index >= 0)
+      return { group: reason.key, offset: String(Math.floor(index / pageSize) * pageSize) };
+  }
+  return null;
+}
+
 const target = (group: Group, offset = 0) =>
   '?group=' + group.key + '&offset=' + offset + '#schedule-items';
 
@@ -89,10 +114,14 @@ export function ExclusionLinks({
 }
 
 export function ExclusionList({
+  id,
+  report,
   group,
   selection,
   lang,
 }: {
+  id: string;
+  report: Calculation;
   group: Group;
   selection: Selection;
   lang: Lang;
@@ -106,6 +135,8 @@ export function ExclusionList({
       </p>
     );
   const visible = group.sources.slice(start, start + pageSize);
+  const indices = new Map<string, number>();
+  if (!group.statement) report.disposals.forEach((row, i) => indices.set(row.id, i));
   return (
     <section id="schedule-items" className="schedule-browse" tabIndex={-1}>
       <h2>
@@ -118,6 +149,9 @@ export function ExclusionList({
         {visible.map((source) => (
           <li key={source}>
             {group.statement ? copy.lineNumber : copy.disposal} <bdi>{source}</bdi>
+            {typeof source === 'string' && (
+              <SaleLink id={id} index={indices.get(source)!} label={copy.traceSale} excluded />
+            )}
           </li>
         ))}
       </ol>

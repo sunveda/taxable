@@ -3,7 +3,8 @@ import { getSession } from '../../../../../lib/session';
 import { t } from '../../../../../lib/i18n';
 import { verifiedPrintReport } from '../verified-print-report';
 import { PrintButton } from '../ledger-print/print-button';
-import { exclusionGroups, ExclusionLinks, ExclusionList } from './exclusions';
+import { SaleLink } from './sale-link';
+import { exclusionReturn, exclusionGroups, ExclusionLinks, ExclusionList } from './exclusions';
 import { GroupSheets } from './group-sheet';
 import { contributingRows, groupRows, pageSize, type Selection } from './contributors';
 import { scheduleCopy } from './copy';
@@ -41,7 +42,8 @@ export default async function ScheduleD({
       typeof printGroup === 'string' &&
       group === undefined &&
       offset === undefined &&
-      sale === undefined;
+      sale === undefined &&
+      selection.excludedSale === undefined;
     const packet = valid && printGroup === 'all';
     const keys = packet ? allGroups.map((row) => row.key) : valid ? [printGroup] : [];
     return (
@@ -57,8 +59,13 @@ export default async function ScheduleD({
     );
   }
   const reasons = exclusionGroups(report, lang);
-  const reason = reasons.find((r) => r.key === group);
-  const selected = reason ? undefined : contributingRows(report, review, selection);
+  const resolved = exclusionReturn(report, reasons, selection);
+  const reason = reasons.find((r) => r.key === resolved?.group);
+  const selected = !resolved
+    ? null
+    : reason
+      ? undefined
+      : contributingRows(report, review, resolved);
   const browse = (group: string, offset = 0) =>
     '?group=' + group + '&offset=' + offset + '#schedule-items';
   type Rows = typeof review.drafts | typeof review.confirmed;
@@ -167,7 +174,9 @@ export default async function ScheduleD({
           <div className="schedule-groups">{groups(review.confirmed)}</div>
         </>
       )}
-      {reason && <ExclusionList group={reason} selection={selection} lang={lang} />}
+      {resolved && reason && (
+        <ExclusionList group={reason} selection={resolved} id={id} report={report} lang={lang} />
+      )}
       {selected === null && (
         <p className="schedule-browse" id="schedule-items" role="alert">
           {copy.invalid}
@@ -209,22 +218,7 @@ export default async function ScheduleD({
                   <dd>{c.gain}</dd>
                 </dl>
                 {indices.map((index) => (
-                  <a
-                    key={index}
-                    className="schedule-sale"
-                    id={'schedule-sale-' + index}
-                    href={
-                      '/report/saved/' +
-                      id +
-                      '/figures?' +
-                      new URLSearchParams({
-                        path: '/disposals/' + index + '/gain',
-                        worksheet: 'schedule',
-                      })
-                    }
-                  >
-                    {copy.traceSale} #{index + 1}
-                  </a>
+                  <SaleLink key={index} id={id} index={index} label={copy.traceSale} />
                 ))}
               </li>
             ))}

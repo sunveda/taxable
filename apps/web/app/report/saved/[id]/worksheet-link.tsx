@@ -5,7 +5,7 @@ import { selectFigure, selectFormTotal } from '@svdt/tax-engine/figure-path';
 export function worksheetReturn(id: string, path: string, flag: unknown, jurisdiction?: string) {
   const line = selectFigure(path);
   if (
-    flag === 'schedule' &&
+    (flag === 'schedule' || flag === 'excluded') &&
     jurisdiction === 'us' &&
     line?.collection === 'disposals' &&
     line.field === 'gain'
@@ -14,11 +14,11 @@ export function worksheetReturn(id: string, path: string, flag: unknown, jurisdi
       href:
         '/report/saved/' +
         id +
-        '/schedule-d-print?sale=' +
+        (flag === 'excluded' ? '/schedule-d-print?excludedSale=' : '/schedule-d-print?sale=') +
         line.index +
         '#schedule-sale-' +
         line.index,
-      query: { worksheet: 'schedule' },
+      query: { worksheet: flag },
     };
   }
   if (flag !== '1') return undefined;
