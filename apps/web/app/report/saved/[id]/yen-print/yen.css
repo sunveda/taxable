@@ -19,7 +19,22 @@
   border-bottom: 2px solid;
   font-weight: 700;
 }
+@media screen {
+  .yen-print .yen-total:target {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+    scroll-margin-block: max(9rem, 25vh);
+  }
+  .yen-print .yen-back p {
+    font-size: 0.875rem;
+    margin: 0;
+    margin-top: 0.25rem;
+  }
+}
 @media print {
+  .yen-print .yen-back {
+    display: none;
+  }
   .yen-print h2 {
     font-size: 12pt;
     margin: 12pt 0 4pt;

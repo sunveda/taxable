@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { comparisonReturn, reportedYenField, type YenField } from '../../comparison-return';
 import { WorksheetLink } from '../worksheet-link';
 import { SavedScope } from '../figures/total-detail';
 import { qty } from '../../../../../lib/format';
@@ -54,7 +55,13 @@ function worksheet(report: Calculation) {
   return { s, gross: gross.toFixed(), costs: costs.toFixed() };
 }
 
-export default async function YenPrint({ params }: { params: Promise<{ id: string }> }) {
+export default async function YenPrint({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams?: Promise<{ path?: string | string[]; comparison?: string | string[] }>;
+}) {
   const { id } = await params;
   const { userId, lang } = await getSession();
   const { report: tr, overview } = t(lang);
@@ -71,7 +78,34 @@ export default async function YenPrint({ params }: { params: Promise<{ id: strin
   const data = worksheet(report);
   if (!data) return unavailable;
   const { s, gross, costs } = data;
+  const query = await searchParams;
+  const selected = reportedYenField(query?.path);
+  const back = selected && comparisonReturn(query?.comparison, id, '/summary/reported/' + selected);
+  const scope = (
+    <SavedScope
+      lang={lang}
+      jurisdiction={report.rulePack.id}
+      taxYear={report.taxYear}
+      timeZone={report.timeZone}
+    />
+  );
   const pathname = '/report/saved/' + id + '/figures';
+  function reported(label: string, field: YenField) {
+    return (
+      <div className="yen-total" id={'yen-' + field} tabIndex={-1}>
+        <dt>
+          {label}
+          {field === selected && back && (
+            <div className="yen-back">
+              {scope}
+              <a href={back.href}>{tr.backToChange}</a>
+            </div>
+          )}
+        </dt>
+        <dd>{qty(s.reported[field])}</dd>
+      </div>
+    );
+  }
   function row(label: string, value: string, source?: string) {
     return (
       <div className={source ? undefined : 'yen-total'}>
@@ -99,12 +133,7 @@ export default async function YenPrint({ params }: { params: Promise<{ id: strin
         </Link>
         <PrintButton label={tr.printLedger.print} />
       </div>
-      <SavedScope
-        lang={lang}
-        jurisdiction={report.rulePack.id}
-        taxYear={report.taxYear}
-        timeZone={report.timeZone}
-      />
+      {scope}
       <h1>
         {report.taxYear} · {copy.title} · JPY
       </h1>
@@ -122,7 +151,7 @@ export default async function YenPrint({ params }: { params: Promise<{ id: strin
         {row(tr.proceeds, s.disposals.proceeds, 'disposals/proceeds')}
         {row(tr.taxableReceiptsTotal, s.incomeTotal, 'incomeTotal')}
         {row(copy.before, gross)}
-        {row(copy.whole, s.reported.revenue)}
+        {reported(copy.whole, 'revenue')}
       </dl>
       <h2>{overview.expenses}</h2>
       <dl>
@@ -130,12 +159,12 @@ export default async function YenPrint({ params }: { params: Promise<{ id: strin
         {row(tr.sellingCosts, s.disposals.sellingCosts, 'disposals/sellingCosts')}
         {row(overview.feeExpenses, s.expenses, 'expenses')}
         {row(copy.before, costs)}
-        {row(copy.whole, s.reported.necessaryExpenses)}
+        {reported(copy.whole, 'necessaryExpenses')}
       </dl>
       <h2>{overview.jpHeadline}</h2>
       <dl>
-        {row(copy.difference, s.reported.miscellaneousIncome)}
-        {row(copy.taxable, s.reported.taxableMiscellaneousIncome)}
+        {reported(copy.difference, 'miscellaneousIncome')}
+        {reported(copy.taxable, 'taxableMiscellaneousIncome')}
       </dl>
     </article>
   );

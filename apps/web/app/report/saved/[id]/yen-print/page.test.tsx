@@ -76,6 +76,66 @@ it('adds before rounding and preserves a reported loss separately from zero taxa
   expect(html).toContain('cannot be filed');
 });
 
+it('returns to the exact archived amount or the original preview, including later pages', async () => {
+  const other = 'a'.repeat(64);
+  const show = async (path: string | string[], comparison: string | string[]) => {
+    download.mockResolvedValueOnce(Response.json({ ...saved, summary }));
+    return renderToStaticMarkup(
+      await YenPrint({
+        params: Promise.resolve({ id }),
+        searchParams: Promise.resolve({ path, comparison }),
+      }),
+    );
+  };
+  for (const field of [
+    'revenue',
+    'necessaryExpenses',
+    'miscellaneousIncome',
+    'taxableMiscellaneousIncome',
+  ]) {
+    const path = '/summary/reported/' + field;
+    for (const origin of ['before', 'after', 'preview', 'replay']) {
+      const html = await show(path, origin + ':' + other + ':100');
+      const side = origin === 'after' ? 'after' : 'before';
+      const route =
+        origin === 'preview' || origin === 'replay'
+          ? id +
+            '/preview?after=' +
+            other +
+            '&amp;offset=100' +
+            (origin === 'replay' ? '&amp;lots=saved' : '')
+          : 'compare?before=' +
+            (side === 'before' ? id : other) +
+            '&amp;after=' +
+            (side === 'after' ? id : other) +
+            '&amp;offset=100';
+      const row = html.split('id="yen-' + field + '"')[1]!.split('</div>')[0];
+      expect(row).toContain('Saved report · Japan · Tax year 2025');
+      expect(row).toContain('href="/report/saved/' + route + '#changed-' + side + '-' + path + '"');
+      expect(html.match(/Back to compared amount/g)).toHaveLength(1);
+    }
+  }
+  const valid = 'after:' + other + ':100';
+  const path = '/summary/reported/revenue';
+  for (const bad of [
+    [valid],
+    valid + ':rounded',
+    'after://example.org:0',
+    valid + '#fake',
+    'after:' + other + ':-1',
+  ]) {
+    expect(await show(path, bad)).not.toContain('Back to compared amount');
+  }
+  for (const bad of [
+    [path],
+    path + '/extra',
+    '/summary/revenue',
+    '/summary/reported/constructor',
+  ]) {
+    expect(await show(bad, valid)).not.toContain('Back to compared amount');
+  }
+});
+
 it('does not offer print on an inconsistent report or unverified download', async () => {
   for (const patch of [
     { provenance: { reportId: 'x' } },

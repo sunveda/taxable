@@ -115,6 +115,71 @@ it('distinguishes unchanged outcomes from reports without a summary', () => {
   expect(render()).toContain('original');
 });
 
+it.each(['saved', 'preview', 'replay'])(
+  'targets whole-yen worksheet rows only on verified sides of a %s comparison',
+  (mode) => {
+    const jp = { jurisdiction: 'jp', taxYear: 2025, reportingCurrency: 'JPY' } as const;
+    const fields = [
+      'revenue',
+      'necessaryExpenses',
+      'miscellaneousIncome',
+      'taxableMiscellaneousIncome',
+    ];
+    function show(periods?: SavedReportComparison['periods']) {
+      const changes = [...fields, 'unknown', 'revenue/extra', 'revenue?path=other'].map(
+        (field) => ({
+          path: '/summary/reported/' + field,
+          change: 'modified' as const,
+          before: '-120',
+          after: '0',
+        }),
+      );
+      changes.push({
+        path: '/summary/reported/revenue',
+        change: 'modified',
+        before: '1.5',
+        after: '1e3',
+      });
+      return renderToStaticMarkup(
+        createElement(ComparisonChanges, {
+          result: { ...result, ...(periods ? { periods } : {}), changes, totalChanges: 108 },
+          pathname: '/report/saved/compare',
+          query: mode === 'replay' ? { lots: 'saved' } : {},
+          offset: '100',
+          savedAfter: mode === 'saved',
+          lang: 'en',
+        }),
+      );
+    }
+    const html = show({ before: jp, after: jp });
+    expect(html.match(/\/yen-print\?/g)).toHaveLength(mode === 'saved' ? 8 : 4);
+    for (const field of fields) {
+      const path = '/summary/reported/' + field;
+      for (const side of ['before', 'after'] as const) {
+        const other = side === 'before' ? result.after : result.before;
+        const origin = mode === 'saved' ? side : mode;
+        const href =
+          '/report/saved/' +
+          result[side] +
+          '/yen-print?path=' +
+          encodeURIComponent(path) +
+          '&amp;comparison=' +
+          encodeURIComponent(origin + ':' + other + ':100') +
+          '#yen-' +
+          field;
+        expect(html.includes(href)).toBe(side === 'before' || mode === 'saved');
+      }
+    }
+    expect(show()).not.toContain('/yen-print');
+    expect(
+      show({ before: { ...jp, reportingCurrency: 'USD' }, after: { ...jp, jurisdiction: 'us' } }),
+    ).not.toContain('/yen-print');
+    const mixed = show({ before: jp, after: null });
+    expect(mixed).toContain(result.before + '/yen-print');
+    expect(mixed).not.toContain(result.after + '/yen-print');
+  },
+);
+
 it.each([true, false])(
   'links each subtotal only on the archived sides (both saved: %s)',
   (savedAfter) => {
