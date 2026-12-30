@@ -146,7 +146,7 @@ The JSON worksheet includes `statementEvidence`, one entry per scoped snapshot w
      "$SVDT_API_URL/v1/users/$SVDT_USER_ID/calculations"
    ```
 
-If a connection interruption or temporary service error prevents draft confirmation, **Review checked sales** returns to the selected lots with the typed IDs still in this tab. Check each entry before submitting again. There is no automatic retry. **Start a fresh review** discards those local entries. A rejected selection or a mismatched worksheet requires a fresh review.
+If a connection interruption or temporary service error prevents draft confirmation, **Review checked sales** returns to the selected lots with the typed IDs still in this tab. Check each entry before submitting again. There is no automatic retry. **Start a fresh review** discards those local entries. A rejected selection or a mismatched worksheet requires a fresh review. Before showing the confirmed download, the web client checks for one draft per selected lot, no extra drafts and the same current statement IDs. A successful HTTP response with an unchanged worksheet still requires a fresh review.
 
 Each confirmed lot receives draft columns and its own holding-period box. Blank adjustments are represented by null. Confirmations apply only to that request. A changed disposal, time zone or current snapshot set can invalidate a key. If any submitted key is stale, the API returns HTTP 422 for the whole request. Read a fresh worksheet before confirming again.
 

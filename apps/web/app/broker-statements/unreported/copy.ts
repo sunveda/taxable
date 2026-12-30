@@ -72,6 +72,10 @@ export function worksheetCopy(lang: Lang) {
       'Confirmations apply to this download. Reopening the worksheet starts a fresh review.',
       '確認結果は今回のダウンロードに反映されます。確認表を開き直すと新たな確認が始まります。',
     ),
+    mismatch: l(
+      'The returned drafts did not match your review. Start a fresh review before downloading.',
+      '返された下書きが確認内容と一致しません。ダウンロードする前に確認を最初からやり直してください。',
+    ),
     unavailable: l(
       'Could not load the account worksheet. Check the account and API connection.',
       '口座の確認表を取得できませんでした。口座名とAPI接続を確認してください。',
