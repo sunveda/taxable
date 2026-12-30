@@ -1,6 +1,8 @@
 import { saleCopy } from '../../../../preview-sale/copy';
 import { SavedScope, TotalDetail, isContributor, completeContributorPage } from './total-detail';
 import Link from 'next/link';
+import { hasSchedule } from '../schedule-d-print/review';
+import { scheduleCopy } from '../schedule-d-print/copy';
 import { worksheetReturn } from '../worksheet-link';
 import { comparisonReturn, correctionReturn } from '../../comparison-return';
 import { selectFigure, selectFormTotal, selectRecordTotal } from '@svdt/tax-engine/figure-path';
@@ -160,6 +162,13 @@ export default async function SavedFigures({
               </Link>
             </p>
           )}
+        {hasSchedule(report) && (
+          <p>
+            <Link prefetch={false} href={'/report/saved/' + id + '/schedule-d-print'}>
+              {scheduleCopy(lang).title}
+            </Link>
+          </p>
+        )}
         <SavedScope
           lang={lang}
           jurisdiction={report.rulePack?.id}
