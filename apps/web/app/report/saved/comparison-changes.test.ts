@@ -115,6 +115,110 @@ it('distinguishes unchanged outcomes from reports without a summary', () => {
   expect(render()).toContain('original');
 });
 
+const japan = {
+  jurisdiction: 'jp',
+  taxYear: 2025,
+  timeZone: 'Asia/Tokyo',
+  reportingCurrency: 'JPY',
+} as const;
+type Difference = SavedReportComparison['changes'][number];
+const incomePath = '/summary/reported/miscellaneousIncome';
+const changedYen = {
+  path: incomePath,
+  change: 'modified' as const,
+  before: '-1500',
+  after: '2500',
+};
+function renderYen(
+  changes: Difference[],
+  period: SavedReportComparison['periods'] = { before: japan, after: japan },
+  mode = 'saved',
+  lang: 'en' | 'ja' = 'en',
+) {
+  return renderToStaticMarkup(
+    createElement(ComparisonChanges, {
+      result: { ...result, periods: period, changes, totalChanges: changes.length },
+      pathname: '/report/saved/compare',
+      query: mode === 'replay' ? { lots: 'saved' } : {},
+      offset: '0',
+      savedAfter: mode === 'saved',
+      lang,
+    }),
+  );
+}
+
+it.each(['saved', 'preview', 'replay'])(
+  'shows the change from before to after on the four comparable %s yen amounts',
+  (mode) => {
+    const rows = [
+      { ...changedYen, path: '/summary/reported/revenue', before: '2500', after: '4500' },
+      { ...changedYen, path: '/summary/reported/necessaryExpenses', before: '4000', after: '2000' },
+      changedYen,
+      {
+        ...changedYen,
+        path: '/summary/reported/taxableMiscellaneousIncome',
+        before: '0',
+        after: '2500',
+      },
+    ];
+    for (const lang of ['en', 'ja'] as const) {
+      const html = renderYen(rows, undefined, mode, lang);
+      expect(html.match(/class="comparison-delta"/g)).toHaveLength(4);
+      const label = lang === 'en' ? 'After minus before' : '変更後 − 変更前';
+      for (const value of ['+¥2,000', '−¥2,000', '+¥4,000', '+¥2,500'])
+        expect(html).toContain(label + ' · ' + value);
+      expect(html.match(/\/yen-print\?/g)).toHaveLength(mode === 'saved' ? 8 : 4);
+    }
+  },
+);
+
+it('retains the last digit when two whole-yen inputs have a 61-digit difference', () => {
+  const digits = '9'.repeat(60);
+  const show = (before: string, after: string) => renderYen([{ ...changedYen, before, after }]);
+  const total = '1' + '9'.repeat(59) + '8';
+  expect(show('-' + digits, digits)).toContain('+¥' + total.replace(/\B(?=(\d{3})+(?!\d))/g, ','));
+  expect(show('9007199254740993', '9007199254740992')).toContain('−¥1');
+  expect(show('-0', '0')).toContain('After minus before · ¥0');
+});
+
+it('skips incomplete, mixed or unsupported periods and preserves individual links', () => {
+  for (const after of [
+    null,
+    { ...japan, taxYear: 2024 },
+    { ...japan, jurisdiction: 'us' as const },
+    { ...japan, reportingCurrency: 'USD' },
+    { ...japan, timeZone: 'UTC' },
+    { ...japan, timeZone: '' },
+  ]) {
+    const html = renderYen([changedYen], { before: japan, after });
+    expect(html).not.toContain('comparison-delta');
+    expect(html).toContain(result.before + '/yen-print?');
+  }
+  const withoutZone = { jurisdiction: 'jp', taxYear: 2025, reportingCurrency: 'JPY' } as const;
+  for (const both of [
+    withoutZone,
+    { ...japan, taxYear: 2100 },
+    { ...japan, taxYear: 2025.5 },
+    { ...japan, timeZone: 'UTC' },
+  ])
+    expect(renderYen([changedYen], { before: both, after: both })).not.toContain(
+      'comparison-delta',
+    );
+});
+
+it('does not invent differences for added, removed, unrelated or malformed values', () => {
+  const rows: Difference[] = [
+    { change: 'added', path: incomePath, after: '1' },
+    { change: 'removed', path: incomePath, before: '1' },
+    { ...changedYen, path: incomePath + '/extra' },
+    { ...changedYen, path: '/summary/expenses' },
+  ];
+  for (const value of [null, 0, {}, '', '1.2', '1e4', ' 7', '8'.repeat(61)]) {
+    rows.push({ ...changedYen, before: value }, { ...changedYen, after: value });
+  }
+  expect(renderYen(rows)).not.toContain('comparison-delta');
+});
+
 it.each(['saved', 'preview', 'replay'])(
   'targets whole-yen worksheet rows only on verified sides of a %s comparison',
   (mode) => {
