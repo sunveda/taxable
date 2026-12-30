@@ -9,7 +9,7 @@ import {
   coinbaseUnitConflictReviews,
   csvImporters,
   decodeText,
-  findHeaderIndex,
+  findImporterHeaderIndex,
   firstExtraColumn,
   parseCsvRecords,
 } from '@svdt/importers';
@@ -39,7 +39,7 @@ export function checkSourceCsv(evidence: unknown, bytes: Uint8Array, expectedImp
 
   const records = parseCsvRecords(decodeText(bytes).text);
   const header = candidates
-    .map(({ requiredColumns }) => records[findHeaderIndex(records, requiredColumns)])
+    .map((format) => records[findImporterHeaderIndex(records, format)])
     .find((record) => record && isDeepStrictEqual(record.fields, sourceRows.header));
   if (!header) throw new Error('Archived CSV header does not match the original file.');
 

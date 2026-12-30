@@ -3,16 +3,22 @@ import { createContext, useContext, useMemo, useState } from 'react';
 import type { Lang } from '../../lib/i18n';
 import { maxImportBytes } from '../../lib/upload-limits';
 
-type Selection = { lang: Lang; pending: boolean; choose: (file: File) => void };
+type Selection = {
+  lang: Lang;
+  pending: boolean;
+  choose: (file: File, importerId?: string) => void;
+};
 export const ReviewedFiles = createContext<Selection | null>(null);
 
 export function ReviewedCsv({
   name,
   csv,
+  importerId,
   disabled,
 }: {
   name: string;
   csv: string | Blob;
+  importerId?: string;
   disabled: boolean;
 }) {
   const form = useContext(ReviewedFiles);
@@ -20,7 +26,7 @@ export function ReviewedCsv({
   const size = useMemo(() => (typeof csv === 'string' ? new Blob([csv]).size : csv.size), [csv]);
   if (!form || !size) return null;
   const ja = form.lang === 'ja';
-  // Use the same bytes and acknowledgements as the adjacent CSV download.
+  // Preserve the checked bytes, including the encoding of original statements.
   if (size > maxImportBytes)
     return (
       <p className="small">
@@ -38,7 +44,7 @@ export function ReviewedCsv({
         onClick={() => {
           setFailed(false);
           try {
-            form.choose(new File([csv], name, { type: 'text/csv' }));
+            form.choose(new File([csv], name, { type: 'text/csv' }), importerId);
           } catch {
             setFailed(true);
           }

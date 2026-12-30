@@ -1075,6 +1075,52 @@ describe('import → fix queue → override → recalculate', () => {
     expect(calculation.issues).toEqual([]);
   });
 
+  it('imports SBI spot trades across layout changes without counting an execution twice', async () => {
+    const user = await newUser();
+    const header =
+      '約定日時,取引番号,取引区分,銘柄,注文先（自己または委託の別）,売買,数量,約定レート,建玉損益,建玉損益（円）,取引手数料,レバレッジ手数料,決済損益（円）,円転レート';
+    const second = header.replace('レバレッジ手数料', 'ファンディングレート（円）');
+    const buy = '2025/1/1 0:01:02,90071992547409931,現物,BTC/JPY,自己,買,0.002,8000000,,,0,,,';
+    const sell =
+      '2025/12/31 23:58:30,90071992547409932,現物取引,btc_jpy,委託,売り,0.001,"10,000,000",0,-,10円,0,0,1';
+    const send = async (head: string, rows: string[], account = 'sbi') => {
+      const response = await importCsv(user, [head, ...rows].join('\n'), account);
+      expect(response.status).toBe(201);
+      return ImportSchema.parse(await response.json());
+    };
+    expect(await send(header, [buy, sell])).toMatchObject({
+      upserted: 2,
+      importer: { status: 'unverified' },
+    });
+    expect(await send(second, [sell])).toMatchObject({ upserted: 1, conflicts: [] });
+    const invalid = sell.replace('10円', '10');
+    expect((await send(second, [invalid], 'other')).warnings[0]).not.toHaveProperty(
+      'previousEventIds',
+    );
+    const held = await send(header, [invalid]);
+    expect(held).toMatchObject({
+      upserted: 0,
+      warnings: [
+        { code: 'invalid_number', previousEventIds: ['sbi-vc:spot:sbi:90071992547409932'] },
+      ],
+    });
+    const saved = async () =>
+      WarningPageSchema.parse(
+        await (await call('GET', `/v1/users/${user}/imports/${held.importId}/warnings`)).json(),
+      ).data[0];
+    expect(await saved()).toEqual(held.warnings[0]);
+    await send(second, [sell]);
+    expect(await saved()).not.toHaveProperty('previousEventIds');
+    const response = await call('POST', `/v1/users/${user}/calculations`, {
+      json: { jurisdiction: 'jp', taxYear: 2025 },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      disposals: [{ asset: 'BTC', gain: '1990' }],
+      issues: [],
+    });
+  });
+
   it('keeps BitTrade orders separate across reports, deduplicates overlaps and links withheld fees', async () => {
     const user = await newUser();
     const broker = '処理時間,通貨ペア,方向,約定量,約定価格,基軸通貨,約定総額,決済通貨,注文ID';

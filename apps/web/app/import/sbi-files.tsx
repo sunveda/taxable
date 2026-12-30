@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { ReviewedCsv } from './reviewed-csv';
 import type { Lang } from '../../lib/i18n';
 import type { SbiCheck, SbiColumns } from '../../lib/sbi-files';
 
@@ -10,6 +11,8 @@ const copy = {
       'Experimental file check only. Extract TRADE_RECORD_LIST and CASHFLOW from the same report. Choose both CSVs together, up to 4 MiB each.',
     privacy:
       'Files stay in this browser. You can check CSV structure and compare two columns. It cannot verify the account, dates, amounts or completeness. Nothing is imported.',
+    transfer:
+      'The execution headings match an experimental SBI layout. Use TRADE_RECORD_LIST alone to preview spot trades priced in yen. Check fees, amounts and any skipped rows before import. CASHFLOW stays here and may repeat the same trades.',
     compareTitle: 'Compare reference columns (optional)',
     explain:
       'If both files use the same reference, choose its column number in each original CSV, counting from 1. Matches are exact, including spaces and case. Blank cells are skipped. A match does not prove a duplicate.',
@@ -48,6 +51,8 @@ const copy = {
   },
   ja: {
     title: 'SBI VCトレードのファイルを確認',
+    transfer:
+      '約定履歴の列名が試験版の形式に一致しました。TRADE_RECORD_LISTだけを使い、円建ての現物取引をプレビューできます。取込前に手数料、金額、読み取れない行を確認してください。CASHFLOWは同じ取引を含む場合があるため、フォームに渡しません。',
     intro:
       '試験版です。同じ損益計算用データを解凍し、TRADE_RECORD_LIST と CASHFLOW のCSVを一緒に選択してください。各ファイルの上限は4 MiBです。',
     privacy:
@@ -91,6 +96,7 @@ export function SbiFiles({ lang }: { lang: Lang }) {
   const tr = copy[lang];
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [execution, setExecution] = useState<{ file: File; importerId: string }>();
   const [result, setResult] = useState<SbiCheck>();
   const [columns, setColumns] = useState<SbiColumns>({ trades: 0, cash: 0 });
   const input = useRef<HTMLInputElement>(null);
@@ -110,6 +116,7 @@ export function SbiFiles({ lang }: { lang: Lang }) {
   function reset() {
     stop();
     setResult(undefined);
+    setExecution(undefined);
     setColumns({ trades: 0, cash: 0 });
   }
   function check(selection?: SbiColumns) {
@@ -127,6 +134,9 @@ export function SbiFiles({ lang }: { lang: Lang }) {
       const finish = (value: SbiCheck) => {
         if (current.current !== task) return;
         stop();
+        const match = value.issue === null ? value.execution : undefined;
+        const file = match && files[match.index];
+        setExecution(match && file ? { file, importerId: match.importerId } : undefined);
         setResult(value);
       };
       task.onmessage = ({ data }: MessageEvent<SbiCheck>) => finish(data);
@@ -189,6 +199,17 @@ export function SbiFiles({ lang }: { lang: Lang }) {
                 );
               })}
             </div>
+            {execution && !busy && (
+              <div>
+                <p className="small">{tr.transfer}</p>
+                <ReviewedCsv
+                  name="TRADE_RECORD_LIST.csv"
+                  csv={execution.file}
+                  importerId={execution.importerId}
+                  disabled={false}
+                />
+              </div>
+            )}
             {result.trades.rows > 0 && result.cash.rows > 0 && (
               <>
                 <h4>{tr.compareTitle}</h4>

@@ -239,7 +239,7 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 | GMO Coin 明細 CSV | JP | JPY spot exchange and dealer trades | 🟡 implemented, unverified |
 | bitbank brokerage (販売所 売買履歴) | JP | CSV | 🟡 implemented, unverified |
 | bitbank exchange (取引所 約定履歴) | JP | 14-column CSV, JPY spot executions | 🟡 implemented, unverified |
-| SBI VC Trade | JP | [Local check of two extracted CSVs](#check-sbi-vc-trade-files) | 🟡 structure and reference comparison, importer pending |
+| SBI VC Trade | JP | [Pair check and spot execution import](#check-sbi-vc-trade-files) | 🟡 experimental, unverified |
 | BitTrade | JP | [Brokerage and exchange execution CSVs](#bittrade-spot-executions), JPY spot | 🟡 experimental, unverified |
 | Exchange API sync (Coinbase, Kraken, bitFlyer) | US/JP | Read-only API keys (ADR-0014) | ⏳ |
 | BTC mainnet wallet | all | Saved Esplora pages or opt-in Blockstream lookup to canonical CSV | 🟡 experimental, unverified |
@@ -271,11 +271,15 @@ The local check creates one canonical income event with subtype `staking` per ro
 
 Use **Check SBI VC Trade files** in Import. Extract the two CSVs from the same report before selecting them together. [SBI’s export guide](https://www.sbivc.co.jp/columns/content/n7rgh0osqvel) identifies `TRADE_RECORD_LIST` for executions and `CASHFLOW` for cash flows. See also the [SBI report FAQ](https://www.sbivc.co.jp/faqs/content/apvc2fpgs6). This experimental check recognizes the base names with an optional underscore suffix. File names cannot establish ownership, date coverage or origin.
 
-Both files stay in a browser worker. Each must fit within 4 MiB, decode as UTF-8 or Shift_JIS and contain 2–64 distinct nonempty column headings followed by consistent comma-separated records. The tool reports the first malformed record by source line, identifies identical bytes and flags a header without data. The initial check returns only counts, encoding and file roles.
+Both files stay in a browser worker. Each must fit within 4 MiB, decode as UTF-8 or Shift_JIS and contain 2–64 distinct nonempty column headings followed by consistent comma-separated records. The tool reports the first malformed record by source line, identifies identical bytes and flags a header without data. The initial check reports counts, encoding and file roles. It also identifies a matching execution layout without returning file names, column values or account details.
 
 When both files have data and you know they share a reference, choose its column in each CSV by number, starting at 1. **Compare locally** counts distinct values in common. A repeated value counts once even if it occurs on several rows. Whitespace-only cells count as blank. Other values match exactly, preserving case, spaces and leading zeros. For up to five shared values in trade file order, use the first physical line and row count on each side to check the originals. Only counts and positions leave the worker. A shared reference can associate multiple cash flows with one execution. It does not establish duplicate transactions.
 
-No automatic field mapping, financial interpretation or ledger writes. Tests use invented headings. Anonymized real exports are still needed to verify field meanings and avoid counting an execution and its related cash flows twice.
+If the trade file contains data and matches one of the two known layouts, choose **Use this CSV in the import form**. This places the original execution bytes in the form under the generic name `TRADE_RECORD_LIST.csv` with the SBI importer selected. No upload occurs until you submit. Check the account and run **Check CSV before upload**. You can also select the execution CSV directly. The pair check never sends the cash-flow file to the importer. [Execution and cash-flow records can overlap](https://support.cryptact.com/hc/ja/articles/24392589557145). Review other movements separately.
+
+The experimental importer recognizes [the 14-column execution report](https://support.cryptolinc.com/hc/ja/articles/8029872430479) and [the layout with a funding-rate column](https://grid.cryptact.com/exchanges/sbivc). It requires exactly one of レバレッジ手数料 and ファンディングレート（円）. Both layouts use the same transaction number for an overlapping execution. Keep the account consistent. Repeated transaction numbers within a file are withheld for review.
+
+Only explicit spot buys and sells with a crypto/JPY pair are supported. Verify the local Japan time assumption for timestamps without offsets. Compare quantity times rate with the actual gross yen amount. The trading fee must be zero or a positive amount explicitly marked as yen. Check unlabeled nonzero fees, rebates, leverage, position amounts and foreign exchange manually. Do not change labels to force a match. Inspect line warnings before submitting. The examples are synthetic. Anonymized real exports are needed to verify labels, units, rounding, dates and identifier stability.
 
 ### Saved Robinhood Crypto orders
 
