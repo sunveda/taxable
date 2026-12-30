@@ -265,6 +265,8 @@ For a saved 2025 US report with a statement worksheet or an account review, open
 
 Choose **Inspect entries** on a subtotal to check its source lines or disposal IDs, 25 at a time in saved worksheet order. The entries show each amount used in the subtotal. A draft and a proposed correction in the same box have separate lists. **Back to subtotal** returns to the selected group. The printed pages retain the complete summary and omit the entry list.
 
+Choose **Explain ledger gain** to see the sale’s original calculation, lots and available source rows. Sale numbers follow the saved report’s disposal order, starting at one. A statement line may link to several sales. Each explanation covers one ledger gain before any worksheet adjustment. The worksheet return link uses the saved assignment to restore the same subtotal, page and sale, even from an archived source row.
+
 The references follow the totals on line 2 of each page of [2025 Form 8949](https://www.irs.gov/pub/irs-prior/f8949--2025.pdf) and the corresponding lines on [2025 Schedule D](https://www.irs.gov/pub/irs-prior/f1040sd--2025.pdf).
 
 | Form 8949 box | G | H | I | J | K | L |

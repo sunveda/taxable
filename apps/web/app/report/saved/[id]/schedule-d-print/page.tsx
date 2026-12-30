@@ -147,7 +147,7 @@ export default async function ScheduleD({
             {selected.subtotal.rows}
           </p>
           <ol start={selected.start + 1}>
-            {selected.rows.map(({ source, columns: c }) => (
+            {selected.rows.map(({ source, columns: c, indices }) => (
               <li key={source}>
                 <strong>
                   {typeof source === 'number' ? copy.lineNumber : copy.disposal} <bdi>{source}</bdi>
@@ -167,6 +167,24 @@ export default async function ScheduleD({
                   <dt>(h) {tr.gain}</dt>
                   <dd>{c.gain}</dd>
                 </dl>
+                {indices.map((index) => (
+                  <a
+                    key={index}
+                    className="schedule-sale"
+                    id={'schedule-sale-' + index}
+                    href={
+                      '/report/saved/' +
+                      id +
+                      '/figures?' +
+                      new URLSearchParams({
+                        path: '/disposals/' + index + '/gain',
+                        worksheet: 'schedule',
+                      })
+                    }
+                  >
+                    {copy.traceSale} #{index + 1}
+                  </a>
+                ))}
               </li>
             ))}
           </ol>
