@@ -24,9 +24,14 @@ async function read(path: string) {
 
 async function run(paths: string[]) {
   const flags = paths.slice(0, -2);
+  const prefix = '--review-columns=';
+  const columns = flags.filter((flag) => flag.startsWith(prefix));
   if (
     paths.length < 2 ||
-    flags.some((flag) => flag !== '--locate' && flag !== '--check-redaction') ||
+    flags.some(
+      (flag) => flag !== '--locate' && flag !== '--check-redaction' && !flag.startsWith(prefix),
+    ) ||
+    columns.length > 1 ||
     new Set(flags).size !== flags.length ||
     paths.slice(-2).some((path) => path.startsWith('--'))
   )
@@ -34,10 +39,14 @@ async function run(paths: string[]) {
   const [original, candidate] = paths.slice(-2);
   const locate = flags.includes('--locate');
   const checkRedaction = flags.includes('--check-redaction');
+  const positions = columns[0]?.slice(prefix.length).split(',');
+  if (positions && (!checkRedaction || positions.some((value) => !/^[1-9][0-9]*$/.test(value))))
+    return { status: 'invalid' } as const;
   try {
     return compareFixture(await read(original!), await read(candidate!), {
       locate,
       checkRedaction,
+      ...(positions && { reviewColumns: positions.map(Number) }),
     });
   } catch {
     return { status: 'invalid' } as const;

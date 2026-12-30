@@ -295,6 +295,104 @@ it('reports zero checked cells explicitly and preserves invalid and mismatch han
   });
 });
 
+const custom = kraken
+  .split('\n')
+  .map(
+    (row, i) =>
+      row +
+      (i
+        ? ',private owner ' + i + ',private desk ' + i + ',unused'
+        : ',Attribution,取引部門,Other'),
+  )
+  .join('\n');
+const moved = custom.replaceAll('private', 'demo').replace(/unused$/, ' ＰＲＩＶＡＴＥ  desk ２ ');
+
+it('adds custom source positions and finds a normalized copy even in another ignored column', () => {
+  expect(scan(custom, moved).status).toBe('structure_match');
+  expect(
+    compareFixture(Buffer.from(custom), Buffer.from(moved), {
+      locate: true,
+      checkRedaction: true,
+      reviewColumns: [9, 8, 1],
+    }),
+  ).toStrictEqual({
+    status: 'review_required',
+    checkedCells: 12,
+    retainedCells: 1,
+    privacyReviewed: false,
+    at: { originalLine: 3, originalColumn: 9, candidateLine: 4, candidateColumn: 10 },
+  });
+});
+
+it('keeps built-in ID checks when a custom position is selected', () => {
+  const right = custom.replaceAll('private', 'demo').replace('demo1,', 'private1,');
+  expect(
+    compareFixture(Buffer.from(custom), Buffer.from(right), {
+      checkRedaction: true,
+      reviewColumns: [8],
+    }),
+  ).toStrictEqual({
+    status: 'review_required',
+    checkedCells: 9,
+    retainedCells: 1,
+    privacyReviewed: false,
+  });
+});
+
+it('rejects empty, repeated and out-of-range positions and requires explicit redaction review', () => {
+  for (const reviewColumns of [[], [0], [2, 2], [-1], [1.2], [NaN], [Infinity], [8, 11]]) {
+    expect(
+      compareFixture(Buffer.from(custom), Buffer.from(moved), {
+        checkRedaction: true,
+        reviewColumns,
+      }),
+    ).toStrictEqual({ status: 'invalid' });
+  }
+  expect(
+    compareFixture(Buffer.from(custom), Buffer.from(moved), {
+      reviewColumns: [8],
+    }),
+  ).toStrictEqual({ status: 'invalid' });
+});
+
+it('accepts only one list of decimal positions with redaction enabled and keeps rejected input private', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'private-fixture-'));
+  const original = join(dir, 'private.csv');
+  const candidate = join(dir, 'copy.csv');
+  const cli = fileURLToPath(new URL('../src/import-fixture-cli.ts', import.meta.url));
+  function run(code: number, ...flags: string[]) {
+    const result = spawnSync(
+      process.execPath,
+      ['--import', 'tsx', cli, ...flags, original, candidate],
+      { encoding: 'utf8' },
+    );
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(code);
+    return JSON.parse(result.stdout);
+  }
+  try {
+    writeFileSync(original, custom);
+    writeFileSync(candidate, moved);
+    expect(run(3, '--review-columns=8,9', '--check-redaction')).toStrictEqual({
+      status: 'review_required',
+      checkedCells: 12,
+      retainedCells: 1,
+      privacyReviewed: false,
+    });
+    for (const flag of ['', '1,', ',2', '09', '1e0', '8, 9', 'private', '1,1', '11', '0']) {
+      expect(run(2, '--check-redaction', '--review-columns=' + flag)).toStrictEqual({
+        status: 'invalid',
+      });
+    }
+    expect(run(2, '--review-columns=8')).toStrictEqual({ status: 'invalid' });
+    expect(run(2, '--check-redaction', '--review-columns=8', '--review-columns=9')).toStrictEqual({
+      status: 'invalid',
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 20000);
+
 it('checks local files without emitting private values, errors or paths and never modifies an input', () => {
   const dir = mkdtempSync(join(tmpdir(), 'private-path-'));
   const original = join(dir, 'private-original.csv');
