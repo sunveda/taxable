@@ -118,6 +118,7 @@ export interface Backend {
     data: SavedCalculation[];
     filters?: SavedReportFilters;
     nextCursor: string | null;
+    previousCursor?: string;
     baseline?: SavedCalculation | null;
   }>;
   explainFigure(userId: string, reportId: string, path: string): Promise<SavedFigure>;

@@ -591,6 +591,11 @@ export const SavedCalculationPage = z
         'Filters and ordering applied before pagination. Omitted when all options are at their defaults.',
       ),
     nextCursor: sha256.nullable(),
+    previousCursor: sha256
+      .optional()
+      .describe(
+        'Pass as cursor with the same order and filters for the preceding 50 reports. Omitted when the first page suffices.',
+      ),
     baseline: SavedCalculationMeta.nullable()
       .optional()
       .describe('Only present when requested. Null if unavailable to this user.'),

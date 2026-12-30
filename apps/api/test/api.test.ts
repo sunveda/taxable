@@ -3682,6 +3682,59 @@ describe('saved calculation history', () => {
     expect((await list('')).data[0]?.id).toBe(id(1));
   });
 
+  it('returns the previous filtered archive page across three pages in every order', async () => {
+    const userId = await newUser();
+    const other = await newUser();
+    const { tenantId } = await createApiKey(database, 'direct', 'archive-back');
+    const id = (i: number) => i.toString(16).padStart(64, '0');
+    const ids: string[] = [];
+    await withTenant(database, tenantId, async (tx) => {
+      for (let i = 1; i <= 107; i++) {
+        const owner = i === 65 ? other : userId;
+        const jurisdiction = i === 70 ? 'jp' : 'us';
+        const taxYear = i === 67 ? 2024 : 2025;
+        if (owner === userId && jurisdiction === 'us' && taxYear === 2025) ids.push(id(i));
+        await saveCalculation(tx, {
+          tenantId,
+          userId: owner,
+          id: id(i),
+          jurisdiction,
+          taxYear,
+          savedAt: new Date(i === 1 ? '2026-12-04' : '2026-12-03'),
+          reportJson: '{}',
+        });
+      }
+    });
+    for (const order of ['', 'oldest', 'newest']) {
+      const path =
+        '/v1/users/' +
+        userId +
+        '/calculations?jurisdiction=us&taxYear=2025&baseline=' +
+        id(70) +
+        (order ? '&order=' + order : '');
+      const page = async (cursor?: string) => {
+        const response = await call('GET', path + (cursor ? '&cursor=' + cursor : ''));
+        expect(response.status).toBe(200);
+        return SavedCalculationPage.parse(await response.json());
+      };
+      const first = await page();
+      const middle = await page(first.nextCursor!);
+      const end = await page(middle.nextCursor!);
+      expect(first.previousCursor).toBeUndefined();
+      expect(middle.previousCursor).toBeUndefined();
+      expect(end.previousCursor).toBe(first.nextCursor);
+      expect(end.nextCursor).toBeNull();
+      expect(end.data).toHaveLength(4);
+      expect(end.baseline?.id).toBe(id(70));
+      expect(await page(end.previousCursor)).toEqual(middle);
+      const chronological = [...ids.slice(1), ids[0]];
+      expect([...first.data, ...middle.data, ...end.data].map((row) => row.id)).toEqual(
+        !order ? ids : order === 'oldest' ? chronological : chronological.reverse(),
+      );
+      if (order) expect((await page(id(65))).previousCursor).toBeUndefined();
+    }
+  });
+
   it('rejects malformed or repeated saved archive filters', async () => {
     const root = '/v1/users/' + (await newUser()) + '/calculations?';
     for (const query of [

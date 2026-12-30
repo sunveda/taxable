@@ -184,6 +184,42 @@ it.each(['newest', 'oldest'])(
   },
 );
 
+it.each(['en', 'ja'])(
+  'offers the previous page with the current selection and filters in %s',
+  async (lang) => {
+    getSession.mockResolvedValue({ userId: 'owner', lang });
+    const filters = { jurisdiction: 'us', taxYear: 2025, order: 'newest' };
+    const label = lang === 'ja' ? '前の50件' : 'Previous 50 reports';
+    const render = async (previousCursor?: string, cursor = second) => {
+      listSavedCalculations.mockReset().mockResolvedValue({
+        data: [{ ...row, id: third }],
+        baseline: row,
+        filters,
+        previousCursor,
+        nextCursor: null,
+      });
+      return renderToStaticMarkup(
+        await SavedReports({
+          searchParams: Promise.resolve({ ...filters, taxYear: '2025', before: first, cursor }),
+        }),
+      );
+    };
+    const html = await render(third);
+    expect(html).toContain(label);
+    expect(html).toContain(
+      'href="/report/saved?cursor=' +
+        third +
+        '&amp;before=' +
+        first +
+        '&amp;jurisdiction=us&amp;taxYear=2025&amp;order=newest"',
+    );
+    expect(await render()).not.toContain(label);
+    expect(await render('invalid')).not.toContain(label);
+    expect(await render(second)).not.toContain(label);
+    expect(await render(third, '')).not.toContain(label);
+  },
+);
+
 it('requires confirmed chronological order and rejects visibly reversed results', async () => {
   getSession.mockResolvedValue({ userId: 'owner', lang: 'en' });
   const render = async (response: unknown) => {
