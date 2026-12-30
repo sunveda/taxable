@@ -123,15 +123,15 @@ export const selectionExportRoute = createRoute({
   path: '/v1/users/{userId}/ledger-export/selection',
   security: [{ ApiKey: [] }],
   description:
-    'Download all matching normalized transactions in ledger order. Filter by import ID, source account, transaction wallet, asset ID, event kind, reporting year cutoff, or any combination. JSON identifies the selection and includes references to the original imports.',
+    'Download all matching normalized transactions in ledger order. Filter by exact event ID, import ID, source account, transaction wallet, asset ID, event kind, reporting year cutoff, or any combination. JSON identifies the selection and includes references to the original imports.',
   request: {
     params: UserIdParams,
     query: LedgerSelectionFields.extend({ format: z.enum(['json', 'csv']).default('json') })
       .refine(validLedgerPeriod, 'Supply a valid throughYear and timeZone together.')
       .refine(
-        ({ importId, account, wallet, asset, kind, throughYear }) =>
-          !!(importId || account || wallet || asset || kind || throughYear),
-        'Select an import ID, source account, wallet, asset ID, event kind, or reporting year cutoff.',
+        ({ eventId, importId, account, wallet, asset, kind, throughYear }) =>
+          !!(eventId || importId || account || wallet || asset || kind || throughYear),
+        'Select an event ID, import ID, source account, wallet, asset ID, event kind, or reporting year cutoff.',
       ),
   },
   responses: {

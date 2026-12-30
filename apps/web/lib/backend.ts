@@ -257,6 +257,10 @@ function httpBackend(base: string, key: string): Backend {
         'GET',
         `${u(userId)}/ledger-export${filters ? '/selection' : ''}?${q}`,
       );
+      if (filters?.eventId && file.headers.get('X-Svdt-Event-Filter') !== 'applied') {
+        void file.body?.cancel().catch(() => {});
+        throw new ApiError(502, 'unsupported_filter', 'This API cannot export one transaction.');
+      }
       if (filters?.importId && file.headers.get('X-Svdt-Import-Filter') !== 'applied') {
         void file.body?.cancel().catch(() => {});
         throw new ApiError(502, 'unsupported_filter', 'This API cannot export one import.');

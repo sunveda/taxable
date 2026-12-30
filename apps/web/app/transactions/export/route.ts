@@ -7,6 +7,7 @@ import { getSession } from '../../../lib/session';
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const format = params.get('format') ?? 'json';
+  const eventId = params.get('eventId');
   const importId = params.get('importId')?.toLowerCase();
   const account = params.get('account');
   const wallet = params.get('wallet');
@@ -16,6 +17,7 @@ export async function GET(request: Request) {
   const selectedKind = params.get('kind');
   const kind = ledgerEventKinds.find((value) => value === selectedKind);
   const filters =
+    params.has('eventId') ||
     params.has('importId') ||
     params.has('kind') ||
     params.has('account') ||
@@ -23,6 +25,7 @@ export async function GET(request: Request) {
     params.has('asset') ||
     params.has('throughYear')
       ? {
+          ...(eventId && { eventId }),
           ...(importId && { importId }),
           ...(account && { account }),
           ...(wallet && { wallet }),
@@ -34,6 +37,8 @@ export async function GET(request: Request) {
   const headers = { 'Cache-Control': 'private, no-store' };
   if (format !== 'json' && format !== 'csv') return new Response(null, { status: 400, headers });
   if (
+    params.getAll('eventId').length > 1 ||
+    (eventId !== null && (!eventId.trim() || eventId.includes('\0'))) ||
     params.getAll('importId').length > 1 ||
     (params.has('kind') && !kind) ||
     (params.has('account') && !account) ||

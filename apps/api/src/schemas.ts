@@ -233,7 +233,11 @@ const eventFields = z.object({
     .enum(['true', 'false'])
     .optional()
     .openapi({ description: 'Include original CSV fields for a single eventId.' }),
-  eventId: z.string().min(1).optional().openapi({ description: 'Exact stored ledger event ID.' }),
+  eventId: z
+    .string()
+    .refine((value) => !!value.trim() && !value.includes('\0'))
+    .optional()
+    .openapi({ description: 'Exact stored ledger event ID.' }),
   limit: z.coerce
     .number()
     .int()
@@ -252,6 +256,7 @@ export const EventsQuery = eventFields.refine(
   'Supply a valid throughYear and timeZone together.',
 );
 export const LedgerSelectionFields = eventFields.pick({
+  eventId: true,
   importId: true,
   account: true,
   wallet: true,
