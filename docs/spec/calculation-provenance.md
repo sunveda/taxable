@@ -259,6 +259,18 @@ Expand **Lines with a difference** to see the individual changes even when they 
 
 The comparison requires both saved gain totals to agree with the disposal sums and both groups to contain the same IDs as the ledger parts. If these checks fail, the worksheet explains that the comparison is unavailable. The verified ledger remains separate.
 
+### Print a 2025 Schedule D line reference
+
+For a saved 2025 US report with a statement worksheet or an account review, open **Saved figures and evidence** and choose **2025 Schedule D line reference**. Use **Print or save as PDF**. The draft shows the report ID, source accounts, recorded issue count, excluded row counts and USD columns (d), (e), (g) and (h). A dash means no adjustment was entered. A recorded zero appears as 0.00.
+
+The references follow the totals on line 2 of each page of [2025 Form 8949](https://www.irs.gov/pub/irs-prior/f8949--2025.pdf) and the corresponding lines on [2025 Schedule D](https://www.irs.gov/pub/irs-prior/f1040sd--2025.pdf).
+
+| Form 8949 box | G | H | I | J | K | L |
+|---|---|---|---|---|---|---|
+| Schedule D line | 1b | 2 | 3 | 8b | 9 | 10 |
+
+The page uses the verified saved download. It checks coverage against the saved comparison and account disposals and keeps conditional code B proposals separate. It cannot establish whether additional forms exist outside the snapshot. Inconsistent source coverage, overlapping drafts, a superseded selection within the same account review or invalid amounts prevent printing. Review the original documents separately. These subtotals cannot be filed or combined with the ledger totals.
+
 ### Check a local JSON copy
 
 In saved reports, find the report ID you retained and open **Check a local JSON copy**. Select its downloaded JSON or the extracted `calculation.json` from the saved accountant package. Selecting a file fetches the verified saved report for the current user. The browser compares the bytes locally. It sends neither the selected file nor its name. Clear the selection or close the panel to discard the result.

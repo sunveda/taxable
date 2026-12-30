@@ -1,0 +1,72 @@
+.schedule-review h2,
+.schedule-review p {
+  break-after: avoid;
+}
+.schedule-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  gap: 1rem;
+}
+.schedule-row {
+  border-block-start: 2px solid currentColor;
+  break-inside: avoid;
+}
+.schedule-row h3 {
+  margin: 0.7em 0;
+  font-size: 1em;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  column-gap: 0.5em;
+}
+.schedule-row small {
+  font-size: 0.9em;
+  font-weight: normal;
+}
+.schedule-row dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4em;
+}
+.schedule-row dd {
+  margin: 0;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.schedule-conditional {
+  margin-block: 1.5rem;
+  padding: 0 1rem 1rem;
+  border: 2px dashed currentColor;
+}
+@media print {
+  .schedule-groups {
+    display: block;
+  }
+  .schedule-row {
+    margin-block-end: 14pt;
+    border-block-end: 1px solid;
+    padding-block-end: 6pt;
+  }
+  .schedule-row dl {
+    grid-template-columns: 0.6fr repeat(4, minmax(0, 1fr));
+    grid-template-rows: auto auto;
+    grid-auto-flow: column;
+    text-align: end;
+  }
+  .schedule-row dt {
+    align-self: end;
+    font-size: 9pt;
+  }
+  .schedule-row dd {
+    font-weight: bold;
+  }
+  .schedule-review h2 {
+    font-size: 12pt;
+    margin-block: 14pt 6pt;
+  }
+  .schedule-conditional {
+    break-inside: avoid;
+  }
+}
