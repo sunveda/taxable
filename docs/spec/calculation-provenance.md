@@ -253,6 +253,8 @@ Choose **Review yen amounts in the report** from Overview. Both screens use the 
 
 ### Review saved yen figures
 
+**Yen changes on this page** lists the comparable whole-yen figures on the current results page. Choose a name or its signed difference to jump to the original amounts. **Back to yen changes** returns to that same shortcut. Other pages may contain more changed figures. Printed comparisons keep the rows and omit the shortcuts.
+
 The four comparable whole-yen rows show the worksheet name and the tax year from the compared reports. The year in the main navigation belongs to your active workspace. The exact JSON path remains under each name so you can match the row to a saved download.
 
 **After minus before** shows the signed difference below each changed whole-yen value for revenue, necessary expenses, the signed result and the taxable amount. This works for saved comparisons and previews, including a replay with saved lots. Both sides must identify the same supported Japanese tax year, Tokyo time and JPY. Added or removed fields have no difference. For example, if the signed result goes from −1,500 to 2,500 yen, it increases by 4,000 yen. The taxable amount goes from zero to 2,500 yen, an increase of 2,500 yen.
