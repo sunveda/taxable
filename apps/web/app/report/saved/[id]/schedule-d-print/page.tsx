@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { formPlan } from '../form-8949/plan';
 import { getSession } from '../../../../../lib/session';
 import { t } from '../../../../../lib/i18n';
 import { verifiedPrintReport } from '../verified-print-report';
@@ -60,6 +61,29 @@ export default async function ScheduleD({
       />
     );
   }
+  const form = formPlan(report, review);
+  const formText =
+    lang === 'ja'
+      ? {
+          title: '2025年 Form 8949 確認用 PDF',
+          scope:
+            '氏名・納税者番号は空欄です。取引報告書の取引IDが含まれる場合があります。提出・アップロードはできません。',
+          issues: '計算上の問題があります。',
+          corrections: '取得費の修正案を含むため作成できません。',
+          incomplete: 'すべての処分と報告書の明細を確認してください。',
+          layout: '日付、説明または金額が用紙に収まりません。明細の印刷をご利用ください。',
+        }
+      : {
+          title: '2025 Form 8949 draft PDF',
+          scope:
+            'Names and taxpayer numbers stay blank. Descriptions may include broker transaction IDs. For review only. Do not file or upload.',
+          issues: 'Resolve the calculation issues first.',
+          corrections: 'Pending basis corrections prevent a download.',
+          incomplete:
+            'Check that every disposal and statement line has a confirmed worksheet entry.',
+          layout:
+            'A date, description or amount does not fit the form. Use the printable worksheets instead.',
+        };
   const reasons = exclusionGroups(report, lang);
   const resolved = exclusionReturn(report, reasons, selection);
   const reason = reasons.find((r) => r.key === resolved?.group);
@@ -151,6 +175,20 @@ export default async function ScheduleD({
             Schedule D
           </a>
         </span>
+      </div>
+      <div className="ledger-tools">
+        {'pages' in form ? (
+          <>
+            <a href={'/report/saved/' + id + '/form-8949'} download>
+              {formText.title} ({form.pages.length})
+            </a>
+            <small>{formText.scope}</small>
+          </>
+        ) : (
+          <small>
+            {formText.title} · {formText[form.reason]}
+          </small>
+        )}
       </div>
       <h1>{copy.title} · USD</h1>
       <p>{copy.warning}</p>

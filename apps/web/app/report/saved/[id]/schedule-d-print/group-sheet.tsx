@@ -1,14 +1,8 @@
 import { t, type Lang } from '../../../../../lib/i18n';
 import { PrintButton } from '../ledger-print/print-button';
 import { scheduleCopy } from './copy';
-import type { groupRows } from './contributors';
+import { validWorksheetDates, type groupRows } from './contributors';
 import { scheduleLine } from './review';
-
-function calendarDay(day: string) {
-  if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
-  const ms = Date.parse(day);
-  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === day;
-}
 
 type Group = NonNullable<ReturnType<typeof groupRows>>;
 type SheetContext = { id: string; lang: Lang; issues: number };
@@ -18,12 +12,7 @@ function printable(group: Group | null): group is Group {
     group !== null &&
     !group.rows.some(
       ({ columns: c }) =>
-        typeof c.description !== 'string' ||
-        !c.description.trim() ||
-        !calendarDay(c.dateSold) ||
-        !c.dateSold.startsWith('2025-') ||
-        (c.dateAcquired !== 'VARIOUS' &&
-          (!calendarDay(c.dateAcquired) || c.dateAcquired > c.dateSold)),
+        typeof c.description !== 'string' || !c.description.trim() || !validWorksheetDates(c),
     )
   );
 }

@@ -271,6 +271,16 @@ Existing entries and older API submissions without a currency keep the prior int
 - Output: Form 8949 rows in the correct digital-asset box, with adjustment codes and amounts.
   The 2025 statement worksheet supports G/H/J/K and conditional code B proposals. Account-wide review assigns I/L after cross-statement matching and explicit confirmation for each lot. Other adjustment codes remain open.
 
+### 2025 Form 8949 draft PDF
+
+Open the saved US Schedule D review and choose **2025 Form 8949 draft PDF**. The link includes the number of pages. The download route verifies the saved calculation again. An incomplete assignment, calculation issue, unresolved statement line, pending confirmation or conditional basis correction blocks the whole PDF. Every disposal must appear exactly once. A grouped broker line can account for multiple disposals. An account sale marked reported must have coverage in the selected statement.
+
+The draft uses the [2025 IRS Form 8949 layout](https://www.irs.gov/pub/irs-prior/f8949--2025.pdf). Each of G, H and I uses Part I. J, K and L use Part II. A page has one box and up to eleven rows. Each page totals its own displayed cents. Names and taxpayer numbers stay blank. A description can include the broker transaction ID. The PDF is for review only. Never submit it as an attachment. [TaxAct’s digital asset instructions](https://support.taxact.com/support/45387/form-1099-da-entering-transactions) describe a PDF workflow. No vendor upload or acceptance test is included.
+
+Only printable ASCII descriptions of at most 60 characters and amounts fitting 14 characters including cents and sign are supported. No clipping, transliteration or additional rounding is applied. Use the existing printable worksheets to inspect unsupported values.
+
+The server uses a static two-page template with no forms or scripts. To reproduce it from the exact IRS archive above, run `node apps/web/scripts/prepare-form-8949.mjs /path/to/f8949--2025.pdf` at the repository root. The preparation script verifies the original digest. The download route verifies the generated template digest before rendering. Neither the template preparation nor the PDF renderer sends report data to the IRS or a vendor.
+
 ## 10. Determinism and reproducibility
 
 - **Same-instant ordering.** Events at the same timestamp are applied as: opening positions, then events that acquire units, then everything else, then by id. Exports often share a second between a buy and a sell and list rows newest-first, so file order and ids can't decide it.
