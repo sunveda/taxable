@@ -230,6 +230,7 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 | Coinbase | US | CSV (transaction history) | 🟡 implemented, unverified |
 | Coinbase Advanced | US | [Saved spot fills](#saved-coinbase-advanced-fills) to canonical CSV | 🟡 experimental, unverified |
 | Kraken | US | CSV (ledgers) | 🟡 implemented, unverified |
+| Kraken Spot REST | US | [Saved ledger replies](#saved-kraken-ledger-pages) to Kraken CSV | 🟡 experimental, synthetic checks only |
 | Coincheck (業界標準フォーマット) | JP | CSV | 🟡 implemented, unverified |
 | bitFlyer | JP | CSV (取引履歴) | 🟡 implemented, unverified |
 | Coincheck lending-account staking reward history | JP | [Manually map reward columns](#coincheck-lending-account-staking-rewards) | 🟡 experimental, native format unverified |
@@ -281,6 +282,14 @@ If the trade file contains data and matches one of the two known layouts, choose
 The experimental importer recognizes [the 14-column execution report](https://support.cryptolinc.com/hc/ja/articles/8029872430479) and [the layout with a funding-rate column](https://grid.cryptact.com/exchanges/sbivc). It requires exactly one of レバレッジ手数料 and ファンディングレート（円）. Both layouts use the same transaction number for an overlapping execution. Keep the account consistent. Repeated transaction numbers within a file are withheld for review.
 
 Only explicit spot buys and sells with a crypto/JPY pair are supported. Verify the local Japan time assumption for timestamps without offsets. Compare quantity times rate with the actual gross yen amount. The trading fee must be zero or a positive amount explicitly marked as yen. Check unlabeled nonzero fees, rebates, leverage, position amounts and foreign exchange manually. Do not change labels to force a match. Inspect line warnings before submitting. The examples are synthetic. Anonymized real exports are needed to verify labels, units, rounding, dates and identifier stability.
+
+### Saved Kraken ledger pages
+
+On the writable Import page, choose **Preview Kraken ledger pages (experimental)**. Select 1–100 original UTF-8 [Get Ledgers Info replies](https://docs.kraken.com/api-reference/account-data/get-ledgers-info) from one account and query, newest page first, up to 4 MiB combined. Keep the originals private. Do not include requests, keys, signatures, permission replies or headers. A local worker reads the files. No credentials, live sync or scheduled calls are involved.
+
+For cursor pagination, supply each successive reply through the one without a next cursor. A single full page with a null count and no continuation is ambiguous and is withheld. For offset pagination, use pages of 50 plus a final shorter page, even if empty. A full page’s count is not a reliable total. The short page’s count must reconcile to the selected entries. A provider error, out-of-order page range, repeated ID, repeated cursor, duplicate JSON field or malformed currency entry prevents export. The replies alone cannot prove account ownership, filter consistency or an unbroken sequence.
+
+The worker joins entries across pages before applying the existing Kraken ledger importer. It shows event, skip and warning counts plus source positions. Check the account, sequence, skipped rows and warnings before enabling the CSV actions. The CSV preserves ledger and reference IDs and UTC timestamps with up to six fractional digits. Balances and cursors stay out of it. The importer uses millisecond precision. **Use this CSV in the import form** selects the Kraken importer without submitting. Use the normal preview to inspect warnings and compare earlier exports before submitting. Do not combine overlapping exports under different account aliases.
 
 ### Saved Coinbase Advanced fills
 

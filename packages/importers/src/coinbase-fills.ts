@@ -1,3 +1,4 @@
+import { pageData } from './page-json';
 import { Decimal, dec } from '@svdt/domain';
 import { isFiatTicker } from './assets';
 import { parseTimestamp } from './values';
@@ -41,26 +42,6 @@ export interface FillReview {
 type RecordValue = Record<string, unknown>;
 function object(value: unknown): value is RecordValue {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function pageData(text: string): unknown {
-  const data: unknown = JSON.parse(text);
-  // JSON.parse retains only the last occurrence. Check object keys in the
-  // already-valid source too, including escape-equivalent spellings.
-  const scopes: Set<string>[] = [];
-  for (const token of text.matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?|[{}]/g)) {
-    if (token[0] === '{') {
-      if (scopes.length >= 8) return null;
-      scopes.push(new Set());
-    } else if (token[0] === '}') scopes.pop();
-    else if (token[1]) {
-      const key: string = JSON.parse(token[0].slice(0, -token[1].length));
-      const keys = scopes.at(-1)!;
-      if (keys.has(key)) return null;
-      keys.add(key);
-    }
-  }
-  return data;
 }
 
 function identifier(value: unknown): value is string {
