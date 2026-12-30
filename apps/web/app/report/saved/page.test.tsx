@@ -52,5 +52,35 @@ it('never borrows a zone from the current page for an earlier baseline', async (
   );
   expect(html.match(/US · 2025 · America\/Chicago/g)).toHaveLength(1);
   expect(html).toContain('before=' + first + '&amp;after=' + second);
-  expect(listSavedCalculations).toHaveBeenCalledExactlyOnceWith('owner', first);
+  expect(listSavedCalculations).toHaveBeenCalledExactlyOnceWith('owner', first, first);
+});
+it.each(['en', 'ja'])('keeps the selected period while paging in %s', async (lang) => {
+  getSession.mockResolvedValue({ lang, userId: 'owner', timeZone: 'America/Denver' });
+  const render = async (baseline: unknown) => {
+    listSavedCalculations.mockReset().mockResolvedValue({
+      data: [{ ...row, id: second, timeZone: 'America/Chicago' }],
+      nextCursor: third,
+      baseline,
+    });
+    const html = await renderToStaticMarkup(
+      await SavedReports({ searchParams: Promise.resolve({ before: first, cursor: first }) }),
+    );
+    expect(listSavedCalculations).toHaveBeenCalledExactlyOnceWith('owner', first, first);
+    return html;
+  };
+  const selected = { ...row, jurisdiction: 'jp', taxYear: 2024, timeZone: 'Asia/Tokyo' };
+  const html = await render(selected);
+  expect(html).toContain('JP · 2024 · Asia/Tokyo');
+  expect(html).toContain('before=' + first + '&amp;after=' + second);
+  expect(html).toContain('cursor=' + third + '&amp;before=' + first);
+  expect(html).not.toContain('America/Denver');
+  for (const missing of [null, { ...selected, id: third }]) {
+    const fallback = await render(missing);
+    expect(fallback).not.toContain('Asia/Tokyo');
+    expect(fallback).toContain(
+      lang === 'ja' ? '比較元のレポートを確認できません。' : 'The before report is unavailable.',
+    );
+    expect(fallback).not.toContain('/saved/compare?');
+    expect(fallback).toContain('/report/saved?before=' + second);
+  }
 });

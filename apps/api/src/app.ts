@@ -39,6 +39,7 @@ import {
   saveOpeningBalance,
   saveCalculation,
   listSavedCalculations,
+  getSavedCalculationMeta,
   getSavedCalculation,
   getSavedCalculationEvidence,
   savePriceSnapshot,
@@ -117,6 +118,7 @@ import {
   PreviewQuery,
   ReportComparison,
   SavedCalculationPage,
+  SavedCalculationListQuery,
   SavedCalculationParams,
   SavedCalculationQuery,
   SavedSourceQuery,
@@ -1837,10 +1839,10 @@ export function createApp(database: Database) {
       security,
       description:
         'List saved calculations in report ID order. Time zones come from the archived reports, when available.',
-      request: { params: UserIdParams, query: SnapshotListQuery },
+      request: { params: UserIdParams, query: SavedCalculationListQuery },
       responses: {
         200: ok(SavedCalculationPage, 'Saved report metadata'),
-        400: err('Invalid cursor'),
+        400: err('Invalid cursor or baseline report ID'),
         401: err('Authentication required'),
         404: err('No such user'),
       },
@@ -1848,20 +1850,26 @@ export function createApp(database: Database) {
     async (c) => {
       c.header('Cache-Control', 'private, no-store');
       const { userId } = c.req.valid('param');
-      const { cursor } = c.req.valid('query');
+      const { cursor, baseline } = c.req.valid('query');
       const { tenantId } = c.var.caller;
-      const rows = await tenant(c, async (tx) =>
-        (await getUser(tx, tenantId, userId))
-          ? listSavedCalculations(tx, tenantId, userId, cursor)
-          : null,
-      );
-      if (!rows) return c.json(noUser, 404);
-      const data = rows.slice(0, 50).map(({ timeZone, ...row }) => ({
-        ...row,
-        savedAt: row.savedAt.toISOString(),
-        ...(timeZone && timeZone.length <= 128 && isTimeZone(timeZone) ? { timeZone } : {}),
-      }));
-      return c.json({ data, nextCursor: rows.length > 50 ? data[49]!.id : null }, 200);
+      const page = await tenant(c, async (tx) => {
+        if (!(await getUser(tx, tenantId, userId))) return null;
+        const rows = await listSavedCalculations(tx, tenantId, userId, cursor);
+        const serialize = ({ timeZone, ...row }: (typeof rows)[number]) => ({
+          ...row,
+          savedAt: row.savedAt.toISOString(),
+          ...(timeZone && timeZone.length <= 128 && isTimeZone(timeZone) ? { timeZone } : {}),
+        });
+        const data = rows.slice(0, 50).map(serialize);
+        const result = { data, nextCursor: rows.length > 50 ? data[49]!.id : null };
+        if (!baseline) return result;
+        const selected =
+          rows.find((row) => row.id === baseline) ??
+          (await getSavedCalculationMeta(tx, tenantId, userId, baseline));
+        return { ...result, baseline: selected ? serialize(selected) : null };
+      });
+      if (!page) return c.json(noUser, 404);
+      return c.json(page, 200);
     },
   );
 
