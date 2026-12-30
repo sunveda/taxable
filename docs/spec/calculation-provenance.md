@@ -279,6 +279,12 @@ Use **USD changes on this page** under the short-term or long-term heading to ju
 
 Both reports must have the same supported year, valid time zone and USD reporting currency. Only changed totals with two decimal strings qualify. Open a saved amount to inspect its disposal records. A preview has links on the saved side only.
 
+### Compare US ordinary income before and after rounding
+
+Under **Ordinary income**, choose **Before rounding** for the change in taxable receipts or **After rounding** for the change in the saved reporting amounts. Each row subtracts the earlier displayed value from the later one in comparison order. For example, a change from 1,500.0049 to 1,500.005 USD adds 0.0001 USD before rounding. If the two reports show 1,500 and 1,500.01 USD, the reported difference is +0.01 USD.
+
+The shortcuts use the same year, time zone and USD checks as the gains above. Only changed rows on this page appear. Open a saved amount to inspect the receipts or the saved rounded figure. Returning from that evidence restores focus to the amount you chose.
+
 ### Print the saved US ledger worksheet
 
 Open **Saved figures and evidence** for a saved US calculation and choose **Form 8949 ledger worksheet**. Use **Print or save as PDF** to open the browser print dialog. The draft includes the saved year, report ID and issue count. Line numbers follow the original ledger order across both parts. Each part groups its saved rounded USD lines and shows a total. All pages are included even when the figures view displays only 25 rows.

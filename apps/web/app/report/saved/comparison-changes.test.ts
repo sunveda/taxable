@@ -338,6 +338,80 @@ it.each(['saved', 'preview', 'replay'])(
   },
 );
 
+const income = { ...gain, path: '/summary/ordinaryIncome', before: '1500.0049', after: '1500.005' };
+const reported = {
+  ...gain,
+  path: '/summary/reportedOrdinaryIncome',
+  before: '1500',
+  after: '1500.01',
+};
+
+it.each(['saved', 'preview', 'replay'])(
+  'separates the exact and saved rounded ordinary income changes for %s',
+  (mode) => {
+    for (const lang of ['en', 'ja'] as const) {
+      const html = renderAmounts(
+        [reported, income],
+        { before: america, after: america },
+        mode,
+        lang,
+      );
+      const sections = html.match(/<nav class="us-jumps".*?<\/nav>/g);
+      expect(sections).toHaveLength(1);
+      const heading = lang === 'en' ? 'Ordinary income' : '通常所得';
+      const exact = lang === 'en' ? 'Before rounding' : '丸め前';
+      const rounded = lang === 'en' ? 'After rounding' : '丸め後';
+      expect(sections![0]).toContain(heading);
+      for (const [label, amount, index] of [
+        [rounded, '+0.01', 1],
+        [exact, '+0.0001', 2],
+      ] as const) {
+        expect(sections![0]).toContain(
+          '<span>' + label + '</span> <strong>' + amount + ' USD</strong>',
+        );
+        expect(sections![0]).toContain('href="#us-change-' + index + '"');
+        expect(html).toContain('href="#us-shortcut-' + index + '"');
+        expect(html).toContain(heading + ' · ' + label);
+        expect(html).toContain(' · ' + amount + ' USD</span>');
+      }
+      expect(html).toContain('1,500.0049 USD');
+      expect(html).toContain('&quot;1500.005&quot;');
+      const sides = mode === 'saved' ? 2 : 1;
+      expect(html.match(/figures\?path=%2Fsummary%2FordinaryIncome/g)).toHaveLength(sides * 2);
+      expect(html.match(/#reported-ordinary-income/g)).toHaveLength(sides);
+    }
+  },
+);
+
+it('uses only the saved ordinary income amounts that changed, even on a single-row page', () => {
+  const periods = { before: america, after: america };
+  const exact = renderAmounts([{ ...income, before: '1.004', after: '1.003' }], periods);
+  expect(exact).toContain('−0.001 USD');
+  expect(exact).not.toContain('After rounding');
+  const rounded = renderAmounts([{ ...reported, before: '4.11', after: '4.10' }], periods);
+  expect(rounded).toContain('−0.01 USD');
+  expect(rounded).not.toContain('Before rounding');
+  for (const after of [
+    null,
+    { ...america, timeZone: 'UTC' },
+    { ...america, taxYear: 2024 },
+    { ...america, reportingCurrency: 'JPY' },
+  ]) {
+    expect(renderAmounts([income, reported], { before: america, after })).not.toContain('us-jumps');
+  }
+  expect(
+    renderAmounts(
+      [
+        { ...income, after: 1 },
+        { ...income, path: income.path + '/0' },
+        { ...reported, before: '1.001' },
+        { ...reported, after: '1e3' },
+      ],
+      periods,
+    ),
+  ).not.toContain('comparison-delta');
+});
+
 it.each(['saved', 'preview', 'replay'])(
   'groups %s shortcuts by US holding period and links back to each exact difference',
   (mode) => {
@@ -352,8 +426,9 @@ it.each(['saved', 'preview', 'replay'])(
     for (const lang of ['en', 'ja'] as const) {
       const html = renderAmounts(rows, { before: america, after: america }, mode, lang);
       const sections = html.match(/<nav class="us-jumps".*?<\/nav>/g);
-      expect(sections).toHaveLength(2);
-      const [short, long] = sections!;
+      expect(sections).toHaveLength(3);
+      const [short, long, ordinary] = sections!;
+      expect(ordinary).toContain('us-change-2');
       expect(short).toContain(lang === 'en' ? 'Short-term' : '短期');
       expect(short).toContain(lang === 'en' ? 'Gross proceeds' : '手数料控除前の譲渡価額');
       expect(short).toContain('−0.00001 USD');
@@ -362,13 +437,13 @@ it.each(['saved', 'preview', 'replay'])(
       expect(long).toContain(lang === 'en' ? 'Selling costs' : '売却手数料');
       expect(long).toContain('+1.02 USD');
       expect(long).not.toContain('us-change-3');
-      for (const n of [1, 3, 4, 5]) {
+      for (const n of [1, 2, 3, 4, 5]) {
         for (const prefix of ['us-change-', 'us-shortcut-']) {
           expect(html.split('id="' + prefix + n + '"')).toHaveLength(2);
           expect(html.split('href="#' + prefix + n + '"')).toHaveLength(2);
         }
       }
-      for (const n of [2, 6]) expect(html).not.toContain('us-change-' + n);
+      expect(html).not.toContain('us-change-6');
       expect(html).toContain(lang === 'en' ? 'Back to USD changes' : '米ドルの変更一覧に戻る');
     }
   },
@@ -395,9 +470,10 @@ it('preserves US change positions and the selected row on later pages', () => {
   expect(html).toContain('id="selected-change"');
   expect(html).toContain('id="us-change-102" tabindex="-1"');
   expect(html).toContain('href="#us-shortcut-102"');
-  expect(html).not.toContain('us-change-101');
+  expect(html).toContain('href="#us-change-101"');
   const nav = html.match(/<nav class="us-jumps".*?<\/nav>/g);
-  expect(nav).toHaveLength(1);
+  expect(nav).toHaveLength(2);
+  expect(nav![1]).toContain('Ordinary income');
   expect(nav![0]).toContain('Tax year 2025');
   expect(nav![0]).toContain('America/Chicago');
   expect(nav![0]).not.toContain('Long-term');
