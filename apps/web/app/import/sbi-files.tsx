@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { IssueDownload } from './preview-check';
 import { ReviewedCsv } from './reviewed-csv';
 import type { Lang } from '../../lib/i18n';
 import type { SbiCheck, SbiColumns } from '../../lib/sbi-files';
@@ -20,6 +21,9 @@ const copy = {
     pick: 'Select a column',
     columnName: (n: number) => 'Column ' + n,
     compare: 'Compare locally',
+    download: 'Download all shared references by line (CSV)',
+    report:
+      'One row per shared value, in trade file order. Each side lists the column, first line and total rows. Reference values stay out of the download.',
     distinct: 'Distinct values',
     repeated: 'Repeated values',
     blank: 'Blank cells',
@@ -51,6 +55,9 @@ const copy = {
   },
   ja: {
     title: 'SBI VCトレードのファイルを確認',
+    download: '一致したすべての参照値の行番号をダウンロード（CSV）',
+    report:
+      '一致した値ごとに、約定履歴の順に1行ずつ出力します。各ファイルの列番号、最初の行番号、該当する行数だけが含まれます。参照値は含まれません。',
     transfer:
       '約定履歴の列名が試験版の形式に一致しました。TRADE_RECORD_LISTだけを使い、円建ての現物取引をプレビューできます。取込前に手数料、金額、読み取れない行を確認してください。CASHFLOWは同じ取引を含む場合があるため、フォームに渡しません。',
     intro:
@@ -276,6 +283,17 @@ export function SbiFiles({ lang }: { lang: Lang }) {
                               </li>
                             ))}
                           </ol>
+                          {result.overlap.csv && (
+                            <>
+                              <p className="small">{tr.report}</p>
+                              <IssueDownload
+                                file={result.overlap.csv}
+                                lang={lang}
+                                filename="svdt-sbi-shared-lines.csv"
+                                label={tr.download}
+                              />
+                            </>
+                          )}
                         </>
                       )}
                     </>
