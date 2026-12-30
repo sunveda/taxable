@@ -39,6 +39,7 @@ import {
   saveOpeningBalance,
   saveCalculation,
   listSavedCalculations,
+  previousSavedCalculationCursor,
   getSavedCalculationMeta,
   getSavedCalculation,
   getSavedCalculationEvidence,
@@ -1865,10 +1866,15 @@ export function createApp(database: Database) {
           savedAt: row.savedAt.toISOString(),
           ...(timeZone && timeZone.length <= 128 && isTimeZone(timeZone) ? { timeZone } : {}),
         });
+        const previousCursor =
+          cursor && rows.length > 0
+            ? await previousSavedCalculationCursor(tx, tenantId, userId, cursor, filters)
+            : undefined;
         const data = rows.slice(0, 50).map(serialize);
         const result = {
           data,
           nextCursor: rows.length > 50 ? data[49]!.id : null,
+          ...(previousCursor && { previousCursor }),
           ...((jurisdiction || taxYear || order) && { filters }),
         };
         if (!baseline) return result;

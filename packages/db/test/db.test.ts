@@ -10,6 +10,7 @@ import {
   createUser,
   listEarlierSourceEvents,
   listSavedCalculations,
+  previousSavedCalculationCursor,
   getImportWarnings,
   listEvents,
   listImports,
@@ -603,6 +604,27 @@ describe('stored opening balances', () => {
     ).toMatch(/permission denied/);
     await withTenant(database, tenantA, (tx) => purgeUser(tx, user));
     expect(await database.db.execute(query)).toMatchObject({ rows: [{ user_id: other }] });
+  });
+});
+
+it('locates a previous saved page at a sub-millisecond boundary within one owner', async () => {
+  const userId = await newUser(tenantA);
+  const other = await newUser(tenantA);
+  const id = (i: number) => i.toString(16).padStart(64, '0');
+  await withTenant(database, tenantA, async (tx) => {
+    // IDs decrease as the save time increases. Every timestamp serializes to the same millisecond.
+    for (let i = 1; i <= 55; i++) {
+      const at = '2026-12-30T12:00:00.000' + String(56 - i).padStart(3, '0') + 'Z';
+      await tx.execute(sql`insert into svdt.saved_calculations (tenant_id,user_id,id,jurisdiction,tax_year,saved_at,report_json)
+        values (${tenantA},${i === 3 ? other : userId},${id(i)},'us',2025,${at},'{}')`);
+    }
+    const back = (i: number, order: 'oldest' | 'newest') =>
+      previousSavedCalculationCursor(tx, tenantA, userId, id(i), { order });
+    expect(await back(53, 'newest')).toBe(id(2));
+    expect(await back(2, 'oldest')).toBe(id(53));
+    expect(await back(3, 'oldest')).toBeUndefined();
+    expect(await back(56, 'newest')).toBeUndefined();
+    expect(await back(51, 'newest')).toBeUndefined();
   });
 });
 

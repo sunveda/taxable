@@ -88,6 +88,20 @@ export default async function SavedReports({
       </strong>
     );
   }
+  function pageLink(target: string | null | undefined, label: string) {
+    if (typeof target !== 'string' || !snapshotIdPattern.test(target)) return null;
+    return (
+      <Link
+        prefetch={false}
+        href={{
+          pathname: '/report/saved',
+          query: { cursor: target, ...(baseline && { before: baseline }), ...filters },
+        }}
+      >
+        {label}
+      </Link>
+    );
+  }
   function reportLinks(id: string) {
     return (
       <>
@@ -260,17 +274,10 @@ export default async function SavedReports({
           ))}
         </ul>
       )}
-      {page?.nextCursor && (
-        <Link
-          prefetch={false}
-          href={{
-            pathname: '/report/saved',
-            query: { cursor: page.nextCursor, ...(baseline && { before: baseline }), ...filters },
-          }}
-        >
-          {tr.nextSaved}
-        </Link>
-      )}
+      {cursor &&
+        page?.previousCursor !== cursor &&
+        pageLink(page?.previousCursor, tr.previousSaved)}{' '}
+      {pageLink(page?.nextCursor, tr.nextSaved)}
     </>
   );
 }
