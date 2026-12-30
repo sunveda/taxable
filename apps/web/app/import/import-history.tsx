@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { readExchangeManifest, type ExchangeSource } from '../../lib/exchange-manifest';
 import { WriteDetails, ConflictDownload } from './write-details';
 import { useRef, useState } from 'react';
 import { matchImportHistory } from '../../lib/import-history';
@@ -13,13 +14,42 @@ const pageSize = 25;
 export function ImportHistory({
   imports,
   accounts,
+  canCheck,
   lang,
 }: {
-  imports: { receipt: ImportSummary; displayDate: string; hasConflictReport: boolean }[];
+  imports: {
+    receipt: ImportSummary;
+    displayDate: string;
+    hasConflictReport: boolean;
+    sha256?: string;
+  }[];
+  canCheck: boolean;
   accounts: string[];
   lang: Lang;
 }) {
   const tr = t(lang).importPage;
+  const ja = lang === 'ja';
+  const request = useRef(0);
+  const [lookup, setLookup] = useState<
+    'reading' | 'invalid' | { source: ExchangeSource; digest: string }
+  >();
+  const active = typeof lookup === 'object' ? lookup : null;
+  const blocked = !!lookup && !active;
+  const missing = active ? imports.filter((row) => !row.sha256).length : 0;
+
+  function clearLookup() {
+    ++request.current;
+    setLookup(undefined);
+    setPageIndex(0);
+  }
+  async function lookupCsv(file: File) {
+    const id = ++request.current;
+    setLookup('reading');
+    setPageIndex(0);
+    const report = await readExchangeManifest(file);
+    if (id !== request.current) return;
+    setLookup(report ? { source: report.source, digest: report.csv.sha256 } : 'invalid');
+  }
   const accountSelect = useRef<HTMLSelectElement>(null);
   const [account, setAccount] = useState('');
   const [search, setSearch] = useState('');
@@ -27,12 +57,13 @@ export function ImportHistory({
   const [conflictsOnly, setConflictsOnly] = useState(false);
   const [noWritesOnly, setNoWritesOnly] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
-  const { filtered, filters } = matchImportHistory(imports, {
+  const { filtered, filters } = matchImportHistory(blocked ? [] : imports, {
     account,
     search,
     warningsOnly,
     conflictsOnly,
     noWritesOnly,
+    ...(active && { csvSha256: active.digest }),
   });
 
   // A refreshed history can have fewer matching rows than the previous one.
@@ -52,6 +83,52 @@ export function ImportHistory({
 
   return (
     <>
+      {canCheck && imports.length > 0 && (
+        <details>
+          <summary>{ja ? 'チェックサムで取込履歴を探す' : 'Find imports by CSV checksum'}</summary>
+          <p className="small">
+            {ja
+              ? 'KrakenまたはCoinbase Advancedのプレビューで保存したチェックサムを選択してください。端末内で生成CSVのSHA-256と取込時の記録を照合します。他の絞り込みも適用されます。一致しても元のページや現在の台帳は確認できません。'
+              : 'Choose a checksum file saved from the Kraken or Coinbase Advanced preview. This device compares the generated CSV’s SHA-256 with past uploads. Other filters still apply. A match does not verify the original pages or the current ledger.'}
+          </p>
+          <label className="history-search">
+            {ja ? '保存したチェックサム（JSON）' : 'Saved checksums (JSON)'}
+            <input
+              type="file"
+              accept=".json,application/json"
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = '';
+                if (file) void lookupCsv(file);
+              }}
+            />
+          </label>
+        </details>
+      )}
+      <div role="status" aria-atomic="true">
+        {lookup === 'reading' && (ja ? '照合中…' : 'Checking receipts…')}
+        {lookup === 'invalid' &&
+          (ja
+            ? 'ファイルを読み取れません。保存したままのチェックサムを選び直すか、照合を解除してください。'
+            : 'Could not read this file. Choose an unedited checksum download or clear the lookup.')}
+        {active && (
+          <p className="small">
+            {active.source === 'kraken-ledgers' ? 'Kraken' : 'Coinbase Advanced'}
+            {ja ? ' のCSVと一致する取込のみ表示中。' : ' CSV checksum filter applied.'}
+            {missing > 0 &&
+              (ja
+                ? ' 全履歴のうち照合できない記録は' + missing + '件です。'
+                : ' Across all accounts, the number of receipts without checksums is ' +
+                  missing +
+                  '.')}
+          </p>
+        )}
+      </div>
+      {lookup && (
+        <button type="button" className="secondary" onClick={clearLookup}>
+          {ja ? '照合を解除' : 'Clear checksum lookup'}
+        </button>
+      )}
       {imports.length > 0 && (
         <div className="row">
           <label>
@@ -116,11 +193,11 @@ export function ImportHistory({
             />
             {tr.conflictFilter}
           </label>
-          {(account || search || warningsOnly || noWritesOnly || conflictsOnly) && (
+          {(account || search || warningsOnly || noWritesOnly || conflictsOnly || lookup) && (
             <button
               type="button"
               onClick={() => {
-                setPageIndex(0);
+                clearLookup();
                 setAccount('');
                 setSearch('');
                 setWarningsOnly(false);
@@ -134,7 +211,7 @@ export function ImportHistory({
           )}
         </div>
       )}
-      <p className="muted small" role="status">
+      <p className="muted small" role="status" hidden={blocked}>
         {pageCount > 1
           ? tr.historyRange(start + 1, start + visible.length, filtered.length, imports.length)
           : imports.length
@@ -160,7 +237,12 @@ export function ImportHistory({
             </button>
           </nav>
         )}
-        <button type="button" className="receipt-download" onClick={downloadReceipts}>
+        <button
+          type="button"
+          className="receipt-download"
+          disabled={blocked}
+          onClick={downloadReceipts}
+        >
           {tr.downloadMatchingImports}
         </button>
       </div>

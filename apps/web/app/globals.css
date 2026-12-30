@@ -1314,6 +1314,10 @@ td.num a[id^='figure-/'] {
   max-width: 26rem;
 }
 
+.history-search input[type='file'] {
+  max-width: 100%;
+}
+
 .history-checkbox {
   display: inline-flex;
   align-items: center;

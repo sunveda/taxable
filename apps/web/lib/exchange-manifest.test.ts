@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
-import { compareChecksums, exchangeManifest } from './exchange-manifest';
+import { compareChecksums, exchangeManifest, readExchangeManifest } from './exchange-manifest';
 import { readWalletPages } from './wallet-pages';
 
 const raw = ['\ufeff{"token":"private"}', '{"balance":"非公開"}'];
@@ -101,5 +101,16 @@ it('keeps the preview available when browser hashing is unavailable', async () =
     expect(await exchangeManifest('coinbase-advanced-fills', raw.map(bytes), csv)).toBeNull();
   } finally {
     vi.unstubAllGlobals();
+  }
+});
+
+it('accepts only the two supported report types for standalone receipt lookup', async () => {
+  const current = await make();
+  for (const source of ['kraken-ledgers', 'coinbase-advanced-fills']) {
+    const saved = { ...current, source };
+    expect(await readExchangeManifest(file(saved))).toEqual(saved);
+  }
+  for (const source of ['kraken', 'unknown', null, ['kraken-ledgers']]) {
+    expect(await readExchangeManifest(file({ ...current, source }))).toBeNull();
   }
 });
