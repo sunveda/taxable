@@ -1,4 +1,4 @@
-export type ExchangeSource = 'coinbase-advanced-fills' | 'kraken-ledgers';
+export type ExchangeSource = 'coinbase-advanced-fills' | 'kraken-ledgers' | 'bitflyer-executions';
 
 type Fingerprint = { bytes: number; sha256: string };
 export type ExchangeManifest = {
@@ -66,7 +66,9 @@ export async function readExchangeManifest(file: File): Promise<ExchangeManifest
     const saved: ExchangeManifest = JSON.parse(text);
     if (
       saved.version !== 1 ||
-      (saved.source !== 'kraken-ledgers' && saved.source !== 'coinbase-advanced-fills') ||
+      (saved.source !== 'kraken-ledgers' &&
+        saved.source !== 'coinbase-advanced-fills' &&
+        saved.source !== 'bitflyer-executions') ||
       !Array.isArray(saved.pages) ||
       !saved.pages.length ||
       saved.pages.length > 100 ||

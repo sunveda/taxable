@@ -104,9 +104,9 @@ it('keeps the preview available when browser hashing is unavailable', async () =
   }
 });
 
-it('accepts only the two supported report types for standalone receipt lookup', async () => {
+it('accepts only the supported report types for standalone receipt lookup', async () => {
   const current = await make();
-  for (const source of ['kraken-ledgers', 'coinbase-advanced-fills']) {
+  for (const source of ['kraken-ledgers', 'coinbase-advanced-fills', 'bitflyer-executions']) {
     const saved = { ...current, source };
     expect(await readExchangeManifest(file(saved))).toEqual(saved);
   }

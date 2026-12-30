@@ -1,6 +1,6 @@
 import { parseCsvRecords, tableFromHeader } from './csv';
 import { krakenLedgersCsv } from './formats/kraken';
-import { pageData } from './page-json';
+import { pageData, utf8Size } from './page-json';
 
 type Position = { page: number; row: number };
 export type KrakenProblem = {
@@ -28,14 +28,6 @@ function fields(data: unknown, allowed: string[]): data is Record<string, unknow
     !Array.isArray(data) &&
     Object.keys(data).every((key) => allowed.includes(key))
   );
-}
-function utf8Size(text: string) {
-  let size = 0;
-  for (const character of text) {
-    const cp = character.codePointAt(0)!;
-    size += cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4;
-  }
-  return size;
 }
 function safeNumber(raw: string) {
   // A rounded epoch can move a transaction into a different tax year.

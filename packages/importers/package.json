@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./solana": "./src/solana.ts",
     "./ether": "./src/ether.ts",
+    "./bitflyer-executions": "./src/bitflyer-executions.ts",
     "./kraken-ledger": "./src/kraken-ledger.ts",
     "./coinbase-overlap": "./src/coinbase-overlap.ts",
     "./coinbase-fills": "./src/coinbase-fills.ts",

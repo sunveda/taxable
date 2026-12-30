@@ -56,7 +56,7 @@ The authenticated imports endpoint returns original byte checksums only with `in
 
 ### Use a reviewed CSV without a download
 
-On the writable Import page, the Coinbase Advanced, Kraken, Robinhood Crypto, Bitcoin, Ethereum and Solana previews offer **Use this CSV in the import form** beside the main CSV download. Complete the same checks as for download, including the separate partial-history confirmation where required. The 4 MiB import limit applies. Original JSON pages, wallet addresses and separate review files stay outside the form.
+On the writable Import page, the bitFlyer, Coinbase Advanced, Kraken, Robinhood Crypto, Bitcoin, Ethereum and Solana previews offer **Use this CSV in the import form** beside the main CSV download. Complete the same checks as for download, including the separate partial-history confirmation where required. The 4 MiB import limit applies. Original JSON pages, wallet addresses and separate review files stay outside the form.
 
 This action replaces the selected CSV, chooses the canonical format, cancels any Gemini preparation and clears the previous check. It keeps the account label and any earlier comparison file. Confirm both before choosing **Check CSV before upload**. Closing the source panel leaves the selected CSV in place. Use **Clear selected CSV** to remove it. A page hide also clears this generated selection. Only submitting the form sends the CSV. If your browser cannot select the generated file, download it and select it manually.
 
@@ -233,6 +233,7 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 | Kraken Spot REST | US | [Saved ledger replies](#saved-kraken-ledger-pages) to Kraken CSV | 🟡 experimental, synthetic checks only |
 | Coincheck (業界標準フォーマット) | JP | CSV | 🟡 implemented, unverified |
 | bitFlyer | JP | CSV (取引履歴) | 🟡 implemented, unverified |
+| bitFlyer Lightning | JP | [Saved JPY spot executions](#saved-bitflyer-spot-executions) to canonical CSV | 🟡 experimental, synthetic checks only |
 | Coincheck lending-account staking reward history | JP | [Manually map reward columns](#coincheck-lending-account-staking-rewards) | 🟡 experimental, native format unverified |
 | Crypto.com App Token Wallet | US | CSV | 🟡 implemented, unverified |
 | Binance.US | US | Tax report CSV, selected trades, transfers and staking rewards | 🟡 experimental, unverified |
@@ -285,13 +286,23 @@ Only explicit spot buys and sells with a crypto/JPY pair are supported. Verify t
 
 ### Compare saved exchange pages
 
-The Kraken ledger and Coinbase Advanced previews offer **Source page and CSV checksums**. After review, choose **Download checksums (JSON)**. Keep this file private with the original replies. Version 1 records the exchange format, each page position, byte counts and SHA-256 digests of the original page bytes and the generated CSV. It excludes names, IDs, balances, cursors and any optional Coinbase comparison history. It cannot recover missing files or establish who supplied them. The original replies stay on your device.
+The bitFlyer, Kraken ledger and Coinbase Advanced previews offer **Source page and CSV checksums**. After review, choose **Download checksums (JSON)**. Keep this file private with the original replies. Version 1 records the exchange format, each page position, byte counts and SHA-256 digests of the original page bytes and the generated CSV. It excludes names, IDs, balances, cursors and any optional Coinbase comparison history. It cannot recover missing files or establish who supplied them. The original replies stay on your device.
 
 To repeat a check, preview the replies in the original order and choose **Compare a previous checksum file locally**. Use the unedited JSON download. The first differing page can reflect a missing or reordered file, changed whitespace or a different byte order mark. The CSV result is independent. Different inputs can produce identical CSVs, and a changed converter can produce different CSV bytes from the same pages. This comparison neither submits a file nor replaces the import checks. If browser hashing is unavailable the ordinary preview remains available.
 
-In **Past imports → Find imports by CSV checksum**, select a saved Kraken or Coinbase Advanced checksum download. You can find receipts without the original pages or CSV. The browser checks the generated CSV’s SHA-256 against uploads across all accounts, regardless of filename or selected importer. Other filters narrow those results. Receipts without a checksum are counted separately across all accounts and cannot match. A match says nothing about the current ledger, the source pages or whether all rows were saved. Check the account, saved counts, warnings and conflicts on each receipt.
+In **Past imports → Find imports by CSV checksum**, select a saved bitFlyer, Kraken or Coinbase Advanced checksum download. You can find receipts without the original pages or CSV. The browser checks the generated CSV’s SHA-256 against uploads across all accounts, regardless of filename or selected importer. Other filters narrow those results. Receipts without a checksum are counted separately across all accounts and cannot match. A match says nothing about the current ledger, the source pages or whether all rows were saved. Check the account, saved counts, warnings and conflicts on each receipt.
 
 An unreadable report hides the results and disables the receipt download until you choose another report or clear the lookup. **Clear checksum lookup** retains the other filters. The history JSON adds only `filters.csvChecksumApplied: true` for this filter. Neither the report nor its digests go into the history download or URL. The read-only demo omits this lookup.
+
+### Saved bitFlyer spot executions
+
+Choose **Preview bitFlyer spot executions (experimental)**. Select 1–100 original UTF-8 JSON arrays from [private executions](https://lightning.bitflyer.com/docs) (`GET /v1/me/getexecutions`), up to 4 MiB combined. Use one account, one spot market and one time zone. Keep the original requests separate. Never include signatures, credentials or headers. This local worker makes no live calls.
+
+Select BTC, ETH, XRP, XLM or MONA against JPY and the verified execution time zone, UTC or JST. Neither selection has a default. The reply alone cannot establish the product or account. An explicit timestamp offset must agree with the selected zone. A duplicate execution ID, unsupported field, missing order reference, invalid time or unsupported numeric value stops the conversion. Separate fills of one order retain distinct IDs.
+
+The preview multiplies price and size without rounding and flags fractional yen. Only use it if each amount matches the settlement and each nonzero commission is a positive charge in the base asset. [Fee units vary by market](https://bitflyer.com/ja-jp/s/commission). Rebates, derivatives and other fee conventions are unsupported. Verify every source position, fee and gross amount before enabling the download or moving the CSV into the normal form. Do not also import overlapping trade-history CSVs. The formats use different identifiers.
+
+The generated canonical CSV includes the pair and execution ID, excludes order references and retains fractional seconds. Ledger timestamps use milliseconds. The optional checksum file identifies the source format and exact input and generated CSV bytes. Confirming a preview neither uploads it nor proves that the pages are complete.
 
 ### Saved Kraken ledger pages
 
