@@ -329,6 +329,16 @@ p {
   font-size: 14px;
 }
 
+.breakdown.yen-breakdown {
+  max-width: 480px;
+  grid-template-columns: minmax(0, 1fr) fit-content(56%);
+  overflow-wrap: anywhere;
+}
+
+#yen-figures {
+  scroll-margin-top: 9rem;
+}
+
 .breakdown dt {
   color: var(--muted);
 }

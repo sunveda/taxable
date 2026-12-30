@@ -245,6 +245,10 @@ The command checks the original bytes and compares every normalized field, row p
 
 Partners can add `?verify=1` to the saved calculation GET endpoint to verify both the manifest and the output hash against the requested ID. A successful response preserves the original JSON bytes and includes the saved resource path in `Content-Location`. A failed integrity check returns HTTP 409.
 
+### Compare yen amounts on Overview and Report
+
+Choose **Review yen amounts in the report** from Overview. Both screens use the calculation’s reported whole-yen amounts and the same labels as the saved worksheet. Necessary expenses appear as a cost. **Revenue less necessary expenses** keeps the sign of the difference. **Taxable amount** shows the separate value recorded by the engine. For example, 2,500 yen in revenue and 4,000 yen in necessary expenses show a difference of −1,500 yen and a taxable amount of zero. Compare the same year and calculation when checking a saved worksheet.
+
 ### Review saved yen figures
 
 Open **Saved figures and evidence** for a saved Japan calculation and choose **Japan crypto income worksheet**. The five input labels open the saved records for proceeds, taxable receipts, basis, selling costs and fee expenses. The print layout includes the unrounded totals and their whole-yen values. A negative difference stays visible beside the separate taxable amount. The worksheet includes the saved year, report ID and issue count.

@@ -139,6 +139,7 @@ const ja = {
   overview: {
     title: (y: number) => `${y}年分の税額の見通し`,
     jpHeadline: '雑所得（暗号資産）',
+    reviewYen: 'レポートで円建ての金額を確認',
     usShort: '短期譲渡益',
     usLong: '長期譲渡益',
     usIncome: '所得（ステーキング等）',
@@ -1353,6 +1354,7 @@ const en: Dict = {
   overview: {
     title: (y: number) => `Your ${y} tax position`,
     jpHeadline: 'Miscellaneous income from crypto (雑所得)',
+    reviewYen: 'Review yen amounts in the report',
     usShort: 'Short-term gain',
     usLong: 'Long-term gain',
     usIncome: 'Ordinary income (staking etc.)',

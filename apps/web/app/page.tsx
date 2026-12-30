@@ -1,3 +1,4 @@
+import { YenBreakdown } from './yen-breakdown';
 import { saleCopy } from './preview-sale/copy';
 import Link from 'next/link';
 import type { Calculation } from '../lib/api-types';
@@ -94,14 +95,7 @@ function Headline({ calc, lang }: { calc: Calculation; lang: Lang }) {
       <div className="card">
         <div className="stat-label">{tr.overview.jpHeadline}</div>
         <div className="stat-value hero">{money(s.reported.miscellaneousIncome, cur)}</div>
-        <dl className="breakdown" style={{ maxWidth: 480 }}>
-          <dt>{tr.overview.revenue}</dt>
-          <dd>{money(s.reported.revenue, cur)}</dd>
-          <dt>{tr.overview.expenses}</dt>
-          <dd>−{money(s.reported.necessaryExpenses, cur)}</dd>
-          <dt className="total">{tr.overview.jpHeadline}</dt>
-          <dd className="total">{money(s.reported.miscellaneousIncome, cur)}</dd>
-        </dl>
+        <YenBreakdown reported={s.reported} lang={lang} />
         <dl className="breakdown small" style={{ maxWidth: 480 }}>
           <dt>{tr.overview.disposals}</dt>
           <dd>{money(s.disposals.gain, cur, { sign: true })}</dd>
@@ -115,6 +109,9 @@ function Headline({ calc, lang }: { calc: Calculation; lang: Lang }) {
             {tr.overview.lossNote}
           </p>
         ) : null}
+        <Link href="/report#yen-figures" prefetch={false}>
+          {tr.overview.reviewYen} →
+        </Link>
       </div>
     );
   }
