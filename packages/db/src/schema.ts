@@ -194,6 +194,7 @@ export const savedCalculations = svdt.table(
     taxYear: integer('tax_year').notNull(),
     savedAt: ts('saved_at').notNull().defaultNow(),
     reportJson: text('report_json').notNull(),
+    recordedZone: text('recorded_zone').generatedAlwaysAs(sql`svdt.saved_report_zone(report_json)`),
     sourceRefs:
       jsonb('source_refs').$type<Record<string, { importId: string; sourceRef: string }>>(),
   },

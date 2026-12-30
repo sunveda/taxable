@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, sql } from 'drizzle-orm';
+import { and, asc, eq, gt } from 'drizzle-orm';
 import type { Tx } from './client';
 import { lockSnapshotOwner } from './repo';
 import { savedCalculations as reports } from './schema';
@@ -42,7 +42,7 @@ export function listSavedCalculations(tx: Tx, tenantId: string, userId: string, 
       jurisdiction: reports.jurisdiction,
       taxYear: reports.taxYear,
       savedAt: reports.savedAt,
-      timeZone: sql<string | null>`svdt.saved_report_zone(${reports.reportJson})`,
+      timeZone: reports.recordedZone,
     })
     .from(reports)
     .where(

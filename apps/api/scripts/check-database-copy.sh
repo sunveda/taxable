@@ -52,7 +52,6 @@ api report compare-databases "$work/before-all.json" "$work/after-all.json" > "$
 capture_details restored restored-details
 compare_details restored-details > "$work/matching-details.json"
 
-# The restored rows can remain identical while the next edit would reuse seq=1.
 expect_invalid_restore() {
   local rc=0
   DATABASE_URL="$base/restored" api tenant-inventory --database "$work/detailed-roster.json" \
@@ -60,6 +59,20 @@ expect_invalid_restore() {
   [[ "$rc" == 1 && ! -s "$work/invalid.json" ]]
   grep -q 'Tenant inventory unavailable' "$work/invalid.log"
 }
+# DROP EXPRESSION retains all existing values but allows later writes to forge the zone.
+[[ "$(pg psql -XAt -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'SELECT recorded_zone FROM svdt.saved_calculations')" == 'Asia/Tokyo' ]]
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.saved_calculations ALTER COLUMN recorded_zone DROP EXPRESSION'
+expect_invalid_restore
+pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
+  'ALTER TABLE svdt.saved_calculations DROP COLUMN recorded_zone,
+    ADD COLUMN recorded_zone text GENERATED ALWAYS AS (svdt.saved_report_zone(report_json)) STORED'
+capture_details restored repaired-zone
+compare_details repaired-zone > "$work/verified-zone.json"
+echo 'Verified restored report zone. Rejected a writable copy with identical data.'
+
+# The restored rows can remain identical while the next edit would reuse seq=1.
 pg psql -X -v ON_ERROR_STOP=1 -U postgres restored -c \
   'ALTER TABLE svdt.overrides ALTER COLUMN seq RESTART WITH 1'
 expect_invalid_restore

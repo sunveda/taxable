@@ -9,6 +9,7 @@ import {
   createTenant,
   createUser,
   listEarlierSourceEvents,
+  listSavedCalculations,
   getImportWarnings,
   listEvents,
   listImports,
@@ -603,6 +604,51 @@ describe('stored opening balances', () => {
     await withTenant(database, tenantA, (tx) => purgeUser(tx, user));
     expect(await database.db.execute(query)).toMatchObject({ rows: [{ user_id: other }] });
   });
+});
+
+it('derives the stored report zone from the archived bytes and never recomputes it on list reads', async () => {
+  const userId = await newUser(tenantA);
+  const data = { tenantId: tenantA, userId, jurisdiction: 'us' as const, taxYear: 2025 };
+  const id = 'a'.repeat(64);
+  const reportJson = '{ "timeZone" : "America/New_York", "other": {"timeZone":"UTC"} }';
+  const save = (key: string, raw: string) =>
+    withTenant(database, tenantA, (tx) =>
+      saveCalculation(tx, { ...data, id: key, reportJson: raw }),
+    );
+  await save(id, reportJson);
+  await save(id, '{"timeZone":"UTC"}');
+  await save('b'.repeat(64), 'broken');
+  await save('c'.repeat(64), '{"timeZone":["UTC"]}');
+  const original = await database.db.execute(
+    sql`select report_json, recorded_zone from svdt.saved_calculations where user_id=${userId} and id=${id}`,
+  );
+  expect(original).toMatchObject({
+    rows: [{ report_json: reportJson, recorded_zone: 'America/New_York' }],
+  });
+  expect(
+    await pgError(
+      withTenant(database, tenantA, (tx) =>
+        tx.execute(sql`
+    insert into svdt.saved_calculations (tenant_id,user_id,id,jurisdiction,tax_year,report_json,recorded_zone)
+    values (${tenantA},${userId},${'d'.repeat(64)},'us',2025,'{}','UTC')`),
+      ),
+    ),
+  ).toMatch(/non-DEFAULT value|generated column/);
+  // Deprive the reader of execution rights to prove even NULL entries need no JSON lookup.
+  await database.exec('REVOKE EXECUTE ON FUNCTION svdt.saved_report_zone(text) FROM svdt_app');
+  try {
+    const list = (tenant: string, cursor?: string) =>
+      withTenant(database, tenant, (tx) => listSavedCalculations(tx, tenant, userId, cursor));
+    expect((await list(tenantA)).map((row) => row.timeZone)).toEqual([
+      'America/New_York',
+      null,
+      null,
+    ]);
+    expect((await list(tenantA, id)).map((row) => row.timeZone)).toEqual([null, null]);
+    expect(await list(tenantB)).toEqual([]);
+  } finally {
+    await database.exec('GRANT EXECUTE ON FUNCTION svdt.saved_report_zone(text) TO svdt_app');
+  }
 });
 
 it('maintains immutable saved report rows under RLS and removes them on user purge', async () => {

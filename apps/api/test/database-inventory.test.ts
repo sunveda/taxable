@@ -289,6 +289,36 @@ it('rejects unlogged storage even when the rows match and accepts the logged rep
   }
 }, 30000);
 
+it('checks the generated report zone expression and rejects a writable replacement', async () => {
+  const db = await createDatabase();
+  try {
+    await migrate(db);
+    const [tenant] = await db.db.select({ id: schema.tenants.id }).from(schema.tenants);
+    const ids = [tenant!.id];
+    const original = await databaseInventory(db, ids, true);
+    for (const definition of [
+      'text',
+      'text GENERATED ALWAYS AS (svdt.saved_report_zone(id)) STORED',
+    ]) {
+      await db.exec(
+        'ALTER TABLE svdt.saved_calculations DROP COLUMN recorded_zone, ADD COLUMN recorded_zone ' +
+          definition,
+      );
+      for (const detail of [false, true]) {
+        await expect(databaseInventory(db, ids, detail)).rejects.toThrow(
+          /^Database inventory unavailable$/,
+        );
+      }
+    }
+    await db.exec(
+      'ALTER TABLE svdt.saved_calculations DROP COLUMN recorded_zone, ADD COLUMN recorded_zone text GENERATED ALWAYS AS (svdt.saved_report_zone(report_json)) STORED',
+    );
+    expect(await databaseInventory(db, ids, true)).toEqual(original);
+  } finally {
+    await db.close();
+  }
+}, 30000);
+
 it('checks defaults on empty tables without evaluating them or returning their SQL', async () => {
   const db = await createDatabase();
   try {

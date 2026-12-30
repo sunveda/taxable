@@ -200,7 +200,7 @@ had no users. Check individual tenants below to locate a difference.
 
 Both aggregate and detailed database captures reject unrecognized storage tables in `svdt`,
 including materialized views and foreign or partitioned tables. They check mapped column names,
-types, nullability and identity settings. Neither `api_keys` nor `schema_migrations` contributes
+types, nullability, identity settings and stored generation expressions. Neither `api_keys` nor `schema_migrations` contributes
 to tenant digests.
 
 For a full database capture, each SQL migration shipped with the reviewed release must have
@@ -352,6 +352,17 @@ broker table and that an unexpected empty tenant prevents a complete capture. Th
 and temporary files on exit.
 
 #### API
+
+Migration `0014_recorded_report_zone` derives the history time zone from each saved calculation.
+It rewrites `svdt.saved_calculations` under an exclusive lock. Before upgrading, rehearse on
+a representative copy, allow space for the rewrite and plan a maintenance window. The migration
+waits up to three seconds for each lock. That limit does not bound the rewrite itself. If the
+rewrite exceeds the operator runtime, arrange a separate migration window before rolling out
+the API. A lock timeout rolls back the migration. Retry when the table is idle.
+
+Compare database inventories using the same release and migration set on both sides. The
+stored value contributes to the table digest. Capture checks its generation expression even
+when the table is empty. Original saved response text and report IDs stay unchanged.
 
 - **Build:** `pnpm --filter @svdt/api build:lambda` bundles `src/lambda.ts` into `apps/api/.lambda/`,
   with the SQL migrations and the Amazon RDS CA (`apps/api/certs/`).
