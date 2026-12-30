@@ -82,6 +82,15 @@ interface Row {
 const krakenRequiredColumns = ['refid', 'time', 'type', 'asset', 'amount', 'fee'];
 const krakenColumns = new Set([...krakenRequiredColumns, 'txid', 'subtype']);
 
+// The fallback participates in trade grouping even when the row is later rejected.
+export function krakenLedgerReference(
+  refid: string | undefined,
+  txid: string | undefined,
+  idLine: number,
+) {
+  return refid || txid || `line${idLine}`;
+}
+
 export const krakenLedgersCsv: CsvImporter = {
   id: 'kraken.ledgers.csv.v1',
   name: 'Kraken ledgers (CSV)',
@@ -111,7 +120,7 @@ export const krakenLedgersCsv: CsvImporter = {
     const rejectedRefs = new Set<string>();
     const creditedFunding = new Set<string>();
     for (const { line, legacyIdLine: idLine = line, cells, hasExtraValues } of table.rows) {
-      const refid = cells['refid'] || cells['txid'] || `line${idLine}`;
+      const refid = krakenLedgerReference(cells['refid'], cells['txid'], idLine);
       const type = (cells['type'] ?? '').toLowerCase();
       const rawAsset = (cells['asset'] ?? '').trim().toUpperCase();
       const asset = normalizeKrakenAsset(rawAsset);

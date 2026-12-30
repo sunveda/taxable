@@ -767,3 +767,107 @@ it('keeps Crypto.com dust conversions together and checks descriptions even with
     at: { originalColumn: 2, candidateColumn: 2 },
   });
 });
+
+it('keeps Coinbase IDs distinct across valid and rejected records with a multiline preamble', () => {
+  const source = coinbase
+    .replace('private1,', '9007199254740992,')
+    .replace('private2,', '9007199254740993,');
+  const masked = source
+    .replaceAll('private', 'test')
+    .replaceAll('900719925474099', '800719925474099');
+  const collision = masked.replace('8007199254740993,', '8007199254740992,');
+  expect(scan(source, masked)).toMatchObject({
+    status: 'structure_match',
+    warnings: 1,
+    retainedCells: 0,
+  });
+  for (const [left, right] of [
+    [source, collision],
+    [collision, source],
+  ] as const) {
+    expect(scan(left, right, true)).toStrictEqual({
+      status: 'different',
+      reason: 'identifiers',
+      at: { originalLine: 5, candidateLine: 5, column: 1 },
+    });
+  }
+});
+
+it.each([
+  ['txid', 1],
+  ['refid', 2],
+] as const)('detects changed Kraken %s groups on invalid rows', (_, column) => {
+  const source = kraken + '\nprivate4,privateC,invalid,withdrawal,XXBT,-1,0';
+  const masked = source.replaceAll('private', 'test');
+  expect(scan(source, masked)).toMatchObject({ status: 'structure_match', warnings: 1 });
+  const changed =
+    column === 1 ? masked.replace('test4,', 'test3,') : masked.replace('testC,', 'testB,');
+  expect(locate(source, changed)).toStrictEqual({
+    status: 'different',
+    reason: 'identifiers',
+    at: { originalLine: 5, candidateLine: 5, column },
+  });
+});
+it('compares effective Kraken references across columns while keeping independent IDs separate', () => {
+  const source =
+    kraken + '\nprivate4,privateC,invalid,deposit,XXBT,1,0\nprivateC,,invalid,deposit,XXBT,1,0';
+  const masked = source.replaceAll('private', 'demo');
+  const split = masked.replace('demoC,,', 'other,,');
+  expect(scan(source, masked)).toMatchObject({ status: 'structure_match', warnings: 2 });
+  for (const [left, right] of [
+    [source, split],
+    [split, source],
+  ] as const) {
+    expect(locate(left, right)).toStrictEqual({
+      status: 'different',
+      reason: 'identifiers',
+      at: { originalLine: 6, candidateLine: 6, column: 1 },
+    });
+  }
+  // A populated refid takes precedence. A txid that happens to match a refid is then unrelated.
+  expect(
+    compare(
+      source.replace('privateC,,', 'privateC,privateD,'),
+      split.replace('other,,', 'other,demoD,'),
+    ),
+  ).toMatchObject({ status: 'structure_match' });
+});
+it('uses Kraken historical line keys for blank IDs and reports physical record lines', () => {
+  // A bare quoted CR moves physical lines without changing the historical counter.
+  const source =
+    '"private\rheader"\n' +
+    kraken +
+    '\n,,invalid,deposit,XXBT,1,0\nprivateX,privateY,invalid,deposit,XXBT,1,0';
+  const collision = source.replaceAll('private', 'demo').replace('demoY,', 'line6,');
+  expect(locate(source, collision)).toStrictEqual({
+    status: 'different',
+    reason: 'identifiers',
+    at: { originalLine: 8, candidateLine: 8, column: 2 },
+  });
+});
+it.each([
+  ['注文 ID', bitflyer],
+  ['取引ID', jp],
+  ['登録番号', jp],
+] as const)('preserves repeated %s fields in Japanese exports', (key, base) => {
+  const [header, row] = base.split('\n');
+  const source =
+    key === '登録番号'
+      ? [
+          header,
+          row!.replace('Address,,,', 'Address,private-x,,'),
+          row!.replace('Address,,,', 'Address,private-x,,'),
+        ].join('\n')
+      : [header + ',' + key, row + ',private-x', row + ',private-x'].join('\n');
+  const masked = source.replaceAll('private', 'demo');
+  expect(scan(source, masked)).toMatchObject({ status: 'structure_match', retainedCells: 0 });
+  expect(locate(source, masked.replace('demo-x', 'different'))).toStrictEqual({
+    status: 'different',
+    reason: 'identifiers',
+    at: {
+      originalLine: 3,
+      candidateLine: 3,
+      column: key === '登録番号' ? 15 : header!.split(',').length + 1,
+    },
+  });
+});
