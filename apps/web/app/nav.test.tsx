@@ -18,6 +18,7 @@ vi.mock('next/link', () => ({
 }));
 it.each([
   '/report/saved/abc/schedule-d-print',
+  '/report/saved',
   '/report/saved/abc/figures',
   '/report/saved/abc/ledger-print',
   '/report',

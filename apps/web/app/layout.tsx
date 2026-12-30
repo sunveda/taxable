@@ -31,7 +31,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         ) : null}
         <header className="topbar">
           <div className="topbar-inner">
-            <Link href="/" className="brand">
+            {/* The main nav already controls overview prefetch for saved reports. */}
+            <Link href="/" prefetch={false} className="brand">
               {tr.brand}
             </Link>
             <Nav

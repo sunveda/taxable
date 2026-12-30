@@ -11,6 +11,9 @@ vi.mock('../../../../../lib/session', () => ({ getSession: session }));
 const id = 'c'.repeat(64);
 const statementId = '33333333-aaaa-4aaa-bbbb-000000000000';
 const columns = {
+  description: '1 SAMPLE',
+  dateAcquired: '2024-02-29',
+  dateSold: '2025-11-01',
   proceeds: '10.00',
   costBasis: '11.25',
   gain: '-1.25',
@@ -312,5 +315,110 @@ it('rejects invalid, excluded or ambiguous sale returns', async () => {
     const html = await browse(query);
     expect(html).toContain('role="alert"');
     expect(html).not.toContain('schedule-sale-');
+  }
+});
+
+it('prints every saved entry in the requested subtotal, with a single total and without sale IDs', async () => {
+  const many = Array.from({ length: 51 }, (_, i) => ({
+    ...sales.entries[1],
+    disposalId: 'private-sale-' + i,
+    columns: { ...columns, box: 'L', description: '1 ASSET' + i },
+  }));
+  const html = await browse(
+    { printGroup: 'confirmed-L' },
+    {
+      ...saved,
+      unreportedSalesWorksheet: { ...sales, entries: many },
+      disposals: [
+        ...saved.disposals.filter((d) => d.accountId === 'broker'),
+        ...many.map((r) => ({ id: r.disposalId, term: 'long', accountId: 'vault' })),
+      ],
+    },
+  );
+  expect(html).toContain('href="/report/saved/' + id + '/schedule-d-print#subtotal-confirmed-L"');
+  expect(html.match(/scope="row"/g)).toHaveLength(52);
+  expect(html.match(/ledger-total/g)).toHaveLength(1);
+  expect(html).toContain('Subtotal (51)');
+  expect(html).not.toContain('Part total');
+  expect(html.match(/1 ASSET\d+/g)).toEqual(many.map((d) => d.columns.description));
+  expect(html).toContain('<bdi>-63.75</bdi>');
+  expect(html).not.toContain('private-sale-');
+  expect(html).not.toContain('Statement line');
+  expect(html).not.toContain('schedule-sale');
+  expect(html).not.toContain('private-issue');
+});
+
+it('prints separate drafts and proposals including explicit zero adjustments', async () => {
+  const plain = await render(saved);
+  expect(Array.from(plain.matchAll(/href="\?printGroup=([^"]+)"/g), (match) => match[1])).toEqual([
+    'draft-G',
+    'draft-H',
+    'draft-J',
+    'draft-K',
+    'correction-G',
+    'confirmed-I',
+    'confirmed-L',
+  ]);
+  const draft = await browse({ printGroup: 'draft-G' });
+  expect(draft).toContain('(a) Description');
+  expect(draft).toContain('(h)');
+  expect(draft).not.toContain('Proposed corrections');
+  expect(draft).not.toContain('<bdi>B</bdi>');
+  const amended = {
+    ...proposal,
+    columns: { ...proposal.columns, dateAcquired: 'VARIOUS', adjustment: '0.00', gain: '-1.25' },
+  };
+  const report = {
+    ...saved,
+    reconciliation: {
+      ...broker,
+      form8949Worksheet: { status: 'available', entries: [...drafts, amended, entries.at(-1)] },
+    },
+  };
+  const correction = await browse({ printGroup: 'correction-G' }, report);
+  expect(correction).toContain('Proposed corrections only');
+  expect(correction).toContain('<bdi>B</bdi>');
+  expect(correction).toContain('<bdi>VARIOUS</bdi>');
+  expect(correction.match(/<bdi>0\.00<\/bdi>/g)).toHaveLength(2);
+  expect(correction.match(/scope="row"/g)).toHaveLength(2);
+  session.mockResolvedValue({ userId: 'owner', lang: 'ja' });
+  expect(await browse({ printGroup: 'correction-G' })).toContain('取得費の修正案のみ');
+});
+
+it('refuses ambiguous print requests and incomplete or impossible saved dates', async () => {
+  for (const query of [
+    { printGroup: ['draft-G', 'confirmed-L'] },
+    { printGroup: 'draft-G', offset: '0' },
+    { printGroup: 'draft-G', sale: '1' },
+    { printGroup: 'confirmed-L', group: 'confirmed-L' },
+    { printGroup: 'draft-I' },
+  ]) {
+    const html = await browse(query);
+    expect(html).toContain('role="alert"');
+    expect(html).not.toContain('Print or save');
+  }
+  for (const patch of [
+    { description: ' ' },
+    { description: null },
+    { dateSold: '2025-02-29' },
+    { dateAcquired: '2025-12-01' },
+    { dateSold: '2024-11-01' },
+    { dateAcquired: '2024-02-30' },
+    { dateSold: 'VARIOUS' },
+  ]) {
+    const first = { ...drafts[0], columns: { ...drafts[0]!.columns, ...patch } };
+    const html = await browse(
+      { printGroup: 'draft-G' },
+      {
+        ...saved,
+        reconciliation: {
+          ...broker,
+          form8949Worksheet: { status: 'available', entries: [first, ...entries.slice(1)] },
+        },
+      },
+    );
+    expect(html).toContain('role="alert"');
+    expect(html).not.toContain('<table');
+    expect(html).not.toContain('Print or save');
   }
 });

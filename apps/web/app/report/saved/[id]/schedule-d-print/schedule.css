@@ -46,6 +46,13 @@ a.schedule-browse {
   display: inline-block;
   padding-block: 0.8em;
 }
+a.schedule-full {
+  display: block;
+}
+.schedule-sheet th,
+.schedule-sheet td {
+  overflow-wrap: anywhere;
+}
 .schedule-sale {
   display: block;
   padding-block: 0.75em;
@@ -69,6 +76,25 @@ a.schedule-browse {
   .schedule-browse,
   a.schedule-browse {
     display: none;
+  }
+  .schedule-sheet .ledger-scroll .ledger-index:first-child {
+    width: 10%;
+  }
+  .schedule-sheet .ledger-scroll .ledger-asset {
+    width: 15%;
+  }
+  .schedule-sheet .ledger-scroll .ledger-index:nth-of-type(4) {
+    width: 8%;
+  }
+  .schedule-sheet thead tr:nth-child(2) th:nth-child(n + 5) {
+    text-align: end;
+  }
+  .schedule-sheet thead tr:nth-child(2) th:nth-child(7),
+  .schedule-sheet tbody tr:not(.ledger-total) td:nth-child(7) {
+    text-align: center;
+  }
+  .schedule-sheet thead tr:first-child th {
+    text-wrap: balance;
   }
   .schedule-groups {
     display: block;
