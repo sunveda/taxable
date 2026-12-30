@@ -110,6 +110,101 @@ it('rejects an unchanged body, unsupported formats, malformed input and pairs wi
     expect(compare(a, b).status).toBe('invalid');
   }
 });
+const locate = (a: string, b: string) =>
+  compareFixture(Buffer.from(a), Buffer.from(b), { locate: true });
+
+it('locates CSV fields and starting lines without confusing records with physical lines', () => {
+  expect(locate(coinbase, coinbase.replace('private report\nname', 'demo'))).toEqual({
+    status: 'different',
+    reason: 'layout',
+    at: { record: 2, originalLine: 3, candidateLine: 2 },
+  });
+  expect(locate(kraken, example.replace('txid,refid', 'refid,txid'))).toEqual({
+    status: 'different',
+    reason: 'header',
+    at: { originalLine: 1, candidateLine: 1, column: 1 },
+  });
+  expect(locate(kraken, example.replace('demo3,', ' ,'))).toEqual({
+    status: 'different',
+    reason: 'layout',
+    at: { record: 4, originalLine: 4, candidateLine: 4, column: 1 },
+  });
+  expect(locate(kraken, example + '\nstray')).toEqual({
+    status: 'different',
+    reason: 'layout',
+    at: { originalRecords: 4, candidateRecords: 5 },
+  });
+});
+
+it('shows only numeric positions for changed warning codes and missing entries', () => {
+  expect(
+    locate(coinbase, coinbase.replace('invalid,Buy,BTC,2', '2024-01-01T00:00:00Z,Buy,BTC,invalid')),
+  ).toEqual({
+    status: 'different',
+    reason: 'warnings',
+    at: { warning: 1, originalLine: 5, candidateLine: 5 },
+  });
+  expect(locate(coinbase, coinbase.replace('invalid,Buy', '2024-01-01T00:00:00Z,Buy'))).toEqual({
+    status: 'different',
+    reason: 'warnings',
+    at: { warning: 1, originalLine: 5 },
+  });
+});
+
+it('identifies the changed event and a concrete ordering or tie conflict, including grouped lines', () => {
+  expect(locate(kraken, example.replace('-1000,3', '-1000,0'))).toEqual({
+    status: 'different',
+    reason: 'events',
+    at: { event: 1, originalLines: [2, 3], candidateLines: [2, 3] },
+  });
+  for (const day of ['2024-02-01', '2024-01-31']) {
+    const result = locate(kraken, example.replace('2024-02-02', day));
+    expect(result).toEqual({
+      status: 'different',
+      reason: 'chronology',
+      at: {
+        event: day === '2024-02-01' ? 2 : 1,
+        relatedEvent: day === '2024-02-01' ? 1 : 2,
+        originalLines: day === '2024-02-01' ? [4] : [2, 3],
+        relatedLines: day === '2024-02-01' ? [2, 3] : [4],
+      },
+    });
+  }
+});
+
+it('locates a missing staking pair without printing transaction identifiers', () => {
+  const source =
+    kraken +
+    '\nprivate4,z,2025-02-03 10:00:00,withdrawal,DOT,-10,0\nprivate5,y,2025-02-03 10:01:00,deposit,DOT.S,10,0';
+  expect(locate(source, source.replace('DOT.S,10', 'DOT.S,5'))).toEqual({
+    status: 'different',
+    reason: 'staking',
+    at: { pair: 1, originalLines: [5, 6] },
+  });
+});
+
+it('keeps matching, invalid and file-wide receipts unchanged in location mode', () => {
+  for (const [a, b] of [
+    [kraken, example],
+    [kraken, kraken],
+    [kraken, bitflyer],
+    ['', example],
+  ] as const) {
+    expect(locate(a, b)).toStrictEqual(compare(a, b));
+  }
+});
+
+it('distinguishes a change in unmatched staking diagnostics from a missing pair', () => {
+  const source =
+    kraken +
+    '\nprivate4,z,2025-02-03 10:00:00,withdrawal,DOT,-10,0\nprivate5,y,2025-02-03 10:01:00,deposit,DOT.S,5,0';
+  expect(locate(source, source.replace('2025-02-03 10:01:00', '2025-03-03 10:01:00'))).toEqual({
+    status: 'different',
+    reason: 'staking',
+    at: { unmatched: 1, originalLine: 6, candidateLine: 6 },
+  });
+});
+
 it('checks local files without emitting private values, errors or paths and never modifies an input', () => {
   const dir = mkdtempSync(join(tmpdir(), 'private-path-'));
   const original = join(dir, 'private-original.csv');
@@ -133,7 +228,14 @@ it('checks local files without emitting private values, errors or paths and neve
     });
     expect(readFileSync(candidate, 'utf8')).toBe(example);
     writeFileSync(candidate, example.replace('0.001', '0'));
-    expect(run(1, original, candidate).status).toBe('different');
+    expect(run(1, original, candidate)).toEqual({ status: 'different', reason: 'events' });
+    expect(run(1, '--locate', original, candidate)).toEqual({
+      status: 'different',
+      reason: 'events',
+      at: { event: 3, originalLines: [4] },
+    });
+    expect(run(2, '--locate', original)).toEqual({ status: 'invalid' });
+    expect(run(2, '--locate', original, dir)).toEqual({ status: 'invalid' });
     expect(run(2, original, dir).status).toBe('invalid');
     expect(run(2, original, join(dir, 'missing')).status).toBe('invalid');
     writeFileSync(candidate, 'private'.repeat(600000));

@@ -74,10 +74,11 @@ function inspect(bytes: Uint8Array) {
     index,
     records,
     stats: parsed.stats,
-    warnings: parsed.warnings.map(({ line, code }) => [line, code]),
+    warnings: parsed.warnings.map(({ line, code }) => ({ line, code })),
     events: eventShapes(parsed.events),
     chronology: chronology(parsed.events),
-    staking: [parsed.stakingPairs, parsed.unmatchedStaking],
+    pairs: parsed.stakingPairs ?? [],
+    unmatched: parsed.unmatchedStaking ?? [],
   };
 }
 
@@ -91,12 +92,48 @@ type Difference =
   | 'counts'
   | 'staking'
   | 'chronology';
-function different(reason: Difference) {
-  return { status: 'different', reason } as const;
+function firstDifference(a: readonly unknown[], b: readonly unknown[]) {
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    if (!equal(a[i], b[i])) return i;
+  }
+  return a.length === b.length ? -1 : Math.min(a.length, b.length);
 }
 
+// Only recognized line references from the importer, never pass through arbitrary source text.
+function eventLines(source?: string) {
+  if (!source || !/^lines? [1-9]\d*(?:,[1-9]\d*)*$/.test(source)) return;
+  return source
+    .slice(source.indexOf(' ') + 1)
+    .split(',')
+    .map(Number);
+}
+
+type Position = {
+  record?: number;
+  originalLine?: number | undefined;
+  candidateLine?: number | undefined;
+  column?: number;
+  originalRecords?: number;
+  candidateRecords?: number;
+  warning?: number;
+  event?: number;
+  pair?: number;
+  unmatched?: number;
+  originalLines?: number[] | undefined;
+  candidateLines?: number[] | undefined;
+  relatedEvent?: number;
+  relatedLines?: number[] | undefined;
+};
+
 // The public receipt must never contain a path, source value, importer message or exception.
-export function compareFixture(original: Uint8Array, candidate: Uint8Array) {
+export function compareFixture(
+  original: Uint8Array,
+  candidate: Uint8Array,
+  { locate = false } = {},
+) {
+  function different(reason: Difference, at?: Position) {
+    return { status: 'different', reason, ...(locate && at ? { at } : {}) } as const;
+  }
   const invalid = { status: 'invalid' } as const;
   try {
     const a = inspect(original),
@@ -104,24 +141,84 @@ export function compareFixture(original: Uint8Array, candidate: Uint8Array) {
     if (!a || !b) return invalid;
     if (a.importer !== b.importer) return different('importer');
     if (a.encoding !== b.encoding) return different('encoding');
-    if (!equal(a.records[a.index]!.fields, b.records[b.index]!.fields)) return different('header');
-    if (a.index !== b.index || a.records.length !== b.records.length) return different('layout');
+    const header = a.records[a.index]!,
+      otherHeader = b.records[b.index]!;
+    const column = firstDifference(header.fields, otherHeader.fields);
+    const headerLines = { originalLine: header.line, candidateLine: otherHeader.line };
+    if (column >= 0) return different('header', { ...headerLines, column: column + 1 });
+    if (a.index !== b.index) return different('layout', headerLines);
+    if (a.records.length !== b.records.length)
+      return different('layout', {
+        originalRecords: a.records.length,
+        candidateRecords: b.records.length,
+      });
     let changed = false;
     for (const [i, record] of a.records.entries()) {
       const other = b.records[i]!;
-      if (record.line !== other.line || record.fields.length !== other.fields.length)
-        return different('layout');
+      const position = { record: i + 1, originalLine: record.line, candidateLine: other.line };
+      if (record.line !== other.line) return different('layout', position);
+      if (record.fields.length !== other.fields.length)
+        return different('layout', {
+          ...position,
+          column: 1 + Math.min(record.fields.length, other.fields.length),
+        });
       for (const [column, value] of record.fields.entries()) {
         const replacement = other.fields[column]!;
-        if (!!value.trim() !== !!replacement.trim()) return different('layout');
+        if (!!value.trim() !== !!replacement.trim())
+          return different('layout', { ...position, column: column + 1 });
         if (i > a.index && value.trim() !== replacement.trim()) changed = true;
       }
     }
     if (!changed) return invalid;
-    if (!equal(a.warnings, b.warnings)) return different('warnings');
-    if (!equal(a.staking, b.staking)) return different('staking');
-    if (!equal(a.events, b.events)) return different('events');
-    if (!equal(a.chronology, b.chronology)) return different('chronology');
+    const warning = firstDifference(a.warnings, b.warnings);
+    if (warning >= 0)
+      return different('warnings', {
+        warning: warning + 1,
+        originalLine: a.warnings[warning]?.line ?? undefined,
+        candidateLine: b.warnings[warning]?.line ?? undefined,
+      });
+    const pair = firstDifference(a.pairs, b.pairs);
+    if (pair >= 0) {
+      const left = a.pairs[pair],
+        right = b.pairs[pair];
+      return different('staking', {
+        pair: pair + 1,
+        originalLines: left && [left.spotLine, left.stakingLine],
+        candidateLines: right && [right.spotLine, right.stakingLine],
+      });
+    }
+    const unmatched = firstDifference(a.unmatched, b.unmatched);
+    if (unmatched >= 0)
+      return different('staking', {
+        unmatched: unmatched + 1,
+        originalLine: a.unmatched[unmatched]?.stakingLine,
+        candidateLine: b.unmatched[unmatched]?.stakingLine,
+      });
+    const event = firstDifference(a.events, b.events);
+    if (event >= 0)
+      return different('events', {
+        event: event + 1,
+        originalLines: eventLines(a.events[event]?.source),
+        candidateLines: eventLines(b.events[event]?.source),
+      });
+    const i = firstDifference(a.chronology, b.chronology);
+    if (i >= 0) {
+      if (!locate) return different('chronology');
+      // Equal event shapes guarantee the same source lines on both sides.
+      // Compare relative order to find a concrete pair, including newly made or broken ties.
+      const related = a.chronology.findIndex(
+        (rank, j) =>
+          Math.sign(rank - a.chronology[i]!) !== Math.sign(b.chronology[j]! - b.chronology[i]!),
+      );
+      return different('chronology', {
+        event: i + 1,
+        originalLines: eventLines(a.events[i]?.source),
+        ...(related >= 0 && {
+          relatedEvent: related + 1,
+          relatedLines: eventLines(a.events[related]?.source),
+        }),
+      });
+    }
     if (!equal(a.stats, b.stats)) return different('counts');
     return {
       status: 'structure_match',
