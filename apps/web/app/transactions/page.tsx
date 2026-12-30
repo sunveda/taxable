@@ -110,6 +110,26 @@ export default async function Transactions({
           <a className="button secondary" href={downloadUrl('csv')} download>
             {filtered ? tr.matchingCsv : tr.downloadCsv}
           </a>
+          {!eventId && !filtered && (
+            <span className="small">
+              {session.lang === 'ja'
+                ? 'TurboTax 用の CSV を確認するには、取引元口座を選択してください。'
+                : 'Select a source account to preview a TurboTax activity CSV.'}
+            </span>
+          )}
+          {!eventId &&
+            account &&
+            !Array.isArray(params.account) &&
+            Object.keys(filters).length === 1 && (
+              <Link
+                prefetch={false}
+                href={{ pathname: '/transactions/turbotax', query: { account } }}
+              >
+                {session.lang === 'ja'
+                  ? 'TurboTax 用の取引履歴を確認（全期間）'
+                  : 'Preview TurboTax activity (all years)'}
+              </Link>
+            )}
           {!filtered && (
             <a href="/schemas/ledger-export-v1.schema.json" download>
               {tr.schema}
