@@ -106,11 +106,33 @@ it('keeps the preview available when browser hashing is unavailable', async () =
 
 it('accepts only the supported report types for standalone receipt lookup', async () => {
   const current = await make();
-  for (const source of ['kraken-ledgers', 'coinbase-advanced-fills', 'bitflyer-executions']) {
+  for (const source of [
+    'kraken-ledgers',
+    'coinbase-advanced-fills',
+    'bitflyer-executions',
+    'robinhood-orders',
+  ]) {
     const saved = { ...current, source };
     expect(await readExchangeManifest(file(saved))).toEqual(saved);
   }
   for (const source of ['kraken', 'unknown', null, ['kraken-ledgers']]) {
     expect(await readExchangeManifest(file({ ...current, source }))).toBeNull();
   }
+});
+
+it('keeps repeated Robinhood pages distinct even when the generated trades are identical', async () => {
+  const original = ['\ufeff{"results":[]}', '{"results":[]}'];
+  const report = await exchangeManifest('robinhood-orders', original.map(bytes), csv);
+  if (!report) throw Error('Missing checksums');
+  expect(report.pages[0]!.sha256).not.toBe(report.pages[1]!.sha256);
+  const revised = await exchangeManifest('robinhood-orders', original.slice(0, 1).map(bytes), csv);
+  expect(await compareChecksums(report, file(revised))).toEqual({
+    pages: 'different',
+    firstDifference: 2,
+    csvMatches: true,
+  });
+  expect(
+    await compareChecksums(report, file({ ...report, source: 'bitflyer-executions' })),
+  ).toBeNull();
+  expect(await readExchangeManifest(file({ ...report, account_number: 'private' }))).toBeNull();
 });
