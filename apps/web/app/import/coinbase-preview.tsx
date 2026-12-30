@@ -5,6 +5,8 @@ import type { Comparison } from '@svdt/importers/coinbase-overlap';
 import { IssueDownload } from './preview-check';
 import type { Lang } from '../../lib/i18n';
 import { downloadFile } from '../../lib/download-json';
+import type { ExchangeManifest } from '../../lib/exchange-manifest';
+import { ExchangeChecksums } from './exchange-checksums';
 import { ReviewedCsv } from './reviewed-csv';
 
 const copy = {
@@ -176,7 +178,7 @@ const copy = {
 const filename = 'svdt-coinbase-advanced.csv';
 const pageSize = 10;
 
-type ReviewData = FillReview & { comparison?: Comparison };
+type ReviewData = FillReview & { comparison?: Comparison; manifest: ExchangeManifest | null };
 type Result =
   ReviewData | FillError | { error: 'history'; page?: never; first?: never; row?: never };
 function Review({ result, lang }: { result: ReviewData; lang: Lang }) {
@@ -413,6 +415,7 @@ function Review({ result, lang }: { result: ReviewData; lang: Lang }) {
         {tr.download}
       </button>
       {failed && <p role="alert">{tr.downloadFailed}</p>}
+      <ExchangeChecksums lang={lang} manifest={result.manifest} disabled={disabled} />
       <ReviewedCsv name={filename} csv={result.csv} disabled={disabled} />
     </>
   );
