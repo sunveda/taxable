@@ -3,8 +3,25 @@ import { selectFigure, selectFormTotal } from '@svdt/tax-engine/figure-path';
 // Derive every destination from a validated report ID and figure path.
 // Never accept a caller-provided URL, fragment or row number.
 export function worksheetReturn(id: string, path: string, flag: unknown, jurisdiction?: string) {
-  if (flag !== '1') return undefined;
   const line = selectFigure(path);
+  if (
+    flag === 'schedule' &&
+    jurisdiction === 'us' &&
+    line?.collection === 'disposals' &&
+    line.field === 'gain'
+  ) {
+    return {
+      href:
+        '/report/saved/' +
+        id +
+        '/schedule-d-print?sale=' +
+        line.index +
+        '#schedule-sale-' +
+        line.index,
+      query: { worksheet: 'schedule' },
+    };
+  }
+  if (flag !== '1') return undefined;
   const us =
     jurisdiction === 'us' &&
     (line?.collection === 'summary/form8949' ||

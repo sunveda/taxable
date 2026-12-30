@@ -46,6 +46,12 @@ a.schedule-browse {
   display: inline-block;
   padding-block: 0.8em;
 }
+.schedule-sale {
+  display: block;
+  padding-block: 0.75em;
+  scroll-margin-block: 35vh;
+}
+.schedule-sale:target,
 .schedule-browse:target {
   scroll-margin-block: 15vh;
   outline: 2px solid currentColor;

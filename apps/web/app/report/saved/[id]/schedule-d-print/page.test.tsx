@@ -246,6 +246,8 @@ it('pages by 25 matching rows in worksheet order while preserving all subtotals'
     );
   const last = await browse({ group: 'confirmed-L', offset: '50' }, report);
   expect(last).toContain('long-1</bdi>');
+  expect(await browse({ sale: '56' }, report)).toBe(last);
+  expect(await browse({ sale: '31' }, report)).toBe(html);
   expect(last).not.toContain('>Next page</a>');
   expect(last).toContain('href="#subtotal-confirmed-L"');
 });
@@ -267,5 +269,48 @@ it('reports ambiguous or invalid page requests without substituting a different 
     expect(html).not.toContain('Statement line <bdi>');
     expect(html).not.toContain('Disposal ID <bdi>');
     expect(html).toContain('Print or save');
+  }
+});
+
+it('traces all sales on a grouped line even when the statement order differs from the ledger', async () => {
+  const lines = broker.lines
+    .map((row) => (row.sourceLine === 2 ? { ...row, disposalIds: ['extra', '2'] } : row))
+    .reverse();
+  const report = {
+    ...saved,
+    disposals: [...saved.disposals, { id: 'extra', accountId: 'broker', term: 'short' }],
+    reconciliation: { ...broker, lines },
+  };
+  const html = await browse({ group: 'draft-G' }, report);
+  for (const index of [8, 0]) {
+    expect(html).toContain(
+      'id="schedule-sale-' +
+        index +
+        '" href="/report/saved/' +
+        id +
+        '/figures?path=%2Fdisposals%2F' +
+        index +
+        '%2Fgain&amp;worksheet=schedule"',
+    );
+    expect(await browse({ sale: String(index) }, report)).toBe(html);
+  }
+  expect(html.match(/Explain ledger gain/g)).toHaveLength(2);
+  expect(html.indexOf('Sale #9')).toBeLessThan(html.indexOf('Sale #1'));
+  expect(html).not.toContain('schedule-sale-4');
+  expect(await browse({ sale: '4' }, report)).toBe(await browse({ group: 'correction-G' }, report));
+  expect(await browse({ sale: '6' }, report)).toBe(await browse({ group: 'confirmed-L' }, report));
+});
+
+it('rejects invalid, excluded or ambiguous sale returns', async () => {
+  for (const query of [
+    { sale: '0', group: 'draft-G' },
+    { sale: '0', offset: '0' },
+    ...['', '00', '-1', '7', '8', '1e0', '0.0', '999999999999', ['1', '1']].map((sale) => ({
+      sale,
+    })),
+  ]) {
+    const html = await browse(query);
+    expect(html).toContain('role="alert"');
+    expect(html).not.toContain('schedule-sale-');
   }
 });
