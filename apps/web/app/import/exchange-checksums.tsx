@@ -1,0 +1,103 @@
+'use client';
+
+import { useRef, useState } from 'react';
+import type { Lang } from '../../lib/i18n';
+import { downloadJson } from '../../lib/download-json';
+import {
+  compareChecksums,
+  type ChecksumComparison,
+  type ExchangeManifest,
+} from '../../lib/exchange-manifest';
+
+export function ExchangeChecksums({
+  lang,
+  manifest,
+  disabled,
+}: {
+  lang: Lang;
+  manifest: ExchangeManifest | null;
+  disabled: boolean;
+}) {
+  const ja = lang === 'ja';
+  const [failed, setFailed] = useState(false);
+  const [result, setResult] = useState<ChecksumComparison | 'reading' | 'invalid'>();
+  const selection = useRef(0);
+  if (!manifest)
+    return (
+      <p className="small">
+        {ja
+          ? 'このブラウザではチェックサムを作成できませんでした。'
+          : 'Checksums could not be created in this browser.'}
+      </p>
+    );
+  return (
+    <details>
+      <summary>{ja ? '元のページとCSVのチェックサム' : 'Source page and CSV checksums'}</summary>
+      <p className="small">
+        {ja
+          ? '各ページを選択順に記録し、生成したCSVとともにバイト数とSHA-256を保存します。比較用の履歴CSVは含みません。原本と一緒に非公開で保管してください。一致しても出所や履歴の完全性は保証されません。'
+          : 'Save byte counts and SHA-256 checksums for each page in selection order and the generated CSV. The optional history CSV is excluded. Keep this file private with the originals. A match cannot establish origin or completeness.'}
+      </p>
+      <button
+        type="button"
+        className="secondary"
+        disabled={disabled}
+        onClick={() => {
+          try {
+            downloadJson('svdt-' + manifest.source + '-checksums.json', manifest);
+            setFailed(false);
+          } catch {
+            setFailed(true);
+          }
+        }}
+      >
+        {ja ? 'チェックサムを保存（JSON）' : 'Download checksums (JSON)'}
+      </button>
+      {failed && <p role="alert">{ja ? '保存できませんでした。' : 'Could not save checksums.'}</p>}
+      <label>
+        {ja ? '以前保存したチェックサムと端末内で比較' : 'Compare a previous checksum file locally'}
+        <input
+          type="file"
+          accept=".json,application/json"
+          onChange={async (e) => {
+            const id = ++selection.current;
+            const file = e.currentTarget.files?.[0];
+            if (!file) return setResult(undefined);
+            setResult('reading');
+            const comparison = await compareChecksums(manifest, file);
+            if (id === selection.current) setResult(comparison ?? 'invalid');
+          }}
+        />
+      </label>
+      <div role="status" aria-atomic="true">
+        {result === 'reading' && (ja ? '比較中…' : 'Comparing…')}
+        {result === 'invalid' &&
+          (ja
+            ? '同じ取引所の変更していないチェックサムファイルを選んでください。'
+            : 'Select an unedited checksum download from this exchange.')}
+        {typeof result === 'object' && (
+          <>
+            <p>
+              {result.pages === 'same'
+                ? ja
+                  ? 'すべての元のページが一致しました。'
+                  : 'All source pages match.'
+                : ja
+                  ? '最初に異なる元のページは' + result.firstDifference + 'です。'
+                  : 'First differing source page is ' + result.firstDifference + '.'}
+            </p>
+            <p>
+              {result.csvMatches
+                ? ja
+                  ? '生成したCSVが一致しました。'
+                  : 'Generated CSV matches.'
+                : ja
+                  ? '生成したCSVは異なります。'
+                  : 'Generated CSV differs.'}
+            </p>
+          </>
+        )}
+      </div>
+    </details>
+  );
+}

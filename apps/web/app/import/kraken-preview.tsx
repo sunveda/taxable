@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { KrakenProblem, KrakenReview } from '@svdt/importers/kraken-ledger';
 import type { Lang } from '../../lib/i18n';
 import { downloadFile } from '../../lib/download-json';
+import type { ExchangeManifest } from '../../lib/exchange-manifest';
+import { ExchangeChecksums } from './exchange-checksums';
 import { ReviewedCsv } from './reviewed-csv';
 
 const copy = {
@@ -81,7 +83,7 @@ const copy = {
   },
 };
 
-type Outcome = KrakenReview | KrakenProblem;
+type Outcome = (KrakenReview & { manifest: ExchangeManifest | null }) | KrakenProblem;
 const name = 'kraken-ledgers.csv';
 
 export function KrakenPreview({ lang }: { lang: Lang }) {
@@ -231,6 +233,7 @@ export function KrakenPreview({ lang }: { lang: Lang }) {
                 >
                   {tr.download}
                 </button>
+                <ExchangeChecksums lang={lang} manifest={result.manifest} disabled={!checked} />
                 <ReviewedCsv
                   name={name}
                   csv={result.csv}

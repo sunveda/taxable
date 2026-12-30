@@ -1,0 +1,99 @@
+export type ExchangeSource = 'coinbase-advanced-fills' | 'kraken-ledgers';
+
+type Fingerprint = { bytes: number; sha256: string };
+export type ExchangeManifest = {
+  version: 1;
+  source: ExchangeSource;
+  pages: (Fingerprint & { page: number })[];
+  csv: Fingerprint;
+};
+
+// Hash the exact bytes read by the parser, including any original UTF-8 BOM.
+// Never include file names, transaction details or the optional comparison file.
+async function fingerprint(bytes: ArrayBuffer): Promise<Fingerprint> {
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return {
+    bytes: bytes.byteLength,
+    sha256: Array.from(hash, (b) => b.toString(16).padStart(2, '0')).join(''),
+  };
+}
+
+export async function exchangeManifest(
+  source: ExchangeSource,
+  raw: readonly ArrayBuffer[],
+  csv: string,
+): Promise<ExchangeManifest | null> {
+  try {
+    const pages = await Promise.all(
+      raw.map(async (bytes, i) => ({ page: i + 1, ...(await fingerprint(bytes)) })),
+    );
+    return {
+      version: 1,
+      source,
+      pages,
+      csv: await fingerprint(new TextEncoder().encode(csv).buffer),
+    };
+  } catch {
+    // Some browsers support local CSV review without Web Crypto.
+    return null;
+  }
+}
+
+export type ChecksumComparison = {
+  pages: 'same' | 'different';
+  firstDifference?: number;
+  csvMatches: boolean;
+};
+
+function validPrint(value: Fingerprint): boolean {
+  return (
+    !!value &&
+    Number.isSafeInteger(value.bytes) &&
+    value.bytes > 0 &&
+    typeof value.sha256 === 'string' &&
+    /^[a-f0-9]{64}$/.test(value.sha256)
+  );
+}
+
+// Only accept a download in our original format. Rebuild every field before
+// comparing the serialization, so repeated keys or injected data cannot pass.
+export async function compareChecksums(
+  current: ExchangeManifest,
+  file: File,
+): Promise<ChecksumComparison | null> {
+  if (!file.size || file.size > 32 * 1024) return null;
+  try {
+    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
+      await file.arrayBuffer(),
+    );
+    const saved: ExchangeManifest = JSON.parse(text);
+    if (
+      saved.version !== 1 ||
+      saved.source !== current.source ||
+      !Array.isArray(saved.pages) ||
+      !saved.pages.length ||
+      saved.pages.length > 100 ||
+      !saved.pages.every((entry, i) => validPrint(entry) && entry.page === i + 1) ||
+      !validPrint(saved.csv)
+    )
+      return null;
+    const { bytes, sha256 } = saved.csv;
+    const clean: ExchangeManifest = {
+      version: 1,
+      source: current.source,
+      pages: saved.pages.map(({ page, bytes, sha256 }) => ({ page, bytes, sha256 })),
+      csv: { bytes, sha256 },
+    };
+    if (text !== JSON.stringify(clean, null, 2)) return null;
+    const csvMatches = current.csv.bytes === bytes && current.csv.sha256 === sha256;
+    for (let i = 0; i < Math.max(saved.pages.length, current.pages.length); i++) {
+      const a = saved.pages[i],
+        b = current.pages[i];
+      if (!a || !b || a.bytes !== b.bytes || a.sha256 !== b.sha256)
+        return { pages: 'different', firstDifference: i + 1, csvMatches };
+    }
+    return { pages: 'same', csvMatches };
+  } catch {
+    return null;
+  }
+}

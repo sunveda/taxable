@@ -56,7 +56,7 @@ The authenticated imports endpoint returns original byte checksums only with `in
 
 ### Use a reviewed CSV without a download
 
-On the writable Import page, the Coinbase Advanced, Robinhood Crypto, Bitcoin, Ethereum and Solana previews offer **Use this CSV in the import form** beside the main CSV download. Complete the same checks as for download, including the separate partial-history confirmation where required. The 4 MiB import limit applies. Original JSON pages, wallet addresses and separate review files stay outside the form.
+On the writable Import page, the Coinbase Advanced, Kraken, Robinhood Crypto, Bitcoin, Ethereum and Solana previews offer **Use this CSV in the import form** beside the main CSV download. Complete the same checks as for download, including the separate partial-history confirmation where required. The 4 MiB import limit applies. Original JSON pages, wallet addresses and separate review files stay outside the form.
 
 This action replaces the selected CSV, chooses the canonical format, cancels any Gemini preparation and clears the previous check. It keeps the account label and any earlier comparison file. Confirm both before choosing **Check CSV before upload**. Closing the source panel leaves the selected CSV in place. Use **Clear selected CSV** to remove it. A page hide also clears this generated selection. Only submitting the form sends the CSV. If your browser cannot select the generated file, download it and select it manually.
 
@@ -282,6 +282,12 @@ If the trade file contains data and matches one of the two known layouts, choose
 The experimental importer recognizes [the 14-column execution report](https://support.cryptolinc.com/hc/ja/articles/8029872430479) and [the layout with a funding-rate column](https://grid.cryptact.com/exchanges/sbivc). It requires exactly one of レバレッジ手数料 and ファンディングレート（円）. Both layouts use the same transaction number for an overlapping execution. Keep the account consistent. Repeated transaction numbers within a file are withheld for review.
 
 Only explicit spot buys and sells with a crypto/JPY pair are supported. Verify the local Japan time assumption for timestamps without offsets. Compare quantity times rate with the actual gross yen amount. The trading fee must be zero or a positive amount explicitly marked as yen. Check unlabeled nonzero fees, rebates, leverage, position amounts and foreign exchange manually. Do not change labels to force a match. Inspect line warnings before submitting. The examples are synthetic. Anonymized real exports are needed to verify labels, units, rounding, dates and identifier stability.
+
+### Compare saved exchange pages
+
+The Kraken ledger and Coinbase Advanced previews offer **Source page and CSV checksums**. After review, choose **Download checksums (JSON)**. Keep this file private with the original replies. Version 1 records the exchange format, each page position, byte counts and SHA-256 digests of the original page bytes and the generated CSV. It excludes names, IDs, balances, cursors and any optional Coinbase comparison history. It cannot recover missing files or establish who supplied them. The original replies stay on your device.
+
+To repeat a check, preview the replies in the original order and choose **Compare a previous checksum file locally**. Use the unedited JSON download. The first differing page can reflect a missing or reordered file, changed whitespace or a different byte order mark. The CSV result is independent. Different inputs can produce identical CSVs, and a changed converter can produce different CSV bytes from the same pages. This comparison neither submits a file nor replaces the import checks. If browser hashing is unavailable the ordinary preview remains available.
 
 ### Saved Kraken ledger pages
 
