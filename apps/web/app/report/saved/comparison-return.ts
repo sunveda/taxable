@@ -5,6 +5,18 @@ import { type Calculation, snapshotIdPattern } from '../../../lib/api-types';
 type Side = 'before' | 'after';
 type Origin = Side | 'preview' | 'replay';
 
+const yenFields = [
+  'revenue',
+  'necessaryExpenses',
+  'miscellaneousIncome',
+  'taxableMiscellaneousIncome',
+] as const;
+export type YenField = (typeof yenFields)[number];
+
+export function reportedYenField(path: unknown) {
+  return yenFields.find((field) => path === '/summary/reported/' + field);
+}
+
 export function amountAnchor(side: Side, path: string) {
   return 'changed-' + side + '-' + path;
 }

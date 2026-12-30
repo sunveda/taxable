@@ -1,7 +1,17 @@
 import { selectFigure, selectFormTotal, selectRecordTotal } from '@svdt/tax-engine/figure-path';
 import Link from 'next/link';
-import { amountAnchor, comparisonToken, correctionAnchor, issueAnchor } from './comparison-return';
-import type { ComparedPeriod, SavedReportComparison } from '../../../lib/api-types';
+import {
+  amountAnchor,
+  comparisonToken,
+  correctionAnchor,
+  issueAnchor,
+  reportedYenField,
+} from './comparison-return';
+import {
+  snapshotIdPattern,
+  type ComparedPeriod,
+  type SavedReportComparison,
+} from '../../../lib/api-types';
 import { correctionReason, t, type Lang } from '../../../lib/i18n';
 import { issueLabel } from '../../fixes/issue-types';
 import { copy } from '../identify/copy';
@@ -343,6 +353,39 @@ export function ComparisonChanges({
     }
     const text = <code>{raw}</code>;
     if (!id || typeof amount !== 'string') return text;
+    const field = reportedYenField(path);
+    if (field) {
+      const period = result.periods?.[side];
+      if (
+        period?.jurisdiction !== 'jp' ||
+        period.reportingCurrency !== 'JPY' ||
+        !snapshotIdPattern.test(id) ||
+        !/^-?\d{1,60}$/.test(amount)
+      )
+        return text;
+      const { overview } = t(lang);
+      const name = {
+        revenue: overview.revenue,
+        necessaryExpenses: overview.expenses,
+        miscellaneousIncome: tr.yenPrint.difference,
+        taxableMiscellaneousIncome: tr.yenPrint.taxable,
+      }[field];
+      const params = new URLSearchParams({ path, comparison: token(side) });
+      return (
+        <a
+          id={amountAnchor(side, path)}
+          href={'/report/saved/' + id + '/yen-print?' + params + '#yen-' + field}
+          aria-label={[
+            side === 'before' ? tr.beforeValue : tr.afterValue,
+            name,
+            amount,
+            tr.yenPrint.title,
+          ].join(' · ')}
+        >
+          {text}
+        </a>
+      );
+    }
     const roundedIncome = path === '/summary/reportedOrdinaryIncome';
     const evidencePath = roundedIncome ? '/summary/ordinaryIncome' : path;
     if (
