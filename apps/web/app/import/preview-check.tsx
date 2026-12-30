@@ -138,7 +138,8 @@ export function PreviewResult({
       <p className="notice error">
         {result.line ? <strong>{tr.line(result.line)} · </strong> : null}
         {result.selected
-          ? tr.requiredHeader(result.selected.name, result.selected.requiredColumns)
+          ? tr.requiredHeader(result.selected.name, result.selected.requiredColumns) +
+            (result.selected.exactColumns ? ' ' + tr.exactHeaderHint : '')
           : { ...tr.errors, ...tr.checkErrors }[result.error]}{' '}
         {result.matches?.join(' / ')}
       </p>

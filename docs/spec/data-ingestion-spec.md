@@ -240,7 +240,7 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 | bitbank brokerage (販売所 売買履歴) | JP | CSV | 🟡 implemented, unverified |
 | bitbank exchange (取引所 約定履歴) | JP | 14-column CSV, JPY spot executions | 🟡 implemented, unverified |
 | SBI VC Trade | JP | [Local check of two extracted CSVs](#check-sbi-vc-trade-files) | 🟡 structure and reference comparison, importer pending |
-| bitTrade | JP | CSV | ⏳ |
+| BitTrade | JP | [Brokerage and exchange execution CSVs](#bittrade-spot-executions), JPY spot | 🟡 experimental, unverified |
 | Exchange API sync (Coinbase, Kraken, bitFlyer) | US/JP | Read-only API keys (ADR-0014) | ⏳ |
 | BTC mainnet wallet | all | Saved Esplora pages or opt-in Blockstream lookup to canonical CSV | 🟡 experimental, unverified |
 | Ethereum mainnet | all | Saved Etherscan V2 normal transactions to canonical CSV | 🟡 experimental, unverified |
@@ -250,6 +250,14 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 For canonical and exchange CSVs, a populated field beyond the final heading prevents that row from entering the ledger. The receipt identifies the source line. Quote a quantity such as `"1,234"` to keep it in one field. Empty trailing fields are accepted. For Coinbase, bitFlyer and Japanese industry-standard rows rejected for extra values, re-uploading the identical file to the same account can link the warning to surviving entries recorded by an earlier importer. The source line and event ID must match, including the occurrence for row-based IDs. Review separate Japanese fee entries as well as the transaction. No earlier event is corrected automatically. For a Kraken trade, an invalid leg or fee-credit row with the same reference withholds the whole trade. Independent deposits and withdrawals are checked individually.
 
 Coinbase buys, sells, sends, withdrawals, receives, deposits and income rows require an `Asset` value. If it is blank, the importer reports the source line and omits that row. A trailing code on `Quantity Transacted` must match that asset, including recognized aliases such as XBT for BTC. Coinbase amount cells also accept short, long and alphanumeric tickers such as `OP`, `RENDER`, `ETH2` and `1INCH`. This applies to quantities, subtotals, fallback unit prices and fees. For example, `0.5 ETH2` matches an ETH asset, and `1 234e2 OP` denotes 123400 OP. A mismatch flags the source line and excludes the transaction. Conversions identify both assets in the `Notes` field. When a conversion uses the reported quantity and a fiat unit price to calculate its value, a stated quantity code must match a traded asset in `Notes` and the `Asset` column if supplied.
+
+### BitTrade spot executions
+
+Use one original **販売所の約定明細書** (brokerage) or **取引所の約定明細書** (exchange) from [BitTrade](https://support.bittrade.co.jp/hc/ja/articles/360025740933). The two importers require [different column sets](https://support.cryptolinc.com/hc/ja/articles/8403347379599). An exchange file also contains the brokerage headings. A manual selection cannot discard its fee and order status fields. Extra, missing or repeated headings require review. Other reports, including periodic purchases and asset movements, are outside this format.
+
+Check the unverified preview against the original. Each accepted row assumes a single spot execution with the reported crypto quantity and gross yen total. The [column descriptions](https://cryptolinc.com/blog/bittrade-pl-calculation) inform the currency and fee checks. The pair and both currency fields must agree. Quantity times unit price must equal the total exactly. Review rounded totals manually. Timestamps without offsets use Japan time. Confirm this in the source. A brokerage row assumes no separate fee. Exchange rows require a numeric fee, including an explicit zero when free. A positive fee needs its own currency from the pair. Rebates, partial fills and ambiguous orders require manual review.
+
+Use a consistent account for overlapping files. Brokerage and exchange IDs stay separate. Verify that one order ID denotes one execution across statements. Within one file, all rows sharing an order ID are withheld, including identical rows. An order ID alone cannot distinguish repeated downloads from separate fills. Correct the source or use canonical rows with distinct verified execution IDs for split fills. Inspect previous entries before submitting corrections. Tests use synthetic data. Anonymized exports are still needed to verify both layouts, time zone, order labels and fee conventions.
 
 ### Coincheck lending account staking rewards
 

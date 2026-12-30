@@ -356,6 +356,8 @@ const ja = {
     clearCheck: '確認結果を閉じる',
     localCheck: '確認はこのブラウザ内で行います。「取り込む」を押すまでファイルは送信されません。',
     checkTitle: 'ファイルの確認結果（未保存）',
+    exactHeaderHint:
+      '列の追加や重複はできません。販売所と取引所の形式を確認してください。手数料の列は削除しないでください。',
     currentFileHistory: '今回のCSVの取り込み履歴',
     earlierFileHistory: '以前のCSVの取り込み履歴',
     bothFileHistory: '両方のCSVに共通する取り込み履歴',
@@ -1479,6 +1481,8 @@ const en: Dict = {
     clearCheck: 'Dismiss check',
     localCheck: 'This check runs in your browser. Only Import sends the file to the server.',
     checkTitle: 'File check · nothing saved',
+    exactHeaderHint:
+      'Extra or duplicate headings are not accepted. Check brokerage versus exchange. Keep any fee columns intact.',
     currentFileHistory: 'Current CSV · Import history',
     earlierFileHistory: 'Earlier CSV · Import history',
     bothFileHistory: 'Both CSVs · Import history',

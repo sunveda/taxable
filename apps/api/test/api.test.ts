@@ -1075,6 +1075,51 @@ describe('import → fix queue → override → recalculate', () => {
     expect(calculation.issues).toEqual([]);
   });
 
+  it('keeps BitTrade orders separate across reports, deduplicates overlaps and links withheld fees', async () => {
+    const user = await newUser();
+    const broker = '処理時間,通貨ペア,方向,約定量,約定価格,基軸通貨,約定総額,決済通貨,注文ID';
+    const exchange =
+      '処理時間,注文ステータス,通貨ペア,方向,約定量,約定価格,決済通貨,約定総額,基軸通貨,手数料,通貨単位,注文ID';
+    const buy = '2025/1/1 0:01:00,btc/jpy,買い,0.002,8000000,btc,16000,jpy,700';
+    const sell = '2025/12/31 23:55:00,指値,BTC/JPY,売り,0.001,10000000,JPY,10000,BTC,10,JPY,700';
+    const send = async (header: string, row: string, account = 'venue') => {
+      const response = await importCsv(user, [header, row].join('\n'), account);
+      expect(response.status).toBe(201);
+      return ImportSchema.parse(await response.json());
+    };
+    const bad = sell.replace('10,JPY', '10,ETH');
+    expect(await send(broker, buy)).toMatchObject({
+      upserted: 1,
+      importer: { status: 'unverified' },
+    });
+    expect((await send(exchange, bad)).warnings[0]).not.toHaveProperty('previousEventIds');
+    expect(await send(exchange, sell)).toMatchObject({ upserted: 1, conflicts: [] });
+    await send(exchange, '\n' + sell);
+    expect((await send(exchange, bad, 'other')).warnings[0]).not.toHaveProperty('previousEventIds');
+    const rejected = await send(exchange, bad);
+    expect(rejected).toMatchObject({
+      upserted: 0,
+      warnings: [
+        { line: 2, code: 'unrecognized_row', previousEventIds: ['bittrade:exchange:venue:700'] },
+      ],
+    });
+    const saved = async () =>
+      WarningPageSchema.parse(
+        await (await call('GET', `/v1/users/${user}/imports/${rejected.importId}/warnings`)).json(),
+      ).data[0];
+    expect(await saved()).toEqual(rejected.warnings[0]);
+    await send(exchange, sell);
+    expect(await saved()).not.toHaveProperty('previousEventIds');
+    const response = await call('POST', `/v1/users/${user}/calculations`, {
+      json: { jurisdiction: 'jp', taxYear: 2025 },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      disposals: [{ asset: 'BTC', gain: '1990' }],
+      issues: [],
+    });
+  });
+
   it('imports overlapping bitbank brokerage downloads and calculates a yen disposal in Japan time', async () => {
     const userId = await newUser();
     const header = '注文ID,通貨,売/買,数量,指値価格,売買日時';
