@@ -28,6 +28,10 @@ export function worksheetCopy(lang: Lang) {
     replacedBy: l('Replaced by', '訂正後の明細ID'),
     apply: l('Apply corrections and review again', '訂正を反映して再確認'),
     cancel: l('Cancel', 'キャンセル'),
+    historyNote: l(
+      'Each step shows the whole lot when it was created. A transfer carries basis forward. Do not add these amounts. Source links open in a new tab.',
+      '各段階にロット作成時の全数量と取得費を表示しています。移動先に取得費が引き継がれるため、合算しないでください。取引記録は新しいタブで開きます。',
+    ),
     ledgerSource: l('Ledger transaction (opens in a new tab)', '台帳の取引（新しいタブで開く）'),
     showLots: (n: number) =>
       l('Show all ' + n + ' lots for this transaction', 'この取引の全' + n + 'ロットを表示'),

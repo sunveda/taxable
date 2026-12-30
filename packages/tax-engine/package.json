@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./lot-history": "./src/lot-history.ts",
     "./figure-path": "./src/figure-path.ts",
     "./report-provenance": "./src/report-provenance.ts"
   },
