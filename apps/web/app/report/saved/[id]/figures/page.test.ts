@@ -994,3 +994,30 @@ it('returns only to the five linked yen inputs for matching saved Japan totals',
     );
   }
 });
+
+it('returns from unrounded US gains only to the corresponding linked worksheet inputs', async () => {
+  for (const bucket of ['shortTerm', 'longTerm']) {
+    for (const field of ['gain', 'costBasis', 'sellingCosts', 'proceeds']) {
+      const path = '/summary/' + bucket + '/' + field;
+      explainTotal.mockResolvedValueOnce({
+        ...lastGain,
+        bucket,
+        path,
+        jurisdiction: 'us',
+        taxYear: 2025,
+        timeZone: 'America/Chicago',
+        matchesRecordedLines: true,
+        value: '0',
+        lineSum: '0',
+        offset: 0,
+        totalLines: 0,
+        lines: [],
+      });
+      const html = await openFigure({ path, worksheet: '1' });
+      expect(html).not.toContain('role="alert"');
+      expect(html.includes('/report/saved/' + id + '/ledger-print#worksheet-' + path)).toBe(
+        field === 'gain',
+      );
+    }
+  }
+});

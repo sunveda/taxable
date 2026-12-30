@@ -883,6 +883,14 @@ const ja = {
       issues: '保存時の要確認項目数',
       total: '区分の合計',
       draft: '確認用 · Form 8949',
+      compare: '保有期間別の損益比較',
+      explain:
+        '台帳では明細ごとに売却額と取得費を丸めます。差額は、台帳の損益合計から丸め前の損益を引いた金額です。',
+      before: '丸め前の損益',
+      after: '台帳の損益',
+      difference: '差額',
+      noComparison:
+        '丸め前の損益を両区分とも保存済みの処分記録と照合できなかったため、台帳の合計のみを表示しています。',
       unavailable: '保存済みの米国の台帳明細と区分別合計を確認できませんでした。',
     },
     incomeCategory: {
@@ -2091,6 +2099,14 @@ const en: Dict = {
       issues: 'Issues at the time of calculation',
       total: 'Part total',
       draft: 'Draft · Form 8949',
+      compare: 'Compare gains by holding period',
+      explain:
+        'The ledger uses rounded proceeds and basis on each line. The difference is the ledger total minus the gain before rounding.',
+      before: 'Gain before rounding',
+      after: 'Ledger gain',
+      difference: 'Difference',
+      noComparison:
+        'Could not match both gains before rounding to the saved disposals. Only ledger totals are shown.',
       unavailable: 'Could not confirm a complete set of saved US ledger lines and part totals.',
     },
     incomeCategory: {

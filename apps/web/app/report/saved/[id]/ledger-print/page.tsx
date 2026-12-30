@@ -72,6 +72,49 @@ function printableParts(report: Calculation) {
   return parts;
 }
 
+// A ledger part can be compared with a term bucket only when both cover the
+// very same disposals. Match by ID even if the recorded arrays differ in order.
+function gainComparison(
+  report: Calculation,
+  parts: NonNullable<ReturnType<typeof printableParts>>,
+) {
+  const summary = report.summary;
+  if (summary.model !== 'us_capital_gains') return null;
+  const valid = (value: unknown): value is string =>
+    typeof value === 'string' && /^-?\d{1,60}(?:\.\d{1,120})?$/.test(value);
+  const comparison = [];
+  for (const { key, lines, totals } of parts) {
+    const bucket = key === 'partI' ? 'shortTerm' : 'longTerm';
+    const gain = summary[bucket]?.gain;
+    if (!valid(gain)) return null;
+    const ids = new Set(lines.map((line) => line.disposalId));
+    const records = report.disposals.filter((d) =>
+      bucket === 'longTerm' ? d.term === 'long' : d.term !== 'long',
+    );
+    if (
+      records.length !== ids.size ||
+      records.some(
+        (d) =>
+          !ids.has(d.id) ||
+          (d.term !== 'short' && d.term !== 'long' && d.term !== null) ||
+          !valid(d.gain),
+      )
+    )
+      return null;
+    if (!sum(records.map((d) => dec(d.gain))).eq(gain)) return null;
+    const rounded = dec(totals.gain);
+    const difference = rounded.minus(gain);
+    if (!difference.plus(gain).eq(rounded)) return null;
+    comparison.push({
+      bucket,
+      gain,
+      rounded: rounded.toFixed(2),
+      difference: difference.toFixed(),
+    });
+  }
+  return comparison;
+}
+
 export default async function LedgerPrint({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { userId, lang } = await getSession();
@@ -88,6 +131,7 @@ export default async function LedgerPrint({ params }: { params: Promise<{ id: st
   if (!report) return unavailable;
   const parts = printableParts(report);
   if (!parts) return unavailable;
+  const comparison = gainComparison(report, parts);
   return (
     <article className="ledger-print">
       <div className="ledger-tools">
@@ -119,6 +163,40 @@ export default async function LedgerPrint({ params }: { params: Promise<{ id: st
           {copy.issues} · {report.issues.length}
         </strong>
       </p>
+      {comparison ? (
+        <section className="ledger-gains">
+          <h2>{copy.compare} · USD</h2>
+          <p>{copy.explain}</p>
+          <div>
+            {comparison.map(({ bucket, gain, rounded, difference }) => {
+              const label = bucket === 'shortTerm' ? tr.shortPart : tr.longPart;
+              return (
+                <section key={bucket}>
+                  <h3>{label}</h3>
+                  <dl>
+                    <dt>{copy.before}</dt>
+                    <dd>
+                      <WorksheetLink
+                        id={id}
+                        path={'/summary/' + bucket + '/gain'}
+                        label={label + ' · ' + copy.before + ' · ' + gain + ' USD'}
+                      >
+                        {gain}
+                      </WorksheetLink>
+                    </dd>
+                    <dt>{copy.after}</dt>
+                    <dd>{rounded}</dd>
+                    <dt>{copy.difference}</dt>
+                    <dd>{difference}</dd>
+                  </dl>
+                </section>
+              );
+            })}
+          </div>
+        </section>
+      ) : (
+        <p>{copy.noComparison}</p>
+      )}
       {parts.map(({ key, lines, totals }) => {
         const label = key === 'partI' ? tr.shortPart : tr.longPart;
         return (

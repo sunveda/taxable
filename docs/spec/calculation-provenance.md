@@ -253,6 +253,10 @@ Open **Saved figures and evidence** for a saved US calculation and choose **Form
 
 The page requires a verified saved download, one ledger line per disposal, and matching line arithmetic and part totals. It never adds unrounded disposal totals or proposed broker adjustments. It is a review copy and cannot be filed. Use the accountant package for separate broker worksheets.
 
+**Compare gains by holding period** shows the saved short-term and long-term gains before rounding beside the sum of the corresponding rounded ledger lines. The difference is ledger gain minus gain before rounding, in USD. For example, a total of 0.51 against a saved gain of 0.714 shows −0.204. This comparison makes no adjustment to the ledger. Select either gain before rounding to inspect its contributing disposals and return to that same amount.
+
+The comparison requires both saved gain totals to agree with the disposal sums and both groups to contain the same IDs as the ledger parts. If these checks fail, the worksheet explains that the comparison is unavailable. The verified ledger remains separate.
+
 ### Check a local JSON copy
 
 In saved reports, find the report ID you retained and open **Check a local JSON copy**. Select its downloaded JSON or the extracted `calculation.json` from the saved accountant package. Selecting a file fetches the verified saved report for the current user. The browser compares the bytes locally. It sends neither the selected file nor its name. Clear the selection or close the panel to discard the result.

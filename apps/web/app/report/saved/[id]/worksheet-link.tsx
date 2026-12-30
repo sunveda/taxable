@@ -6,7 +6,11 @@ export function worksheetReturn(id: string, path: string, flag: unknown, jurisdi
   if (flag !== '1') return undefined;
   const line = selectFigure(path);
   const us =
-    jurisdiction === 'us' && (line?.collection === 'summary/form8949' || selectFormTotal(path));
+    jurisdiction === 'us' &&
+    (line?.collection === 'summary/form8949' ||
+      selectFormTotal(path) ||
+      path === '/summary/shortTerm/gain' ||
+      path === '/summary/longTerm/gain');
   const jp =
     jurisdiction === 'jp' &&
     [

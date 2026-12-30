@@ -133,3 +133,72 @@ it('never requests malformed IDs and handles unconfirmed downloads', async () =>
   expect(html).toContain('role="alert"');
   expect(html).not.toContain('private');
 });
+
+const gains = {
+  ...summary,
+  shortTerm: { gain: '-0.214' },
+  longTerm: { gain: '2.003' },
+};
+const disposals = [
+  { id: 'first', term: 'short', gain: '-0.214' },
+  { id: 'second', term: 'long', gain: '2.003' },
+];
+
+it('compares gains by disposal identity and preserves sub-cent differences on both sides of zero', async () => {
+  const html = await render({ ...saved, summary: gains, disposals });
+  expect(html).toContain('Compare gains by holding period');
+  for (const [bucket, gain, delta] of [
+    ['shortTerm', '-0.214', '0.004'],
+    ['longTerm', '2.003', '-0.003'],
+  ] as const) {
+    const path = '/summary/' + bucket + '/gain';
+    expect(html).toContain('id="worksheet-' + path + '"');
+    expect(html).toContain('path=' + encodeURIComponent(path) + '&amp;worksheet=1');
+    expect(html).toContain('>' + gain + '</a>');
+    expect(html).toContain('<dd>' + delta + '</dd>');
+  }
+  expect(html).toContain('<dd>-0.21</dd>');
+  expect(html).toContain('<dd>2.00</dd>');
+});
+
+it('keeps the engine short-term default for unclassified terms and a zero for an empty part', async () => {
+  const html = await render({
+    ...saved,
+    disposals: [{ id: 'first', term: null, gain: '-0.21' }],
+    summary: {
+      ...gains,
+      shortTerm: { gain: '-0.21' },
+      longTerm: { gain: '0' },
+      form8949: [line],
+      form8949Totals: {
+        partI: summary.form8949Totals.partI,
+        partII: { proceeds: '0', costBasis: '0', gain: '0' },
+      },
+    },
+  });
+  expect(html).toContain('worksheet-/summary/shortTerm/gain');
+  expect(html).toContain('worksheet-/summary/longTerm/gain');
+  expect(html).toContain('<dd>0.00</dd>');
+});
+
+it('omits both comparisons on missing totals, wrong source IDs per part or inconsistent disposal sums', async () => {
+  for (const patch of [
+    { summary },
+    { summary: { ...gains, longTerm: { gain: '2' } } },
+    { disposals: [{ ...disposals[0], gain: 0 }, disposals[1]] },
+    { disposals: [{ ...disposals[0], term: 'other' }, disposals[1]] },
+    {
+      disposals: [
+        { ...disposals[0], id: 'second' },
+        { ...disposals[1], id: 'first' },
+      ],
+    },
+    { disposals: [disposals[0], { ...disposals[1], gain: '2.004' }] },
+  ]) {
+    const html = await render({ ...saved, summary: gains, disposals, ...patch });
+    expect(html).toContain('Only ledger totals are shown');
+    expect(html).not.toContain('worksheet-/summary/shortTerm');
+    expect(html).not.toContain('worksheet-/summary/longTerm');
+    expect(html).toContain('Part total (1)');
+  }
+});
