@@ -454,7 +454,70 @@ main > .table-wrap {
   display: none;
 }
 
+.yen-jumps {
+  margin-block: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.yen-jumps h3,
+.yen-jumps p,
+.yen-jumps ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.yen-jumps a span,
+.yen-jumps h3 {
+  text-wrap: balance;
+}
+.yen-jumps strong {
+  text-align: right;
+}
+
+.yen-jumps p {
+  margin-block: 0.25rem 0.5rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.yen-return {
+  display: flex;
+}
+
+.yen-jumps a,
+.yen-return {
+  align-items: center;
+  min-height: 44px;
+  font-size: 0.875rem;
+}
+
+.yen-jumps a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(45%);
+  gap: 0.5rem;
+  padding-block: 0.5rem;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+@media print {
+  .yen-jumps,
+  .yen-return {
+    display: none;
+  }
+}
+
+.comparison-amount-name:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .comparison-amount-name {
+  display: block;
   font-size: 0.9375rem;
   color: var(--fg);
 }
@@ -1005,6 +1068,8 @@ tr[id^='worksheet-line-'],
 a[id^='outcome-'],
 a[id^='changed-before-'],
 a[id^='changed-after-'],
+.yen-jumps a,
+.comparison-amount-name,
 #selected-change,
 #changed-outputs,
 #saved-corrections,
@@ -1028,6 +1093,8 @@ a[id^='contributor-/'],
   a[id^='outcome-'],
   a[id^='changed-before-'],
   a[id^='changed-after-'],
+  .yen-jumps a,
+  .comparison-amount-name,
   #selected-change,
   #changed-outputs,
   #saved-corrections,

@@ -164,6 +164,15 @@ it.each(['saved', 'preview', 'replay'])(
     for (const lang of ['en', 'ja'] as const) {
       const html = renderYen(rows, undefined, mode, lang);
       expect(html.match(/class="comparison-delta"/g)).toHaveLength(4);
+      expect(html).toContain(
+        lang === 'en' ? 'Yen changes on this page' : 'このページの円単位の変更',
+      );
+      for (let i = 1; i <= 4; i++) {
+        for (const item of ['yen-change-', 'yen-shortcut-']) {
+          expect(html.split('href="#' + item + i + '"')).toHaveLength(2);
+          expect(html.split('id="' + item + i + '"')).toHaveLength(2);
+        }
+      }
       const names =
         lang === 'en'
           ? [
@@ -189,6 +198,36 @@ it.each(['saved', 'preview', 'replay'])(
     }
   },
 );
+
+it('preserves the selected change and absolute positions when a page has one comparable row', () => {
+  const html = renderToStaticMarkup(
+    createElement(ComparisonChanges, {
+      result: {
+        ...result,
+        periods: { before: japan, after: japan },
+        totalChanges: 102,
+        nextOffset: null,
+        changes: [{ ...changedYen, path: '/summary/ordinaryIncome' }, changedYen],
+      },
+      pathname: '/report/saved/compare',
+      query: {},
+      offset: '100',
+      selectedChange: 102,
+      savedAfter: true,
+      lang: 'en',
+    }),
+  );
+  expect(html).toContain('id="selected-change"');
+  expect(html).toContain('id="yen-change-102"');
+  expect(html).toContain('href="#yen-change-102"');
+  expect(html).toContain('href="#yen-shortcut-102"');
+  expect(html).not.toContain('yen-change-101');
+  const nav = html.match(/<nav class="yen-jumps".*?<\/nav>/)?.[0];
+  expect(nav).toContain('Tax year 2025');
+  expect(nav).toContain('Revenue less necessary expenses');
+  expect(nav).toContain('+¥4,000');
+  expect(nav).not.toContain('Taxable amount');
+});
 
 it('uses the compared year even when the active year differs', () => {
   const older = { ...japan, taxYear: 2024 };
@@ -218,6 +257,7 @@ it('skips incomplete, mixed or unsupported periods and preserves individual link
     const html = renderYen([changedYen], { before: japan, after });
     expect(html).not.toContain('comparison-delta');
     expect(html).not.toContain('comparison-amount-name');
+    expect(html).not.toContain('yen-jumps');
     expect(html).toContain(result.before + '/yen-print?');
   }
   const withoutZone = { jurisdiction: 'jp', taxYear: 2025, reportingCurrency: 'JPY' } as const;
@@ -244,6 +284,7 @@ it('does not invent differences for added, removed, unrelated or malformed value
   }
   expect(renderYen(rows)).not.toContain('comparison-delta');
   expect(renderYen(rows)).not.toContain('comparison-amount-name');
+  expect(renderYen(rows)).not.toContain('yen-jumps');
 });
 
 it.each(['saved', 'preview', 'replay'])(

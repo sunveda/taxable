@@ -373,11 +373,19 @@ export function ComparisonChanges({
     miscellaneousIncome: tr.yenPrint.difference,
     taxableMiscellaneousIncome: tr.yenPrint.taxable,
   };
-  function rowHeading(path: string, yen: ReturnType<typeof comparedYen>) {
+  // Keep the same absolute change number for both directions, including a selected row.
+  const amounts = result.changes.map((row, index) => {
+    const yen = comparedYen(result.periods, row);
+    return yen && { ...yen, position: start + index + 1 };
+  });
+  const shortcuts = amounts.filter((amount) => amount !== undefined);
+  function rowHeading(path: string, yen: (typeof amounts)[number]) {
     if (!yen) return <code>{path}</code>;
     return (
       <>
-        <span className="comparison-amount-name">{yenNames[yen.field]}</span>
+        <span id={'yen-change-' + yen.position} tabIndex={-1} className="comparison-amount-name">
+          {yenNames[yen.field]}
+        </span>
         <span className="comparison-amount-period">
           {[strings.jurisdiction.jp, strings.yearLabel(yen.year), 'JPY'].join(' · ')}
         </span>
@@ -507,6 +515,23 @@ export function ComparisonChanges({
           {tr.changeMissing}
         </p>
       )}
+      {shortcuts.length > 0 && (
+        <nav className="yen-jumps" aria-labelledby="yen-changes">
+          <h3 id="yen-changes">
+            {tr.yenChangesHere + ' · ' + strings.yearLabel(shortcuts[0]!.year)}
+          </h3>
+          <p>{tr.afterMinusBefore}</p>
+          <ul>
+            {shortcuts.map(({ position, field, delta }) => (
+              <li key={position}>
+                <a id={'yen-shortcut-' + position} href={'#yen-change-' + position}>
+                  <span>{yenNames[field]}</span> <strong>{delta}</strong>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
       {count > 1 && pages}
       {result.changes.length ? (
         <div className="table-wrap comparison-table">
@@ -526,7 +551,7 @@ export function ComparisonChanges({
             </thead>
             <tbody role="rowgroup">
               {result.changes.map((change, index) => {
-                const yen = comparedYen(result.periods, change);
+                const yen = amounts[index];
                 return (
                   <tr key={change.path} role="row">
                     <th
@@ -562,9 +587,18 @@ export function ComparisonChanges({
                         value('after', change.path, change.after)
                       )}
                       {yen && (
-                        <span className="comparison-delta">
-                          {tr.afterMinusBefore + ' · ' + yen.delta}
-                        </span>
+                        <>
+                          <span className="comparison-delta">
+                            {tr.afterMinusBefore + ' · ' + yen.delta}
+                          </span>
+                          <a
+                            className="yen-return"
+                            aria-label={tr.backToYenChanges + ' · ' + yenNames[yen.field]}
+                            href={'#yen-shortcut-' + yen.position}
+                          >
+                            {tr.backToYenChanges}
+                          </a>
+                        </>
                       )}
                     </td>
                   </tr>
