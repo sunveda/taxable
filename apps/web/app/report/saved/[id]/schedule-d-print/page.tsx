@@ -3,7 +3,7 @@ import { getSession } from '../../../../../lib/session';
 import { t } from '../../../../../lib/i18n';
 import { verifiedPrintReport } from '../verified-print-report';
 import { PrintButton } from '../ledger-print/print-button';
-import { GroupSheet } from './group-sheet';
+import { GroupSheets } from './group-sheet';
 import { contributingRows, groupRows, pageSize, type Selection } from './contributors';
 import { scheduleCopy } from './copy';
 import { scheduleLine, scheduleReview } from './review';
@@ -34,15 +34,26 @@ export default async function ScheduleD({
   const { reconciliation: statement, unreportedSalesWorksheet: account } = report;
   const selection = (await searchParams) ?? {};
   const { printGroup, group, offset, sale } = selection;
+  const allGroups = [...review.drafts, ...review.proposals, ...review.confirmed];
   if (printGroup !== undefined) {
-    const printable =
+    const valid =
       typeof printGroup === 'string' &&
       group === undefined &&
       offset === undefined &&
-      sale === undefined
-        ? groupRows(report, review, printGroup)
-        : null;
-    return <GroupSheet id={id} lang={lang} issues={report.issues.length} group={printable} />;
+      sale === undefined;
+    const packet = valid && printGroup === 'all';
+    const keys = packet ? allGroups.map((row) => row.key) : valid ? [printGroup] : [];
+    return (
+      <GroupSheets
+        id={id}
+        lang={lang}
+        issues={report.issues.length}
+        groups={keys.map((key) => groupRows(report, review, key))}
+        {...(packet
+          ? { packet: { unresolved: review.unresolved, excluded: review.excluded } }
+          : {})}
+      />
+    );
   }
   const selected = contributingRows(report, review, selection);
   const browse = (group: string, offset = 0) =>
@@ -97,6 +108,11 @@ export default async function ScheduleD({
           {tr.figures}
         </Link>
         <PrintButton label={tr.printLedger.print} />
+        {allGroups.length > 0 && (
+          <a id="all-sheets" href="?printGroup=all">
+            {copy.packet} ({allGroups.length})
+          </a>
+        )}
         <span>
           {copy.guide} ·{' '}
           <a href="https://www.irs.gov/pub/irs-prior/f8949--2025.pdf" referrerPolicy="no-referrer">
