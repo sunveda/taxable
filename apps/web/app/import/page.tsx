@@ -94,6 +94,7 @@ export default async function ImportPage() {
             key={imports.length === 0 ? 'empty' : 'populated'}
             imports={imports.map((entry) => ({
               hasConflictReport: entry.hasConflictReport === true,
+              ...(!backend.readOnly && entry.sha256 && { sha256: entry.sha256 }),
               receipt: {
                 id: entry.id,
                 accountName: entry.accountName,
@@ -111,6 +112,7 @@ export default async function ImportPage() {
               },
               displayDate: dateTime(entry.createdAt, session.lang, tz),
             }))}
+            canCheck={!backend.readOnly}
             accounts={accounts}
             lang={session.lang}
           />

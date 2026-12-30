@@ -289,6 +289,10 @@ The Kraken ledger and Coinbase Advanced previews offer **Source page and CSV che
 
 To repeat a check, preview the replies in the original order and choose **Compare a previous checksum file locally**. Use the unedited JSON download. The first differing page can reflect a missing or reordered file, changed whitespace or a different byte order mark. The CSV result is independent. Different inputs can produce identical CSVs, and a changed converter can produce different CSV bytes from the same pages. This comparison neither submits a file nor replaces the import checks. If browser hashing is unavailable the ordinary preview remains available.
 
+In **Past imports → Find imports by CSV checksum**, select a saved Kraken or Coinbase Advanced checksum download. You can find receipts without the original pages or CSV. The browser checks the generated CSV’s SHA-256 against uploads across all accounts, regardless of filename or selected importer. Other filters narrow those results. Receipts without a checksum are counted separately across all accounts and cannot match. A match says nothing about the current ledger, the source pages or whether all rows were saved. Check the account, saved counts, warnings and conflicts on each receipt.
+
+An unreadable report hides the results and disables the receipt download until you choose another report or clear the lookup. **Clear checksum lookup** retains the other filters. The history JSON adds only `filters.csvChecksumApplied: true` for this filter. Neither the report nor its digests go into the history download or URL. The read-only demo omits this lookup.
+
 ### Saved Kraken ledger pages
 
 On the writable Import page, choose **Preview Kraken ledger pages (experimental)**. Select 1–100 original UTF-8 [Get Ledgers Info replies](https://docs.kraken.com/api-reference/account-data/get-ledgers-info) from one account and query, newest page first, up to 4 MiB combined. Keep the originals private. Do not include requests, keys, signatures, permission replies or headers. A local worker reads the files. No credentials, live sync or scheduled calls are involved.

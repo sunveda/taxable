@@ -94,3 +94,41 @@ it('finds recorded conflicts even with saved writes, without counting warnings o
     partial,
   ]);
 });
+
+it('finds matching CSV uploads by digest across pages and accounts without leaking the digest', () => {
+  const csvSha256 = 'ba'.repeat(32);
+  const matched = Array.from({ length: 31 }, (_, i) => ({
+    receipt: {
+      ...receipt,
+      id: String(i),
+      filename: 'renamed.csv',
+      accountName: i === 30 ? 'another' : 'original',
+    },
+    sha256: csvSha256,
+  }));
+  const history = [...rows, ...matched, { receipt, sha256: 'bb'.repeat(32) }];
+  const result = matchImportHistory(history, { ...all, csvSha256 });
+  expect(result.filtered).toEqual(matched);
+  expect(result.filters).toEqual({
+    accountName: null,
+    warningsOnly: false,
+    csvChecksumApplied: true,
+  });
+  expect(
+    matchImportHistory(history, {
+      ...all,
+      csvSha256,
+      account: 'another',
+      search: 'RENAMED',
+      warningsOnly: true,
+      noWritesOnly: true,
+    }).filtered,
+  ).toEqual(matched.slice(30));
+  expect(matchImportHistory(history, { ...all, csvSha256, conflictsOnly: true }).filtered).toEqual(
+    [],
+  );
+  expect(matchImportHistory(history, { ...all, csvSha256: csvSha256.slice(1) }).filtered).toEqual(
+    [],
+  );
+  expect(matchImportHistory(history, all).filtered).toEqual(history);
+});

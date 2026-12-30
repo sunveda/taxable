@@ -57,10 +57,7 @@ function validPrint(value: Fingerprint): boolean {
 
 // Only accept a download in our original format. Rebuild every field before
 // comparing the serialization, so repeated keys or injected data cannot pass.
-export async function compareChecksums(
-  current: ExchangeManifest,
-  file: File,
-): Promise<ChecksumComparison | null> {
+export async function readExchangeManifest(file: File): Promise<ExchangeManifest | null> {
   if (!file.size || file.size > 32 * 1024) return null;
   try {
     const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
@@ -69,7 +66,7 @@ export async function compareChecksums(
     const saved: ExchangeManifest = JSON.parse(text);
     if (
       saved.version !== 1 ||
-      saved.source !== current.source ||
+      (saved.source !== 'kraken-ledgers' && saved.source !== 'coinbase-advanced-fills') ||
       !Array.isArray(saved.pages) ||
       !saved.pages.length ||
       saved.pages.length > 100 ||
@@ -80,20 +77,30 @@ export async function compareChecksums(
     const { bytes, sha256 } = saved.csv;
     const clean: ExchangeManifest = {
       version: 1,
-      source: current.source,
+      source: saved.source,
       pages: saved.pages.map(({ page, bytes, sha256 }) => ({ page, bytes, sha256 })),
       csv: { bytes, sha256 },
     };
     if (text !== JSON.stringify(clean, null, 2)) return null;
-    const csvMatches = current.csv.bytes === bytes && current.csv.sha256 === sha256;
-    for (let i = 0; i < Math.max(saved.pages.length, current.pages.length); i++) {
-      const a = saved.pages[i],
-        b = current.pages[i];
-      if (!a || !b || a.bytes !== b.bytes || a.sha256 !== b.sha256)
-        return { pages: 'different', firstDifference: i + 1, csvMatches };
-    }
-    return { pages: 'same', csvMatches };
+    return clean;
   } catch {
     return null;
   }
+}
+
+export async function compareChecksums(
+  current: ExchangeManifest,
+  file: File,
+): Promise<ChecksumComparison | null> {
+  const saved = await readExchangeManifest(file);
+  if (!saved || current.source !== saved.source) return null;
+  const { bytes, sha256 } = saved.csv;
+  const csvMatches = current.csv.bytes === bytes && current.csv.sha256 === sha256;
+  for (let i = 0; i < Math.max(saved.pages.length, current.pages.length); i++) {
+    const a = saved.pages[i],
+      b = current.pages[i];
+    if (!a || !b || a.bytes !== b.bytes || a.sha256 !== b.sha256)
+      return { pages: 'different', firstDifference: i + 1, csvMatches };
+  }
+  return { pages: 'same', csvMatches };
 }
