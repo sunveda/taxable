@@ -18,6 +18,7 @@ import {
   OpeningBalanceMeta,
   OpeningBalancePage,
   ReportComparison,
+  SavedCalculationPage,
   PriceSnapshotMeta,
 } from '../src/schemas';
 import { createHash } from 'node:crypto';
@@ -3496,7 +3497,15 @@ describe('saved calculation history', () => {
     expect(await saved.text()).toBe(original);
     const metadata = await (await call('GET', path)).json();
     expect(metadata).toEqual({
-      data: [{ id: first, jurisdiction: 'us', taxYear: 2025, savedAt: expect.any(String) }],
+      data: [
+        {
+          id: first,
+          jurisdiction: 'us',
+          taxYear: 2025,
+          timeZone: 'America/New_York',
+          savedAt: expect.any(String),
+        },
+      ],
       nextCursor: null,
     });
     expect((await calculate(first)).status).toBe(200);
@@ -3517,6 +3526,48 @@ describe('saved calculation history', () => {
       data: [{ id: ids[1] }],
       nextCursor: null,
     });
+  });
+
+  it('lists only recorded time zones and keeps incomplete archive entries reachable', async () => {
+    const user = await newUser();
+    const path = '/v1/users/' + user + '/calculations';
+    const ids: string[] = [];
+    for (const settings of [
+      { jurisdiction: 'us', taxYear: 2025, timeZone: 'America/Chicago' },
+      { jurisdiction: 'jp', taxYear: 2025 },
+    ]) {
+      const original = await (await call('POST', path, { json: settings })).text();
+      const archiveReportId = verifyReport(JSON.parse(original)).provenance.reportId;
+      ids.push(archiveReportId);
+      expect(
+        await (await call('POST', path, { json: { ...settings, archiveReportId } })).text(),
+      ).toBe(original);
+    }
+    const list = async () => {
+      const response = await call('GET', path);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+      const raw = await response.json();
+      const page = SavedCalculationPage.parse(raw);
+      expect(page).toEqual(raw);
+      expect(page.data.map((r) => r.id)).toEqual([...ids].sort());
+      expect(page.data.find((r) => r.id === ids[1])?.timeZone).toBe('Asia/Tokyo');
+      return page.data.find((r) => r.id === ids[0]);
+    };
+    expect(await list()).toHaveProperty('timeZone', 'America/Chicago');
+    for (const text of [
+      '{"nested":{"timeZone":"Asia/Tokyo"}}',
+      '{"timeZone":null}',
+      '{"timeZone":["UTC"]}',
+      '{"timeZone":"secret fixture"}',
+      'not JSON',
+    ]) {
+      await database.exec(
+        `UPDATE svdt.saved_calculations SET report_json='${text}' WHERE user_id='${user}' AND id='${ids[0]}'`,
+      );
+      expect(await list()).not.toHaveProperty('timeZone');
+    }
+    expect((await call('GET', path, { key: keyB })).status).toBe(404);
   });
 
   function fromEmptyQueue(afterOnly: number) {

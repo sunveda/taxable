@@ -1,7 +1,8 @@
+import { isTimeZone } from '@svdt/domain';
 import Link from 'next/link';
 import { LocalCopy } from './local-copy';
 import { getBackend } from '../../../lib/backend';
-import { snapshotIdPattern } from '../../../lib/api-types';
+import { snapshotIdPattern, type SavedCalculation } from '../../../lib/api-types';
 import { getSession } from '../../../lib/session';
 import { t } from '../../../lib/i18n';
 
@@ -25,6 +26,18 @@ export default async function SavedReports({
   const baseline =
     typeof before === 'string' && snapshotIdPattern.test(before) ? before : undefined;
   const page = await backend.listSavedCalculations(session.userId, cursor).catch(() => null);
+  const selected = baseline && page?.data.find((row) => row.id === baseline);
+  function reportPeriod(row: SavedCalculation) {
+    const zone =
+      typeof row.timeZone === 'string' && isTimeZone(row.timeZone)
+        ? row.timeZone
+        : tr.missingReportZone;
+    return (
+      <strong className="saved-period">
+        {[row.jurisdiction.toUpperCase(), row.taxYear, zone].join(' · ')}
+      </strong>
+    );
+  }
   function reportLinks(id: string) {
     return (
       <>
@@ -81,7 +94,8 @@ export default async function SavedReports({
         )}
       {baseline && (
         <p className="report-download">
-          {tr.beforeReport} · <code>{baseline}</code> ·{' '}
+          {tr.beforeReport} · {selected && <>{reportPeriod(selected)} · </>}
+          <code>{baseline}</code> ·{' '}
           <Link prefetch={false} href="/report/saved">
             {tr.history}
           </Link>
@@ -95,10 +109,7 @@ export default async function SavedReports({
         <ul className="report-download">
           {page.data.map((row) => (
             <li key={row.id}>
-              <strong>
-                {row.jurisdiction.toUpperCase()} · {row.taxYear}
-              </strong>{' '}
-              · {tr.savedAt}{' '}
+              {reportPeriod(row)} · {tr.savedAt}{' '}
               <time dateTime={row.savedAt}>
                 {new Intl.DateTimeFormat(session.lang, {
                   dateStyle: 'medium',
