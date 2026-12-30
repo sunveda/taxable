@@ -1,3 +1,4 @@
+import { YenBreakdown } from '../yen-breakdown';
 import { notFound } from 'next/navigation';
 import {
   lineAnchor,
@@ -139,23 +140,22 @@ function ReturnFigures({ calc, lang }: { calc: Calculation; lang: Lang }) {
     <section className="card">
       <h2>{tr.report.returnFigures(cur)}</h2>
       {s.model === 'jp_miscellaneous_income' ? (
-        <dl className="breakdown" style={{ maxWidth: 480 }}>
-          <dt>{tr.overview.revenue}</dt>
-          <dd>{money(s.reported.revenue, cur)}</dd>
-          <dt>
-            {tr.overview.expenses}
-            {calc.expenses.length > 0 && (
-              <div className="small">
-                <a href="#expense-entries">
-                  {lineCopy[lang].expenses} ({calc.expenses.length})
-                </a>
-              </div>
-            )}
-          </dt>
-          <dd>{money(s.reported.necessaryExpenses, cur)}</dd>
-          <dt className="total">{tr.overview.jpHeadline}</dt>
-          <dd className="total">{money(s.reported.taxableMiscellaneousIncome, cur)}</dd>
-        </dl>
+        <div id="yen-figures" tabIndex={-1}>
+          <h3>{tr.overview.jpHeadline}</h3>
+          <YenBreakdown
+            reported={s.reported}
+            lang={lang}
+            expenseDetails={
+              calc.expenses.length > 0 && (
+                <div className="small">
+                  <a href="#expense-entries">
+                    {lineCopy[lang].expenses} ({calc.expenses.length})
+                  </a>
+                </div>
+              )
+            }
+          />
+        </div>
       ) : (
         <div className="table-wrap">
           <table>
