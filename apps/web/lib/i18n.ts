@@ -865,6 +865,16 @@ const ja = {
     reportId: 'レポートID',
     figures: '保存した数値と根拠',
     partTotals: 'Form 8949 区分別合計',
+    printLedger: {
+      title: 'Form 8949 の台帳明細（確認用）',
+      print: '印刷・PDFに保存',
+      scope:
+        '確認用の草案です。申告には使用できません。取引業者の区分や取得費の修正案は含みません。',
+      issues: '保存時の要確認項目数',
+      total: '区分の合計',
+      draft: '確認用 · Form 8949',
+      unavailable: '保存済みの米国の台帳明細と区分別合計を確認できませんでした。',
+    },
     incomeCategory: {
       staking: 'ステーキング',
       mining: 'マイニング',
@@ -2037,6 +2047,16 @@ const en: Dict = {
     reportId: 'Report ID',
     figures: 'Saved figures and evidence',
     partTotals: 'Form 8949 part totals',
+    printLedger: {
+      title: 'Form 8949 ledger worksheet',
+      print: 'Print or save as PDF',
+      scope:
+        'Draft for review only. This worksheet cannot be filed. It excludes broker box assignments and proposed basis corrections.',
+      issues: 'Issues at the time of calculation',
+      total: 'Part total',
+      draft: 'Draft · Form 8949',
+      unavailable: 'Could not confirm a complete set of saved US ledger lines and part totals.',
+    },
     incomeCategory: {
       staking: 'Staking',
       mining: 'Mining',
