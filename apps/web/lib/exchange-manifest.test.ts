@@ -41,15 +41,29 @@ it('checks the source order and CSV independently, including missing and additio
     pages: 'same',
     csvMatches: true,
   });
-  for (const [pages, firstDifference] of [
-    [raw.slice().reverse(), 1],
-    [raw.slice(0, 1), 2],
-    [[...raw, '{}'], 3],
-    [[raw[0]!, raw[1]! + ' '], 2],
+  for (const [pages, firstDifference, elsewhere, savedOnly, currentOnly] of [
+    [
+      raw.slice().reverse(),
+      1,
+      [
+        { current: 1, saved: 2 },
+        { current: 2, saved: 1 },
+      ],
+      [],
+      [],
+    ],
+    [raw.slice(0, 1), 2, [], [], [2]],
+    [[...raw, '{}'], 3, [], [3], []],
+    [[raw[0]!, raw[1]! + ' '], 2, [], [2], [2]],
   ] as const) {
     expect(await compareChecksums(current, file(await make([...pages])))).toEqual({
       pages: 'different',
       firstDifference,
+      savedCount: pages.length,
+      currentCount: 2,
+      elsewhere,
+      savedOnly,
+      currentOnly,
       csvMatches: true,
     });
   }
@@ -60,6 +74,11 @@ it('checks the source order and CSV independently, including missing and additio
   expect(await compareChecksums(current, file(await make(raw.slice(1), csv.trim())))).toEqual({
     pages: 'different',
     firstDifference: 1,
+    savedCount: 1,
+    currentCount: 2,
+    elsewhere: [{ saved: 1, current: 2 }],
+    savedOnly: [],
+    currentOnly: [1],
     csvMatches: false,
   });
 });
@@ -129,10 +148,71 @@ it('keeps repeated Robinhood pages distinct even when the generated trades are i
   expect(await compareChecksums(report, file(revised))).toEqual({
     pages: 'different',
     firstDifference: 2,
+    savedCount: 1,
+    currentCount: 2,
+    elsewhere: [],
+    savedOnly: [],
+    currentOnly: [2],
     csvMatches: true,
   });
   expect(
     await compareChecksums(report, file({ ...report, source: 'bitflyer-executions' })),
   ).toBeNull();
   expect(await readExchangeManifest(file({ ...report, account_number: 'private' }))).toBeNull();
+});
+
+it('reserves same-position repeats before matching other copies in order', async () => {
+  const saved = await make(['a', 'b', 'a', 'c', 'a', 'e', 'b', 'd']);
+  const current = await make(['b', 'a', 'a', 'b', 'd', 'b', 'a', 'a', 'f']);
+  const result = await compareChecksums(current, file(saved));
+  expect(result).toEqual({
+    pages: 'different',
+    firstDifference: 1,
+    savedCount: 8,
+    currentCount: 9,
+    csvMatches: true,
+    elsewhere: [
+      { current: 1, saved: 2 },
+      { current: 2, saved: 1 },
+      { current: 4, saved: 7 },
+      { current: 5, saved: 8 },
+      { current: 7, saved: 5 },
+    ],
+    savedOnly: [4, 6],
+    currentOnly: [6, 8, 9],
+  });
+  expect(JSON.stringify(result)).not.toContain('sha256');
+});
+it('matches an inserted page without treating every later page as new', async () => {
+  const saved = await make(['A', 'B', 'C']);
+  const current = await make(['A', 'X', 'B', 'C']);
+  expect(await compareChecksums(current, file(saved))).toEqual({
+    pages: 'different',
+    firstDifference: 2,
+    currentCount: 4,
+    savedCount: 3,
+    csvMatches: true,
+    elsewhere: [
+      { current: 3, saved: 2 },
+      { current: 4, saved: 3 },
+    ],
+    savedOnly: [],
+    currentOnly: [2],
+  });
+});
+it('orders unmatched positions numerically for 100 pages and requires both bytes and digest', async () => {
+  const current = await make(Array<string>(100).fill('different'));
+  const saved = await make(Array.from({ length: 100 }, (_, i) => String(i % 3)));
+  saved.pages[0] = { ...current.pages[0]!, bytes: 1 };
+  const positions = Array.from({ length: 100 }, (_, i) => i + 1);
+  expect(await compareChecksums(current, file(saved))).toEqual({
+    pages: 'different',
+    firstDifference: 1,
+    currentCount: 100,
+    savedCount: 100,
+    csvMatches: true,
+    elsewhere: [],
+    savedOnly: positions,
+    currentOnly: positions,
+  });
 });

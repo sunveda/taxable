@@ -40,11 +40,18 @@ export async function exchangeManifest(
   }
 }
 
-export type ChecksumComparison = {
-  pages: 'same' | 'different';
-  firstDifference?: number;
-  csvMatches: boolean;
-};
+export type ChecksumComparison =
+  | { pages: 'same'; csvMatches: boolean }
+  | {
+      pages: 'different';
+      csvMatches: boolean;
+      firstDifference: number;
+      savedCount: number;
+      currentCount: number;
+      elsewhere: { saved: number; current: number }[];
+      savedOnly: number[];
+      currentOnly: number[];
+    };
 
 function validPrint(value: Fingerprint): boolean {
   return (
@@ -100,11 +107,44 @@ export async function compareChecksums(
   if (!saved || current.source !== saved.source) return null;
   const { bytes, sha256 } = saved.csv;
   const csvMatches = current.csv.bytes === bytes && current.csv.sha256 === sha256;
-  for (let i = 0; i < Math.max(saved.pages.length, current.pages.length); i++) {
+  const savedCount = saved.pages.length,
+    currentCount = current.pages.length;
+  // Reserve equal positions before pairing repeats. Each occurrence can
+  // explain just one other page. Only page numbers leave this comparison.
+  const signature = (p: Fingerprint) => p.bytes + '/' + p.sha256;
+  const unmatched = new Map<string, number[]>();
+  const remaining: ExchangeManifest['pages'] = [];
+  let firstDifference = 0;
+  for (let i = 0; i < Math.max(savedCount, currentCount); i++) {
     const a = saved.pages[i],
       b = current.pages[i];
-    if (!a || !b || a.bytes !== b.bytes || a.sha256 !== b.sha256)
-      return { pages: 'different', firstDifference: i + 1, csvMatches };
+    if (a && b && signature(a) === signature(b)) continue;
+    if (!firstDifference) firstDifference = i + 1;
+    if (a) {
+      const key = signature(a);
+      const positions = unmatched.get(key) ?? [];
+      positions.push(a.page);
+      unmatched.set(key, positions);
+    }
+    if (b) remaining.push(b);
   }
-  return { pages: 'same', csvMatches };
+  if (!firstDifference) return { pages: 'same', csvMatches };
+  const elsewhere: { saved: number; current: number }[] = [];
+  const currentOnly: number[] = [];
+  for (const page of remaining) {
+    const prior = unmatched.get(signature(page))?.shift();
+    if (prior === undefined) currentOnly.push(page.page);
+    else elsewhere.push({ saved: prior, current: page.page });
+  }
+  const savedOnly = [...unmatched.values()].flat().sort((a, b) => a - b);
+  return {
+    pages: 'different',
+    firstDifference,
+    csvMatches,
+    savedCount,
+    currentCount,
+    elsewhere,
+    savedOnly,
+    currentOnly,
+  };
 }

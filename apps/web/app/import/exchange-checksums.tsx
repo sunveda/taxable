@@ -98,6 +98,49 @@ export function ExchangeChecksums({
           </>
         )}
       </div>
+      {typeof result === 'object' && result.pages === 'different' && (
+        <details>
+          <summary>{ja ? 'すべてのページの差分を確認' : 'Review all page differences'}</summary>
+          <p>
+            {ja
+              ? `保存時 ${result.savedCount}ページ・今回 ${result.currentCount}ページ`
+              : `Saved pages ${result.savedCount} · Current pages ${result.currentCount}`}
+          </p>
+          <p className="small">
+            {ja
+              ? '選択順のページ番号です。同じ位置で一致するものを優先し、残りは同じ内容のページを順に1回ずつ対応させます。'
+              : 'Pages are numbered in selection order. Same-position matches come first. Remaining identical copies are paired once each in order.'}
+          </p>
+          {result.elsewhere.length > 0 && (
+            <>
+              <strong>{ja ? '別の位置で一致' : 'Matches at other positions'}</strong>
+              <ul>
+                {result.elsewhere.map((pair) => (
+                  <li key={pair.current}>
+                    {ja
+                      ? `今回の${pair.current}ページ目と保存時の${pair.saved}ページ目`
+                      : `Current page ${pair.current} matches saved page ${pair.saved}`}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {result.savedOnly.length > 0 && (
+            <p>
+              <strong>{ja ? '保存時のみのページ' : 'Unmatched saved pages'}</strong>
+              {' · '}
+              {result.savedOnly.join(ja ? '、' : ', ')}
+            </p>
+          )}
+          {result.currentOnly.length > 0 && (
+            <p>
+              <strong>{ja ? '今回のみのページ' : 'Unmatched current pages'}</strong>
+              {' · '}
+              {result.currentOnly.join(ja ? '、' : ', ')}
+            </p>
+          )}
+        </details>
+      )}
     </details>
   );
 }
