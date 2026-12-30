@@ -223,3 +223,17 @@ it('offers a related review for one exact detail without carrying the account, r
   expect(await render([row], 'different')).not.toContain('/fixes?');
   expect(await render([row])).not.toContain('/fixes?');
 });
+
+it('offers a full-history preview only on the account selection', async () => {
+  listEvents.mockResolvedValue({ data: [], nextCursor: null, total: 0 });
+  const render = async (params: Record<string, string>) =>
+    renderToStaticMarkup(await Transactions({ searchParams: Promise.resolve(params) }));
+  expect(await render({ account: 'A & B' })).toContain('/transactions/turbotax?account=A+%26+B');
+  for (const params of [
+    {},
+    { account: 'test', asset: 'BTC' },
+    { account: 'a', kind: 'income' },
+    { account: 'a', eventId: 'e1' },
+  ])
+    expect(await render(params)).not.toContain('/transactions/turbotax?');
+});

@@ -171,3 +171,13 @@ pnpm --filter @svdt/api --silent report compare-uploads /private/before-uploads.
 The command prints counts and a match flag for each group. Exit 0 means both groups match. Exit 1 means invalid input, the same file twice or no uploads at the source. Exit 2 means a count or checksum changed. Preserve the source and investigate discrepancies before retiring it.
 
 These summaries cover the original files linked to database receipts and broker statements. They cannot establish the origin of a supplied summary, verify unlinked objects in storage, or check parsed transactions and saved calculations. Use the separate ledger check and [saved archive verification](calculation-provenance.md#compare-saved-archives-across-deployments) for those records.
+
+## TurboTax raw activity preview
+
+In Transactions, select one source account and clear other filters. Choose **Preview TurboTax activity (all years)**. The preview reads the complete active selection, including transactions beyond the visible page. The download uses this same snapshot. Refresh after changing imports. Verify the account contains only one source and avoid duplicate imports.
+
+This is an experimental export using [Intuit’s unsupported-source instructions](https://ttlc.intuit.com/turbotax-support/en-us/help-article/cryptocurrency/create-csv-file-unsupported-source/L1yhp71Nt_US_en_US), [CSV template](https://digitalasset.intuit.com/DOCUMENT/A6oMzp4uC/Custom_CSV_Template.csv) and [transaction types](https://ttlc.intuit.com/turbotax-support/en-us/help-article/cryptocurrency/crypto-transaction-types-turbotax-support/L3c0kqr16_US_en_US). Vendor import acceptance is unverified. No data is uploaded to Intuit. The file excludes report calculations, overrides, cost basis, source references and identifiers. Keep the ledger archive for full records.
+
+- Trades become Buy, Sale or Convert. USD buys add USD fees and USD sales deduct them for the market value field. Trades with crypto fees and other activity leave market values blank. Source valuations are not copied. Check prices before using the file.
+- Crypto deposits, withdrawals, standalone fees (Expense), staking, mining, airdrops and other income use one-sided rows.
+- A flagged event blocks the whole file. Examples include timestamps with fractional seconds, quantities requiring rounding beyond eight decimals, unsupported symbols, internal transfers, interest, forks and mixed wallets. Follow a transaction link to inspect the event. No transfer is split automatically.
