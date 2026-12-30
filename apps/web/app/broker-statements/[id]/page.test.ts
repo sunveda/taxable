@@ -69,7 +69,14 @@ async function review(query: Record<string, string | string[]>, mode = 'normal')
       ? {
           sourceLine,
           status: sourceLine === 29 ? 'verify_basis_correction' : 'draft',
-          columns: { box: ['G', 'H', 'J', 'K'][sourceLine - 29] },
+          columns: {
+            box: ['G', 'H', 'J', 'K'][sourceLine - 29],
+            proceeds: '101.55',
+            costBasis: '120.00',
+            adjustmentCode: sourceLine === 29 ? 'B' : null,
+            adjustment: sourceLine === 29 ? '-2.05' : null,
+            gain: sourceLine === 29 ? '-20.50' : '-18.45',
+          },
         }
       : {
           sourceLine,
@@ -220,6 +227,20 @@ it('keeps the full statement count but renders only the last 25 of 1,000 source 
   }
 });
 
+it('links full statement subtotals to their status and box, preserving only unpaired filters', async () => {
+  const html = await review({ line: '2', unpaired: 'not_on_form' }, 'mixed');
+  expect(html).toContain('Statement subtotals by box');
+  expect(html).toContain('Adjustment B · -2.05');
+  expect(html).toContain('Gain or loss · -20.50');
+  expect(html).toContain(
+    '?unpaired=not_on_form&amp;worksheet=verify_basis_correction&amp;detail=G#statement-review',
+  );
+  expect(html).toContain('?unpaired=not_on_form&amp;worksheet=draft&amp;detail=J#statement-review');
+  expect(html).not.toContain('id="worksheet-line-29"');
+  for (const mode of ['offline', 'legacy', 'unsupported', 'missing', 'normal']) {
+    expect(await review({}, mode)).not.toContain('Statement subtotals by box');
+  }
+});
 it('pairs review reasons with original CSV lines and retains statement-wide counts', async () => {
   const html = await review({ detail: 'holding_period' }, 'mixed');
   expect(html).toContain('Holding period unresolved (26)');

@@ -1,4 +1,4 @@
-import { draftBoxTotals } from './draft-box-totals';
+import { draftBoxTotals, statementBoxTotals } from './draft-box-totals';
 import { selectedBrokerSources } from '@svdt/domain';
 import { correctionSourceRows } from '@svdt/tax-engine/report-provenance';
 import type { ValuationSource } from '@svdt/tax-engine';
@@ -112,6 +112,7 @@ export function accountantPackage(
   const worksheetSources = worksheetStatements?.length ? selectedBrokerSources(calc) : undefined;
   const correctionSources = correctionSourceRows(calc);
   const schedules = lotSchedules(calc);
+  const statementTotals = statementBoxTotals(comparison?.form8949Worksheet);
   const boxTotals = calc.unreportedSalesWorksheet
     ? draftBoxTotals(calc.unreportedSalesWorksheet.entries)
     : [];
@@ -290,6 +291,12 @@ export function accountantPackage(
     '表計算ソフトでは識別子と高精度の数値を文字列として読み込んでください。',
     'valuations.csv では譲渡・所得・個別の経費の各金額と、使用した価格・為替・修正を照合できます。unrecorded は元のレポートに評価根拠の記録がないことを表します。',
     '元のインポートファイルと取引台帳は別途ダウンロードできます。',
+    ...(statementTotals?.length
+      ? [
+          'draft-8949-subtotals.csv groups draft-8949-worksheet.csv by status and box in USD. Keep verify_basis_correction proposals separate until verified. Do not add these amounts to ledger totals.',
+          'draft-8949-subtotals.csv は草案を状態と区分ごとに米ドルで集計しています。取得原価の修正案は確認が必要です。台帳の合計に加算しないでください。',
+        ]
+      : []),
     ...(boxTotals?.length
       ? [
           'unreported-draft-totals.csv sums only confirmed rows from unreported-sales-worksheet.csv by box, in USD. These amounts are already part of the ledger.',
@@ -558,6 +565,12 @@ export function accountantPackage(
     files['unpaired-disposals.csv'] = table(comparison.unpairedDisposals, ['disposalId', 'status']);
     const worksheet = comparison.form8949Worksheet;
     if (worksheet?.status === 'available') {
+      if (statementTotals?.length) {
+        files['draft-8949-subtotals.csv'] = table(
+          statementTotals.map((row) => ({ statementId: comparison.statementId, ...row })),
+          ['statementId', 'status', 'box', 'rows', 'proceeds', 'costBasis', 'adjustment', 'gain'],
+        );
+      }
       const entries = worksheet.entries.map((row) => {
         const columns = row.status === 'needs_review' ? undefined : row.columns;
         return {

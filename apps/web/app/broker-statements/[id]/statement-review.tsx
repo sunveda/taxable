@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import type { Reconciliation, Statement } from '../../../lib/broker-statements';
+import { statementBoxTotals } from '../../../lib/draft-box-totals';
 import { brokerCopy } from '../copy';
 import type { Lang } from '../../../lib/i18n';
 
@@ -305,6 +306,7 @@ export function ReviewControls({
   const tr = brokerCopy(lang);
   const { filters, invalid, count } = review;
   const worksheet = index?.comparison.form8949Worksheet;
+  const subtotals = statementBoxTotals(worksheet);
   const counts = new Map<string, number>();
   if (worksheet?.status === 'available') {
     for (const row of worksheet.entries) {
@@ -331,6 +333,44 @@ export function ReviewControls({
   }
   return (
     <>
+      {subtotals && subtotals.length > 0 && (
+        <details className="report-download">
+          <summary>{tr.statementTotals}</summary>
+          <p className="small">{tr.statementTotalsNote}</p>
+          {subtotals.map((row) => (
+            <div
+              className="report-download"
+              key={row.status + row.box}
+              style={{ overflowWrap: 'anywhere', marginBlock: '1rem' }}
+            >
+              <Link
+                prefetch={false}
+                href={{
+                  pathname,
+                  query: { ...keep, worksheet: row.status, detail: row.box },
+                  hash: 'statement-review',
+                }}
+              >
+                {tr.statuses[row.status]} · {tr.box} {row.box} ({row.rows})
+              </Link>
+              <div>
+                {tr.proceeds} · {row.proceeds}
+              </div>
+              <div>
+                {tr.basis} · {row.costBasis}
+              </div>
+              {row.adjustment !== null && (
+                <div>
+                  {tr.adjust} B · {row.adjustment}
+                </div>
+              )}
+              <strong>
+                {tr.gain} · {row.gain}
+              </strong>
+            </div>
+          ))}
+        </details>
+      )}
       <form
         className="row fix-filters"
         method="get"

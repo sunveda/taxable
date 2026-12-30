@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { draftBoxTotals } from './draft-box-totals';
+import { draftBoxTotals, statementBoxTotals } from './draft-box-totals';
 import type { UnreportedWorksheet } from './broker-statements';
 function draft(
   disposalId: string,
@@ -60,3 +60,67 @@ it.each(['1e2', '-', '0.001', '1,000.00', ' 2', '1.2.3', 'NaN'])(
     ).toBeNull();
   },
 );
+
+it('keeps conditional B adjustments separate even in a shared statement box', () => {
+  const columns = {
+    box: 'G',
+    description: 'example',
+    dateAcquired: '2025-01-01',
+    dateSold: '2025-02-01',
+    proceeds: '15.00',
+    costBasis: '20.00',
+    adjustmentCode: null,
+    adjustment: null,
+    gain: '-5.00',
+  } as const;
+  const row = { sourceLine: 2, status: 'draft', columns } as const;
+  const proposal = (sourceLine: number, adjustment: string | null, gain: string) =>
+    ({
+      sourceLine,
+      status: 'verify_basis_correction',
+      columns: { ...columns, adjustmentCode: 'B', adjustment, gain },
+    }) as const;
+  const totals = statementBoxTotals({
+    status: 'available',
+    entries: [
+      proposal(3, '-1.15', '-6.15'),
+      row,
+      proposal(4, '1.15', '-3.85'),
+      { ...row, sourceLine: 5 },
+      { sourceLine: 6, status: 'needs_review', reason: 'holding_period' },
+    ],
+  });
+  expect(totals).toEqual([
+    {
+      box: 'G',
+      status: 'draft',
+      rows: 2,
+      proceeds: '30.00',
+      costBasis: '40.00',
+      adjustment: null,
+      gain: '-10.00',
+    },
+    {
+      box: 'G',
+      status: 'verify_basis_correction',
+      rows: 2,
+      proceeds: '30.00',
+      costBasis: '40.00',
+      adjustment: '0.00',
+      gain: '-10.00',
+    },
+  ]);
+  for (const value of [null, '1e2', '0.009', '']) {
+    expect(
+      statementBoxTotals({ status: 'available', entries: [row, proposal(3, value, '0')] }),
+    ).toBeNull();
+  }
+  expect(
+    statementBoxTotals({
+      status: 'available',
+      entries: [row, { ...row, sourceLine: 3, columns: { ...columns, adjustment: '0.00' } }],
+    }),
+  ).toBeNull();
+  expect(statementBoxTotals(undefined)).toEqual([]);
+  expect(statementBoxTotals({ status: 'unsupported_year', entries: [] })).toEqual([]);
+});

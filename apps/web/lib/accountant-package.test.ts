@@ -750,9 +750,43 @@ describe('accountant package', () => {
     expect(rows(archive['unpaired-disposals.csv']!)).toHaveLength(
       comparison.unpairedDisposals.length,
     );
+    const columns = {
+      box: 'G',
+      description: 'example',
+      dateAcquired: '2025-01-10',
+      dateSold: '2025-06-01',
+      proceeds: '5500.00',
+      costBasis: '4700.00',
+      adjustmentCode: 'B',
+      adjustment: '-100.00',
+      gain: '700.00',
+    } as const;
+    comparison.form8949Worksheet = {
+      status: 'available',
+      entries: [
+        { sourceLine: 2, status: 'verify_basis_correction', columns },
+        { sourceLine: 3, status: 'needs_review', reason: 'unresolved_match' },
+      ],
+    };
+    const proposal = await unpack(JSON.stringify(calc), true, statement);
+    expect(rows(proposal['draft-8949-subtotals.csv']!)).toEqual([
+      {
+        statementId: sampleStatementId,
+        box: 'G',
+        status: 'verify_basis_correction',
+        rows: '1',
+        proceeds: '5500.00',
+        costBasis: '4700.00',
+        adjustment: '-100.00',
+        gain: '700.00',
+      },
+    ]);
+    expect(proposal['README.txt']).toContain('draft-8949-subtotals.csv');
     delete comparison.form8949Worksheet;
     const older = await unpack(JSON.stringify(calc));
     expect(older['draft-8949-worksheet.csv']).toBeUndefined();
+    expect(older['draft-8949-subtotals.csv']).toBeUndefined();
+    expect(older['README.txt']).not.toContain('draft-8949-subtotals.csv');
     expect(older['broker-comparison.csv']).toBe(archive['broker-comparison.csv']);
   });
   it('includes draft amounts only for confirmed account-wide sales', async () => {
