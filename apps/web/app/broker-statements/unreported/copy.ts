@@ -62,6 +62,11 @@ export function worksheetCopy(lang: Lang) {
     ),
     saleId: l('Sale transaction ID (optional)', '売却取引ID（任意）'),
     submit: l('Create draft rows for selected sales', '選択した売却の草案を作成'),
+    interrupted: l(
+      'The draft could not be verified. Your checks and transaction IDs are still in this tab. Review them before submitting again.',
+      '草案を確認できませんでした。チェックした売却と入力した取引IDはこのタブに残っています。内容を確認してから再度送信してください。',
+    ),
+    returnToSales: l('Review checked sales', 'チェック済みの売却を確認'),
     reload: l('Start a fresh review', '確認を最初からやり直す'),
     requestOnly: l(
       'Confirmations apply to this download. Reopening the worksheet starts a fresh review.',

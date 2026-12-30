@@ -10,7 +10,7 @@ import type { Session } from '../../../lib/session';
 import { worksheetCopy } from './copy';
 
 export type WorksheetReport = Calculation & { unreportedSalesWorksheet: UnreportedWorksheet };
-export type WorksheetResult = { report: WorksheetReport } | { error: string };
+export type WorksheetResult = { report: WorksheetReport } | { error: string; interrupted?: true };
 
 export async function calculateWorksheet(
   session: Session,
@@ -39,6 +39,20 @@ export async function calculateWorksheet(
       return { error: tr.unavailable };
     return { report: { ...report, unreportedSalesWorksheet: worksheet } };
   } catch (err) {
-    return { error: err instanceof ApiError && err.status === 422 ? err.message : tr.unavailable };
+    // A transient transport error permits another manual review. Never reuse
+    // confirmations after a stale key, a rejected request or a mismatched report.
+    if (
+      request.confirmed?.length &&
+      ((err instanceof ApiError && [408, 429, 500, 502, 503, 504].includes(err.status)) ||
+        (err instanceof TypeError && err.cause instanceof Error))
+    ) {
+      return { error: tr.interrupted, interrupted: true };
+    }
+    return {
+      error:
+        err instanceof ApiError && err.status === 422 && err.message.trim()
+          ? err.message
+          : tr.unavailable,
+    };
   }
 }
