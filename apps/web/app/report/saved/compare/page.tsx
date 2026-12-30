@@ -1,5 +1,6 @@
 import { ComparisonReports, ComparisonChanges, comparisonOffset } from '../comparison-changes';
 import Link from 'next/link';
+import { historySelection } from '../comparison-return';
 import { savedReportFilename } from '../[id]/download-filenames';
 import { snapshotIdPattern } from '../../../../lib/api-types';
 import { getBackend } from '../../../../lib/backend';
@@ -45,20 +46,9 @@ export default async function CompareReports({
   const result =
     response && response.before === before && response.after === after ? response : null;
   const pathname = '/report/saved/compare';
-  // The original selection is always one of the verified reports. The marker
-  // identifies its side and the list page, never an arbitrary return URL.
-  const [side, page, extra] = typeof history === 'string' ? history.split('.', 3) : [];
-  const origin =
-    result &&
-    (side === 'before' || side === 'after') &&
-    page &&
-    extra === undefined &&
-    (page === 'first' || snapshotIdPattern.test(page))
-      ? { before: result[side], page, side }
-      : null;
-  const navigation: Record<string, string> = origin
-    ? { history: origin.side + '.' + origin.page }
-    : {};
+  const selection = historySelection(history);
+  const origin = result && selection ? { ...selection, before: result[selection.side] } : null;
+  const navigation: Record<string, string> = origin ? { history: origin.marker } : {};
   return (
     <>
       <h1>{tr.compareTitle}</h1>
@@ -93,6 +83,7 @@ export default async function CompareReports({
               timeZone: session.timeZone,
             }}
             offset={offset!}
+            {...(origin && { history: origin.marker })}
             expandIssues={issues === 'open'}
             result={result}
             lang={session.lang}

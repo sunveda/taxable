@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import CompareReports from './page';
+import { comparisonReturn, issueReturn } from '../comparison-return';
 
 const { compareSavedReports } = vi.hoisted(() => ({ compareSavedReports: vi.fn() }));
 vi.mock('../../../../lib/backend', () => ({
@@ -293,4 +294,105 @@ it('does not reflect malformed or repeated history markers into comparison contr
     }),
   );
   expect(stale).not.toContain('Back to report selection');
+});
+
+it.each(['before.first', 'after.' + 'c'.repeat(64)])(
+  'retains the selected history page %s across amounts, issues and outcomes',
+  async (history) => {
+    compareSavedReports.mockReset().mockResolvedValue({
+      before,
+      after,
+      changedInputs: [],
+      nextOffset: null,
+      totalChanges: 51,
+      changes: [
+        { path: '/summary/reportedOrdinaryIncome', change: 'changed', before: '1', after: '2' },
+      ],
+      correctionOutcomes: {
+        added: 0,
+        removed: 0,
+        changed: 1,
+        rows: [
+          {
+            overrideId: 'fix',
+            eventId: 'event',
+            before: { status: 'applied', details: true },
+            after: { status: 'event_not_found', details: true },
+          },
+        ],
+      },
+      issueCounts: {
+        beforeOnly: 0,
+        afterOnly: 0,
+        both: 1,
+        unknownBefore: 1,
+        unknownAfter: 0,
+        becameKnown: 1,
+        becameUnknown: 0,
+      },
+      issueChanges: [
+        {
+          kind: 'missing_price',
+          asset: 'BTC',
+          eventIds: ['event'],
+          before: { rank: 12, impactKnown: false },
+          after: { rank: 3, impactKnown: true },
+        },
+      ],
+    });
+    const html = renderToStaticMarkup(
+      await CompareReports({
+        searchParams: Promise.resolve({ before, after, history, offset: '50' }),
+      }),
+    );
+    const urls = Array.from(
+      html.matchAll(/href="([^"]+)"/g),
+      (m) => new URL(m[1]!.replaceAll('&amp;', '&'), 'https://example.test'),
+    );
+    for (const [side, id, rank] of [
+      ['before', before, 12],
+      ['after', after, 3],
+    ] as const) {
+      const param = (key: string) =>
+        urls
+          .find(
+            (u) => u.pathname.startsWith('/report/saved/' + id + '/') && u.searchParams.has(key),
+          )
+          ?.searchParams.get(key);
+      const base =
+        '/report/saved/compare?before=' +
+        before +
+        '&after=' +
+        after +
+        '&offset=50&history=' +
+        history;
+      expect(comparisonReturn(param('comparison'), id, '/summary/ordinaryIncome')?.href).toBe(
+        base + '#changed-' + side + '-/summary/reportedOrdinaryIncome',
+      );
+      expect(issueReturn(param('fromIssue'), id, 12)?.href).toBe(
+        base + '&issues=open#issue-' + side + '-' + rank,
+      );
+      expect(
+        comparisonReturn(param('outcome'), id, { id: 'fix', eventId: 'event' })?.href,
+      ).toContain(base + '&outcomes=open#outcome-' + side + '-');
+    }
+  },
+);
+
+it('rejects malformed history suffixes and does not attach saved history to previews', () => {
+  const path = '/summary/ordinaryIncome';
+  for (const suffix of [
+    '',
+    'before.',
+    'before.first~after.first',
+    'after.first&offset=1',
+    'before.first.extra',
+    'before.https://example.org',
+    'unknown.first',
+  ]) {
+    expect(comparisonReturn('before:' + after + ':0~' + suffix, before, path)).toBeUndefined();
+  }
+  for (const mode of ['replay', 'preview']) {
+    expect(comparisonReturn(mode + ':' + after + ':0~before.first', before, path)).toBeUndefined();
+  }
 });

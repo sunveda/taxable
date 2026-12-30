@@ -21,8 +21,31 @@ export function amountAnchor(side: Side, path: string) {
   return 'changed-' + side + '-' + path;
 }
 
-export function comparisonToken(origin: Origin, other: string, offset: string, rounded: boolean) {
-  return [origin, other, offset].join(':') + (rounded ? ':rounded' : '');
+// A selection identifies one of the verified reports and a saved list page.
+// Evidence can point to either side, independently of the original selection.
+export function historySelection(marker: unknown) {
+  if (typeof marker !== 'string') return;
+  const [side, page, extra] = marker.split('.', 3);
+  if (
+    (side === 'before' || side === 'after') &&
+    page &&
+    extra === undefined &&
+    (page === 'first' || snapshotIdPattern.test(page))
+  )
+    return { side, page, marker } as const;
+}
+
+export const maxComparisonToken = 100 + '~before.'.length + 64;
+
+export function comparisonToken(
+  origin: Origin,
+  other: string,
+  offset: string,
+  rounded: boolean,
+  history?: string,
+) {
+  const token = [origin, other, offset].join(':') + (rounded ? ':rounded' : '');
+  return history && (origin === 'before' || origin === 'after') ? token + '~' + history : token;
 }
 
 export function issueAnchor(side: Side, rank: number) {
@@ -31,7 +54,7 @@ export function issueAnchor(side: Side, rank: number) {
 
 // Preserve the originally compared rank even if the reader browses other issues.
 export function issueReturn(from: unknown, id: string, total: number) {
-  if (typeof from !== 'string' || from.length > 111) return;
+  if (typeof from !== 'string' || from.length > maxComparisonToken + 11) return;
   const split = from.indexOf(':');
   if (split < 1) return;
   const rank = from.slice(0, split);
@@ -87,8 +110,15 @@ export function comparisonReturn(
   id: string,
   path: string | Correction | { rank: number },
 ) {
-  if (typeof token !== 'string' || token.length > 100) return;
-  const [origin, other, offset, rounded, extra] = token.split(':');
+  if (typeof token !== 'string' || token.length > maxComparisonToken) return;
+  const [baseToken, marker, more] = token.split('~');
+  if (!baseToken || more !== undefined) return;
+  const [origin, other, offset, rounded, extra] = baseToken.split(':');
+  if (
+    marker !== undefined &&
+    ((origin !== 'before' && origin !== 'after') || !historySelection(marker))
+  )
+    return;
   if (
     !other ||
     !snapshotIdPattern.test(other) ||
@@ -125,5 +155,6 @@ export function comparisonReturn(
     after: origin === 'after' ? id : other,
     offset,
   });
+  if (marker) params.set('history', marker);
   return { query, href: destination('/report/saved/compare', params, origin) };
 }
