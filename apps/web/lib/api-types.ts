@@ -397,6 +397,8 @@ export interface SavedReportComparison {
   nextOffset: number | null;
 }
 
+export type SavedReportFilters = Partial<Pick<SavedCalculation, 'jurisdiction' | 'taxYear'>>;
+
 export interface SavedCalculation {
   id: string;
   jurisdiction: Jurisdiction;

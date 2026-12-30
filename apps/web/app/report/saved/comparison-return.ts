@@ -1,6 +1,10 @@
 import { hash } from 'node:crypto';
 import { correctionLinks } from '../../../lib/correction-links';
-import { type Calculation, snapshotIdPattern } from '../../../lib/api-types';
+import {
+  type Calculation,
+  type SavedReportFilters,
+  snapshotIdPattern,
+} from '../../../lib/api-types';
 
 type Side = 'before' | 'after';
 type Origin = Side | 'preview' | 'replay';
@@ -21,21 +25,54 @@ export function amountAnchor(side: Side, path: string) {
   return 'changed-' + side + '-' + path;
 }
 
-// A selection identifies one of the verified reports and a saved list page.
-// Evidence can point to either side, independently of the original selection.
-export function historySelection(marker: unknown) {
-  if (typeof marker !== 'string') return;
-  const [side, page, extra] = marker.split('.', 3);
+export function savedReportFilters(
+  jurisdiction: unknown,
+  taxYear: unknown,
+): SavedReportFilters | null {
   if (
-    (side === 'before' || side === 'after') &&
-    page &&
-    extra === undefined &&
-    (page === 'first' || snapshotIdPattern.test(page))
+    jurisdiction !== undefined &&
+    jurisdiction !== '' &&
+    jurisdiction !== 'us' &&
+    jurisdiction !== 'jp'
   )
-    return { side, page, marker } as const;
+    return null;
+  if (
+    taxYear !== undefined &&
+    taxYear !== '' &&
+    (typeof taxYear !== 'string' || !/^(2009|20[1-9][0-9]|2100)$/.test(taxYear))
+  )
+    return null;
+  return { ...(jurisdiction && { jurisdiction }), ...(taxYear && { taxYear: Number(taxYear) }) };
 }
 
-export const maxComparisonToken = 100 + '~before.'.length + 64;
+// Keep the original two-part marker for unfiltered history and older links.
+export function historyMarker(side: Side, page: string, filters: SavedReportFilters) {
+  const suffix =
+    filters.jurisdiction || filters.taxYear
+      ? '.' + (filters.jurisdiction ?? 'all') + '.' + (filters.taxYear ?? 'all')
+      : '';
+  return side + '.' + page + suffix;
+}
+
+export function historySelection(marker: unknown) {
+  if (typeof marker !== 'string' || marker.length > maxHistoryMarker) return;
+  const [side, page, country, year] = marker.split('.');
+  if (
+    (side !== 'before' && side !== 'after') ||
+    !page ||
+    (page !== 'first' && !snapshotIdPattern.test(page))
+  )
+    return;
+  const filters = savedReportFilters(
+    country === 'all' ? undefined : country,
+    year === 'all' ? undefined : year,
+  );
+  if (!filters || historyMarker(side, page, filters) !== marker) return;
+  return { side, page, filters, marker } as const;
+}
+
+const maxHistoryMarker = 'before.'.length + 64 + '.all.2025'.length;
+export const maxComparisonToken = 100 + 1 + maxHistoryMarker;
 
 export function comparisonToken(
   origin: Origin,

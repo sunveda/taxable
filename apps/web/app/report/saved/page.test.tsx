@@ -55,7 +55,7 @@ it('never borrows a zone from the current page for an earlier baseline', async (
   expect(html).toContain(
     'before=' + first + '&amp;after=' + second + '&amp;history=before.' + first,
   );
-  expect(listSavedCalculations).toHaveBeenCalledExactlyOnceWith('owner', first, first);
+  expect(listSavedCalculations).toHaveBeenCalledExactlyOnceWith('owner', first, first, {});
 });
 it.each(['en', 'ja'])('keeps the selected period while paging in %s', async (lang) => {
   getSession.mockResolvedValue({ lang, userId: 'owner', timeZone: 'America/Denver' });
@@ -68,7 +68,7 @@ it.each(['en', 'ja'])('keeps the selected period while paging in %s', async (lan
     const html = await renderToStaticMarkup(
       await SavedReports({ searchParams: Promise.resolve({ before: first, cursor: first }) }),
     );
-    expect(listSavedCalculations).toHaveBeenCalledExactlyOnceWith('owner', first, first);
+    expect(listSavedCalculations).toHaveBeenCalledExactlyOnceWith('owner', first, first, {});
     return html;
   };
   const selected = { ...row, jurisdiction: 'jp', taxYear: 2024, timeZone: 'Asia/Tokyo' };
@@ -122,3 +122,81 @@ it.each(['en', 'ja'])(
     expect(clear).not.toContain(reset);
   },
 );
+
+it.each(['en', 'ja'])(
+  'keeps filters when paging or choosing another report in %s',
+  async (lang) => {
+    getSession.mockResolvedValue({ lang, userId: 'owner' });
+    const filters = { jurisdiction: 'us', taxYear: 2025 };
+    const response = {
+      data: [{ ...row, id: second }],
+      nextCursor: third,
+      filters,
+      baseline: { ...row, jurisdiction: 'jp', taxYear: 2024 },
+    };
+    listSavedCalculations.mockReset().mockResolvedValue(response);
+    const query = { jurisdiction: 'us', taxYear: '2025', cursor: first };
+    const html = renderToStaticMarkup(
+      await SavedReports({ searchParams: Promise.resolve({ ...query, before: first }) }),
+    );
+    expect(listSavedCalculations).toHaveBeenCalledExactlyOnceWith('owner', first, first, filters);
+    expect(html).toContain('JP · 2024');
+    expect(html).toContain('name="before" value="' + first + '"');
+    expect(html).not.toContain('name="cursor"');
+    const suffix = '&amp;jurisdiction=us&amp;taxYear=2025';
+    expect(html).toContain('cursor=' + third + '&amp;before=' + first + suffix);
+    expect(html).toContain('/report/saved?before=' + first + suffix + '"');
+    expect(html).toContain('/report/saved?cursor=' + first + suffix + '"');
+    expect(html).toContain('history=before.' + first + '.us.2025');
+    expect(html).toContain('href="/report/saved?before=' + first + '"');
+    const clear = renderToStaticMarkup(
+      await SavedReports({ searchParams: Promise.resolve(query) }),
+    );
+    expect(clear).toContain('before=' + second + '&amp;cursor=' + first + suffix);
+  },
+);
+
+it('rejects invalid or repeated archive filters before making a request', async () => {
+  getSession.mockResolvedValue({ userId: 'owner', lang: 'en' });
+  listSavedCalculations.mockReset();
+  for (const params of [
+    { jurisdiction: 'uk' },
+    { jurisdiction: ['us', 'jp'] },
+    { taxYear: ['2024', '2025'] },
+    { taxYear: ' 2025' },
+    { taxYear: '2008' },
+    { taxYear: '2101' },
+    { taxYear: '2025.0' },
+  ]) {
+    const html = renderToStaticMarkup(
+      await SavedReports({ searchParams: Promise.resolve(params) }),
+    );
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('Clear filters');
+  }
+  expect(listSavedCalculations).not.toHaveBeenCalled();
+});
+
+it('distinguishes an empty filtered archive from an API which did not apply the filters', async () => {
+  getSession.mockResolvedValue({ userId: 'owner', lang: 'en' });
+  const filters = { jurisdiction: 'jp' };
+  const render = async (result: unknown) => {
+    listSavedCalculations
+      .mockReset()
+      .mockResolvedValue({ nextCursor: null, ...(result as object) });
+    return renderToStaticMarkup(
+      await SavedReports({ searchParams: Promise.resolve({ ...filters, taxYear: '' }) }),
+    );
+  };
+  expect(await render({ filters, data: [] })).toContain('No saved reports match these filters.');
+  for (const result of [
+    { data: [] },
+    { filters: { ...filters, taxYear: 2024 }, data: [] },
+    { filters, data: [row] },
+  ]) {
+    const html = await render(result);
+    expect(html).toContain('role="alert"');
+    expect(html).not.toContain('/download');
+    expect(html).not.toContain('No saved reports');
+  }
+});

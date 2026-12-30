@@ -8,6 +8,7 @@ import {
   type Calculation,
   type CalculateRequest,
   type SavedCalculation,
+  type SavedReportFilters,
   type SavedFigure,
   type SavedTotal,
   type ArchivedSourceRows,
@@ -112,8 +113,10 @@ export interface Backend {
     userId: string,
     cursor?: string,
     baseline?: string,
+    filters?: SavedReportFilters,
   ): Promise<{
     data: SavedCalculation[];
+    filters?: SavedReportFilters;
     nextCursor: string | null;
     baseline?: SavedCalculation | null;
   }>;
@@ -434,10 +437,12 @@ function httpBackend(base: string, key: string): Backend {
       call('POST', `${u(userId)}/overrides${input.match ? '/matched-transfer' : ''}`, {
         json: input,
       }),
-    listSavedCalculations: (userId, cursor, baseline) => {
+    listSavedCalculations: (userId, cursor, baseline, filters) => {
       const query = new URLSearchParams();
       if (cursor) query.set('cursor', cursor);
       if (baseline) query.set('baseline', baseline);
+      if (filters?.jurisdiction) query.set('jurisdiction', filters.jurisdiction);
+      if (filters?.taxYear) query.set('taxYear', String(filters.taxYear));
       return call('GET', u(userId) + '/calculations' + (query.size ? '?' + query : ''));
     },
     explainFigure: (userId, reportId, path) =>

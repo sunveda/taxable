@@ -1,5 +1,6 @@
 import { isTimeZone } from '@svdt/domain';
 import Link from 'next/link';
+import { historyMarker, savedReportFilters } from './comparison-return';
 import { LocalCopy } from './local-copy';
 import { getBackend } from '../../../lib/backend';
 import { snapshotIdPattern, type SavedCalculation } from '../../../lib/api-types';
@@ -9,7 +10,14 @@ import { t } from '../../../lib/i18n';
 export default async function SavedReports({
   searchParams,
 }: {
-  searchParams: Promise<{ cursor?: string; error?: string; saved?: string; before?: string }>;
+  searchParams: Promise<{
+    cursor?: string;
+    error?: string;
+    saved?: string;
+    before?: string;
+    jurisdiction?: string | string[];
+    taxYear?: string | string[];
+  }>;
 }) {
   const session = await getSession();
   const tr = t(session.lang).report;
@@ -22,12 +30,27 @@ export default async function SavedReports({
         <Link href="/report">{tr.backToReport}</Link>
       </>
     );
-  const { cursor, error, saved, before } = await searchParams;
+  const { cursor, error, saved, before, jurisdiction, taxYear } = await searchParams;
   const requested =
     typeof before === 'string' && snapshotIdPattern.test(before) ? before : undefined;
-  const page = await backend
-    .listSavedCalculations(session.userId, cursor, requested)
-    .catch(() => null);
+  const filters = savedReportFilters(jurisdiction, taxYear);
+  const filtered = !!(filters?.jurisdiction || filters?.taxYear);
+  const result =
+    filters &&
+    (await backend
+      .listSavedCalculations(session.userId, cursor, requested, filters)
+      .catch(() => null));
+  // Older APIs can silently ignore new query keys. Never label such a page as filtered.
+  const confirmed =
+    !filtered ||
+    (result?.filters?.jurisdiction === filters?.jurisdiction &&
+      result?.filters?.taxYear === filters?.taxYear &&
+      result?.data.every(
+        (row) =>
+          (!filters?.jurisdiction || row.jurisdiction === filters.jurisdiction) &&
+          (!filters?.taxYear || row.taxYear === filters.taxYear),
+      ));
+  const page = confirmed ? result : null;
   // Older APIs can omit the baseline field. Keep ID-only links in that case.
   const selected =
     requested &&
@@ -75,9 +98,11 @@ export default async function SavedReports({
               query: {
                 before: baseline,
                 after: id,
-                history:
-                  'before.' +
-                  (typeof cursor === 'string' && snapshotIdPattern.test(cursor) ? cursor : 'first'),
+                history: historyMarker(
+                  'before',
+                  typeof cursor === 'string' && snapshotIdPattern.test(cursor) ? cursor : 'first',
+                  filters ?? {},
+                ),
               },
             }}
           >
@@ -86,7 +111,10 @@ export default async function SavedReports({
         ) : (
           <Link
             prefetch={false}
-            href={{ pathname: '/report/saved', query: { before: id, ...(cursor && { cursor }) } }}
+            href={{
+              pathname: '/report/saved',
+              query: { before: id, ...(cursor && { cursor }), ...filters },
+            }}
           >
             {tr.chooseBefore}
           </Link>
@@ -103,8 +131,51 @@ export default async function SavedReports({
       <p>
         <Link href="/report">{tr.backToReport}</Link>
       </p>
+      {/* Reset uncontrolled fields when a link changes the applied search or selection. */}
+      <form
+        key={JSON.stringify([filters, cursor, baseline])}
+        className="row"
+        method="get"
+        action="/report/saved"
+      >
+        {baseline && <input type="hidden" name="before" value={baseline} />}
+        <label>
+          {tr.savedCountry}
+          <select name="jurisdiction" defaultValue={filters?.jurisdiction ?? ''}>
+            <option value="">{tr.allCountries}</option>
+            {(['jp', 'us'] as const).map((key) => (
+              <option key={key} value={key}>
+                {t(session.lang).jurisdiction[key]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {tr.savedYear}
+          <input
+            name="taxYear"
+            inputMode="numeric"
+            pattern="[0-9]{4}"
+            size={9}
+            maxLength={4}
+            placeholder={tr.allYears}
+            defaultValue={filters?.taxYear ?? ''}
+          />
+        </label>
+        <button type="submit">{tr.filterSaved}</button>
+        {(filtered || !filters) && (
+          <Link
+            prefetch={false}
+            href={{ pathname: '/report/saved', query: baseline ? { before: baseline } : {} }}
+          >
+            {tr.clearSavedFilters}
+          </Link>
+        )}
+      </form>
       {error && <p role="alert">{error === 'changed' ? tr.changed : tr.archiveError}</p>}
-      {typeof saved === 'string' &&
+      {filters &&
+        !filtered &&
+        typeof saved === 'string' &&
         snapshotIdPattern.test(saved) &&
         !page?.data.some((row) => row.id === saved) && (
           <div className="report-download">{reportLinks(saved)}</div>
@@ -116,7 +187,7 @@ export default async function SavedReports({
           <code>{baseline}</code> ·{' '}
           <Link
             prefetch={false}
-            href={{ pathname: '/report/saved', query: cursor ? { cursor } : {} }}
+            href={{ pathname: '/report/saved', query: { ...(cursor && { cursor }), ...filters } }}
           >
             {tr.clearBefore}
           </Link>
@@ -126,16 +197,21 @@ export default async function SavedReports({
         <p>
           <Link
             prefetch={false}
-            href={{ pathname: '/report/saved', query: baseline ? { before: baseline } : {} }}
+            href={{
+              pathname: '/report/saved',
+              query: { ...(baseline && { before: baseline }), ...filters },
+            }}
           >
             {tr.firstSaved}
           </Link>
         </p>
       )}
       {!page ? (
-        <p role="alert">{tr.archiveError}</p>
+        <p role="alert">
+          {!filters ? tr.invalidSavedFilters : result ? tr.unconfirmedFilters : tr.archiveError}
+        </p>
       ) : page.data.length === 0 ? (
-        <p>{tr.noSaved}</p>
+        <p>{filtered ? tr.noFilteredReports : tr.noSaved}</p>
       ) : (
         <ul className="report-download">
           {page.data.map((row) => (
@@ -159,7 +235,7 @@ export default async function SavedReports({
         <Link
           href={{
             pathname: '/report/saved',
-            query: { cursor: page.nextCursor, ...(baseline && { before: baseline }) },
+            query: { cursor: page.nextCursor, ...(baseline && { before: baseline }), ...filters },
           }}
         >
           {tr.nextSaved}

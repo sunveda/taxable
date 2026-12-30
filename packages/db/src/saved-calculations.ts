@@ -56,7 +56,13 @@ export async function getSavedCalculationMeta(
   return row;
 }
 
-export function listSavedCalculations(tx: Tx, tenantId: string, userId: string, cursor?: string) {
+export function listSavedCalculations(
+  tx: Tx,
+  tenantId: string,
+  userId: string,
+  cursor?: string,
+  filters: Partial<Pick<typeof reports.$inferSelect, 'jurisdiction' | 'taxYear'>> = {},
+) {
   return tx
     .select(metadata)
     .from(reports)
@@ -64,6 +70,10 @@ export function listSavedCalculations(tx: Tx, tenantId: string, userId: string, 
       and(
         eq(reports.tenantId, tenantId),
         eq(reports.userId, userId),
+        filters.jurisdiction !== undefined
+          ? eq(reports.jurisdiction, filters.jurisdiction)
+          : undefined,
+        filters.taxYear !== undefined ? eq(reports.taxYear, filters.taxYear) : undefined,
         cursor ? gt(reports.id, cursor) : undefined,
       ),
     )
