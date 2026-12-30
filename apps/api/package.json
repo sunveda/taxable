@@ -12,6 +12,7 @@
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
     "report": "tsx src/report-cli.ts",
+    "check-fixture": "tsx src/import-fixture-cli.ts",
     "tenant-inventory": "tsx src/tenant-inventory-cli.ts",
     "aws-inventory": "tsx src/aws-inventory.ts",
     "migrate": "tsx src/cli.ts migrate",

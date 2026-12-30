@@ -157,6 +157,22 @@ The Transactions page can filter normalized events by the exact source account a
 - `unverified` importers are built from public descriptions and synthetic fixtures. They must not be offered to users as "supported" until tested against anonymized real exports, which are then committed as fixtures.
 - `verified` importers carry real-export fixtures. Any format change found in the wild becomes a new importer version (e.g. `…csv.v3`); old versions stay so older files still import.
 
+#### Check a redacted exchange fixture
+
+Keep both files outside the checkout. Make a separate copy with fictitious identifiers, notes, addresses, dates and amounts. Include the preamble in your review. Replace repeated IDs consistently and keep linked rows together. Keep the original unchanged.
+
+```sh
+pnpm --filter @svdt/api --silent check-fixture /private/original.csv /private/candidate.csv
+```
+
+The offline check accepts two regular files up to 4 MiB each. It runs automatic CSV detection for Coinbase transactions, Kraken ledgers, bitFlyer trade history and the Japanese industry format used by Coincheck. It reads no database and prints one JSON result. The result excludes paths, raw cells, warning text and transaction IDs.
+
+- Exit 0 means `structure_match`. The result gives the importer ID and counts of data rows, events and warnings. `privacyReviewed` is always false.
+- Exit 1 means `different`. The reason names the first mismatch. Check detected importer and encoding, header fields, physical record starts, column counts and populated positions. Check warning codes and lines, staking pair diagnostics, event kinds, income categories, source rows, fee and valuation presence, repeated event IDs and asset relationships. Keep the ordering and ties of parsed instants at millisecond precision. Import totals must agree.
+- Exit 2 means `invalid`. Check arguments, file access, size, encoding and CSV syntax. Both files must produce events. At least one trimmed data cell must change. Changing only a preamble or line endings is insufficient.
+
+**A match cannot establish anonymity or numerical correctness.** A single changed cell can leave private data elsewhere. Review every field locally, including free text and unused columns. Check the intended normalized values independently and add an expected-output test for the reviewed fixture. Never commit the original. This command does not create files or change importer verification status.
+
 ### 3.2 Transfer matching
 - Runs after all of a user's sources are imported.
 - A withdrawal from account A matches a deposit into account B when all of these hold:

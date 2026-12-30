@@ -1,0 +1,145 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { expect, it } from 'vitest';
+import { compareFixture } from '../src/import-fixture';
+
+// These pairs are synthetic. They exercise the comparison, not exchange verification.
+const kraken = [
+  'txid,refid,time,type,asset,amount,fee',
+  'private1,privateA,2025-02-01 12:00:00,trade,ZUSD,-76543,3',
+  'private2,privateA,2025-02-01 12:00:00,trade,XXBT,1,0',
+  'private3,privateB,2025-02-02 12:00:00,withdrawal,XXBT,-1,0.001',
+].join('\n');
+const example = kraken
+  .replaceAll('private', 'demo')
+  .replaceAll('76543', '1000')
+  .replaceAll('2025', '2024');
+const coinbase = [
+  '"private report\nname"',
+  'ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Price at Transaction,Subtotal,Fees and/or Spread,Notes',
+  'private1,2025-01-01T00:00:00Z,Buy,BTC,2,USD,10,20,0,"private note"',
+  'private2,invalid,Buy,BTC,2,USD,10,20,0,private',
+].join('\r\n');
+const jp = [
+  '取引日時,取引種別,取引形態,通貨ペア,増加通貨名,増加数量,減少通貨名,減少数量,約定代金,約定価格,手数料通貨,手数料数量,送付元アドレス,送付先アドレス,登録番号,社名,備考',
+  '2025/03/01 12:00:00,送金,,,,,BTC,0.002,,,BTC,0.0005,,privateAddress,,,',
+].join('\n');
+const bitflyer = [
+  '取引日時,取引種別,通貨1,通貨1数量,通貨2,通貨2数量,手数料,備考',
+  '2025/01/04 12:00:00,受取,BTC,3,,,,private',
+].join('\n');
+const compare = (a: string, b: string) => compareFixture(Buffer.from(a), Buffer.from(b));
+it.each([
+  ['kraken.ledgers.csv.v1', kraken, example, 3],
+  ['coinbase.transactions.csv.v2', coinbase, coinbase.replaceAll('private', 'demo'), 1],
+  ['jp.industry-standard.csv.v1', jp, jp.replace('privateAddress', 'demo'), 2],
+  ['bitflyer.trade-history.csv.v1', bitflyer, bitflyer.replace('private', 'demo'), 1],
+] as const)(
+  'matches synthetic %s without certifying or printing the source',
+  (importer, source, candidate, events) => {
+    const result = compare(source, candidate);
+    expect(result).toEqual({
+      status: 'structure_match',
+      importer,
+      rows: importer.startsWith('kraken') ? 3 : importer.startsWith('coinbase') ? 2 : 1,
+      events,
+      warnings: importer.startsWith('coinbase') ? 1 : 0,
+      privacyReviewed: false,
+    });
+  },
+);
+it('accepts shifted dates while preserving the order and ties of normalized instants', () => {
+  for (const date of ['2024-02-01', '2024-01-31']) {
+    expect(compare(kraken, example.replace('2024-02-02', date))).toMatchObject({
+      reason: 'chronology',
+    });
+  }
+  const sameTime = example.replace('2024-02-02 12:00:00', '2024-02-02T21:00:00+09:00');
+  expect(compare(kraken, sameTime).status).toBe('structure_match');
+});
+it('distinguishes changed encodings and rejects damaged or unsupported data', () => {
+  const jpPreamble = Buffer.from([0x82, 0xa0, 10]); // あ followed by a newline
+  const source = Buffer.concat([jpPreamble, Buffer.from(kraken)]);
+  expect(compareFixture(source, Buffer.from('あ\n' + example))).toMatchObject({
+    reason: 'encoding',
+  });
+  expect(compareFixture(source, Buffer.concat([jpPreamble, Buffer.from(example)]))).toMatchObject({
+    status: 'structure_match',
+  });
+  expect(compareFixture(source, Buffer.from('demo\0\n' + example))).toEqual({ status: 'invalid' });
+  const canonical =
+    'timestamp,type,sent_asset,sent_quantity,received_asset,received_quantity,fee_asset,fee_quantity,id\n2025-01-01T00:00:00Z,trade,USD,10,BTC,1,,,private';
+  expect(compare(canonical, canonical.replace('private', 'demo'))).toEqual({ status: 'invalid' });
+});
+it('catches changed grouping, fees, warning types and shifts in physical lines', () => {
+  expect(compare(kraken, example.replace('demo2,demoA', 'demo2,demoC')).status).toBe('different');
+  expect(compare(kraken, example.replace('-1000,3', '-1000,0'))).toMatchObject({
+    status: 'different',
+    reason: 'events',
+  });
+  expect(compare(kraken, example.replace('withdrawal,XXBT', 'withdrawal,XETH'))).toMatchObject({
+    reason: 'events',
+  });
+  expect(
+    compare(
+      coinbase,
+      coinbase.replace('invalid,Buy,BTC,2', '2024-01-01T00:00:00Z,Buy,BTC,invalid'),
+    ),
+  ).toMatchObject({ reason: 'warnings' });
+  expect(compare(coinbase, coinbase.replace('private report\nname', 'redacted'))).toMatchObject({
+    reason: 'layout',
+  });
+  expect(compare(kraken, example.replace('txid,refid', 'refid,txid'))).toMatchObject({
+    reason: 'header',
+  });
+  expect(compare(kraken, example.replace('demo3,', ' ,'))).toMatchObject({ reason: 'layout' });
+  expect(compare(kraken, bitflyer)).toMatchObject({ reason: 'importer' });
+});
+it('rejects an unchanged body, unsupported formats, malformed input and pairs with no imported events', () => {
+  for (const [a, b] of [
+    [kraken, kraken.replaceAll('\n', '\r\n')],
+    [coinbase, coinbase.replace('private report', 'changed')],
+    [kraken, '"private'],
+    [kraken, 'private'],
+    [kraken, kraken.split('\n')[0]!],
+    [kraken, kraken.replaceAll('2025-02', '????-12')],
+  ] as const) {
+    expect(compare(a, b).status).toBe('invalid');
+  }
+});
+it('checks local files without emitting private values, errors or paths and never modifies an input', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'private-path-'));
+  const original = join(dir, 'private-original.csv');
+  const candidate = join(dir, 'private-candidate.csv');
+  const cli = fileURLToPath(new URL('../src/import-fixture-cli.ts', import.meta.url));
+  const run = (expected: number, ...args: string[]) => {
+    const result = spawnSync(process.execPath, ['--import', 'tsx', cli, ...args], {
+      encoding: 'utf8',
+    });
+    expect(result.stderr).toBe('');
+    expect(result.stdout).not.toMatch(/private|76543|XXBT|demoA|2025-/);
+    expect(result.status).toBe(expected);
+    return JSON.parse(result.stdout);
+  };
+  try {
+    writeFileSync(original, kraken);
+    writeFileSync(candidate, example);
+    expect(run(0, original, candidate)).toMatchObject({
+      status: 'structure_match',
+      privacyReviewed: false,
+    });
+    expect(readFileSync(candidate, 'utf8')).toBe(example);
+    writeFileSync(candidate, example.replace('0.001', '0'));
+    expect(run(1, original, candidate).status).toBe('different');
+    expect(run(2, original, dir).status).toBe('invalid');
+    expect(run(2, original, join(dir, 'missing')).status).toBe('invalid');
+    writeFileSync(candidate, 'private'.repeat(600000));
+    expect(run(2, original, candidate).status).toBe('invalid');
+    expect(readFileSync(original, 'utf8')).toBe(kraken);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 20000);

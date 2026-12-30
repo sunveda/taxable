@@ -61,6 +61,10 @@ backend (in-memory, seeded with Japanese sample data) so every screen works. To 
 set `SVDT_API_URL`, `SVDT_API_KEY` and `SVDT_USER_ID` (the app acts as that one user until session
 login exists).
 
+### Check a redacted exchange CSV locally
+
+[Compare the import behavior of a private CSV and its redacted copy](docs/spec/data-ingestion-spec.md#check-a-redacted-exchange-fixture) before adding a test fixture. The command reads two local files. A structural match still requires a separate privacy review.
+
 ### AWS deployment
 
 The web app and API run as separate Lambda functions in Sydney (`ap-southeast-2`).
