@@ -19,18 +19,26 @@ export function queueSelection(params: QueueParams, eventId: string | undefined)
   );
   const suggestion = ['yes', 'no'].find((value) => value === params.suggestion);
   const kind = isCategory(params.kind) ? params.kind : undefined;
+  const issueYear = typeof params.issueYear === 'string' ? params.issueYear : '';
   const asset = typeof params.asset === 'string' ? params.asset : undefined;
   const wallet = typeof params.wallet === 'string' ? params.wallet : undefined;
   const requested =
     typeof params.page === 'string' && /^[1-9]\d*$/.test(params.page) ? Number(params.page) : 1;
   const spamOnly = params.history === 'spam';
   const decision = decisions.find((d) => spamOnly && d === params.decision) ?? 'all';
-  function href(target: number, selectedImpact = impact, spam = spamOnly, outcome = decision) {
+  function href(
+    target: number,
+    selectedImpact = impact,
+    spam = spamOnly,
+    outcome = decision,
+    year = issueYear,
+  ) {
     const query = new URLSearchParams();
     if (eventId) query.set('eventId', eventId);
     if (kind) query.set('kind', kind);
     if (asset) query.set('asset', asset);
     if (wallet) query.set('wallet', wallet);
+    if (year) query.set('issueYear', year);
     if (selectedImpact) query.set('impact', selectedImpact);
     if (suggestion) query.set('suggestion', suggestion);
     if (spam) query.set('history', 'spam');
@@ -52,6 +60,8 @@ export function queueSelection(params: QueueParams, eventId: string | undefined)
         }
       : '/fixes';
   return {
+    issueYear,
+    allYearsHref: href(1, impact, spamOnly, decision, ''),
     impact,
     suggestion,
     kind,
@@ -68,16 +78,20 @@ export function queueSelection(params: QueueParams, eventId: string | undefined)
 }
 
 export function FixQueue({
+  reportYear,
   params,
   eventId,
   issues,
   ...props
 }: Omit<ComponentProps<typeof IssueList>, 'limit'> & {
+  reportYear: number;
   params: QueueParams;
   eventId: string | undefined;
 }) {
   const { fixes: copy, tx } = t(props.lang);
   const {
+    issueYear,
+    allYearsHref,
     impact,
     suggestion,
     kind,
@@ -90,8 +104,18 @@ export function FixQueue({
     clearHref,
   } = queueSelection(params, eventId);
   const wallets = issueGroups(issues, props.lang, 'wallet', wallet);
-  const filtered = !!(kind || asset || wallet || impact || suggestion);
+  // Use the issue's reporting year, including prior history, without changing the calculation.
+  const years = new Map<string, number>();
+  for (const issue of issues) {
+    const key = String(issue.taxYear).padStart(4, '0');
+    years.set(key, (years.get(key) ?? 0) + 1);
+  }
+  if (issueYear && !years.has(issueYear)) years.set(issueYear, 0);
+  const showYears =
+    !!issueYear || years.size > 1 || (years.size === 1 && !years.has(String(reportYear)));
+  const filtered = !!(kind || asset || wallet || impact || suggestion || issueYear);
   const candidates = issues.filter((issue) => {
+    if (issueYear && issue.taxYear !== Number(issueYear)) return false;
     if (asset && groupKey(issue, 'asset') !== asset) return false;
     if (wallet && groupKey(issue, 'wallet') !== wallet) return false;
     if (kind && categoryOf(issue) !== kind) return false;
@@ -118,6 +142,23 @@ export function FixQueue({
         {spamOnly && <input type="hidden" name="history" value="spam" />}
         {decision !== 'all' && <input type="hidden" name="decision" value={decision} />}
         {eventId && <input type="hidden" name="eventId" value={eventId} />}
+        {showYears && (
+          <label>
+            {copy.issueYear}
+            <select name="issueYear" defaultValue={issueYear} aria-describedby="issue-year-hint">
+              <option value="">
+                {copy.allYears} ({issues.length})
+              </option>
+              {[...years]
+                .sort(([a], [b]) => Number(b) - Number(a))
+                .map(([year, count]) => (
+                  <option key={year} value={year}>
+                    {year} ({count})
+                  </option>
+                ))}
+            </select>
+          </label>
+        )}
         <label>
           {copy.issueType}
           <select name="kind" defaultValue={kind ?? ''}>
@@ -188,6 +229,16 @@ export function FixQueue({
       <p className="small muted">
         {eventId ? copy.sourceTypeCounts : copy.typeCounts} {wallets.length > 0 && copy.walletHint}
       </p>
+      {showYears && (
+        <p id="issue-year-hint" className="small muted">
+          {copy.yearHint(reportYear)}{' '}
+          {issueYear && (
+            <Link prefetch={false} href={allYearsHref}>
+              {copy.clearYear}
+            </Link>
+          )}
+        </p>
+      )}
       {priority && (priority.estimated > 0 || priority.unknown > 0) && (
         <div className="priority-panel">
           <PriorityDetails

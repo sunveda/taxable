@@ -174,6 +174,84 @@ async function queue(params: Record<string, string | string[]>) {
   return renderToStaticMarkup(await Fixes({ searchParams: Promise.resolve(params) }));
 }
 
+it('filters the full issue year before the 90% cutoff and keeps the other years reachable', async () => {
+  data.issues = [
+    problem('current', true, '-10000'),
+    { ...problem('lead', true, '-90'), taxYear: 2023 },
+    { ...problem('tail', true, '-10'), taxYear: 2023 },
+    { ...problem('unknown', false), taxYear: 2023 },
+    { ...problem('zero', true, '0'), taxYear: 2022 },
+  ];
+  const html = await queue({ issueYear: '2023', impact: 'target' });
+  expect(html.match(/Check \w+/g)).toEqual(['Check lead']);
+  expect(html).toContain('Issue year');
+  expect(html).toContain('2023 (3)');
+  expect(html).toContain('2025 (1)');
+  expect(html.indexOf('2025 (1)')).toBeLessThan(html.indexOf('2023 (3)'));
+  expect(html).toContain('1 with unknown impact');
+  expect(html).toContain('href="/fixes?issueYear=2023&amp;impact=unknown"');
+  expect(html).toContain('href="/fixes?issueYear=2023&amp;impact=amount"');
+  expect(html).toContain('href="/fixes?impact=target"');
+  expect((await queue({ issueYear: '2022', impact: 'review' })).match(/Check \w+/g)).toEqual([
+    'Check zero',
+  ]);
+});
+
+it('keeps issue year with scoped history, paging and suggestions but can clear just the year', async () => {
+  data.readOnly = true;
+  data.issues = Array.from({ length: 54 }, (_, i) => ({
+    ...problem('item' + i, true, '-1', true),
+    eventIds: ['source+id'],
+    taxYear: i % 2 ? 2025 : 2024,
+  }));
+  const html = await queue({
+    eventId: 'source+id',
+    issueYear: '2024',
+    suggestion: 'yes',
+    page: '2',
+    history: 'spam',
+    decision: 'inactive',
+  });
+  expect(html.match(/Check item\d+/g)).toEqual(['Check item50', 'Check item52']);
+  expect(html).toContain(
+    'href="/fixes?eventId=source%2Bid&amp;issueYear=2024&amp;suggestion=yes&amp;history=spam&amp;decision=inactive"',
+  );
+  expect(html).toContain(
+    'href="/fixes?eventId=source%2Bid&amp;suggestion=yes&amp;history=spam&amp;decision=inactive"',
+  );
+  expect(html).toContain('issueYear=2024&amp;suggestion=yes&amp;page=2#corrections');
+});
+
+it('keeps a stale issue year visible with zero results and never falls back to the reporting year', async () => {
+  data.lang = 'ja';
+  data.issues = [problem('different')];
+  const html = await queue({ issueYear: '2020' });
+  expect(html).toContain('確認項目の年分');
+  expect(html).toContain('2020 (0)');
+  expect(html).toContain('年分の絞り込みを解除');
+  expect(html).not.toContain('Check different');
+  expect(await queue({ issueYear: '' })).not.toContain('name="issueYear"');
+  data.issues = [{ ...problem('earlier'), taxYear: 2020 }];
+  expect(await queue({})).toContain('name="issueYear"');
+});
+
+it('rejects ambiguous or malformed issue years before loading private history', async () => {
+  listOverrides.mockClear();
+  for (const issueYear of [
+    ['2023', '2024'],
+    '0',
+    '0000',
+    '2024.0',
+    '+2024',
+    '2024\n',
+    'private',
+    ' 2024',
+  ]) {
+    await expect(queue({ issueYear })).rejects.toThrow(/404/);
+  }
+  expect(listOverrides).not.toHaveBeenCalled();
+});
+
 it('keeps unknown, nonzero and review-only impact distinct even for negative ranges and decimal zero', async () => {
   data.issues = [
     problem('unknown', false, '0'),
