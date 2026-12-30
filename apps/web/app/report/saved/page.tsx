@@ -57,7 +57,9 @@ export default async function SavedReports({
             {tr.chooseAfter}
           </Link>
         ) : (
-          <Link href={{ pathname: '/report/saved', query: { before: id } }}>{tr.chooseBefore}</Link>
+          <Link prefetch={false} href={{ pathname: '/report/saved', query: { before: id } }}>
+            {tr.chooseBefore}
+          </Link>
         )}
         <LocalCopy key={id} id={id} messages={tr.localCopy} />
         <LocalCopy key={id + '-worksheets'} id={id} messages={tr.localCopy} kind="worksheets" />
@@ -80,7 +82,9 @@ export default async function SavedReports({
       {baseline && (
         <p className="report-download">
           {tr.beforeReport} · <code>{baseline}</code> ·{' '}
-          <Link href="/report/saved">{tr.history}</Link>
+          <Link prefetch={false} href="/report/saved">
+            {tr.history}
+          </Link>
         </p>
       )}
       {!page ? (

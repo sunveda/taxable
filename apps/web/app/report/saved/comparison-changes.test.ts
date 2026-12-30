@@ -115,6 +115,13 @@ it('distinguishes unchanged outcomes from reports without a summary', () => {
   expect(render()).toContain('original');
 });
 
+const america = {
+  jurisdiction: 'us',
+  taxYear: 2025,
+  timeZone: 'America/Chicago',
+  reportingCurrency: 'USD',
+} as const;
+
 const japan = {
   jurisdiction: 'jp',
   taxYear: 2025,
@@ -129,7 +136,7 @@ const changedYen = {
   before: '-1500',
   after: '2500',
 };
-function renderYen(
+function renderAmounts(
   changes: Difference[],
   period: SavedReportComparison['periods'] = { before: japan, after: japan },
   mode = 'saved',
@@ -162,7 +169,7 @@ it.each(['saved', 'preview', 'replay'])(
       },
     ];
     for (const lang of ['en', 'ja'] as const) {
-      const html = renderYen(rows, undefined, mode, lang);
+      const html = renderAmounts(rows, undefined, mode, lang);
       expect(html.match(/class="comparison-delta"/g)).toHaveLength(4);
       expect(html).toContain(
         lang === 'en' ? 'Yen changes on this page' : 'このページの円単位の変更',
@@ -233,7 +240,7 @@ it.each(['saved', 'preview', 'replay'])(
   'pairs readable yen with the exact original strings on both sides of a %s change',
   (mode) => {
     for (const lang of ['en', 'ja'] as const) {
-      const html = renderYen([changedYen], undefined, mode, lang);
+      const html = renderAmounts([changedYen], undefined, mode, lang);
       const cells = html.match(/<td role="cell">.*?<\/td>/g) ?? [];
       const values = cells.filter((cell) => cell.includes('comparison-yen-value'));
       expect(values).toHaveLength(2);
@@ -253,22 +260,104 @@ it.each(['saved', 'preview', 'replay'])(
 
 it('keeps sixty digits, leading zero evidence and the sign of a raw negative zero', () => {
   const digits = '9'.repeat(60);
-  const html = renderYen([{ ...changedYen, before: '-' + digits, after: '-0000' }]);
+  const html = renderAmounts([{ ...changedYen, before: '-' + digits, after: '-0000' }]);
   expect(html).toContain('>−¥' + digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '</span>');
   expect(html).toContain('class="comparison-yen-value">¥0</span>');
   expect(html).toContain('<code>&quot;-0000&quot;</code>');
 });
 
+const gain = {
+  change: 'modified' as const,
+  path: '/summary/shortTerm/gain',
+  before: '1500.00011',
+  after: '1500.00010',
+};
+
+it.each(['saved', 'preview', 'replay'])(
+  'shows exact US term gains, sub-cent differences and evidence on eligible %s sides',
+  (mode) => {
+    const rows = [gain, { ...gain, path: '/summary/longTerm/gain', before: '-1.2', after: '2.34' }];
+    for (const lang of ['en', 'ja'] as const) {
+      const html = renderAmounts(rows, { before: america, after: america }, mode, lang);
+      expect(html).toContain(lang === 'en' ? 'Short-term gain' : '短期譲渡益');
+      expect(html).toContain(lang === 'en' ? 'Long-term gain' : '長期譲渡益');
+      expect(html).toContain(lang === 'en' ? 'Before rounding' : '丸め前');
+      expect(html).toContain('America/Chicago · USD');
+      expect(html).toContain('1,500.00011 USD');
+      expect(html).toContain('>−1.2 USD<');
+      expect(html).toContain('&quot;1500.00010&quot;');
+      const label = lang === 'en' ? 'After minus before' : '変更後 − 変更前';
+      expect(html).toContain(label + ' · −0.00001 USD');
+      expect(html).toContain(label + ' · +3.54 USD');
+      expect(html.match(/\/figures\?/g)).toHaveLength(mode === 'saved' ? 4 : 2);
+      expect(html).not.toContain('yen-jumps');
+    }
+  },
+);
+
+it('keeps exact signs and all digits across the supported gain range', () => {
+  const compare = (before: string, after: string) =>
+    renderAmounts([{ ...gain, before, after }], { before: america, after: america });
+  const digits = '9'.repeat(60) + '.' + '9'.repeat(120);
+  const integer = ('1' + '9'.repeat(60)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  expect(compare('-' + digits, digits)).toContain('+' + integer + '.' + '9'.repeat(119) + '8 USD');
+  expect(compare('0', '0.' + '0'.repeat(119) + '1')).toContain('+0.' + '0'.repeat(119) + '1 USD');
+  expect(compare('-0.00', '0')).toContain('After minus before · 0 USD');
+});
+
+it('does not compare incompatible periods or substitute form, missing or nondecimal gains', () => {
+  const periods = { before: america, after: america };
+  for (const after of [
+    null,
+    { ...america, taxYear: 2024 },
+    { ...america, timeZone: 'America/New_York' },
+    { ...america, reportingCurrency: 'JPY' },
+    { ...america, jurisdiction: 'jp' as const },
+  ]) {
+    const html = renderAmounts([gain], { before: america, after });
+    expect(html).not.toContain('comparison-delta');
+    expect(html).toContain('/figures?');
+  }
+  for (const both of [
+    { ...america, taxYear: 2027 },
+    { ...america, taxYear: 2025.5 },
+    { ...america, timeZone: 'broken' },
+    { ...america, timeZone: '' },
+  ])
+    expect(renderAmounts([gain], { before: both, after: both })).not.toContain(
+      'comparison-us-value',
+    );
+  const rows: Difference[] = [
+    { ...gain, path: '/summary/form8949/0/gain' },
+    { ...gain, path: '/summary/shortTerm/proceeds' },
+    { change: 'added', path: gain.path, after: '42' },
+    { change: 'removed', path: gain.path, before: '42' },
+  ];
+  for (const bad of [
+    undefined,
+    null,
+    42,
+    ' 1',
+    '+1',
+    '1.',
+    '1e5',
+    '1'.repeat(61),
+    '0.' + '1'.repeat(121),
+  ])
+    rows.push({ ...gain, before: bad }, { ...gain, after: bad });
+  expect(renderAmounts(rows, periods)).not.toContain('comparison-delta');
+});
+
 it('uses the compared year even when the active year differs', () => {
   const older = { ...japan, taxYear: 2024 };
-  const html = renderYen([changedYen], { before: older, after: older });
+  const html = renderAmounts([changedYen], { before: older, after: older });
   expect(html).toContain('Japan · Tax year 2024 · JPY');
   expect(html).not.toContain('Tax year 2025');
 });
 
 it('retains the last digit when two whole-yen inputs have a 61-digit difference', () => {
   const digits = '9'.repeat(60);
-  const show = (before: string, after: string) => renderYen([{ ...changedYen, before, after }]);
+  const show = (before: string, after: string) => renderAmounts([{ ...changedYen, before, after }]);
   const total = '1' + '9'.repeat(59) + '8';
   expect(show('-' + digits, digits)).toContain('+¥' + total.replace(/\B(?=(\d{3})+(?!\d))/g, ','));
   expect(show('9007199254740993', '9007199254740992')).toContain('−¥1');
@@ -284,7 +373,7 @@ it('skips incomplete, mixed or unsupported periods and preserves individual link
     { ...japan, timeZone: 'UTC' },
     { ...japan, timeZone: '' },
   ]) {
-    const html = renderYen([changedYen], { before: japan, after });
+    const html = renderAmounts([changedYen], { before: japan, after });
     expect(html).not.toContain('comparison-delta');
     expect(html).not.toContain('comparison-amount-name');
     expect(html).not.toContain('comparison-yen-value');
@@ -298,7 +387,7 @@ it('skips incomplete, mixed or unsupported periods and preserves individual link
     { ...japan, taxYear: 2025.5 },
     { ...japan, timeZone: 'UTC' },
   ])
-    expect(renderYen([changedYen], { before: both, after: both })).not.toContain(
+    expect(renderAmounts([changedYen], { before: both, after: both })).not.toContain(
       'comparison-delta',
     );
 });
@@ -313,9 +402,9 @@ it('does not invent differences for added, removed, unrelated or malformed value
   for (const value of [null, 0, {}, '', '1.2', '1e4', ' 7', '8'.repeat(61)]) {
     rows.push({ ...changedYen, before: value }, { ...changedYen, after: value });
   }
-  expect(renderYen(rows)).not.toContain('comparison-delta');
-  expect(renderYen(rows)).not.toContain('comparison-amount-name');
-  expect(renderYen(rows)).not.toContain('yen-jumps');
+  expect(renderAmounts(rows)).not.toContain('comparison-delta');
+  expect(renderAmounts(rows)).not.toContain('comparison-amount-name');
+  expect(renderAmounts(rows)).not.toContain('yen-jumps');
 });
 
 it.each(['saved', 'preview', 'replay'])(

@@ -78,7 +78,9 @@ export default async function SavedFigures({
     <>
       <h1>{tr.figures}</h1>
       <p>
-        <Link href="/report/saved">{tr.history}</Link>
+        <Link prefetch={false} href="/report/saved">
+          {tr.history}
+        </Link>
       </p>
     </>
   );

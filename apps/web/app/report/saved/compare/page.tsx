@@ -40,7 +40,9 @@ export default async function CompareReports({
     <>
       <h1>{tr.compareTitle}</h1>
       <p>
-        <Link href="/report/saved">{tr.history}</Link>
+        <Link prefetch={false} href="/report/saved">
+          {tr.history}
+        </Link>
       </p>
       {!result ? (
         <p role="alert">{backend.mode === 'demo' ? tr.archiveDemo : tr.comparisonError}</p>
