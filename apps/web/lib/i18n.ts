@@ -886,6 +886,12 @@ const ja = {
       compare: '保有期間別の損益比較',
       explain:
         '台帳では明細ごとに売却額と取得費を丸めます。差額は、台帳の損益合計から丸め前の損益を引いた金額です。',
+      differences: '差額のある明細',
+      noDifferences: '明細ごとの差額はありません。',
+      unmatchedDifferences:
+        '各明細の差額の合計が区分の差額と一致しないため、内訳を表示できません。',
+      byMagnitude:
+        '差額の絶対値が大きい順に、丸め前の損益 → 台帳の損益を表示します。明細を選ぶと台帳の損益に移動します。',
       before: '丸め前の損益',
       after: '台帳の損益',
       difference: '差額',
@@ -2102,6 +2108,12 @@ const en: Dict = {
       compare: 'Compare gains by holding period',
       explain:
         'The ledger uses rounded proceeds and basis on each line. The difference is the ledger total minus the gain before rounding.',
+      differences: 'Lines with a difference',
+      noDifferences: 'No individual lines differ.',
+      unmatchedDifferences:
+        'The line differences do not add up to the part difference. The breakdown is unavailable.',
+      byMagnitude:
+        'Largest differences first. Each line shows gain before rounding → ledger gain. Select a line to find its gain in the ledger.',
       before: 'Gain before rounding',
       after: 'Ledger gain',
       difference: 'Difference',
