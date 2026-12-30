@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./solana": "./src/solana.ts",
     "./ether": "./src/ether.ts",
+    "./coinbase-fills": "./src/coinbase-fills.ts",
     "./robinhood": "./src/robinhood.ts",
     "./bitcoin": "./src/bitcoin.ts",
     "./csv-cell": "./src/csv-cell.ts",

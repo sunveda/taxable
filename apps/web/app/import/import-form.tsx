@@ -13,6 +13,7 @@ import { TransferCheck } from './transfer-check';
 import { SolanaPreview } from './solana-preview';
 import { EtherPreview } from './ether-preview';
 import { ReviewedFiles } from './reviewed-csv';
+import { CoinbasePreview } from './coinbase-preview';
 import { RobinhoodPreview } from './robinhood-preview';
 import { BitcoinPreview } from './bitcoin-preview';
 import { GeminiWorkbook } from './gemini-workbook';
@@ -272,6 +273,7 @@ export function ImportForm({
         <CsvMapper lang={lang} />
         <CsvMapper lang={lang} staking />
         <SbiFiles lang={lang} />
+        <CoinbasePreview lang={lang} />
         <RobinhoodPreview lang={lang} />
         <BitcoinPreview lang={lang} />
         <EtherPreview lang={lang} timeZone={timeZone} />
