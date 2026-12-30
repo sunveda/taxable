@@ -1,10 +1,22 @@
+import { hash } from 'node:crypto';
+import { parseBrokerStatement } from '@svdt/importers';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, expect, it, vi } from 'vitest';
 import ScheduleD from './page';
 
-const { download, session } = vi.hoisted(() => ({ download: vi.fn(), session: vi.fn() }));
+const { download, session, getStatement, original } = vi.hoisted(() => ({
+  download: vi.fn(),
+  session: vi.fn(),
+  getStatement: vi.fn(),
+  original: vi.fn(),
+}));
 vi.mock('../../../../../lib/backend', () => ({
-  getBackend: () => ({ mode: 'api', downloadSavedCalculation: download }),
+  getBackend: () => ({
+    mode: 'api',
+    downloadSavedCalculation: download,
+    getStatement,
+    getStatementSource: original,
+  }),
 }));
 vi.mock('../../../../../lib/session', () => ({ getSession: session }));
 
@@ -81,6 +93,8 @@ async function render(report: unknown, status = 200) {
 }
 beforeEach(() => {
   download.mockReset();
+  getStatement.mockReset();
+  original.mockReset();
   session.mockResolvedValue({ userId: 'owner', lang: 'en', taxYear: 2026, jurisdiction: 'jp' });
 });
 
@@ -642,4 +656,149 @@ it('does not guess a ledger sale from an unresolved statement or an invalid excl
     expect(html).not.toContain('schedule-sale-');
     expect(html).not.toContain('<table');
   }
+});
+
+const csv = [
+  'kind,asset,quantity,date_sold,proceeds_usd,basis_usd,coverage,basis_reported,sale_transaction_id',
+  ...Array.from(
+    { length: 5 },
+    (_, i) =>
+      'sale,BTC,1.000,2025-11-01,10.00,' +
+      (i === 4 ? '0.00' : '11.25') +
+      ',covered,yes,tx-private-' +
+      i,
+  ),
+  'aggregate,ETH,4.025,,786.00001,,unknown,,private-aggregate',
+].join('\r\n');
+function evidence(text = csv) {
+  const lines = parseBrokerStatement(text, 2025);
+  const sha256 = hash('sha256', text);
+  const statement = {
+    id: statementId,
+    accountName: 'broker',
+    taxYear: 2025,
+    lines,
+    lineCount: lines.length,
+    sha256,
+  };
+  const report = { ...saved, reconciliation: { ...broker, statementSha256: sha256 } };
+  getStatement.mockResolvedValue(statement);
+  original.mockImplementation(async () => new Response(text));
+  return { statement, report };
+}
+const excluded = { group: 'statement-unresolved_match', offset: '0', statementLine: '7' };
+
+it('checks the archived upload only on a request for a visible physical line', async () => {
+  const { report, statement } = evidence();
+  const listing = await browse({ group: excluded.group }, report);
+  expect(listing).toContain(
+    '?group=statement-unresolved_match&amp;offset=0&amp;statementLine=7#statement-source',
+  );
+  expect(listing).not.toContain('786.00001');
+  expect(getStatement).not.toHaveBeenCalled();
+  const html = await browse(excluded, report);
+  expect(getStatement).toHaveBeenCalledExactlyOnceWith('owner', statementId);
+  expect(original).toHaveBeenCalledExactlyOnceWith('owner', statementId);
+  expect(html).toContain(statement.sha256);
+  expect(html).toContain('786.00001');
+  expect(html).toContain('4.025');
+  expect(html).toContain('Aggregate');
+  expect(html).toContain('Basis (USD)</dt><dd><bdi>Not supplied');
+  expect(html).toContain('?group=statement-unresolved_match&amp;offset=0#statement-line-7');
+  expect(html).not.toMatch(/private-aggregate|tx-private|schedule-sale-|private-issue|private-key/);
+});
+it('keeps reported zero distinct from missing basis and opens the right stage for the same box', async () => {
+  const { report } = evidence();
+  session.mockResolvedValue({ userId: 'owner', lang: 'ja' });
+  const correction = await browse({ group: 'correction-G', statementLine: '6' }, report);
+  expect(correction).toContain('取得原価 (USD)</dt><dd><bdi>0.00');
+  expect(correction).toContain('対象区分</dt><dd><bdi>対象');
+  expect(correction).toContain('報告書の行に戻る · 6');
+  expect(correction).toContain('?group=correction-G&amp;offset=0#statement-line-6');
+  const draft = await browse({ group: 'draft-G', statementLine: '2' }, report);
+  expect(draft).toContain('取得原価 (USD)</dt><dd><bdi>11.25');
+  expect(draft).not.toContain('tx-private');
+});
+it('refuses mixed, malformed, out-of-page and unpinned requests before fetching a statement', async () => {
+  const { report } = evidence();
+  for (const query of [
+    { statementLine: '7' },
+    { ...excluded, group: 'draft-G' },
+    { ...excluded, offset: '25' },
+    { ...excluded, group: 'confirmed-I' },
+    { ...excluded, group: 'account-awaiting_confirmation' },
+    { ...excluded, statementLine: '07' },
+    { ...excluded, statementLine: ['7', '7'] },
+    { ...excluded, sale: '0' },
+    { ...excluded, excludedSale: '7' },
+    { ...excluded, printGroup: 'all' },
+    { group: 'draft-G', statementLine: '6' },
+    { group: 'draft-G', offset: '2', statementLine: '2' },
+  ]) {
+    const html = await browse(query, report);
+    expect(html).toContain('role="alert"');
+    expect(html).not.toContain('786.00001');
+  }
+  for (const statementSha256 of [undefined, 'a', '0'.repeat(63), 'G'.repeat(64)]) {
+    const legacy = { ...saved, reconciliation: { ...broker, statementSha256 } };
+    expect(await browse({ group: excluded.group }, legacy)).not.toContain('statementLine=');
+    expect(await browse(excluded, legacy)).toContain('role="alert"');
+  }
+  expect(getStatement).not.toHaveBeenCalled();
+  expect(original).not.toHaveBeenCalled();
+});
+it('checks source identity and every row before revealing values, including unselected rows', async () => {
+  const { statement, report } = evidence();
+  for (const patch of [
+    { id: 'other' },
+    { accountName: 'other' },
+    { taxYear: 2024 },
+    { sha256: '0'.repeat(64) },
+    { lineCount: 5 },
+  ]) {
+    getStatement.mockResolvedValueOnce({ ...statement, ...patch });
+    expect(await browse(excluded, report)).toContain('could not be verified against');
+  }
+  expect(original).not.toHaveBeenCalled();
+  getStatement.mockResolvedValueOnce({
+    ...statement,
+    lines: statement.lines.map((row, i) => (i ? row : { ...row, quantity: '2' })),
+  });
+  expect(await browse(excluded, report)).toContain('could not be verified against');
+  original
+    .mockResolvedValueOnce(new Response(csv.replace('BTC', 'LTC')))
+    .mockResolvedValueOnce(new Response(csv, { status: 500 }))
+    .mockRejectedValueOnce(new Error('private-error'));
+  for (let i = 0; i < 3; i++) {
+    const html = await browse(excluded, report);
+    expect(html).toContain('could not be verified against');
+    expect(html).not.toMatch(/786.00001|private-error|tx-private/);
+    expect(html).toContain('#statement-line-7');
+  }
+});
+it('returns to the correct page for an excluded line beyond the first 25', async () => {
+  const text = csv + '\r\naggregate,ETH,1,,23.456,,unknown,,'.repeat(25);
+  const { report } = evidence(text);
+  const extra = Array.from({ length: 25 }, (_, i) => ({
+    sourceLine: i + 8,
+    status: 'needs_review',
+    reason: 'unresolved_match',
+  }));
+  const comparison = report.reconciliation;
+  const extended = {
+    ...report,
+    reconciliation: {
+      ...comparison,
+      lines: [
+        ...comparison.lines,
+        ...extra.map(({ sourceLine }) => ({ sourceLine, disposalIds: [] })),
+      ],
+      form8949Worksheet: { ...comparison.form8949Worksheet, entries: [...entries, ...extra] },
+    },
+  };
+  expect(await browse({ ...excluded, statementLine: '32' }, extended)).toContain('role="alert"');
+  expect(getStatement).not.toHaveBeenCalled();
+  const result = await browse({ ...excluded, statementLine: '32', offset: '25' }, extended);
+  expect(result).toContain('23.456');
+  expect(result).toContain('?group=statement-unresolved_match&amp;offset=25#statement-line-32');
 });

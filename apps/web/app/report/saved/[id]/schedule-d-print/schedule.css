@@ -53,6 +53,33 @@ a.schedule-full {
 .schedule-sheet td {
   overflow-wrap: anywhere;
 }
+.schedule-evidence {
+  margin-block: 1.5rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.schedule-evidence dl {
+  display: grid;
+  gap: 0.5em;
+}
+.schedule-evidence dl > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 0.5rem;
+  border-block-end: 1px solid var(--border);
+  padding-block-end: 0.4em;
+}
+.schedule-evidence h2 {
+  margin-block-start: 0;
+}
+.schedule-evidence dd {
+  text-align: end;
+  margin: 0;
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+}
+.schedule-source,
 .schedule-sale {
   display: block;
   padding-block: 0.75em;
@@ -71,9 +98,10 @@ a.schedule-full {
   overflow-wrap: anywhere;
 }
 .schedule-exclusions a:target,
+.schedule-source:target,
 .schedule-sale:target,
 .schedule-browse:target {
-  scroll-margin-block: 15vh;
+  scroll-margin-block: max(15vh, 6rem);
   outline: 2px solid currentColor;
 }
 .schedule-browse li {

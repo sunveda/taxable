@@ -3,10 +3,11 @@ import { getSession } from '../../../../../lib/session';
 import { t } from '../../../../../lib/i18n';
 import { verifiedPrintReport } from '../verified-print-report';
 import { PrintButton } from '../ledger-print/print-button';
+import { StatementLink, sourcePanel, statementDigest } from './statement-source';
 import { SaleLink } from './sale-link';
 import { exclusionReturn, exclusionGroups, ExclusionLinks, ExclusionList } from './exclusions';
 import { GroupSheets } from './group-sheet';
-import { contributingRows, groupRows, pageSize, type Selection } from './contributors';
+import { contributingRows, groupRows, pageSize, pageStart, type Selection } from './contributors';
 import { scheduleCopy } from './copy';
 import { scheduleLine, scheduleReview } from './review';
 import '../ledger-print/ledger.css';
@@ -43,7 +44,8 @@ export default async function ScheduleD({
       group === undefined &&
       offset === undefined &&
       sale === undefined &&
-      selection.excludedSale === undefined;
+      selection.excludedSale === undefined &&
+      selection.statementLine === undefined;
     const packet = valid && printGroup === 'all';
     const keys = packet ? allGroups.map((row) => row.key) : valid ? [printGroup] : [];
     return (
@@ -66,6 +68,19 @@ export default async function ScheduleD({
     : reason
       ? undefined
       : contributingRows(report, review, resolved);
+  const digest = statementDigest(report);
+  const start = pageStart(offset);
+  const visible =
+    reason?.statement && start !== null
+      ? { group: reason.key, start, lines: reason.sources.slice(start, start + pageSize) }
+      : selected && 'status' in selected.subtotal
+        ? {
+            group: selected.subtotal.key,
+            start: selected.start,
+            lines: selected.rows.map((row) => row.source),
+          }
+        : null;
+  const source = await sourcePanel(report, userId, lang, selection, digest, visible);
   const browse = (group: string, offset = 0) =>
     '?group=' + group + '&offset=' + offset + '#schedule-items';
   type Rows = typeof review.drafts | typeof review.confirmed;
@@ -174,8 +189,16 @@ export default async function ScheduleD({
           <div className="schedule-groups">{groups(review.confirmed)}</div>
         </>
       )}
+      {source}
       {resolved && reason && (
-        <ExclusionList group={reason} selection={resolved} id={id} report={report} lang={lang} />
+        <ExclusionList
+          hasDigest={!!digest}
+          group={reason}
+          selection={resolved}
+          id={id}
+          report={report}
+          lang={lang}
+        />
       )}
       {selected === null && (
         <p className="schedule-browse" id="schedule-items" role="alert">
@@ -217,6 +240,14 @@ export default async function ScheduleD({
                   <dt>(h) {tr.gain}</dt>
                   <dd>{c.gain}</dd>
                 </dl>
+                {typeof source === 'number' && digest && (
+                  <StatementLink
+                    line={source}
+                    group={selected.subtotal.key}
+                    start={selected.start}
+                    lang={lang}
+                  />
+                )}
                 {indices.map((index) => (
                   <SaleLink key={index} id={id} index={index} label={copy.traceSale} />
                 ))}
