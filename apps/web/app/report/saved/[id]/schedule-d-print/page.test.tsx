@@ -481,3 +481,114 @@ it('omits the packet option if all sales are awaiting confirmation', async () =>
   expect(page).not.toContain('?printGroup=all');
   expect(await browse({ printGroup: 'all' }, report)).toContain('role="alert"');
 });
+
+it('shows exclusion reasons by source and never exposes confirmation keys', async () => {
+  const plain = await render(saved);
+  expect(plain).toContain(
+    'href="?group=statement-unresolved_match&amp;offset=0#schedule-items">Match unresolved (1)',
+  );
+  expect(plain).toContain('Awaiting confirmation (1)');
+  const rows = await browse({ group: 'statement-unresolved_match' });
+  expect(rows).toContain('Statement line <bdi>7</bdi>');
+  expect(rows).not.toContain('Disposal ID <bdi>');
+  expect(rows).toContain('href="#reason-statement-unresolved_match"');
+  const pending = await browse({ group: 'account-awaiting_confirmation' });
+  expect(pending).toContain('Disposal ID <bdi>pending</bdi>');
+  expect(pending).not.toContain('private-');
+  expect(pending).not.toContain('Statement line <bdi>');
+  expect(await browse({ printGroup: 'all' })).not.toContain('reason-account-');
+});
+
+it('separates identical reason codes and reported sales across worksheets in Japanese', async () => {
+  session.mockResolvedValue({ userId: 'owner', lang: 'ja' });
+  const row = { sourceLine: 7, status: 'needs_review', reason: 'holding_period' };
+  const combined = {
+    ...saved,
+    reconciliation: {
+      ...broker,
+      form8949Worksheet: { status: 'available', entries: [...drafts, proposal, row] },
+    },
+    unreportedSalesWorksheet: {
+      ...sales,
+      entries: [
+        { disposalId: 'i', status: 'needs_review', reason: 'holding_period' },
+        { disposalId: 'l', status: 'reported' },
+        { disposalId: 'pending', status: 'needs_review', reason: 'statement_match' },
+      ],
+    },
+  };
+  const result = await browse({ group: 'account-holding_period' }, combined);
+  expect(result).toContain('id="reason-statement-holding_period"');
+  expect(result).toContain('集計対象外の売却 · 保有期間が未確定');
+  expect(result).toContain('現行の明細に記載あり (1)');
+  expect(result).toContain('明細との対応が不明 (1)');
+  expect(result).toContain('処分ID <bdi>i</bdi>');
+  expect(result).not.toContain('<bdi>l</bdi>');
+  expect(result).not.toContain('<bdi>7</bdi>');
+  expect(await browse({ group: 'account-reported' }, combined)).toContain('処分ID <bdi>l</bdi>');
+});
+
+it('paginates excluded sales in worksheet order without adding any to drafts', async () => {
+  const ids = Array.from({ length: 51 }, (_, i) => 'sale-' + (51 - i));
+  const report = {
+    ...saved,
+    reconciliation: undefined,
+    unreportedSalesWorksheet: {
+      ...sales,
+      entries: ids.map((disposalId) => ({
+        disposalId,
+        status: 'awaiting_confirmation',
+        reviewKey: 'secret',
+      })),
+    },
+    disposals: [...ids].reverse().map((id) => ({ id, accountId: 'vault' })),
+  };
+  const html = await browse({ group: 'account-awaiting_confirmation', offset: '25' }, report);
+  expect(html).toContain('Awaiting confirmation (51)');
+  expect(html).toContain('Rows 26–50 / 51');
+  expect(html.match(/Disposal ID <bdi>/g)).toHaveLength(25);
+  expect(html).toContain('<bdi>sale-26</bdi>');
+  expect(html).toContain('<bdi>sale-2</bdi>');
+  expect(html).not.toContain('<bdi>sale-1</bdi>');
+  expect(html).not.toContain('secret');
+  expect(html).not.toContain('?printGroup');
+  for (const offset of [0, 50])
+    expect(html).toContain(
+      '?group=account-awaiting_confirmation&amp;offset=' + offset + '#schedule-items',
+    );
+});
+
+it('rejects conflicting, empty or noncanonical exclusion selections', async () => {
+  const group = 'account-awaiting_confirmation';
+  for (const query of [
+    { group, sale: '1' },
+    { group: [group, group] },
+    { group: 'statement-reported' },
+    { group: 'account-draft' },
+    ...['00', '1', '25', '-1', '2e3', ['0', '25']].map((offset) => ({ group, offset })),
+    { group, printGroup: 'all' },
+    { printGroup: group },
+  ]) {
+    const html = await browse(query);
+    expect(html).toContain('role="alert"');
+    expect(html).not.toContain('Disposal ID <bdi>');
+    expect(html).not.toContain('<table');
+  }
+});
+
+it('preserves a legacy exclusion count without reflecting an arbitrary saved reason', async () => {
+  const report = {
+    ...saved,
+    unreportedSalesWorksheet: {
+      ...sales,
+      entries: [
+        ...sales.entries.slice(0, 2),
+        { disposalId: 'pending', status: 'needs_review', reason: 'private-reason' },
+      ],
+    },
+  };
+  const html = await browse({ group: 'account-unknown' }, report);
+  expect(html).toContain('Review reason unavailable (1)');
+  expect(html).toContain('Disposal ID <bdi>pending</bdi>');
+  expect(html).not.toContain('private-');
+});

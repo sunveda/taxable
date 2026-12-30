@@ -3,6 +3,7 @@ import { getSession } from '../../../../../lib/session';
 import { t } from '../../../../../lib/i18n';
 import { verifiedPrintReport } from '../verified-print-report';
 import { PrintButton } from '../ledger-print/print-button';
+import { exclusionGroups, ExclusionLinks, ExclusionList } from './exclusions';
 import { GroupSheets } from './group-sheet';
 import { contributingRows, groupRows, pageSize, type Selection } from './contributors';
 import { scheduleCopy } from './copy';
@@ -55,7 +56,9 @@ export default async function ScheduleD({
       />
     );
   }
-  const selected = contributingRows(report, review, selection);
+  const reasons = exclusionGroups(report, lang);
+  const reason = reasons.find((r) => r.key === group);
+  const selected = reason ? undefined : contributingRows(report, review, selection);
   const browse = (group: string, offset = 0) =>
     '?group=' + group + '&offset=' + offset + '#schedule-items';
   type Rows = typeof review.drafts | typeof review.confirmed;
@@ -143,6 +146,7 @@ export default async function ScheduleD({
           <p>
             {copy.needsReview} · {review.unresolved}
           </p>
+          <ExclusionLinks groups={reasons} statement lang={lang} />
           <div className="schedule-groups">{groups(review.drafts)}</div>
           {review.proposals.length > 0 && (
             <section className="schedule-conditional">
@@ -159,9 +163,11 @@ export default async function ScheduleD({
           <p>
             {copy.account} <bdi>{account.accountName}</bdi> · {copy.excluded} · {review.excluded}
           </p>
+          <ExclusionLinks groups={reasons} statement={false} lang={lang} />
           <div className="schedule-groups">{groups(review.confirmed)}</div>
         </>
       )}
+      {reason && <ExclusionList group={reason} selection={selection} lang={lang} />}
       {selected === null && (
         <p className="schedule-browse" id="schedule-items" role="alert">
           {copy.invalid}

@@ -11,6 +11,13 @@ type Checked = NonNullable<ReturnType<typeof scheduleReview>>;
 
 export const pageSize = 25;
 
+export function pageStart(offset: Selection['offset']) {
+  if (offset === undefined) return 0;
+  if (typeof offset !== 'string' || !/^(0|[1-9]\d{0,8})$/.test(offset)) return null;
+  const start = Number(offset);
+  return start % pageSize === 0 ? start : null;
+}
+
 // A disposal may belong to a grouped statement line. Locate the entry using
 // the saved assignment, never its position in the filtered subtotal list.
 function saleSource(report: Calculation, sale: string) {
@@ -74,18 +81,15 @@ export function contributingRows(
     if (group !== undefined || offset !== undefined || !origin) return null;
     group = origin.group;
   }
-  if (
-    typeof group !== 'string' ||
-    (offset !== undefined && (typeof offset !== 'string' || !/^(0|[1-9]\d{0,8})$/.test(offset)))
-  )
-    return null;
+  const requestedStart = pageStart(offset);
+  if (typeof group !== 'string' || requestedStart === null) return null;
   const selected = groupRows(report, review, group);
   if (!selected) return null;
   const { subtotal, rows } = selected;
   const start = origin
     ? Math.floor(rows.findIndex((row) => row.source === origin.source) / pageSize) * pageSize
-    : Number(offset ?? 0);
-  if (start < 0 || start % pageSize || start >= subtotal.rows) return null;
+    : requestedStart;
+  if (start < 0 || start >= subtotal.rows) return null;
   const index = new Map(report.disposals.map((d, i) => [d.id, i]));
   const lines = new Map(report.reconciliation?.lines.map((r) => [r.sourceLine, r.disposalIds]));
   const visible = rows.slice(start, start + pageSize).map((row) => {
