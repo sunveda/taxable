@@ -757,6 +757,11 @@ const ja = {
     noSourceIssues: '今回の計算結果に、選択した取引に関連する確認項目はありません。',
     noSourceOverrides: '選択した取引に関連する修正はありません。',
     sourceTypeCounts: '種類別・資産別の件数は、選択した取引に関連する絞り込み前の項目数です。',
+    issueYear: '確認項目の年分',
+    allYears: 'すべての年分',
+    clearYear: '年分の絞り込みを解除',
+    yearHint: (year: number) =>
+      `年別の件数は絞り込み前のものです。過去の年分を選んでも、${year}年分の計算と修正履歴は変わりません。`,
     issueType: '確認項目の種類',
     allTypes: 'すべての種類',
     byAsset: '資産別の確認項目',
@@ -2030,6 +2035,11 @@ const en: Dict = {
     noSourceIssues: 'No issues are linked to this selection in the current calculation.',
     noSourceOverrides: 'No corrections are linked to this selection.',
     sourceTypeCounts: 'Type and asset counts cover the linked issues before filters.',
+    issueYear: 'Issue year',
+    allYears: 'All issue years',
+    clearYear: 'Clear issue year',
+    yearHint: (year: number) =>
+      `Year counts are before filters. Reviewing earlier issues keeps the ${year} calculation and correction history unchanged.`,
     issueType: 'Issue type',
     allTypes: 'All types',
     byAsset: 'Review issues by asset',

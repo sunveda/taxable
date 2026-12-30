@@ -25,7 +25,13 @@ function correctionAnchor(id: string) {
 
 export default async function Fixes({ searchParams }: { searchParams: Promise<QueueParams> }) {
   const params = await searchParams;
-  const { eventId } = params;
+  const { eventId, issueYear } = params;
+  if (
+    issueYear !== undefined &&
+    issueYear !== '' &&
+    (typeof issueYear !== 'string' || !/^[0-9]{4}$/.test(issueYear) || issueYear === '0000')
+  )
+    notFound();
   // An ambiguous source link must never silently open another transaction's forms.
   if (eventId !== undefined && !canFilterFixes(eventId)) notFound();
   if (params.asset !== undefined && params.asset !== '' && !validGroupKey(params.asset)) notFound();
@@ -134,6 +140,7 @@ export default async function Fixes({ searchParams }: { searchParams: Promise<Qu
           <div className="notice error">{error}</div>
         ) : (
           <FixQueue
+            reportYear={session.taxYear}
             params={params}
             eventId={eventId}
             openingReport={
