@@ -119,6 +119,8 @@ In the connected web app, open **US broker statements → Review sales absent fr
 
 Use **Review corrected statements** to associate each superseded version with its final correction, open **Compare these statements** to inspect the pair in a separate tab, then apply the changes before checking sales. Choose **Cancel** to return to your existing selections and transaction IDs. Applying corrections successfully clears both, even when the updated list has the same sales. Review the recalculated list before confirming. The applied pairs can be reopened under **Superseded statements**.
 
+Use **Result** and **Asset** to narrow the worksheet. The menus count the full worksheet. Filtering keeps your checks and typed IDs in this tab. If a filter hides a checked sale, **Show all checked sales** brings the entire selection together before you can create a draft. **Clear filters** restores all rows. Neither action changes the downloaded report.
+
 Select only sales you have verified against all forms received. You can include a transaction ID for each selected sale. The download contains the displayed calculation, and the accountant ZIP includes `unreported-sales-worksheet.csv` with every review status and draft amounts for confirmed rows. Reopening starts a new review.
 
 The JSON worksheet includes `statementEvidence`, one entry per scoped snapshot with its ID, original file SHA-256 and `replacedBy` (the selected final ID, or null for a current statement). The accountant ZIP includes the same evidence in `broker-statement-evidence.csv`, with a blank replacement for each current statement. Earlier worksheet exports list the current statement IDs.

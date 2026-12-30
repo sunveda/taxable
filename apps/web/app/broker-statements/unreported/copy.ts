@@ -30,6 +30,22 @@ export function worksheetCopy(lang: Lang) {
     cancel: l('Cancel', 'キャンセル'),
     gross: l('Gross ledger proceeds', '台帳上の売却総額'),
     review: l('Ledger sales', '台帳上の売却'),
+    checkedOnly: l('Checked sales', 'チェック済みの売却'),
+    allAssets: l('All assets', 'すべての資産'),
+    reviewChecked: l('Show all checked sales', 'チェック済みの売却をすべて表示'),
+    matching: (shown: number, total: number, checked: number) =>
+      l(
+        'Showing ' + shown + ' of ' + total + ' sales · ' + checked + ' checked',
+        '全' + total + '件中' + shown + '件を表示 · チェック済み' + checked + '件',
+      ),
+    hiddenChecks: (count: number) =>
+      l(
+        (count === 1 ? 'One checked sale is hidden.' : count + ' checked sales are hidden.') +
+          ' Show all checked sales before creating a draft.',
+        'チェック済みの売却が' +
+          count +
+          '件非表示です。草案を作成する前にチェック済みの売却をすべて表示してください。',
+      ),
     reported: l('On a current statement', '現行の明細に記載あり'),
     awaiting_confirmation: l('Awaiting confirmation', '確認待ち'),
     draft: l('Confirmed draft', '確認済みの草案'),
