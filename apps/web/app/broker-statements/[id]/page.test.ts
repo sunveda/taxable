@@ -64,11 +64,19 @@ async function review(query: Record<string, string | string[]>, mode = 'normal')
           : ['basis_mismatch'],
     disposalIds: sourceLine === 32 ? ['sale-32'] : [],
   }));
-  const entries = lines.map(({ sourceLine }) => ({
-    sourceLine,
-    status: 'needs_review',
-    reason: 'holding_period',
-  }));
+  const entries = lines.map(({ sourceLine }) =>
+    mode === 'mixed' && sourceLine >= 29
+      ? {
+          sourceLine,
+          status: sourceLine === 29 ? 'verify_basis_correction' : 'draft',
+          columns: { box: ['G', 'H', 'J', 'K'][sourceLine - 29] },
+        }
+      : {
+          sourceLine,
+          status: 'needs_review',
+          reason: mode === 'mixed' && sourceLine === 2 ? 'engine_issue' : 'holding_period',
+        },
+  );
   if (mode === 'duplicate') outcomes[1] = outcomes[0]!;
   if (mode === 'missing') entries.pop();
   if (mode === 'offline') calculate.mockRejectedValueOnce(new Error('offline'));
@@ -167,6 +175,9 @@ it('supports older reports without a worksheet and rejects ambiguous filters', a
     { line: '2.1' },
     { status: 'constructor' },
     { worksheet: 'not_in_engine' },
+    { detail: ['holding_period', 'G'] },
+    { detail: 'I' },
+    { detail: 'constructor' },
   ]) {
     expect(await review(query)).toContain('Check the filters');
   }
@@ -195,3 +206,42 @@ it('keeps the full statement count but renders only the last 25 of 1,000 source 
     expect(html.match(new RegExp('id="' + prefix + '[0-9]+"', 'g'))).toHaveLength(25);
   }
 });
+
+it('pairs review reasons with original CSV lines and retains statement-wide counts', async () => {
+  const html = await review({ detail: 'holding_period' }, 'mixed');
+  expect(html).toContain('Holding period unresolved (26)');
+  expect(html).toContain('Ledger issue (1)');
+  expect(html).toContain('Box G (1)');
+  expect(html).toContain('detail=holding_period&amp;page=2#statement-review');
+  const page = await review({ detail: 'holding_period', page: '2' }, 'mixed');
+  expect(page).toContain('Showing 26–26 of 26 matches');
+  expect(page).toContain('detail=holding_period#statement-review');
+  for (const table of ['broker-line-', 'worksheet-line-']) {
+    expect(page).toContain('id="' + table + '28"');
+    expect(page).not.toContain('id="' + table + '29"');
+  }
+});
+it('filters draft and correction boxes across both tables without changing unpaired rows', async () => {
+  for (const [i, detail] of ['G', 'H', 'J', 'K'].entries()) {
+    const worksheet = i === 0 ? 'verify_basis_correction' : 'draft';
+    const html = await review({ detail, worksheet, status: 'basis_mismatch' }, 'mixed');
+    expect(html).toContain('1 match · 31 rows in total');
+    expect(html).toContain('id="worksheet-line-' + (29 + i) + '"');
+    expect(html).toContain('id="broker-line-' + (29 + i) + '"');
+    expect(html).toContain('/transactions?eventId=other%2Fid');
+    expect(html).toContain('/source?sha256=');
+  }
+  expect(await review({ detail: 'G', worksheet: 'needs_review' }, 'mixed')).toContain(
+    'No statement rows match',
+  );
+  expect(await review({ detail: 'G' })).toContain('Box G (0)');
+});
+it.each(['legacy', 'unsupported', 'offline', 'missing', 'duplicate'])(
+  'keeps the source line available without a reliable worksheet (%s)',
+  async (mode) => {
+    const html = await review({ detail: 'holding_period', line: '32' }, mode);
+    expect(html).not.toContain('name="detail"');
+    expect(html).toContain('id="broker-line-32"');
+    expect(html).not.toContain('id="broker-line-31"');
+  },
+);

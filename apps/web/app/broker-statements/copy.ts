@@ -244,6 +244,8 @@ export function brokerCopy(lang: Lang) {
     reviewRows: label('Review statement rows', '明細行の確認'),
     ledgerResult: label('Ledger result', '台帳との照合結果'),
     reason: label('Review reason', '確認が必要な理由'),
+    worksheetDetail: label('Review reason or draft box', '確認理由または草案の区分'),
+    draftBox: label('Draft Form 8949 box', 'Form 8949 草案の区分'),
     worksheetResult: label('Form 8949 status', 'Form 8949 の状態'),
     allRows: label('All rows', 'すべての行'),
     applyFilters: label('Show rows', '絞り込む'),
