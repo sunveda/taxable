@@ -185,6 +185,25 @@ When a difference can be located, the JSON adds an `at` object with one-based po
 
 File-wide differences such as encoding have no position. The default report, exit codes and checks are unchanged. Keep diagnostics local because positions can reveal the shape of a private export.
 
+#### Check for values left in a candidate copy
+
+```sh
+pnpm --filter @svdt/api --silent check-fixture --check-redaction --locate /private/original.csv /private/candidate.csv
+```
+
+The optional `--check-redaction` runs only after a structural match. It collects nonempty cells from the original preamble and from these original columns, including rows that produced warnings.
+
+- English headings include `ID`, `txid`, `refid`, `Notes`, `Address`, `Memo`, `Email`, `Account ID`, `Order ID` and `Transaction ID`.
+- Japanese headings include `注文 ID`, `取引 ID`, `備考`, `送付元アドレス`, `送付先アドレス`, `登録番号` and `社名`.
+
+The check looks for those **whole values** in every non-header cell of the candidate, including its preamble and columns the importer ignores. It normalizes Unicode with NFKC, lowercases text, trims it and collapses whitespace. When matching headings it also ignores spaces, underscores and hyphens.
+
+- Exit 3 means `review_required`. Inspect the copy locally. With `--locate`, `at` gives the first matching candidate cell and its first occurrence among checked original cells. Line numbers point to the start of the record. A shared value such as standard wording may be harmless.
+- `checkedCells` counts original cells, including repeated values. `retainedCells` counts each matching candidate cell once. Zero checked cells means the scan had no values to compare. With no hits, exit 0 still means only `structure_match`.
+- Exit 1 or 2 means the structural check did not pass and the scan did not run. Put both flags before the paths. Prefix a filename beginning with `--` with `./`.
+
+**Always review the entire file privately.** The scan can miss part of a note, an ID embedded in longer text, custom fields, dates and amounts. It never marks privacy as reviewed. It writes no files.
+
 **A match cannot establish anonymity or numerical correctness.** A single changed cell can leave private data elsewhere. Review every field locally, including free text and unused columns. Check the intended normalized values independently and add an expected-output test for the reviewed fixture. Never commit the original. This command does not create files or change importer verification status.
 
 ### 3.2 Transfer matching

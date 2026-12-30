@@ -205,6 +205,96 @@ it('distinguishes a change in unmatched staking diagnostics from a missing pair'
   });
 });
 
+const scan = (a: string, b: string, locate = false) =>
+  compareFixture(Buffer.from(a), Buffer.from(b), { checkRedaction: true, locate });
+
+it('finds a moved ID even in an unrelated column without printing its value', () => {
+  const left = kraken
+    .split('\n')
+    .map((row, i) => row + (i ? ',padding' : ',Other'))
+    .join('\n');
+  const right = left.replaceAll('private', 'demo').replace(/padding$/, '  ＰＲＩＶＡＴＥ１ ');
+  expect(compare(left, right).status).toBe('structure_match');
+  expect(scan(left, right)).toStrictEqual({
+    status: 'review_required',
+    checkedCells: 6,
+    retainedCells: 1,
+    privacyReviewed: false,
+  });
+  expect(scan(left, right, true)).toStrictEqual({
+    status: 'review_required',
+    checkedCells: 6,
+    retainedCells: 1,
+    privacyReviewed: false,
+    at: { originalLine: 2, originalColumn: 1, candidateLine: 4, candidateColumn: 8 },
+  });
+});
+
+it('counts each retained candidate cell once and points to the first matching original', () => {
+  const right = example.replaceAll('demoA', 'privateA');
+  expect(scan(kraken, right, true)).toEqual({
+    status: 'review_required',
+    checkedCells: 6,
+    retainedCells: 2,
+    privacyReviewed: false,
+    at: { originalLine: 2, originalColumn: 2, candidateLine: 2, candidateColumn: 2 },
+  });
+  expect(scan(kraken, example)).toEqual({
+    ...compare(kraken, example),
+    checkedCells: 6,
+    retainedCells: 0,
+  });
+});
+
+it('checks multiline preambles, notes and IDs even on rejected rows', () => {
+  const right = coinbase
+    .replaceAll('private', 'demo')
+    .replace('demo report', 'PRIVATE   REPORT')
+    .replace('demo2', 'private2')
+    .replace('demo note', 'private note');
+  expect(scan(coinbase, right, true)).toEqual({
+    status: 'review_required',
+    checkedCells: 5,
+    retainedCells: 3,
+    privacyReviewed: false,
+    at: { originalLine: 1, originalColumn: 1, candidateLine: 1, candidateColumn: 1 },
+  });
+});
+
+it('flags Japanese addresses, remarks and spaced order ID headings', () => {
+  expect(scan(jp, jp.replace('2025', '2024'), true)).toEqual({
+    status: 'review_required',
+    checkedCells: 1,
+    retainedCells: 1,
+    privacyReviewed: false,
+    at: { originalLine: 2, originalColumn: 14, candidateLine: 2, candidateColumn: 14 },
+  });
+  const source = bitflyer.replace('備考', '注文　ＩＤ,備考').replace('private', 'private7,private');
+  expect(scan(source, source.replace('private7', 'demo7'))).toMatchObject({
+    status: 'review_required',
+    checkedCells: 2,
+    retainedCells: 1,
+  });
+  expect(scan(source, source.replace(/private$/, 'demo'), true)).toMatchObject({
+    status: 'review_required',
+    at: { originalColumn: 8, candidateColumn: 8 },
+  });
+});
+it('reports zero checked cells explicitly and preserves invalid and mismatch handling', () => {
+  const left = bitflyer.replace('private', '');
+  expect(scan(left, left.replace('2025', '2024'))).toMatchObject({
+    status: 'structure_match',
+    checkedCells: 0,
+    retainedCells: 0,
+    privacyReviewed: false,
+  });
+  expect(scan(kraken, kraken)).toEqual({ status: 'invalid' });
+  expect(scan(kraken, example.replace('-1000,3', '-1000,0'))).toEqual({
+    status: 'different',
+    reason: 'events',
+  });
+});
+
 it('checks local files without emitting private values, errors or paths and never modifies an input', () => {
   const dir = mkdtempSync(join(tmpdir(), 'private-path-'));
   const original = join(dir, 'private-original.csv');
@@ -227,6 +317,28 @@ it('checks local files without emitting private values, errors or paths and neve
       privacyReviewed: false,
     });
     expect(readFileSync(candidate, 'utf8')).toBe(example);
+    expect(run(0, '--check-redaction', original, candidate)).toMatchObject({
+      checkedCells: 6,
+      retainedCells: 0,
+      privacyReviewed: false,
+    });
+    writeFileSync(candidate, example.replace('demo3', 'private3'));
+    for (const flags of [
+      ['--locate', '--check-redaction'],
+      ['--check-redaction', '--locate'],
+    ]) {
+      expect(run(3, ...flags, original, candidate)).toEqual({
+        status: 'review_required',
+        checkedCells: 6,
+        retainedCells: 1,
+        privacyReviewed: false,
+        at: { originalLine: 4, originalColumn: 1, candidateLine: 4, candidateColumn: 1 },
+      });
+    }
+    expect(run(2, '--check-redaction', '--check-redaction', original, candidate)).toEqual({
+      status: 'invalid',
+    });
+    expect(readFileSync(candidate, 'utf8')).toBe(example.replace('demo3', 'private3'));
     writeFileSync(candidate, example.replace('0.001', '0'));
     expect(run(1, original, candidate)).toEqual({ status: 'different', reason: 'events' });
     expect(run(1, '--locate', original, candidate)).toEqual({

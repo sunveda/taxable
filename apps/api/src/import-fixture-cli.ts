@@ -23,15 +23,28 @@ async function read(path: string) {
 }
 
 async function run(paths: string[]) {
-  const locate = paths[0] === '--locate';
-  if (locate) paths = paths.slice(1);
-  if (paths.length !== 2) return { status: 'invalid' } as const;
+  const flags = paths.slice(0, -2);
+  if (
+    paths.length < 2 ||
+    flags.some((flag) => flag !== '--locate' && flag !== '--check-redaction') ||
+    new Set(flags).size !== flags.length ||
+    paths.slice(-2).some((path) => path.startsWith('--'))
+  )
+    return { status: 'invalid' } as const;
+  const [original, candidate] = paths.slice(-2);
+  const locate = flags.includes('--locate');
+  const checkRedaction = flags.includes('--check-redaction');
   try {
-    return compareFixture(await read(paths[0]!), await read(paths[1]!), { locate });
+    return compareFixture(await read(original!), await read(candidate!), {
+      locate,
+      checkRedaction,
+    });
   } catch {
     return { status: 'invalid' } as const;
   }
 }
 const result = await run(process.argv.slice(2));
 console.log(JSON.stringify(result));
-process.exitCode = result.status === 'structure_match' ? 0 : result.status === 'different' ? 1 : 2;
+process.exitCode = { structure_match: 0, different: 1, invalid: 2, review_required: 3 }[
+  result.status
+];

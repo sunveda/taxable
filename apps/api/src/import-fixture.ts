@@ -82,6 +82,66 @@ function inspect(bytes: Uint8Array) {
   };
 }
 
+// A targeted local review aid. Free text in unrecognized columns, partial copies,
+// dates and amounts still need independent review before sharing a fixture.
+const reviewHeadings = new Set([
+  'id',
+  'txid',
+  'refid',
+  'notes',
+  'address',
+  'memo',
+  'email',
+  'accountid',
+  'orderid',
+  'transactionid',
+  '注文id',
+  '取引id',
+  '備考',
+  '送付元アドレス',
+  '送付先アドレス',
+  '登録番号',
+  '社名',
+]);
+
+function normalizedCell(value: string) {
+  return value.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu, ' ');
+}
+
+type Fixture = NonNullable<ReturnType<typeof inspect>>;
+
+function retainedValues(original: Fixture, candidate: Fixture) {
+  const columns = original.records[original.index]!.fields.map((name) =>
+    reviewHeadings.has(normalizedCell(name).replace(/[ _-]/g, '')),
+  );
+  const values = new Map<string, { originalLine: number; originalColumn: number }>();
+  let checkedCells = 0;
+  for (const [index, record] of original.records.entries()) {
+    if (index === original.index) continue;
+    for (const [column, field] of record.fields.entries()) {
+      if (index > original.index && !columns[column]) continue;
+      const value = normalizedCell(field);
+      if (!value) continue;
+      checkedCells++;
+      if (!values.has(value))
+        values.set(value, { originalLine: record.line, originalColumn: column + 1 });
+    }
+  }
+  // Search every candidate column, including ignored fields and rows with warnings.
+  let retainedCells = 0;
+  let first;
+  for (const [index, record] of candidate.records.entries()) {
+    if (index === candidate.index) continue;
+    for (const [column, field] of record.fields.entries()) {
+      const source = values.get(normalizedCell(field));
+      if (!source) continue;
+      retainedCells++;
+      first ??= { ...source, candidateLine: record.line, candidateColumn: column + 1 };
+    }
+  }
+  return { checkedCells, retainedCells, first };
+}
+
 type Difference =
   | 'importer'
   | 'encoding'
@@ -129,7 +189,7 @@ type Position = {
 export function compareFixture(
   original: Uint8Array,
   candidate: Uint8Array,
-  { locate = false } = {},
+  { locate = false, checkRedaction = false } = {},
 ) {
   function different(reason: Difference, at?: Position) {
     return { status: 'different', reason, ...(locate && at ? { at } : {}) } as const;
@@ -220,8 +280,19 @@ export function compareFixture(
       });
     }
     if (!equal(a.stats, b.stats)) return different('counts');
+    const scan = checkRedaction ? retainedValues(a, b) : undefined;
+    if (scan?.retainedCells) {
+      return {
+        status: 'review_required',
+        checkedCells: scan.checkedCells,
+        retainedCells: scan.retainedCells,
+        privacyReviewed: false,
+        ...(locate && { at: scan.first }),
+      } as const;
+    }
     return {
       status: 'structure_match',
+      ...(scan && { checkedCells: scan.checkedCells, retainedCells: 0 }),
       importer: a.importer,
       rows: a.stats.rows,
       events: a.events.length,
