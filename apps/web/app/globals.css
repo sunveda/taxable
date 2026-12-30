@@ -534,6 +534,14 @@ main > .table-wrap {
   font-weight: 400;
 }
 
+.comparison-yen-value {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
 .comparison-delta {
   display: block;
   margin-top: 0.35rem;
