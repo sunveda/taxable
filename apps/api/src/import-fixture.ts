@@ -1,6 +1,7 @@
 import { isDeepStrictEqual as equal } from 'node:util';
 import { isFiat, parseInstant, type AssetAmount, type LedgerEvent } from '@svdt/domain';
 import {
+  canLinkImportWarning,
   csvImporters,
   decodeText,
   findImporterHeaderIndex,
@@ -11,13 +12,24 @@ import {
 export const maxFixtureBytes = 4 * 1024 * 1024;
 const gemini = 'gemini.exchange.csv.v1';
 const binance = 'binance-us.tax.csv.v1';
-const formats = new Set([
-  gemini,
-  binance,
-  'coinbase.transactions.csv.v2',
-  'kraken.ledgers.csv.v1',
-  'jp.industry-standard.csv.v1',
-  'bitflyer.trade-history.csv.v1',
+const gmo = 'gmo-coin.statement.csv.v1';
+const wallet = 'cryptocom.token-wallet.csv.v1';
+// An explicit entry is required before a format can be used with private exports.
+// Each list names the columns whose repeated values must survive masking.
+const references = new Map<string, readonly string[]>([
+  [gemini, ['tradeid', 'orderid', 'txhash']],
+  [binance, ['userid', 'orderid', 'transactionid']],
+  [wallet, ['transactionhash']],
+  [gmo, ['注文id', '約定id', '建玉id', 'トランザクションid']],
+  ['bitbank.brokerage.csv.v1', ['注文id']],
+  ['bitbank.executions.csv.v1', ['注文id', '取引id']],
+  ['bittrade.brokerage.csv.v1', ['注文id']],
+  ['bittrade.exchange.csv.v1', ['注文id']],
+  ['sbi-vc.trade-record.csv.v1', ['取引番号']],
+  ['coinbase.transactions.csv.v2', []],
+  ['kraken.ledgers.csv.v1', []],
+  ['jp.industry-standard.csv.v1', []],
+  ['bitflyer.trade-history.csv.v1', []],
 ]);
 
 // Preserve relationships across the whole file without requiring the same IDs or tickers.
@@ -29,7 +41,7 @@ function ordinal() {
   };
 }
 
-function eventShapes(events: LedgerEvent[]) {
+function eventShapes(events: LedgerEvent[], importer: string) {
   const asset = ordinal(),
     id = ordinal(),
     currency = ordinal();
@@ -42,6 +54,9 @@ function eventShapes(events: LedgerEvent[]) {
   }
   return events.map((event) => ({
     id: id(event.id),
+    // GMO can replace a stable exchange or dealer fill ID with a row-derived ID.
+    // The fixed fixture account makes the venue the third segment in all three cases.
+    identity: importer === gmo ? event.id.split(':')[2] : undefined,
     kind: event.kind,
     source: event.sourceRef,
     income: event.kind === 'income' ? event.incomeType : null,
@@ -65,21 +80,30 @@ function inspect(bytes: Uint8Array) {
   if (text.includes('\ufffd') || text.includes('\0')) return;
   const parsed = importCsv(text, { accountId: 'fixture', trackStakingPairs: true });
   const importer = parsed.importer.id;
-  if (!formats.has(importer) || !parsed.events.length) return;
+  if (!references.has(importer) || !parsed.events.length) return;
   const records = parseCsvRecords(text, { strictQuotes: true });
   const index = findImporterHeaderIndex(
     records,
     csvImporters.find((format) => format.id === importer)!,
   );
   if (index < 0) return;
+  const earlier = ordinal();
   return {
     importer,
     encoding,
     index,
     records,
     stats: parsed.stats,
-    warnings: parsed.warnings.map(({ line, code }) => ({ line, code })),
-    events: eventShapes(parsed.events),
+    warnings: parsed.warnings.map(({ line, code }) => ({
+      line,
+      code,
+      // A malformed replacement can keep the warning but lose the earlier-trade lookup.
+      links:
+        line !== null && canLinkImportWarning(importer, code)
+          ? (parsed.priorEventIdsByLine?.get(line) ?? []).map(earlier)
+          : [],
+    })),
+    events: eventShapes(parsed.events, importer),
     chronology: chronology(parsed.events),
     pairs: parsed.stakingPairs ?? [],
     unmatched: parsed.unmatchedStaking ?? [],
@@ -114,11 +138,9 @@ function normalizedCell(value: string) {
 
 type Fixture = NonNullable<ReturnType<typeof inspect>>;
 
-const references = new Map([
-  [gemini, new Set(['tradeid', 'orderid', 'txhash'])],
-  [binance, new Set(['userid', 'orderid', 'transactionid'])],
-]);
 const sensitive = new Map([
+  [wallet, new Set(['transactiondescription'])],
+  [gmo, new Set(['送付先/送付元'])],
   [gemini, new Set(['apisession'])],
   [binance, new Set(['paymentmethod', 'withdrawalmethod', 'additionalnote'])],
 ]);
@@ -130,9 +152,9 @@ function heading(field: string) {
 // A split or merge can otherwise leave every emitted event shape unchanged.
 function changedReference(original: Fixture, candidate: Fixture) {
   const keys = references.get(original.importer);
-  if (!keys) return;
+  if (!keys?.length) return;
   const columns = original.records[original.index]!.fields.flatMap((name, column) =>
-    keys.has(heading(name)) ? [{ column, left: ordinal(), right: ordinal() }] : [],
+    keys.includes(heading(name)) ? [{ column, left: ordinal(), right: ordinal() }] : [],
   );
   function rank(value: string | undefined, order: ReturnType<typeof ordinal>) {
     const text = value?.trim();
@@ -153,7 +175,7 @@ function changedReference(original: Fixture, candidate: Fixture) {
 function retainedValues(original: Fixture, candidate: Fixture, extra: ReadonlySet<number>) {
   const columns = original.records[original.index]!.fields.map((name, index) => {
     const key = heading(name);
-    const reference = references.get(original.importer)?.has(key);
+    const reference = references.get(original.importer)?.includes(key);
     return {
       check:
         extra.has(index + 1) ||
