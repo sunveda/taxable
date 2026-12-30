@@ -69,21 +69,21 @@ export function comparisonTrade(cells: Record<string, string>) {
   const type = cells['Transaction Type']?.toLowerCase() ?? '';
   const side = BUY.has(type) ? 'BUY' : SELL.has(type) ? 'SELL' : null;
   const asset = normalizeTicker(cells['Asset'] ?? '');
-  if (
-    !side ||
-    !asset ||
-    isFiatTicker(asset) ||
-    normalizeTicker(cells['Price Currency'] ?? '') !== 'fiat:USD' ||
-    coinbaseUnitConflicts(cells).length
-  )
-    return;
+  if (!side) return 'type' as const;
+  if (!asset || isFiatTicker(asset)) return 'asset' as const;
+  if (normalizeTicker(cells['Price Currency'] ?? '') !== 'fiat:USD') return 'quote' as const;
+  if (coinbaseUnitConflicts(cells).length) return 'units' as const;
   const time = parseTimestamp(cells.Timestamp, 'Z');
   const quantity = parseCoinbaseAmount(cells['Quantity Transacted'])?.abs();
   const gross = parseCoinbaseAmount(cells.Subtotal)?.abs();
   const rawFee = cells['Fees and/or Spread'];
   const fee = rawFee ? parseCoinbaseAmount(rawFee)?.abs() : undefined;
-  if (!time || !quantity?.gt(0) || !gross?.gt(0) || (rawFee && !fee)) return;
-  if ([quantity, gross, fee].some((v) => v && (!v.isFinite() || v.e >= 40 || v.dp() > 40))) return;
+  if (!time) return 'time' as const;
+  if (!quantity?.gt(0)) return 'quantity' as const;
+  if (!gross?.gt(0)) return 'subtotal' as const;
+  if (rawFee && !fee) return 'fee' as const;
+  if ([quantity, gross, fee].some((v) => v && (!v.isFinite() || v.e >= 40 || v.dp() > 40)))
+    return 'range' as const;
   return { time, asset, side, quantity, gross, fee };
 }
 

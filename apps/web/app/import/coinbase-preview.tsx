@@ -21,6 +21,23 @@ const copy = {
     overlap: 'Possible overlaps with history',
     compared: 'USD buys and sells compared',
     omitted: 'History rows left out',
+    omissions: 'Why rows were left out',
+    diagnostics:
+      'Each row has one reason. Counts include all affected rows. The first line for each reason is shown below.',
+    omissionsFile: 'Download omitted history lines and reasons',
+    none: 'No comparable trades. Check the history rows, then replace or remove the history CSV and run the check again.',
+    reasons: {
+      extra: 'Unexpected extra values',
+      type: 'Unrecognized or unsupported transaction type',
+      asset: 'Missing asset or fiat asset',
+      quote: 'Missing currency or currency other than USD',
+      units: 'Conflicting units',
+      time: 'Invalid or missing timestamp',
+      quantity: 'Missing, invalid or zero quantity',
+      subtotal: 'Missing, invalid or zero subtotal',
+      fee: 'Invalid fee or spread',
+      range: 'Amount exceeds the supported precision or range',
+    },
     limit:
       'Groups share a UTC second, asset and side. Check the original records, including skipped rows. Different times can hide overlaps. Matching totals do not prove a duplicate.',
     equal: 'Quantity, gross USD and fees match',
@@ -86,6 +103,22 @@ const copy = {
     overlap: '取引履歴と重複する可能性',
     compared: '比較した米ドル建ての売買件数',
     omitted: '比較対象外の履歴行数',
+    omissions: '比較対象外となった理由',
+    diagnostics: '各行につき理由を1つ記録します。理由ごとに件数と最初の行番号を表示します。',
+    omissionsFile: '対象外の行番号と理由をダウンロード',
+    none: '比較できる取引はありません。履歴を確認し、CSVを差し替えるか外してから再度確認してください。',
+    reasons: {
+      extra: '余分な列に値があります',
+      type: '取引種別が不明または対象外',
+      asset: '銘柄が未記入または法定通貨',
+      quote: '価格の通貨が未記入または米ドル以外',
+      units: '単位が一致しません',
+      time: '日時が未記入または無効',
+      quantity: '数量が未記入、無効またはゼロ',
+      subtotal: '小計が未記入、無効またはゼロ',
+      fee: '手数料またはスプレッドが無効',
+      range: '金額または数量が対応桁数を超えています',
+    },
     limit:
       '同じ秒（UTC）・銘柄・売買区分で集計しています。対象外の行も含めて原本をご確認ください。時刻がずれると重複を検出できません。合計が一致しても重複とは限りません。',
     equal: '数量・約定金額・手数料が一致',
@@ -156,7 +189,9 @@ function Review({ result, lang }: { result: ReviewData; lang: Lang }) {
   const comparison = result.comparison;
   const names = { equal: tr.equal, fees: tr.feesDiffer, amounts: tr.amounts };
   const disabled =
-    (!!comparison && !checkedHistory) || !confirmed || (result.hasCommission && !dollars);
+    (!!comparison && (!comparison.compared || !checkedHistory)) ||
+    !confirmed ||
+    (result.hasCommission && !dollars);
   const end = Math.min(start + pageSize, result.rows.length);
   const side = (s: 'BUY' | 'SELL') => (s === 'BUY' ? tr.buy : tr.sell);
   return (
@@ -291,44 +326,74 @@ function Review({ result, lang }: { result: ReviewData; lang: Lang }) {
             <br />
             {tr.omitted} · {comparison.omitted}
           </p>
-          <ul>
-            {(['equal', 'fees', 'amounts'] as const).map((kind) => (
-              <li key={kind}>
-                {names[kind]} · {comparison.counts[kind]}
-              </li>
-            ))}
-          </ul>
-          <p className="small">{tr.limit}</p>
-          {!!comparison.samples.length && (
-            <>
-              <details>
-                <summary>{tr.firstPairs}</summary>
-                <ol>
-                  {comparison.samples.map(({ match, position, line }) => (
-                    <li key={line}>
-                      {names[match]}
-                      <br />
-                      {tr.at(position.page, position.row)} · {tr.line} {line}
-                    </li>
-                  ))}
-                </ol>
-              </details>
+          {comparison.compared === 0 && (
+            <p role="alert" className="notice error">
+              {tr.none}
+            </p>
+          )}
+          {comparison.omitted > 0 && (
+            <details>
+              <summary>{tr.omissions}</summary>
+              <p className="small">{tr.diagnostics}</p>
+              <ul>
+                {comparison.omissions.map(({ reason, count, first }) => (
+                  <li key={reason}>
+                    {tr.reasons[reason]} · {count}
+                    <br />
+                    {tr.line} {first} · <code>{reason}</code>
+                  </li>
+                ))}
+              </ul>
               <IssueDownload
                 lang={lang}
-                label={tr.report}
-                filename="svdt-coinbase-overlap-positions.csv"
-                file={new Blob([comparison.report], { type: 'text/csv;charset=utf-8' })}
+                label={tr.omissionsFile}
+                filename="svdt-coinbase-omitted-history.csv"
+                file={new Blob([comparison.omissionReport], { type: 'text/csv;charset=utf-8' })}
               />
+            </details>
+          )}
+          {comparison.compared > 0 && (
+            <>
+              <ul>
+                {(['equal', 'fees', 'amounts'] as const).map((kind) => (
+                  <li key={kind}>
+                    {names[kind]} · {comparison.counts[kind]}
+                  </li>
+                ))}
+              </ul>
+              <p className="small">{tr.limit}</p>
+              {!!comparison.samples.length && (
+                <>
+                  <details>
+                    <summary>{tr.firstPairs}</summary>
+                    <ol>
+                      {comparison.samples.map(({ match, position, line }) => (
+                        <li key={line}>
+                          {names[match]}
+                          <br />
+                          {tr.at(position.page, position.row)} · {tr.line} {line}
+                        </li>
+                      ))}
+                    </ol>
+                  </details>
+                  <IssueDownload
+                    lang={lang}
+                    label={tr.report}
+                    filename="svdt-coinbase-overlap-positions.csv"
+                    file={new Blob([comparison.report], { type: 'text/csv;charset=utf-8' })}
+                  />
+                </>
+              )}
+              <label className="confirm">
+                <input
+                  type="checkbox"
+                  checked={checkedHistory}
+                  onChange={(e) => setCheckedHistory(e.target.checked)}
+                />{' '}
+                {tr.accept}
+              </label>
             </>
           )}
-          <label className="confirm">
-            <input
-              type="checkbox"
-              checked={checkedHistory}
-              onChange={(e) => setCheckedHistory(e.target.checked)}
-            />{' '}
-            {tr.accept}
-          </label>
         </section>
       )}
       <p className="small">{tr.account}</p>
