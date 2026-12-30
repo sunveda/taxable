@@ -77,6 +77,13 @@ async function review(query: Record<string, string | string[]>, mode = 'normal')
           reason: mode === 'mixed' && sourceLine === 2 ? 'engine_issue' : 'holding_period',
         },
   );
+  const sales =
+    mode === 'sales'
+      ? Array.from({ length: 103 }, (_, i) => ({
+          disposalId: 'lot-' + i,
+          status: i % 2 ? 'not_on_form' : 'needs_review',
+        }))
+      : [{ disposalId: 'other', status: 'not_on_form' }];
   if (mode === 'duplicate') outcomes[1] = outcomes[0]!;
   if (mode === 'missing') entries.pop();
   if (mode === 'offline') calculate.mockRejectedValueOnce(new Error('offline'));
@@ -85,10 +92,16 @@ async function review(query: Record<string, string | string[]>, mode = 'normal')
       taxYear,
       reportingCurrency: 'USD',
       rulePack: { id: 'us' },
-      timeZone: 'UTC',
+      timeZone: 'America/New_York',
       disposals: [
         { id: 'sale-32', eventId: 'sale & /#32' },
-        { id: 'other', eventId: 'other/id' },
+        ...sales.map(({ disposalId }) => ({
+          id: disposalId,
+          eventId: disposalId + '/id',
+          quantity: '0.5',
+          asset: 'ETH',
+          disposedAt: '2025-11-30T00:30:00Z',
+        })),
       ],
       transferMatches: [],
       reconciliation: {
@@ -97,7 +110,7 @@ async function review(query: Record<string, string | string[]>, mode = 'normal')
         accountName,
         toleranceUsd: '0.01',
         lines: outcomes.reverse(),
-        unpairedDisposals: [{ disposalId: 'other', status: 'not_on_form' }],
+        unpairedDisposals: sales,
         ...(mode === 'legacy'
           ? {}
           : {
@@ -245,3 +258,61 @@ it.each(['legacy', 'unsupported', 'offline', 'missing', 'duplicate'])(
     expect(html).not.toContain('id="broker-line-31"');
   },
 );
+
+it('keeps both pagers, forms and reset links independent on a large statement', async () => {
+  const html = await review(
+    {
+      status: 'basis_mismatch',
+      detail: 'holding_period',
+      page: '99',
+      unpaired: 'needs_review',
+      salesPage: '99',
+    },
+    'sales',
+  );
+  const [paired, sales] = html.split('id="unpaired-sales"');
+  expect(paired).toContain('href="#unpaired-sales"');
+  expect(paired).toContain('id="broker-line-32"');
+  expect(paired).toContain('id="worksheet-line-32"');
+  expect(paired).toContain('name="salesPage" value="3"');
+  expect(paired).toContain('?unpaired=needs_review&amp;salesPage=3#statement-review');
+  expect(paired).toContain(
+    'salesPage=3&amp;status=basis_mismatch&amp;detail=holding_period#statement-review',
+  );
+  expect(sales).toContain('name="page" value="2"');
+  expect(sales).toContain('name="detail" value="holding_period"');
+  expect(sales).toContain(
+    '?status=basis_mismatch&amp;detail=holding_period&amp;page=2#unpaired-sales',
+  );
+  expect(sales).toContain('page=2&amp;unpaired=needs_review&amp;salesPage=2#unpaired-sales');
+  expect(sales).toContain('51–52 of 52 matches');
+  expect(sales).toContain('Absent from this statement (51)');
+  expect(sales).toContain('Nov 29, 2025');
+  expect(sales).toContain('0.5 ETH');
+  expect(sales?.match(/eventId=lot-\d+%2Fid/g)).toEqual([
+    'eventId=lot-100%2Fid',
+    'eventId=lot-102%2Fid',
+  ]);
+  const first = await review({ salesPage: ['2', '3'] }, 'sales');
+  expect(first.match(/eventId=lot-\d+%2Fid/g)).toHaveLength(25);
+  expect(first).toContain('eventId=lot-0%2Fid');
+  expect(first).not.toContain('eventId=lot-25%2Fid');
+});
+
+it('isolates invalid and zero-match sale filters from the worksheet and omits arbitrary query values', async () => {
+  for (const unpaired of [['needs_review', 'not_on_form'], 'unknown-token']) {
+    const html = await review({ unpaired, line: '32' });
+    expect(html).toContain('id="worksheet-line-32"');
+    expect(html).toContain('Choose one unpaired sale status');
+    expect(html).not.toContain('other%2Fid');
+    expect(html).not.toContain('unknown-token');
+    expect(html).toContain('?unpaired=invalid#statement-review');
+  }
+  const empty = await review({ unpaired: 'needs_review', line: '32' });
+  expect(empty).toContain('No unpaired sales match');
+  expect(empty).toContain('id="broker-line-32"');
+  expect(empty).not.toContain('other%2Fid');
+  const badLine = await review({ line: 'invalid-token' }, 'sales');
+  expect(badLine).toContain('?line=invalid&amp;salesPage=2#unpaired-sales');
+  expect(badLine).not.toContain('invalid-token');
+});

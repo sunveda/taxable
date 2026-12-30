@@ -961,6 +961,7 @@ button.link {
 /* Allow for the language selector and navigation wrapping onto separate rows. */
 details.import-guide summary,
 #statement-review,
+#unpaired-sales,
 #line-changes,
 #warning-changes,
 .opening-focus,
@@ -983,6 +984,7 @@ a[id^='contributor-/'],
 @media (max-width: 760px) {
   details.import-guide summary,
   #statement-review,
+  #unpaired-sales,
   #line-changes,
   #warning-changes,
   .opening-focus,

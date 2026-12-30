@@ -296,6 +296,12 @@ export function brokerCopy(lang: Lang) {
     basis: label('Basis', '取得原価'),
     missing: label('Not supplied', '記載なし'),
     sales: label('Ledger disposal IDs', '台帳の売却ID'),
+    saleResult: label('Unpaired sale status', '未照合の売却の状態'),
+    invalidSale: label(
+      'Choose one unpaired sale status or clear the filter.',
+      '未照合の売却の状態を1つ選ぶか、絞り込みを解除してください。',
+    ),
+    noSales: label('No unpaired sales match this status.', 'この状態の未照合の売却はありません。'),
     unpaired: label(
       'Ledger disposals without a confirmed match on this statement',
       'この明細との対応が確定していない台帳の売却',
