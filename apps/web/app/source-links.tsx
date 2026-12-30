@@ -17,7 +17,9 @@ export function indexTransferMatches(matches: Calculation['transferMatches']) {
 export function SourceLinks({
   id,
   match,
+  newTab = false,
 }: {
+  newTab?: boolean;
   id: string;
   match?: Calculation['transferMatches'][number] | undefined;
 }) {
@@ -25,7 +27,12 @@ export function SourceLinks({
   return ids.map((sourceId, i) => (
     <span key={sourceId}>
       {i > 0 && ' → '}
-      <Link href={{ pathname: '/transactions', query: { eventId: sourceId } }} prefetch={false}>
+      <Link
+        href={{ pathname: '/transactions', query: { eventId: sourceId } }}
+        prefetch={false}
+        target={newTab ? '_blank' : undefined}
+        rel={newTab ? 'noreferrer' : undefined}
+      >
         <code>{sourceId}</code>
       </Link>
     </span>

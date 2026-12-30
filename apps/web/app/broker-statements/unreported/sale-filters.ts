@@ -10,26 +10,32 @@ function outcome(entry: Entry) {
 // check must never be silently applied or dropped from a confirmation.
 export function filterSales(
   entries: Entry[],
-  disposals: ReadonlyMap<string, { asset: string }>,
+  disposals: ReadonlyMap<string, { asset: string; eventId?: string }>,
   selected: ReadonlySet<string>,
   result: string,
   asset: string,
+  transaction = '',
 ) {
   const counts = new Map<ReturnType<typeof outcome>, number>();
+  const lots = new Map<string, number>();
   const assets = new Map<string, number>();
   const visible = new Set<Entry>();
   let visibleSelected = 0;
   for (const entry of entries) {
     const status = outcome(entry);
     counts.set(status, (counts.get(status) ?? 0) + 1);
-    const symbol = disposals.get(entry.disposalId)?.asset;
+    const disposal = disposals.get(entry.disposalId);
+    const symbol = disposal?.asset;
+    const eventId = disposal?.eventId;
+    if (eventId) lots.set(eventId, (lots.get(eventId) ?? 0) + 1);
     if (symbol) assets.set(symbol, (assets.get(symbol) ?? 0) + 1);
     const checked = entry.status === 'awaiting_confirmation' && selected.has(entry.reviewKey);
+    if (transaction && transaction !== eventId) continue;
     if (asset && symbol !== asset) continue;
     if (result === 'selected' ? !checked : result && status !== result) continue;
     visible.add(entry);
     if (checked) visibleSelected++;
   }
   const hidden = selected.size - visibleSelected;
-  return { counts, assets, visible, hidden, canConfirm: selected.size > 0 && hidden === 0 };
+  return { counts, assets, lots, visible, hidden, canConfirm: selected.size > 0 && hidden === 0 };
 }

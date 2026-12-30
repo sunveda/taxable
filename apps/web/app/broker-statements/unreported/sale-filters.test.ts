@@ -49,3 +49,26 @@ it('blocks partial confirmation until every checked lot is visible', () => {
   expect(filterSales(entries, disposals, new Set(['stale']), '', '').canConfirm).toBe(false);
   expect([...selected]).toEqual(['a', 'c']);
 });
+
+it('groups exact ledger events across statuses without treating missing or similar IDs as matches', () => {
+  const id = 'a & #1';
+  const events = new Map([
+    ['lot-a', { asset: 'ETH', eventId: id }],
+    ['lot-b', { asset: 'ETH', eventId: id }],
+    ['lot-c', { asset: 'BTC', eventId: id + '0' }],
+    ['lot-d', { asset: 'BTC', eventId: '' }],
+  ]);
+  const view = filterSales(entries, events, selected, '', '', id);
+  expect([...view.visible]).toEqual(entries.slice(0, 2));
+  expect([...view.lots]).toEqual([
+    [id, 2],
+    [id + '0', 1],
+  ]);
+  expect(view.hidden).toBe(1);
+  expect(view.canConfirm).toBe(false);
+  const narrowed = filterSales(entries, events, selected, 'reported', 'ETH', id);
+  expect([...narrowed.visible]).toEqual([entries[1]]);
+  expect(narrowed.lots.get(id)).toBe(2);
+  expect(narrowed.hidden).toBe(2);
+  expect(filterSales(entries, events, selected, '', 'BTC', id).visible.size).toBe(0);
+});
