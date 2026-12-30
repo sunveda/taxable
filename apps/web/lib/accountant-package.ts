@@ -1,3 +1,4 @@
+import { draftBoxTotals } from './draft-box-totals';
 import { selectedBrokerSources } from '@svdt/domain';
 import { correctionSourceRows } from '@svdt/tax-engine/report-provenance';
 import type { ValuationSource } from '@svdt/tax-engine';
@@ -111,6 +112,9 @@ export function accountantPackage(
   const worksheetSources = worksheetStatements?.length ? selectedBrokerSources(calc) : undefined;
   const correctionSources = correctionSourceRows(calc);
   const schedules = lotSchedules(calc);
+  const boxTotals = calc.unreportedSalesWorksheet
+    ? draftBoxTotals(calc.unreportedSalesWorksheet.entries)
+    : [];
   const readme = [
     'svdt accountant package v1 / 税理士向け資料',
     demo ? 'Demo / サンプルデータ' : 'Account report / アカウントのレポート',
@@ -286,6 +290,12 @@ export function accountantPackage(
     '表計算ソフトでは識別子と高精度の数値を文字列として読み込んでください。',
     'valuations.csv では譲渡・所得・個別の経費の各金額と、使用した価格・為替・修正を照合できます。unrecorded は元のレポートに評価根拠の記録がないことを表します。',
     '元のインポートファイルと取引台帳は別途ダウンロードできます。',
+    ...(boxTotals?.length
+      ? [
+          'unreported-draft-totals.csv sums only confirmed rows from unreported-sales-worksheet.csv by box, in USD. These amounts are already part of the ledger.',
+          'unreported-draft-totals.csv は unreported-sales-worksheet.csv の確認済みの草案のみを区分別に集計した米ドル建ての金額です。台帳に含まれるため重複計上しないでください。',
+        ]
+      : []),
     ...(calc.unreportedSalesWorksheet?.statementEvidence
       ? [
           '',
@@ -583,6 +593,12 @@ export function accountantPackage(
   }
   const unreported = calc.unreportedSalesWorksheet;
   if (unreported) {
+    if (boxTotals?.length) {
+      files['unreported-draft-totals.csv'] = table(
+        boxTotals.map((total) => ({ accountName: unreported.accountName, ...total })),
+        ['accountName', 'box', 'rows', 'proceeds', 'costBasis', 'gain'],
+      );
+    }
     if (unreported.statementEvidence) {
       files['broker-statement-evidence.csv'] = strToU8(
         brokerStatementHistory(unreported.statementEvidence),

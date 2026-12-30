@@ -782,6 +782,17 @@ describe('accountant package', () => {
       ],
     };
     const files = await unpack(JSON.stringify(calc));
+    expect(rows(files['unreported-draft-totals.csv']!)).toEqual([
+      {
+        accountName: 'broker',
+        box: 'I',
+        rows: '1',
+        proceeds: '112.01',
+        costBasis: '150.00',
+        gain: '-37.99',
+      },
+    ]);
+    expect(files['README.txt']).toContain('unreported-draft-totals.csv');
     const worksheet = rows(files['unreported-sales-worksheet.csv']!);
     expect(worksheet.map((r) => [r.disposalId, r.status, r.reason, r.box, r.gain])).toEqual([
       ['a', 'awaiting_confirmation', '', '', ''],
@@ -800,6 +811,8 @@ describe('accountant package', () => {
     const filename = 'broker-statement-evidence.csv';
     const legacy = await unpack(JSON.stringify(calc));
     expect(legacy[filename]).toBeUndefined();
+    expect(legacy['unreported-draft-totals.csv']).toBeUndefined();
+    expect(legacy['README.txt']).not.toContain('unreported-draft-totals.csv');
     const evidence = [
       { id: 'old', sha256: 'a'.repeat(64), replacedBy: 'current' },
       { id: 'current', sha256: 'b'.repeat(64), replacedBy: null },

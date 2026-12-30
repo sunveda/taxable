@@ -32,7 +32,9 @@ export function filterSales(
     const checked = entry.status === 'awaiting_confirmation' && selected.has(entry.reviewKey);
     if (transaction && transaction !== eventId) continue;
     if (asset && symbol !== asset) continue;
-    if (result === 'selected' ? !checked : result && status !== result) continue;
+    if (result === 'draft-I' || result === 'draft-L') {
+      if (entry.status !== 'draft' || result !== 'draft-' + entry.columns.box) continue;
+    } else if (result === 'selected' ? !checked : result && status !== result) continue;
     visible.add(entry);
     if (checked) visibleSelected++;
   }

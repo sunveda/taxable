@@ -28,6 +28,13 @@ export function worksheetCopy(lang: Lang) {
     replacedBy: l('Replaced by', '訂正後の明細ID'),
     apply: l('Apply corrections and review again', '訂正を反映して再確認'),
     cancel: l('Cancel', 'キャンセル'),
+    totals: l('Confirmed drafts by box · USD', '確認済みの草案の区分別合計（米ドル）'),
+    totalsHint: l(
+      'Totals include every confirmed row on this worksheet, even when filters hide some rows. Each column adds the displayed amounts.',
+      '絞り込みで非表示の行を含め、この確認表の確認済みの草案を列ごとに合計しています。',
+    ),
+    boxRows: (box: string, count: number) =>
+      l('Box ' + box + ' (' + count + ')', '区分 ' + box + '（' + count + '件）'),
     historyNote: l(
       'Each step shows the whole lot when it was created. A transfer carries basis forward. Do not add these amounts. Source links open in a new tab.',
       '各段階にロット作成時の全数量と取得費を表示しています。移動先に取得費が引き継がれるため、合算しないでください。取引記録は新しいタブで開きます。',

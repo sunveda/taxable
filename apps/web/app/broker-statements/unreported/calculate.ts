@@ -7,6 +7,7 @@ import {
   type UnreportedWorksheet,
 } from '../../../lib/broker-statements';
 import type { Session } from '../../../lib/session';
+import { draftBoxTotals } from '../../../lib/draft-box-totals';
 import { worksheetCopy } from './copy';
 
 export type WorksheetReport = Calculation & { unreportedSalesWorksheet: UnreportedWorksheet };
@@ -59,7 +60,11 @@ export async function calculateWorksheet(
         drafts++;
       }
     }
-    if (drafts !== (request.confirmed?.length ?? 0)) return { error: tr.mismatch };
+    if (
+      drafts !== (request.confirmed?.length ?? 0) ||
+      (drafts && !draftBoxTotals(worksheet.entries))
+    )
+      return { error: tr.mismatch };
     return { report: { ...report, unreportedSalesWorksheet: worksheet } };
   } catch (err) {
     // A transient transport error permits another manual review. Never reuse
