@@ -245,6 +245,8 @@ Open **Saved figures and evidence** for a saved Japan calculation and choose **J
 
 The page requires a verified download, a matching Japan rule pack version and consistent component totals. It leaves other versions available through saved figures. The worksheet is a review copy and cannot be filed.
 
+Use **Back to worksheet** after opening a linked yen input, US line amount or US part total. This returns to the selected field on the same saved report. The link follows a total through its contributor pages and archived CSV rows. US rows keep their original ledger number even when the worksheet groups them by holding period. Print mode replaces these links with plain text so saved PDFs omit the private navigation URLs.
+
 ### Print the saved US ledger worksheet
 
 Open **Saved figures and evidence** for a saved US calculation and choose **Form 8949 ledger worksheet**. Use **Print or save as PDF** to open the browser print dialog. The draft includes the saved year, report ID and issue count. Line numbers follow the original ledger order across both parts. Each part groups its saved rounded USD lines and shows a total. All pages are included even when the figures view displays only 25 rows.

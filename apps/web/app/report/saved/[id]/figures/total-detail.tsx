@@ -82,7 +82,7 @@ export function SavedScope({
 }
 
 export function TotalDetail({
-  comparison,
+  origin,
   result,
   field,
   pathname,
@@ -90,7 +90,7 @@ export function TotalDetail({
   listOffset,
   lang,
 }: {
-  comparison?: { comparison: string } | undefined;
+  origin: { comparison?: string; worksheet?: string };
   result: SavedTotal;
   field: (typeof disposalTotalFields)[number] | 'value';
   pathname: string;
@@ -108,7 +108,7 @@ export function TotalDetail({
     return (
       <Link
         prefetch={false}
-        href={{ pathname, query: { path, offset: target, listOffset, ...comparison } }}
+        href={{ pathname, query: { path, offset: target, listOffset, ...origin } }}
       >
         {label}
       </Link>
@@ -223,7 +223,7 @@ export function TotalDetail({
                           fromTotal: path,
                           offset,
                           listOffset,
-                          ...comparison,
+                          ...origin,
                         },
                       }}
                     >

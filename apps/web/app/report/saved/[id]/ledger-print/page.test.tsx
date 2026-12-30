@@ -67,7 +67,14 @@ it('uses the verified owner-scoped snapshot and keeps original line numbers afte
   expect(html).not.toContain('private-');
   expect(html).toMatch(/2<\/th><td>[^]*?1 XYZ/);
   expect(html.indexOf('1 XYZ')).toBeLessThan(html.indexOf('1 TEST'));
-  expect(html.match(/-0.21</g)).toHaveLength(2);
+  expect(html.match(/-0\.21<\/a>/g)).toHaveLength(2);
+  expect(html.match(/class="worksheet-paper">-0\.21</g)).toHaveLength(2);
+  for (const path of ['/summary/form8949/1/gain', '/summary/form8949Totals/partII/costBasis']) {
+    expect(html).toContain('id="worksheet-' + path + '"');
+    expect(html).toContain(
+      '/report/saved/' + id + '/figures?path=' + encodeURIComponent(path) + '&amp;worksheet=1',
+    );
+  }
 });
 
 it('includes all rows beyond a list page and a zero total for the empty part', async () => {

@@ -70,7 +70,22 @@
     font-weight: 400;
   }
 }
+.ledger-print a[id^='worksheet-']:target {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+  scroll-margin-block: 25vh;
+}
+.worksheet-paper {
+  display: none;
+}
 @media print {
+  /* Printed PDFs should not contain links back into the private workspace. */
+  .worksheet-paper {
+    display: inline;
+  }
+  .ledger-print a[id^='worksheet-'] {
+    display: none;
+  }
   body:has(.ledger-print) > :is(.topbar, .banner, footer),
   .ledger-tools {
     display: none;

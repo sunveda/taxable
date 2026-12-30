@@ -916,3 +916,81 @@ it('separates applied spam flags using only exact saved outcomes and keeps notes
   expect(other).not.toMatch(/private decision|correction=(undo|live)/);
   expect(savedSource).not.toHaveBeenCalled();
 });
+
+it('keeps worksheet returns through contributor pages and archived sources', async () => {
+  const path = '/summary/form8949Totals/partI/gain';
+  const line = '/summary/form8949/105/gain';
+  const form = {
+    ...lastGain,
+    kind: 'form8949_total',
+    path,
+    part: 'I',
+    jurisdiction: 'us',
+    lines: [{ path: line, disposalId: 'receipt', description: 'BTC', value: '1' }],
+  };
+  explainTotal.mockResolvedValueOnce(form);
+  const total = await openFigure({ path, offset: '100', worksheet: '1' });
+  const ledger = '/report/saved/' + id + '/ledger-print#worksheet-';
+  expect(total).toContain(ledger + path);
+  expect(total).toContain('offset=50&amp;listOffset=0&amp;worksheet=1');
+  expect(total).toContain('offset=100&amp;listOffset=0&amp;worksheet=1');
+  const detail = {
+    reportId: id,
+    path: line,
+    row: {},
+    value: '1',
+    unit: 'USD',
+    rulePack: { id: 'us' },
+    rules: [],
+    lotHistory: { status: 'not_applicable', lots: [] },
+    sourceTransactions: [{ eventId: event, archivedSourceHref: '/csv' }],
+  };
+  explainFigure.mockResolvedValue(detail);
+  try {
+    const source = await openFigure({ path: line, worksheet: '1', fromTotal: path, offset: '100' });
+    expect(source).toContain(ledger + path);
+    expect(source).toContain('worksheet=1#original-rows');
+    expect(source).toContain('worksheet=1#contributor-' + line);
+    expect(await openFigure({ path: line, worksheet: '1' })).toContain(ledger + line);
+    for (const query of [
+      { worksheet: 'https://example.org' },
+      { worksheet: '1', fromTotal: '/summary/expenses' },
+      {},
+    ]) {
+      expect(await openFigure({ path: line, ...query })).not.toContain(ledger);
+    }
+  } finally {
+    explainFigure.mockReset();
+  }
+});
+
+it('returns only to the five linked yen inputs for matching saved Japan totals', async () => {
+  for (const [path, collection] of [
+    ['/summary/incomeTotal', 'income'],
+    ['/summary/expenses', 'expenses'],
+    ['/summary/disposals/proceeds', 'disposals'],
+    ['/summary/disposals/costBasis', 'disposals'],
+    ['/summary/disposals/sellingCosts', 'disposals'],
+    ['/summary/disposals/gain', 'disposals'],
+  ] as const) {
+    explainTotal.mockResolvedValueOnce({
+      ...lastGain,
+      kind: 'jp_record_total',
+      matchesRecordedLines: true,
+      value: '0',
+      lineSum: '0',
+      unit: 'JPY',
+      path,
+      jurisdiction: 'jp',
+      collection,
+      offset: 0,
+      totalLines: 0,
+      lines: [],
+    });
+    const html = await openFigure({ path, worksheet: '1' });
+    expect(html).not.toContain('role="alert"');
+    expect(html.includes('/report/saved/' + id + '/yen-print#worksheet-' + path)).toBe(
+      !path.endsWith('/gain'),
+    );
+  }
+});
