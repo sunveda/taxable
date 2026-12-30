@@ -21,3 +21,12 @@ export function pageData(text: string, verifyNumber?: (literal: string) => boole
   }
   return data;
 }
+
+export function utf8Size(text: string) {
+  let size = 0;
+  for (const character of text) {
+    const cp = character.codePointAt(0)!;
+    size += cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4;
+  }
+  return size;
+}

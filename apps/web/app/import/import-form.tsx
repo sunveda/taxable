@@ -13,6 +13,7 @@ import { TransferCheck } from './transfer-check';
 import { SolanaPreview } from './solana-preview';
 import { EtherPreview } from './ether-preview';
 import { ReviewedFiles } from './reviewed-csv';
+import { BitflyerPreview } from './bitflyer-preview';
 import { KrakenPreview } from './kraken-preview';
 import { CoinbasePreview } from './coinbase-preview';
 import { RobinhoodPreview } from './robinhood-preview';
@@ -276,6 +277,7 @@ export function ImportForm({
         <SbiFiles lang={lang} />
         <CoinbasePreview lang={lang} />
         <KrakenPreview lang={lang} />
+        <BitflyerPreview lang={lang} />
         <RobinhoodPreview lang={lang} />
         <BitcoinPreview lang={lang} />
         <EtherPreview lang={lang} timeZone={timeZone} />
