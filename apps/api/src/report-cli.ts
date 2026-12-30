@@ -17,6 +17,7 @@ import {
 import { compareLedgerExports } from './ledger-comparison';
 import { checkReportComparison, compareReports } from './report-comparison';
 import { checkIssueSource } from './report-issue-source';
+import { checkReportWorksheets } from './report-worksheets';
 import { checkReportLots } from './report-lots';
 import { checkFigureEvidence } from './report-figure-evidence';
 import { digest, verifyReport } from './report-provenance';
@@ -178,6 +179,9 @@ try {
     console.log(
       JSON.stringify(checkCorrectionSource(evidence, report, csv, args[3]!, args[4]!, args[5]!)),
     );
+  } else if (command === 'check-report-worksheets' && args.length === 2) {
+    const root = resolve(process.env.INIT_CWD ?? process.cwd(), args[0]!);
+    console.log(JSON.stringify(await checkReportWorksheets(root, args[1]!)));
   } else if (command === 'check-report-lots' && args.length === 2) {
     console.log(JSON.stringify(await checkLotPackage(args[0]!, args[1]!)));
   } else if (command === 'check-report-corrections' && args.length === 2) {
@@ -223,7 +227,7 @@ try {
     console.log(JSON.stringify(checkSourceCsv(evidence, csv, args[2])));
   } else {
     throw new Error(
-      'Usage: report verify FILE [EXPECTED_REPORT_ID] | report compare BEFORE AFTER | report check-report-comparison BEFORE.json AFTER.json CHANGES.json EXPECTED_BEFORE_ID EXPECTED_AFTER_ID | report compare-ledgers BEFORE.json AFTER.json | report compare-uploads BEFORE.json AFTER.json | report compare-archives BEFORE.json AFTER.json | report compare-tenants BEFORE.json AFTER.json | report compare-databases BEFORE.json AFTER.json | report compare-database-details ROSTER.json BEFORE.json AFTER.json | report check-statement-comparison ZIP_OR_DIR EXPECTED_SHA256 | report check-broker-statement SNAPSHOTS.json ORIGINAL.csv EXPECTED_STATEMENT_ID EXPECTED_CSV_SHA256 | report check-report-broker-statement REPORT.json SNAPSHOTS.json ORIGINAL.csv EXPECTED_REPORT_ID STATEMENT_ID [SOURCE_LINES.csv] | report check-issue-source EVIDENCE.json REPORT.json ORIGINAL.csv EXPECTED_REPORT_ID RANK SOURCE_NUMBER EXPECTED_SELECTION_SHA256 | report check-correction-source EVIDENCE.json REPORT.json ORIGINAL.csv EXPECTED_REPORT_ID CORRECTION_ID EXPECTED_EVIDENCE_SHA256 | report check-report-lots PACKAGE_DIR EXPECTED_REPORT_ID | report check-report-corrections PACKAGE_DIR EXPECTED_REPORT_ID | report check-report-corrections REPORT.json OVERRIDES.csv EXPECTED_REPORT_ID [CORRECTION_SOURCES.csv] | report check-report-broker-history REPORT.json HISTORY.csv EXPECTED_REPORT_ID | report check-report-broker-worksheet PACKAGE_DIR ORIGINALS_DIR EXPECTED_REPORT_ID | report check-source-csv EVIDENCE.json ORIGINAL.csv [EXPECTED_IMPORTER_ID] | report check-figure EVIDENCE.json REPORT.json | report check-evidence EVIDENCE.json REPORT.json ORIGINAL.csv EXPECTED_REPORT_ID [EXPECTED_CSV_SHA256 [EXPECTED_EVIDENCE_SHA256 [EXPECTED_IMPORTER_ID]]]',
+      'Usage: report verify FILE [EXPECTED_REPORT_ID] | report compare BEFORE AFTER | report check-report-comparison BEFORE.json AFTER.json CHANGES.json EXPECTED_BEFORE_ID EXPECTED_AFTER_ID | report compare-ledgers BEFORE.json AFTER.json | report compare-uploads BEFORE.json AFTER.json | report compare-archives BEFORE.json AFTER.json | report compare-tenants BEFORE.json AFTER.json | report compare-databases BEFORE.json AFTER.json | report compare-database-details ROSTER.json BEFORE.json AFTER.json | report check-statement-comparison ZIP_OR_DIR EXPECTED_SHA256 | report check-broker-statement SNAPSHOTS.json ORIGINAL.csv EXPECTED_STATEMENT_ID EXPECTED_CSV_SHA256 | report check-report-broker-statement REPORT.json SNAPSHOTS.json ORIGINAL.csv EXPECTED_REPORT_ID STATEMENT_ID [SOURCE_LINES.csv] | report check-issue-source EVIDENCE.json REPORT.json ORIGINAL.csv EXPECTED_REPORT_ID RANK SOURCE_NUMBER EXPECTED_SELECTION_SHA256 | report check-correction-source EVIDENCE.json REPORT.json ORIGINAL.csv EXPECTED_REPORT_ID CORRECTION_ID EXPECTED_EVIDENCE_SHA256 | report check-report-lots PACKAGE_DIR EXPECTED_REPORT_ID | report check-report-worksheets PACKAGE_DIR EXPECTED_REPORT_ID | report check-report-corrections PACKAGE_DIR EXPECTED_REPORT_ID | report check-report-corrections REPORT.json OVERRIDES.csv EXPECTED_REPORT_ID [CORRECTION_SOURCES.csv] | report check-report-broker-history REPORT.json HISTORY.csv EXPECTED_REPORT_ID | report check-report-broker-worksheet PACKAGE_DIR ORIGINALS_DIR EXPECTED_REPORT_ID | report check-source-csv EVIDENCE.json ORIGINAL.csv [EXPECTED_IMPORTER_ID] | report check-figure EVIDENCE.json REPORT.json | report check-evidence EVIDENCE.json REPORT.json ORIGINAL.csv EXPECTED_REPORT_ID [EXPECTED_CSV_SHA256 [EXPECTED_EVIDENCE_SHA256 [EXPECTED_IMPORTER_ID]]]',
     );
   }
 } catch (error) {

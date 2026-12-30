@@ -12,6 +12,7 @@
     "./robinhood": "./src/robinhood.ts",
     "./bitcoin": "./src/bitcoin.ts",
     "./csv-cell": "./src/csv-cell.ts",
+    "./worksheet-schedules": "./src/worksheet-schedules.ts",
     "./accountant-csv": "./src/accountant-csv.ts"
   },
   "scripts": {

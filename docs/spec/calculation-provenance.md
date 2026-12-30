@@ -239,6 +239,25 @@ The command checks the original bytes and compares every normalized field, row p
 
 Partners can add `?verify=1` to the saved calculation GET endpoint to verify both the manifest and the output hash against the requested ID. A successful response preserves the original JSON bytes and includes the saved resource path in `Content-Location`. A failed integrity check returns HTTP 409.
 
+### Verify exported worksheet rows and subtotals
+
+Extract the accountant ZIP into its own directory. Keep the files in their original format. Use the report ID saved separately at calculation time. From the project root run
+
+```sh
+pnpm --filter @svdt/api --silent report check-report-worksheets "$package_dir" "$expected_report_id"
+```
+
+The offline check verifies the report ID and calculation contents, then regenerates the applicable CSVs. It compares exact bytes, including the header, row order, quoting, UTF-8 byte order mark and line endings.
+
+| Worksheet in the calculation | Row schedule | Additional file when it has draft amounts |
+| --- | --- | --- |
+| Available statement | `draft-8949-worksheet.csv` | `draft-8949-subtotals.csv` |
+| Account-wide sales | `unreported-sales-worksheet.csv` | `unreported-draft-totals.csv` |
+
+Statement proposals remain separate from ordinary drafts. Only confirmed account-wide drafts contribute to their box totals. On success the command prints the report ID and the filenames checked. It fails if there is no available worksheet, if a required schedule is absent or changed, or if one of these four files is present without supporting rows or a worksheet. A worksheet with zero entries still has a header. Older ZIPs without a required subtotal file need a fresh export of the same saved calculation.
+
+This comparison covers the exported schedules. Check original uploads separately with the broker statement commands above. The check does not determine whether a proposed correction is appropriate or prove that every statement was supplied.
+
 ### Compare two archived reports
 
 In **Saved reports**, choose **Use as the before report**, then **Compare with this report** on the second version. The first selection carries over as you browse the archive pages. The comparison shows which input fingerprints changed and the exact values at each changed output path. **Reverse comparison** swaps the before and after reports and keeps the same position in the changed output values. For long comparisons, use the first and last page links to skip intermediate pages. A link beyond the end offers a return to the last nonempty page. Preview navigation retains the reviewed calculation ID and any saved lot replay.

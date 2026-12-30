@@ -414,6 +414,7 @@ describe('accountant package', () => {
       },
     ]);
     expect(files['README.txt']).toContain('yearEndQuantity');
+    expect(files['README.txt']).not.toContain('report check-report-worksheets');
     expect(Object.keys(files)).toHaveLength(14);
   });
   it('exports partial uses in order across years with exact remaining amounts', async () => {
@@ -827,6 +828,9 @@ describe('accountant package', () => {
       },
     ]);
     expect(files['README.txt']).toContain('unreported-draft-totals.csv');
+    expect(files['README.txt']).toContain(
+      'report check-report-worksheets "$package_dir" "$expected_report_id"',
+    );
     const worksheet = rows(files['unreported-sales-worksheet.csv']!);
     expect(worksheet.map((r) => [r.disposalId, r.status, r.reason, r.box, r.gain])).toEqual([
       ['a', 'awaiting_confirmation', '', '', ''],

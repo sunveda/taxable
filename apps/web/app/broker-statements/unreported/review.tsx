@@ -10,7 +10,7 @@ import { brokerCopy } from '../copy';
 import { reviewSales } from './actions';
 import type { WorksheetReport } from './calculate';
 import { matchesDrafts } from './draft-match';
-import { draftBoxTotals } from '../../../lib/draft-box-totals';
+import { draftBoxTotals } from '@svdt/importers/worksheet-schedules';
 import { filterSales } from './sale-filters';
 import { worksheetCopy } from './copy';
 
