@@ -164,6 +164,24 @@ it.each(['saved', 'preview', 'replay'])(
     for (const lang of ['en', 'ja'] as const) {
       const html = renderYen(rows, undefined, mode, lang);
       expect(html.match(/class="comparison-delta"/g)).toHaveLength(4);
+      const names =
+        lang === 'en'
+          ? [
+              'Revenue (収入金額)',
+              'Necessary expenses (必要経費)',
+              'Revenue less necessary expenses',
+              'Taxable amount',
+            ]
+          : ['収入金額', '必要経費', '収入金額から必要経費を差し引いた金額', '課税対象額'];
+      const scope = lang === 'en' ? 'Japan · Tax year 2025 · JPY' : '日本 · 2025年分 · JPY';
+      const headings = html.match(/<th scope="row".*?<\/th>/g) ?? [];
+      expect(headings).toHaveLength(4);
+      for (const [i, row] of rows.entries()) {
+        const header = headings[i]!;
+        expect(header).toContain('>' + names[i] + '<');
+        expect(header).toContain('>' + scope + '<');
+        expect(header.replaceAll('<wbr/>', '')).toContain('>' + row.path + '<');
+      }
       const label = lang === 'en' ? 'After minus before' : '変更後 − 変更前';
       for (const value of ['+¥2,000', '−¥2,000', '+¥4,000', '+¥2,500'])
         expect(html).toContain(label + ' · ' + value);
@@ -171,6 +189,13 @@ it.each(['saved', 'preview', 'replay'])(
     }
   },
 );
+
+it('uses the compared year even when the active year differs', () => {
+  const older = { ...japan, taxYear: 2024 };
+  const html = renderYen([changedYen], { before: older, after: older });
+  expect(html).toContain('Japan · Tax year 2024 · JPY');
+  expect(html).not.toContain('Tax year 2025');
+});
 
 it('retains the last digit when two whole-yen inputs have a 61-digit difference', () => {
   const digits = '9'.repeat(60);
@@ -192,6 +217,7 @@ it('skips incomplete, mixed or unsupported periods and preserves individual link
   ]) {
     const html = renderYen([changedYen], { before: japan, after });
     expect(html).not.toContain('comparison-delta');
+    expect(html).not.toContain('comparison-amount-name');
     expect(html).toContain(result.before + '/yen-print?');
   }
   const withoutZone = { jurisdiction: 'jp', taxYear: 2025, reportingCurrency: 'JPY' } as const;
@@ -217,6 +243,7 @@ it('does not invent differences for added, removed, unrelated or malformed value
     rows.push({ ...changedYen, before: value }, { ...changedYen, after: value });
   }
   expect(renderYen(rows)).not.toContain('comparison-delta');
+  expect(renderYen(rows)).not.toContain('comparison-amount-name');
 });
 
 it.each(['saved', 'preview', 'replay'])(

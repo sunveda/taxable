@@ -454,6 +454,23 @@ main > .table-wrap {
   display: none;
 }
 
+.comparison-amount-name {
+  font-size: 0.9375rem;
+  color: var(--fg);
+}
+
+.comparison-amount-period,
+.comparison-amount-path {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--muted);
+}
+
+.comparison-amount-path {
+  padding: 0;
+  font-weight: 400;
+}
+
 .comparison-delta {
   display: block;
   margin-top: 0.35rem;

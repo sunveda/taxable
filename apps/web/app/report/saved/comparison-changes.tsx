@@ -27,17 +27,12 @@ function wholeYen(value: unknown): value is string {
   return typeof value === 'string' && /^-?\d{1,60}$/.test(value);
 }
 
-function yenDifference(
+function comparedYen(
   periods: SavedReportComparison['periods'],
   row: SavedReportComparison['changes'][number],
 ) {
-  if (
-    row.change !== 'modified' ||
-    !reportedYenField(row.path) ||
-    !wholeYen(row.before) ||
-    !wholeYen(row.after)
-  )
-    return;
+  const field = reportedYenField(row.path);
+  if (row.change !== 'modified' || !field || !wholeYen(row.before) || !wholeYen(row.after)) return;
   const { before, after } = periods ?? {};
   if (
     before?.jurisdiction !== 'jp' ||
@@ -53,7 +48,7 @@ function yenDifference(
   )
     return;
   const difference = new ExactYen(row.after).minus(row.before);
-  return money(difference.toFixed(), 'JPY', { sign: true });
+  return { field, year: before.taxYear, delta: money(difference.toFixed(), 'JPY', { sign: true }) };
 }
 
 function periodLabel(period: ComparedPeriod | null | undefined, lang: Lang) {
@@ -338,7 +333,8 @@ export function ComparisonChanges({
   offset: string;
   savedAfter: boolean;
 }) {
-  const tr = t(lang).report;
+  const strings = t(lang);
+  const tr = strings.report;
   const labels = copy(lang);
   const start = Number(offset);
   const count = result.changes.length;
@@ -371,10 +367,26 @@ export function ComparisonChanges({
       rounded,
     );
   }
-  function difference(row: SavedReportComparison['changes'][number]) {
-    const amount = yenDifference(result.periods, row);
+  const yenNames = {
+    revenue: strings.overview.revenue,
+    necessaryExpenses: strings.overview.expenses,
+    miscellaneousIncome: tr.yenPrint.difference,
+    taxableMiscellaneousIncome: tr.yenPrint.taxable,
+  };
+  function rowHeading(path: string, yen: ReturnType<typeof comparedYen>) {
+    if (!yen) return <code>{path}</code>;
     return (
-      amount && <span className="comparison-delta">{tr.afterMinusBefore + ' · ' + amount}</span>
+      <>
+        <span className="comparison-amount-name">{yenNames[yen.field]}</span>
+        <span className="comparison-amount-period">
+          {[strings.jurisdiction.jp, strings.yearLabel(yen.year), 'JPY'].join(' · ')}
+        </span>
+        <code className="comparison-amount-path">
+          {path.slice(0, -yen.field.length)}
+          <wbr />
+          {yen.field}
+        </code>
+      </>
     );
   }
   function value(side: 'before' | 'after', path: string, amount: unknown) {
@@ -409,13 +421,6 @@ export function ComparisonChanges({
         !wholeYen(amount)
       )
         return text;
-      const { overview } = t(lang);
-      const name = {
-        revenue: overview.revenue,
-        necessaryExpenses: overview.expenses,
-        miscellaneousIncome: tr.yenPrint.difference,
-        taxableMiscellaneousIncome: tr.yenPrint.taxable,
-      }[field];
       const params = new URLSearchParams({ path, comparison: token(side) });
       return (
         <a
@@ -423,7 +428,7 @@ export function ComparisonChanges({
           href={'/report/saved/' + id + '/yen-print?' + params + '#yen-' + field}
           aria-label={[
             side === 'before' ? tr.beforeValue : tr.afterValue,
-            name,
+            yenNames[field],
             amount,
             tr.yenPrint.title,
           ].join(' · ')}
@@ -520,44 +525,51 @@ export function ComparisonChanges({
               </tr>
             </thead>
             <tbody role="rowgroup">
-              {result.changes.map((change, index) => (
-                <tr key={change.path} role="row">
-                  <th
-                    scope="row"
-                    role="rowheader"
-                    {...(start + index + 1 === selectedChange && {
-                      id: 'selected-change',
-                      tabIndex: -1,
-                    })}
-                  >
-                    {result.totalChanges > pageSize && (
-                      <span className="change-position">#{start + index + 1} </span>
-                    )}
-                    <code>{change.path}</code>
-                  </th>
-                  <td role="cell">
-                    <span className="comparison-label" aria-hidden="true">
-                      {tr.beforeValue}
-                    </span>
-                    {change.change === 'added' ? (
-                      <em>{tr.absent}</em>
-                    ) : (
-                      value('before', change.path, change.before)
-                    )}
-                  </td>
-                  <td role="cell">
-                    <span className="comparison-label" aria-hidden="true">
-                      {tr.afterValue}
-                    </span>
-                    {change.change === 'removed' ? (
-                      <em>{tr.absent}</em>
-                    ) : (
-                      value('after', change.path, change.after)
-                    )}
-                    {difference(change)}
-                  </td>
-                </tr>
-              ))}
+              {result.changes.map((change, index) => {
+                const yen = comparedYen(result.periods, change);
+                return (
+                  <tr key={change.path} role="row">
+                    <th
+                      scope="row"
+                      role="rowheader"
+                      {...(start + index + 1 === selectedChange && {
+                        id: 'selected-change',
+                        tabIndex: -1,
+                      })}
+                    >
+                      {result.totalChanges > pageSize && (
+                        <span className="change-position">#{start + index + 1} </span>
+                      )}
+                      {rowHeading(change.path, yen)}
+                    </th>
+                    <td role="cell">
+                      <span className="comparison-label" aria-hidden="true">
+                        {tr.beforeValue}
+                      </span>
+                      {change.change === 'added' ? (
+                        <em>{tr.absent}</em>
+                      ) : (
+                        value('before', change.path, change.before)
+                      )}
+                    </td>
+                    <td role="cell">
+                      <span className="comparison-label" aria-hidden="true">
+                        {tr.afterValue}
+                      </span>
+                      {change.change === 'removed' ? (
+                        <em>{tr.absent}</em>
+                      ) : (
+                        value('after', change.path, change.after)
+                      )}
+                      {yen && (
+                        <span className="comparison-delta">
+                          {tr.afterMinusBefore + ' · ' + yen.delta}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
