@@ -6,7 +6,11 @@ import { coinbaseCsv, coinbaseDuplicateColumns, comparisonTrade } from './format
 
 type Match = 'equal' | 'fees' | 'amounts';
 type Position = FillReview['rows'][number]['position'];
+type Reason = 'extra' | Extract<ReturnType<typeof comparisonTrade>, string>;
+type Omission = { reason: Reason; count: number; first: number };
 export interface Comparison {
+  omissions: Omission[];
+  omissionReport: string;
   compared: number;
   omitted: number;
   counts: Record<Match, number>;
@@ -50,11 +54,19 @@ export function compareHistory(review: FillReview, text: string): Comparison | n
     item.fills.fee = item.fills.fee.plus(row.commission);
     groups.set(id, item);
   }
+  if (!table.rows.length) return null;
   let compared = 0;
+  const reasons = new Map<Reason, Omission>();
+  const omittedLines = ['history_line,reason'];
   for (const row of table.rows) {
-    if (row.hasExtraValues) continue;
-    const trade = comparisonTrade(row.cells);
-    if (!trade) continue;
+    const trade = row.hasExtraValues ? 'extra' : comparisonTrade(row.cells);
+    if (typeof trade === 'string') {
+      const summary = reasons.get(trade) ?? { reason: trade, count: 0, first: row.line };
+      summary.count++;
+      reasons.set(trade, summary);
+      omittedLines.push(row.line + ',' + trade);
+      continue;
+    }
     compared++;
     const item = groups.get(key(trade.time, trade.asset, trade.side));
     if (!item) continue;
@@ -64,7 +76,6 @@ export function compareHistory(review: FillReview, text: string): Comparison | n
     if (trade.fee) item.history.fee = item.history.fee.plus(trade.fee);
     else item.missingFee = true;
   }
-  if (!compared) return null;
   const counts = { equal: 0, fees: 0, amounts: 0 };
   const samples: Comparison['samples'] = [];
   const report = ['group,comparison,source,file,fill,history_line'];
@@ -87,6 +98,8 @@ export function compareHistory(review: FillReview, text: string): Comparison | n
   return {
     compared,
     omitted: table.rows.length - compared,
+    omissions: [...reasons.values()],
+    omissionReport: omittedLines.length > 1 ? omittedLines.join('\r\n') + '\r\n' : '',
     counts,
     samples,
     report: report.join('\r\n') + '\r\n',

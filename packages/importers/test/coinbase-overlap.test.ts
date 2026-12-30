@@ -74,5 +74,35 @@ it('requires a usable history with unambiguous columns and a bounded explicit su
   ])
     expect(compareHistory(data, text)).toBeNull();
   for (const value of ['', '0', '1e-10000', '1e10000', '1e-41', '1e40'])
-    expect(check(row.replace('600.00000000000006', value))).toBeNull();
+    expect(check(row.replace('600.00000000000006', value))).toMatchObject({
+      compared: 0,
+      omitted: 1,
+      samples: [],
+    });
+});
+
+it('reports only physical lines and fixed reasons including all-omitted histories', () => {
+  const bad = row.replace('2026-01-02', '2026-02-30');
+  const result = check(
+    bad.replace('secret', '"secret\n=unsafe"'),
+    row.replace('XBT', 'USD'),
+    bad,
+    row.replace('Buy', 'Other'),
+    row.replace('USD', 'JPY'),
+    row.replace(',0.2,', ',bad,'),
+    row.replace('600.00000000000006', '0'),
+    row.replace('0.020000000000000002', '0'),
+    row.replace('600.00000000000006', '1e40'),
+    row + ',unexpected',
+    row.replace('600.00000000000006', '500 EUR'),
+  )!;
+  expect(result.compared).toBe(0);
+  expect(result.omitted).toBe(11);
+  expect(result.omissions[0]).toEqual({ reason: 'time', first: 2, count: 2 });
+  expect(result.omissionReport).toBe(
+    'history_line,reason\r\n2,time\r\n4,asset\r\n5,time\r\n6,type\r\n7,quote\r\n8,fee\r\n9,subtotal\r\n10,quantity\r\n11,range\r\n12,extra\r\n13,units\r\n',
+  );
+  expect(JSON.stringify(result)).not.toMatch(/secret|unsafe|XBT|unexpected/);
+  expect(check(row)?.omissionReport).toBe('');
+  expect(check(bad, row)?.counts.equal).toBe(1);
 });
