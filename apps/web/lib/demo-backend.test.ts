@@ -48,6 +48,32 @@ it('only writes a generated withdrawal fee with its original row in the demo', a
   ).toMatchObject([{ importId: first.importId, event: { sent: { quantity: '1' } } }]);
 });
 
+it('exports a single transaction only from its active demo scope', async () => {
+  const user = 'exact-demo-export';
+  const account = 'my-desk';
+  const csv = [
+    'timestamp,type,id,received_asset,received_quantity',
+    '2025-01-01T00:00:00Z,deposit,a,BTC,1',
+    '2025-01-01T00:00:00Z,deposit,aa,BTC,2',
+  ].join('\n');
+  await demoBackend.importCsv(user, {
+    account,
+    filename: 'private.csv',
+    content: new TextEncoder().encode(csv),
+  });
+  const eventId = 'canonical:my-desk:a';
+  const selected = await demoBackend.exportLedger(user, 'json', { eventId });
+  const data = await selected.text();
+  expect(JSON.parse(data)).toMatchObject({ filters: { eventId }, events: [{ id: eventId }] });
+  expect(data).not.toContain('private.csv');
+  expect(
+    await (await demoBackend.exportLedger(user, 'json', { eventId, account: 'other' })).json(),
+  ).toMatchObject({ events: [] });
+  expect(
+    await (await demoBackend.exportLedger(user + '2', 'json', { eventId })).json(),
+  ).toMatchObject({ events: [] });
+});
+
 it('shows the actual number of withdrawn fees removed by a corrected demo import', async () => {
   const user = 'corrected-fee-receipt';
   const header = 'timestamp,type,id,sent_asset,sent_quantity,fee_asset,fee_quantity';

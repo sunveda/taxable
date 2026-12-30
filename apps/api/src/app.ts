@@ -983,6 +983,7 @@ export function createApp(database: Database) {
   app.openapi(ledgerExportRoute, async (c) => {
     c.header('Cache-Control', 'private, no-store');
     if (
+      c.req.query('eventId') !== undefined ||
       c.req.query('importId') !== undefined ||
       c.req.query('account') !== undefined ||
       c.req.query('kind') !== undefined ||
@@ -1007,10 +1008,11 @@ export function createApp(database: Database) {
 
   app.openapi(selectionExportRoute, async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    const { format, importId, account, wallet, asset, kind, throughYear, timeZone } =
+    const { format, eventId, importId, account, wallet, asset, kind, throughYear, timeZone } =
       c.req.valid('query');
     const { userId } = c.req.valid('param');
     const body = await exportLedger(database, c.var.caller.tenantId, userId, format, {
+      ...(eventId && { eventId }),
       ...(importId && { importId: importId.toLowerCase() }),
       ...(account && { account }),
       ...(wallet && { wallet }),
@@ -1019,6 +1021,7 @@ export function createApp(database: Database) {
       ...(kind && { kind }),
     });
     if (body === null) return c.json(noUser, 404);
+    if (eventId) c.header('X-Svdt-Event-Filter', 'applied');
     if (importId) c.header('X-Svdt-Import-Filter', 'applied');
     if (wallet) c.header('X-Svdt-Wallet-Filter', 'applied');
     if (asset) c.header('X-Svdt-Asset-Filter', 'applied');

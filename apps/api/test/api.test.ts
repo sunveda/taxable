@@ -4847,6 +4847,47 @@ describe('saved calculation history', () => {
     }
   });
 
+  it('exports one exact active event without widening the user or list scope', async () => {
+    const owner = await newUser();
+    const prefix = '/v1/users/' + owner + '/ledger-export';
+    const csv = [
+      'timestamp,type,id,received_asset,received_quantity',
+      '2025-01-01T00:00:00Z,deposit,a,BTC,1',
+      '2025-01-01T00:00:00Z,deposit,aa,BTC,2',
+    ].join('\n');
+    await importCsv(owner, csv, 'desk');
+    const eventId = 'canonical:desk:a';
+    const query = '?' + new URLSearchParams({ eventId });
+    const url = prefix + '/selection' + query;
+    const result = await call('GET', url);
+    expect(result.headers.get('X-Svdt-Event-Filter')).toBe('applied');
+    const data = z
+      .object({ filters: z.object({ eventId: z.string() }), events: LedgerExport.shape.events })
+      .parse(await result.json());
+    expect(data.filters).toEqual({ eventId });
+    expect(data.events.map((r) => r.id)).toEqual([eventId]);
+    const file = await call('GET', url + '&account=desk&asset=BTC&format=csv');
+    expect(file.headers.get('X-Svdt-Event-Filter')).toBe('applied');
+    expect(parseCsvRecords(await file.text())).toHaveLength(2);
+    for (const extra of [
+      'x',
+      '&account=other',
+      '&wallet=other',
+      '&asset=ETH',
+      '&kind=income',
+      '&throughYear=2024&timeZone=UTC',
+    ]) {
+      expect(await (await call('GET', url + extra)).json()).toMatchObject({ events: [] });
+    }
+    expect((await call('GET', url, { key: keyB })).status).toBe(404);
+    expect((await call('GET', prefix + query)).status).toBe(400);
+    for (const invalid of ['', '%20', '%00', 'one&eventId=two']) {
+      expect(
+        (await call('GET', prefix + '/selection?account=desk&eventId=' + invalid)).status,
+      ).toBe(400);
+    }
+  });
+
   it('matches an exact asset across legs and fees once, before pagination and export', async () => {
     const owner = await newUser();
     const base = '/v1/users/' + owner;

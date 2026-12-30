@@ -410,9 +410,7 @@ export interface EventRow {
   event: LedgerEvent;
 }
 
-type EventFilters = LedgerEventFilters & { eventId?: string };
-
-function activeEventScope(tenantId: string, userId: string, filters: EventFilters = {}) {
+function activeEventScope(tenantId: string, userId: string, filters: LedgerEventFilters = {}) {
   return and(
     eq(events.tenantId, tenantId),
     eq(events.userId, userId),
@@ -442,7 +440,7 @@ export async function countLedgerEvents(
   tx: Tx,
   tenantId: string,
   userId: string,
-  filters: EventFilters,
+  filters: LedgerEventFilters,
 ) {
   const [row] = await tx
     .select({ total: count() })
@@ -467,7 +465,7 @@ export async function listEvents(
   tx: Tx,
   tenantId: string,
   userId: string,
-  opts: EventFilters & {
+  opts: LedgerEventFilters & {
     limit?: number;
     after?: { occurredAt: string; id: string };
   },

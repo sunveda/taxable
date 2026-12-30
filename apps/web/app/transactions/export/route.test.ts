@@ -12,6 +12,34 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+it('rejects ambiguous transaction downloads and discards older server responses', async () => {
+  vi.stubEnv('SVDT_API_URL', 'http://ledger-api.test');
+  vi.stubEnv('SVDT_API_KEY', 'test');
+  const request = vi.fn<typeof fetch>();
+  vi.stubGlobal('fetch', request);
+  const root = 'http://web.test/transactions/export?account=desk&eventId=';
+  for (const invalid of ['', '%20', '%00', 'first&eventId=second']) {
+    expect((await GET(new Request(root + invalid))).status).toBe(400);
+  }
+  expect(request).not.toHaveBeenCalled();
+  for (const format of ['csv', 'json']) {
+    const url = root + 'abc%2B%26%23&format=' + format;
+    request.mockResolvedValueOnce(new Response('unrelated entries'));
+    const refused = await GET(new Request(url));
+    expect(refused.status).toBe(502);
+    expect(await refused.text()).not.toContain('unrelated entries');
+    request.mockResolvedValueOnce(
+      new Response('one row', { headers: { 'X-Svdt-Event-Filter': 'applied' } }),
+    );
+    const selected = await GET(new Request(url));
+    expect(await selected.text()).toBe('one row');
+    const upstream = new URL(String(request.mock.calls.at(-1)?.[0]));
+    expect(upstream.pathname).toMatch(/ledger-export\/selection$/);
+    expect(upstream.searchParams.get('eventId')).toBe('abc+&#');
+    expect(upstream.searchParams.get('account')).toBe('desk');
+  }
+});
+
 it('keeps an older API from exposing unrelated rows or totals for a wallet selection', async () => {
   vi.stubEnv('SVDT_API_URL', 'http://ledger-api.test');
   vi.stubEnv('SVDT_API_KEY', 'test');

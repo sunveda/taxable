@@ -32,7 +32,12 @@ export default async function Transactions({
   )
     notFound();
   const importId = params.importId?.toLowerCase();
-  const eventId = first(params.eventId);
+  const eventId = params.eventId;
+  if (
+    Array.isArray(eventId) ||
+    (eventId !== undefined && (!eventId.trim() || eventId.includes('\0')))
+  )
+    notFound();
   const cursor = first(params.cursor);
   const account = first(params.account);
   const wallet = first(params.wallet);
@@ -59,7 +64,8 @@ export default async function Transactions({
   const filters = { ...baseFilters, ...(throughYear && timeZone && { throughYear, timeZone }) };
   const filtered = !!(importId || account || wallet || assetId || kind || throughYear);
   const downloadUrl = (format: 'json' | 'csv') =>
-    '/transactions/export?' + new URLSearchParams({ format, ...filters });
+    '/transactions/export?' +
+    new URLSearchParams({ format, ...filters, ...(eventId && { eventId }) });
   const listQuery = { ...filters, ...(cursor && { cursor }) };
   const page = await backend
     .listEvents(session.userId, {
@@ -103,39 +109,44 @@ export default async function Transactions({
     <>
       <div className="page-head">
         <h1>{tr.title}</h1>
-        <nav className="row" aria-label={filtered ? tr.exportMatching : tr.exportAll}>
-          <a className="button secondary" href={downloadUrl('json')} download>
-            {filtered ? tr.matchingJson : tr.downloadJson}
-          </a>
-          <a className="button secondary" href={downloadUrl('csv')} download>
-            {filtered ? tr.matchingCsv : tr.downloadCsv}
-          </a>
-          {!eventId && !filtered && (
-            <span className="small">
-              {session.lang === 'ja'
-                ? 'TurboTax 用の CSV を確認するには、取引元口座を選択してください。'
-                : 'Select a source account to preview a TurboTax activity CSV.'}
-            </span>
-          )}
-          {!eventId &&
-            account &&
-            !Array.isArray(params.account) &&
-            Object.keys(filters).length === 1 && (
-              <Link
-                prefetch={false}
-                href={{ pathname: '/transactions/turbotax', query: { account } }}
-              >
-                {session.lang === 'ja'
-                  ? 'TurboTax 用の取引履歴を確認（全期間）'
-                  : 'Preview TurboTax activity (all years)'}
-              </Link>
-            )}
-          {!filtered && (
-            <a href="/schemas/ledger-export-v1.schema.json" download>
-              {tr.schema}
+        {(!eventId || (page?.data.length === 1 && page.data[0]?.id === eventId)) && (
+          <nav
+            className="row"
+            aria-label={eventId ? tr.exportOne : filtered ? tr.exportMatching : tr.exportAll}
+          >
+            <a className="button secondary" href={downloadUrl('json')} download>
+              {eventId ? tr.oneJson : filtered ? tr.matchingJson : tr.downloadJson}
             </a>
-          )}
-        </nav>
+            <a className="button secondary" href={downloadUrl('csv')} download>
+              {eventId ? tr.oneCsv : filtered ? tr.matchingCsv : tr.downloadCsv}
+            </a>
+            {!eventId && !filtered && (
+              <span className="small">
+                {session.lang === 'ja'
+                  ? 'TurboTax 用の CSV を確認するには、取引元口座を選択してください。'
+                  : 'Select a source account to preview a TurboTax activity CSV.'}
+              </span>
+            )}
+            {!eventId &&
+              account &&
+              !Array.isArray(params.account) &&
+              Object.keys(filters).length === 1 && (
+                <Link
+                  prefetch={false}
+                  href={{ pathname: '/transactions/turbotax', query: { account } }}
+                >
+                  {session.lang === 'ja'
+                    ? 'TurboTax 用の取引履歴を確認（全期間）'
+                    : 'Preview TurboTax activity (all years)'}
+                </Link>
+              )}
+            {!eventId && !filtered && (
+              <a href="/schemas/ledger-export-v1.schema.json" download>
+                {tr.schema}
+              </a>
+            )}
+          </nav>
+        )}
         {eventId ? (
           <Link href={{ pathname: '/transactions', query: listQuery }}>
             {filtered ? tr.backToResults : tr.all}
