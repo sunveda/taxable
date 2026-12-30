@@ -129,9 +129,13 @@ export function scheduleReview(report: Calculation) {
   const confirmed = account ? draftBoxTotals(account.entries) : [];
   if (!statement || !confirmed) return null;
   return {
-    drafts: statement.filter((row) => row.status === 'draft'),
-    proposals: statement.filter((row) => row.status === 'verify_basis_correction'),
-    confirmed: confirmed.map((row) => ({ ...row, adjustment: null })),
+    drafts: statement
+      .filter((row) => row.status === 'draft')
+      .map((row) => ({ ...row, key: 'draft-' + row.box })),
+    proposals: statement
+      .filter((row) => row.status === 'verify_basis_correction')
+      .map((row) => ({ ...row, key: 'correction-' + row.box })),
+    confirmed: confirmed.map((row) => ({ ...row, key: 'confirmed-' + row.box, adjustment: null })),
     unresolved: worksheet?.entries.filter((row) => row.status === 'needs_review').length ?? 0,
     excluded: account?.entries.filter((row) => row.status !== 'draft').length ?? 0,
   };

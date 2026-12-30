@@ -24,12 +24,14 @@
   font-size: 0.9em;
   font-weight: normal;
 }
+.schedule-browse li dl,
 .schedule-row dl {
   margin: 0;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.4em;
 }
+.schedule-browse li dd,
 .schedule-row dd {
   margin: 0;
   text-align: end;
@@ -40,7 +42,28 @@
   padding: 0 1rem 1rem;
   border: 2px dashed currentColor;
 }
+a.schedule-browse {
+  display: inline-block;
+  padding-block: 0.8em;
+}
+.schedule-browse:target {
+  scroll-margin-block: 15vh;
+  outline: 2px solid currentColor;
+}
+.schedule-browse li {
+  padding-block: 1em;
+  border-top: 1px solid var(--border);
+}
+.schedule-browse nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25em;
+}
 @media print {
+  .schedule-browse,
+  a.schedule-browse {
+    display: none;
+  }
   .schedule-groups {
     display: block;
   }
