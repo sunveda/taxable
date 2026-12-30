@@ -40,6 +40,23 @@ export async function exchangeManifest(
   }
 }
 
+// Only read files as large as the CSV the current preview already generated.
+// Hash raw bytes so BOMs and newline changes remain visible.
+export async function checkSavedCsv(
+  current: ExchangeManifest,
+  file: File,
+): Promise<'same' | 'different' | 'unreadable'> {
+  if (file.size !== current.csv.bytes) return 'different';
+  try {
+    const data = await file.arrayBuffer();
+    if (data.byteLength !== file.size) return 'unreadable';
+    const saved = await fingerprint(data);
+    return saved.sha256 === current.csv.sha256 ? 'same' : 'different';
+  } catch {
+    return 'unreadable';
+  }
+}
+
 export type ChecksumComparison =
   | { pages: 'same'; csvMatches: boolean }
   | {
