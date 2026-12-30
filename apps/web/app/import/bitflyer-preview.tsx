@@ -1,10 +1,11 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   spotAssets,
   type ExecutionProblem,
   type ExecutionReview,
 } from '@svdt/importers/bitflyer-executions';
+import { allExecutions, matchingExecutionLines } from '../../lib/bitflyer-review';
 import type { Lang } from '../../lib/i18n';
 import { downloadFile } from '../../lib/download-json';
 import type { ExchangeManifest } from '../../lib/exchange-manifest';
@@ -48,6 +49,18 @@ const copy = {
     quantity: 'Quantity',
     entries: 'Executions',
     details: 'Check each execution and its source',
+    all: 'All',
+    source: 'Source page',
+    side: 'Trade side',
+    withFraction: 'Fractional yen',
+    whole: 'Whole yen',
+    charged: 'Nonzero fee',
+    zero: 'No fee',
+    matches: 'Matching executions',
+    none: 'No matching executions.',
+    reset: 'Reset execution filters',
+    scope:
+      'Filters only change this list. Totals, checksums and the CSV always cover all executions.',
     previous: 'Previous',
     next: 'Next',
     fractional: 'Executions with fractional yen',
@@ -92,6 +105,18 @@ const copy = {
     quantity: '数量',
     entries: '約定件数',
     details: '約定と元の位置を確認',
+    all: 'すべて',
+    source: '元のページ',
+    side: '売買区分',
+    withFraction: '1円未満の端数あり',
+    whole: '端数なし',
+    charged: '手数料あり',
+    zero: '手数料なし',
+    matches: '該当する約定',
+    none: '該当する約定はありません。',
+    reset: '約定の絞り込みをリセット',
+    scope:
+      '絞り込みはこの一覧にのみ適用されます。合計、チェックサム、CSVは常にすべての約定が対象です。',
     previous: '前へ',
     next: '次へ',
     fractional: '1円未満の端数がある約定件数',
@@ -109,7 +134,6 @@ export function BitflyerPreview({ lang }: { lang: Lang }) {
   const tr = copy[lang];
   const [asset, setAsset] = useState('');
   const [zone, setZone] = useState('');
-  const [start, setStart] = useState(0);
   const [open, setOpen] = useState(false);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -121,7 +145,6 @@ export function BitflyerPreview({ lang }: { lang: Lang }) {
     worker.current?.terminate();
     worker.current = null;
     setResult(undefined);
-    setStart(0);
     setChecked(false);
     setBusy(false);
   }
@@ -263,37 +286,7 @@ export function BitflyerPreview({ lang }: { lang: Lang }) {
                     {tr.fractional} {result.fractions}
                   </p>
                 )}
-                <details>
-                  <summary>{tr.details}</summary>
-                  <ol start={start + 1}>
-                    {result.rows.slice(start, start + 10).map((item, i) => (
-                      <li key={start + i}>
-                        {tr.line} {start + i + 2} · {tr.page} {item.page} · {tr.row} {item.row}
-                        <br />
-                        {item.time} · {tr[item.side]} {item.size} {asset} · {tr.gross} {item.gross}{' '}
-                        · {tr.fee} {item.commission} {asset}
-                      </li>
-                    ))}
-                  </ol>
-                  {result.rows.length > 10 && (
-                    <div className="row">
-                      <button type="button" disabled={!start} onClick={() => setStart(start - 10)}>
-                        {tr.previous}
-                      </button>
-                      <span role="status">
-                        {start + 1}–{Math.min(start + 10, result.rows.length)} /{' '}
-                        {result.rows.length}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={start + 10 >= result.rows.length}
-                        onClick={() => setStart(start + 10)}
-                      >
-                        {tr.next}
-                      </button>
-                    </div>
-                  )}
-                </details>
+                <ExecutionDetails lang={lang} rows={result.rows} asset={asset} />
                 <p>{tr.caveat}</p>
                 <label>
                   <input
@@ -318,5 +311,112 @@ export function BitflyerPreview({ lang }: { lang: Lang }) {
         </section>
       )}
     </div>
+  );
+}
+
+function ExecutionDetails({
+  lang,
+  rows,
+  asset,
+}: {
+  lang: Lang;
+  rows: ExecutionReview['rows'];
+  asset: string;
+}) {
+  const tr = copy[lang];
+  const [filters, setFilters] = useState(allExecutions);
+  const [start, setStart] = useState(0);
+  const pages = useMemo(
+    () => Array.from(new Set(rows.map((row) => row.page))).sort((a, b) => a - b),
+    [rows],
+  );
+  const lines = useMemo(() => matchingExecutionLines(rows, filters), [rows, filters]);
+  const update = (next: typeof allExecutions) => {
+    setFilters(next);
+    setStart(0);
+  };
+  const choices = [
+    ['page', tr.source, pages.map((n) => [String(n), tr.page + ' ' + n])],
+    [
+      'side',
+      tr.side,
+      [
+        ['BUY', tr.BUY],
+        ['SELL', tr.SELL],
+      ],
+    ],
+    [
+      'yen',
+      tr.gross,
+      [
+        ['fraction', tr.withFraction],
+        ['whole', tr.whole],
+      ],
+    ],
+    [
+      'fee',
+      tr.fee,
+      [
+        ['charged', tr.charged],
+        ['zero', tr.zero],
+      ],
+    ],
+  ] as const;
+  return (
+    <details>
+      <summary>{tr.details}</summary>
+      <p className="small">{tr.scope}</p>
+      {choices.map(([key, label, options]) => (
+        <label key={key}>
+          {label}
+          <select
+            value={filters[key]}
+            onChange={(e) => update({ ...filters, [key]: e.currentTarget.value })}
+          >
+            <option value="">{tr.all}</option>
+            {options.map(([value, title]) => (
+              <option key={value} value={value}>
+                {title}
+              </option>
+            ))}
+          </select>
+        </label>
+      ))}
+      <button type="button" className="secondary" onClick={() => update(allExecutions)}>
+        {tr.reset}
+      </button>
+      <p role="status">
+        {lines.length
+          ? `${tr.matches} ${start + 1}–${Math.min(start + 10, lines.length)} / ${lines.length}`
+          : tr.none}
+      </p>
+      <ol start={start + 1}>
+        {lines.slice(start, start + 10).map((line) => {
+          const item = rows[line - 2]!;
+          return (
+            <li key={line}>
+              {tr.line} {line} · {tr.page} {item.page} · {tr.row} {item.row}
+              <br />
+              {item.time} · {tr[item.side]} {item.size} {asset} · {tr.gross} {item.gross} · {tr.fee}{' '}
+              {item.commission} {asset}
+            </li>
+          );
+        })}
+      </ol>
+      {lines.length > 10 && (
+        <div className="row">
+          <button type="button" disabled={!start} onClick={() => setStart(start - 10)}>
+            {tr.previous}
+          </button>
+          <button
+            type="button"
+            disabled={start + 10 >= lines.length}
+            onClick={() => setStart(start + 10)}
+          >
+            {tr.next}
+          </button>
+        </div>
+      )}
+    </details>
   );
 }

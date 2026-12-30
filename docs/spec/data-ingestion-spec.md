@@ -302,6 +302,8 @@ Select BTC, ETH, XRP, XLM or MONA against JPY and the verified execution time zo
 
 The preview multiplies price and size without rounding and flags fractional yen. Only use it if each amount matches the settlement and each nonzero commission is a positive charge in the base asset. [Fee units vary by market](https://bitflyer.com/ja-jp/s/commission). Rebates, derivatives and other fee conventions are unsupported. Verify every source position, fee and gross amount before enabling the download or moving the CSV into the normal form. Do not also import overlapping trade-history CSVs. The formats use different identifiers.
 
+In **Check each execution and its source**, combine source page, trade side, whole or fractional yen and zero or nonzero fees. The list keeps the original CSV line and the input page and row of each match. Each filter change restarts the list at the first match. **Reset execution filters** restores the full list. Totals, checksums, CSV download and handoff to the import form always include every execution, even if the visible list is empty.
+
 The generated canonical CSV includes the pair and execution ID, excludes order references and retains fractional seconds. Ledger timestamps use milliseconds. The optional checksum file identifies the source format and exact input and generated CSV bytes. Confirming a preview neither uploads it nor proves that the pages are complete.
 
 ### Saved Kraken ledger pages
