@@ -255,6 +255,8 @@ The page requires a verified saved download, one ledger line per disposal, and m
 
 **Compare gains by holding period** shows the saved short-term and long-term gains before rounding beside the sum of the corresponding rounded ledger lines. The difference is ledger gain minus gain before rounding, in USD. For example, a total of 0.51 against a saved gain of 0.714 shows −0.204. This comparison makes no adjustment to the ledger. Select either gain before rounding to inspect its contributing disposals and return to that same amount.
 
+Expand **Lines with a difference** to see the individual changes even when they cancel out in the part total. Each entry shows the saved gain before rounding, the ledger gain and the signed difference in USD. Entries use the largest absolute difference first, with ties in original ledger order. Select a line to jump to its gain without making a request. Select that gain for the underlying evidence. The list stays off the printed worksheet. If the exact line differences do not add up to the displayed part difference, the breakdown is withheld.
+
 The comparison requires both saved gain totals to agree with the disposal sums and both groups to contain the same IDs as the ledger parts. If these checks fail, the worksheet explains that the comparison is unavailable. The verified ledger remains separate.
 
 ### Check a local JSON copy

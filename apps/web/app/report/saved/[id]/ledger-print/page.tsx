@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { WorksheetLink } from '../worksheet-link';
 import { SavedScope } from '../figures/total-detail';
-import { dec, sum } from '@svdt/domain';
+import { dec, Decimal, sum } from '@svdt/domain';
 import type { Calculation } from '../../../../../lib/api-types';
 import { verifiedPrintReport } from '../verified-print-report';
 import { getSession } from '../../../../../lib/session';
@@ -72,6 +72,10 @@ function printableParts(report: Calculation) {
   return parts;
 }
 
+// Inputs have up to 60 whole and 120 fractional digits. Retain all of
+// them plus headroom for summing the entire array, even for offsetting lines.
+const ExactGain = Decimal.clone({ precision: 200 });
+
 // A ledger part can be compared with a term bucket only when both cover the
 // very same disposals. Match by ID even if the recorded arrays differ in order.
 function gainComparison(
@@ -102,10 +106,28 @@ function gainComparison(
     )
       return null;
     if (!sum(records.map((d) => dec(d.gain))).eq(gain)) return null;
-    const rounded = dec(totals.gain);
+    const rounded = new ExactGain(totals.gain);
     const difference = rounded.minus(gain);
-    if (!difference.plus(gain).eq(rounded)) return null;
+    const byId = new Map(records.map((d) => [d.id, d.gain]));
+    const changes = lines.flatMap((line) => {
+      const before = byId.get(line.disposalId)!;
+      const delta = new ExactGain(line.gain).minus(before);
+      return delta.isZero()
+        ? []
+        : [
+            {
+              number: line.number,
+              description: line.description,
+              before,
+              after: dec(line.gain).toFixed(2),
+              delta,
+            },
+          ];
+    });
+    const exact = changes.reduce((acc, row) => acc.plus(row.delta), new ExactGain(0));
+    changes.sort((a, b) => b.delta.abs().cmp(a.delta.abs()) || a.number - b.number);
     comparison.push({
+      changes: exact.eq(difference) ? changes : null,
       bucket,
       gain,
       rounded: rounded.toFixed(2),
@@ -168,7 +190,7 @@ export default async function LedgerPrint({ params }: { params: Promise<{ id: st
           <h2>{copy.compare} · USD</h2>
           <p>{copy.explain}</p>
           <div>
-            {comparison.map(({ bucket, gain, rounded, difference }) => {
+            {comparison.map(({ bucket, gain, rounded, difference, changes }) => {
               const label = bucket === 'shortTerm' ? tr.shortPart : tr.longPart;
               return (
                 <section key={bucket}>
@@ -189,6 +211,34 @@ export default async function LedgerPrint({ params }: { params: Promise<{ id: st
                     <dt>{copy.difference}</dt>
                     <dd>{difference}</dd>
                   </dl>
+                  {changes === null ? (
+                    <p className="ledger-deltas">{copy.unmatchedDifferences}</p>
+                  ) : changes.length === 0 ? (
+                    <p className="ledger-deltas">{copy.noDifferences}</p>
+                  ) : (
+                    <details className="ledger-deltas">
+                      <summary>
+                        {copy.differences} ({changes.length})
+                      </summary>
+                      <p>{copy.byMagnitude}</p>
+                      <ol>
+                        {changes.map(({ number, description, before, after, delta }) => (
+                          <li key={number}>
+                            <a href={'#worksheet-/summary/form8949/' + (number - 1) + '/gain'}>
+                              #{number} · {description}
+                            </a>
+                            <strong>
+                              {delta.isPositive() ? '+' : ''}
+                              {delta.toFixed()} USD
+                            </strong>
+                            <span>
+                              {before} → {after} USD
+                            </span>
+                          </li>
+                        ))}
+                      </ol>
+                    </details>
+                  )}
                 </section>
               );
             })}

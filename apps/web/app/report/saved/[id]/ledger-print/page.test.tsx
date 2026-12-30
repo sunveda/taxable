@@ -202,3 +202,57 @@ it('omits both comparisons on missing totals, wrong source IDs per part or incon
     expect(html).toContain('Part total (1)');
   }
 });
+
+it('jumps to original gains even with reordered disposals and a different first part', async () => {
+  const html = await render({ ...saved, summary: gains, disposals });
+  const lists = html.match(/<details class="ledger-deltas">[^]*?<\/details>/g)!;
+  expect(lists).toHaveLength(2);
+  expect(lists[0]).toContain('href="#worksheet-/summary/form8949/1/gain">#2 · 1 XYZ</a>');
+  expect(lists[0]).toContain('+0.004 USD');
+  expect(lists[0]).toContain('-0.214 → -0.21 USD');
+  expect(lists[1]).toContain('href="#worksheet-/summary/form8949/0/gain">#1 · 1 TEST</a>');
+  expect(lists[1]).toContain('-0.003 USD');
+  expect(lists.join('')).not.toContain('/figures?');
+});
+
+const manyLines = (values: string[], total: string, before: string) => ({
+  ...saved,
+  disposals: values.map((gain, i) => ({ id: String(i), term: 'short', gain })).reverse(),
+  summary: {
+    ...gains,
+    shortTerm: { gain: before },
+    longTerm: { gain: '0' },
+    form8949: values.map((_, i) => ({
+      ...line,
+      disposalId: String(i),
+      costBasis: '0',
+      proceeds: '1',
+      gain: '1',
+    })),
+    form8949Totals: {
+      partI: { proceeds: total, costBasis: '0', gain: total },
+      partII: { proceeds: '0', costBasis: '0', gain: '0' },
+    },
+  },
+});
+
+it('keeps offsets even with a zero net change and ranks ties by original line number', async () => {
+  const html = await render(manyLines(['0.999', '1.004', '1', '0.996', '1.001'], '5', '5'));
+  expect(html).toContain('Lines with a difference (4)');
+  expect(html.match(/href="#worksheet-[^"]+"/g)).toEqual(
+    [1, 3, 0, 4].map((i) => 'href="#worksheet-/summary/form8949/' + i + '/gain"'),
+  );
+  expect(html.match(/No individual lines differ/g)).toHaveLength(1);
+  expect(html).toContain('<dd>0</dd>');
+});
+
+it('shows a tiny change exactly and withholds a breakdown if precision loss masks a discrepancy', async () => {
+  const before = '1.' + '0'.repeat(65) + '1';
+  const tiny = '0.' + '0'.repeat(65) + '1';
+  const exact = await render(manyLines([tiny], '1', tiny));
+  expect(exact).toContain('+0.' + '9'.repeat(66) + ' USD');
+  const inconsistent = await render(manyLines([before], '1', '1'));
+  expect(inconsistent).toContain('The breakdown is unavailable');
+  expect(inconsistent).not.toContain('href="#worksheet-');
+  expect(inconsistent).toContain('Part total (1)');
+});

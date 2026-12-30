@@ -57,6 +57,31 @@
     margin-block-end: 0.5em;
   }
 }
+.ledger-deltas {
+  margin-block: 0.85rem;
+}
+.ledger-deltas summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.ledger-deltas ol {
+  padding: 0;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+.ledger-deltas li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35em 0.75em;
+  padding: 0.65em 0.25em;
+  justify-content: space-between;
+  border-top: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.ledger-deltas li span {
+  flex-basis: 100%;
+  color: var(--muted);
+}
 .ledger-total {
   font-weight: 700;
   border-block: 1px solid;
@@ -119,6 +144,7 @@
     display: none;
   }
   body:has(.ledger-print) > :is(.topbar, .banner, footer),
+  .ledger-deltas,
   .ledger-tools {
     display: none;
   }
