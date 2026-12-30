@@ -25,6 +25,38 @@
   vertical-align: top;
   padding-block: 10px;
 }
+.ledger-gains {
+  break-inside: avoid;
+}
+.ledger-gains > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.ledger-gains section {
+  border-block-start: 1px solid;
+}
+.ledger-gains dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.35em;
+  margin: 0;
+}
+.ledger-gains dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+@media screen and (max-width: 52rem) {
+  .ledger-gains > div,
+  .ledger-gains dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ledger-gains dd {
+    text-align: left;
+    margin-block-end: 0.5em;
+  }
+}
 .ledger-total {
   font-weight: 700;
   border-block: 1px solid;
