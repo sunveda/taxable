@@ -1,5 +1,11 @@
 import { notFound } from 'next/navigation';
-import { lineAnchor, lineCopy, Expenses, TransactionLines } from './transaction-lines';
+import {
+  lineAnchor,
+  lineCopy,
+  Expenses,
+  TransactionLines,
+  transactionTrace,
+} from './transaction-lines';
 import { TransferLeg, TransferFee } from '../transfer-evidence';
 import { copy as identificationCopy } from './identify/copy';
 import { IssueAssetLinks, BalanceWalletLinks } from '../fixes/issue-groups';
@@ -36,6 +42,7 @@ export default async function Report({
   if (eventId !== undefined && !canFilterFixes(eventId)) notFound();
   const { session, calc, error } = await getCalculation();
   const tr = t(session.lang);
+  const trace = calc && eventId ? transactionTrace(calc, eventId) : undefined;
   const demo = calc !== null && getBackend().mode === 'demo';
   return (
     <>
@@ -75,7 +82,9 @@ export default async function Report({
         <div className="notice error">{error}</div>
       ) : (
         <>
-          {eventId && <TransactionLines calc={calc} lang={session.lang} eventId={eventId} />}
+          {eventId && (
+            <TransactionLines trace={trace} calc={calc} lang={session.lang} eventId={eventId} />
+          )}
           <section className="card report-download">
             <DownloadReport
               json={JSON.stringify(calc)}
@@ -105,7 +114,7 @@ export default async function Report({
           <Disposals calc={calc} lang={session.lang} />
           <Income calc={calc} lang={session.lang} />
           <Expenses calc={calc} lang={session.lang} />
-          <Holdings calc={calc} lang={session.lang} />
+          <Holdings linked={trace?.balances} calc={calc} lang={session.lang} />
           {calc.transferMatches.length > 0 && (
             <MatchedTransfers
               matches={calc.transferMatches}

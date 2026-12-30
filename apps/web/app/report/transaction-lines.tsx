@@ -12,6 +12,7 @@ type Records = Pick<
   | 'income'
   | 'expenses'
   | 'lots'
+  | 'holdings'
   | 'transferMatches'
   | 'rulePack'
   | 'timeZone'
@@ -19,13 +20,20 @@ type Records = Pick<
   | 'reportingCurrency'
 >;
 
-export function lineAnchor(type: 'disposal' | 'income' | 'expense', id: string) {
+export function lineAnchor(type: 'disposal' | 'income' | 'expense' | 'open-lot', id: string) {
   return type + '-' + Buffer.from(id).toString('base64url');
 }
 
 export const lineCopy = {
   en: {
     title: 'Report lines for this transaction',
+    balances: 'Linked lots still open at year end',
+    source: 'Acquired or moved',
+    reduced: 'Reduced by this transaction',
+    both: 'Acquired or moved and reduced',
+    balanceNote:
+      'These amounts are the remaining units and basis for each lot at year end. They are not amounts sold or taxable gains.',
+    back: 'Back to this transaction’s report lines',
     direct: 'Disposal',
     basis: 'Lot used in a disposal',
     income: 'Income',
@@ -40,6 +48,13 @@ export const lineCopy = {
   },
   ja: {
     title: 'この取引に関連する申告用の明細',
+    balances: '年末に残った関連ロット',
+    source: '取得・移動',
+    reduced: 'この取引で一部減少',
+    both: '取得・移動と一部減少',
+    balanceNote:
+      '各ロットの年末時点の残数量と取得費を表示します。売却数量や課税対象の利益ではありません。',
+    back: 'この取引のレポート明細に戻る',
     direct: '譲渡',
     basis: '譲渡に使用したロット',
     income: '所得',
@@ -70,7 +85,9 @@ function relatedLots(lots: Lot[], events: Set<string>) {
     }
   }
   const related = new Map<string, string>();
+  const reachable = new Set<Lot>();
   for (const lot of queue) {
+    reachable.add(lot);
     if (
       (lot.eventId !== null && events.has(lot.eventId)) ||
       (lot.parentLotId !== null && related.get(lot.parentLotId) === lot.asset)
@@ -79,27 +96,66 @@ function relatedLots(lots: Lot[], events: Set<string>) {
     for (const child of children.get(lot.id) ?? [])
       if (child.asset === lot.asset) queue.push(child);
   }
-  return related;
+  return { related, reachable };
+}
+
+export type BalanceRole = 'source' | 'reduced' | 'both';
+
+export function transactionTrace(
+  calc: Pick<Records, 'lots' | 'transferMatches' | 'holdings'>,
+  eventId: string,
+) {
+  const pairs = calc.transferMatches.filter(
+    (m) => m.withdrawalId === eventId || m.depositId === eventId,
+  );
+  const candidate = pairs.length === 1 ? pairs[0] : undefined;
+  const pair =
+    candidate &&
+    calc.transferMatches.filter((m) => m.transferId === candidate.transferId).length === 1
+      ? candidate
+      : undefined;
+  const events = new Set([eventId]);
+  if (pair) events.add(pair.transferId);
+  const { related, reachable } = relatedLots(calc.lots, events);
+  // A link needs exactly one target in Holdings. Pooled balances have no
+  // individual wallet and must never be attributed to an acquisition.
+  const wallets = new Map<string, number>();
+  for (const h of calc.holdings) {
+    if (h.accountId == null) continue;
+    const key = JSON.stringify([h.asset, h.accountId]);
+    wallets.set(key, (wallets.get(key) ?? 0) + 1);
+  }
+  const balances = new Map<Lot, BalanceRole>();
+  for (const lot of calc.lots) {
+    if (
+      !lot.yearEnd ||
+      !reachable.has(lot) ||
+      wallets.get(JSON.stringify([lot.asset, lot.accountId])) !== 1
+    )
+      continue;
+    const source = related.has(lot.id);
+    const reduced = lot.yearEnd.reductions?.some(
+      (use) => use.eventId !== null && events.has(use.eventId),
+    );
+    if (source || reduced) balances.set(lot, source ? (reduced ? 'both' : 'source') : 'reduced');
+  }
+  return { events, related, pair, balances };
 }
 
 export function TransactionLines({
   calc,
   eventId,
   lang,
+  trace = transactionTrace(calc, eventId),
 }: {
   calc: Records;
   eventId: string;
   lang: Lang;
+  trace?: ReturnType<typeof transactionTrace> | undefined;
 }) {
   const labels = lineCopy[lang];
   const tr = t(lang).report;
-  const pairs = calc.transferMatches.filter(
-    (m) => m.withdrawalId === eventId || m.depositId === eventId,
-  );
-  const pair = pairs.length === 1 ? pairs[0] : undefined;
-  const events = new Set([eventId]);
-  if (pair) events.add(pair.transferId);
-  const related = relatedLots(calc.lots, events);
+  const { events, pair, related, balances } = trace;
   const lines: {
     anchor: string;
     role: string;
@@ -149,7 +205,7 @@ export function TransactionLines({
   return (
     <section id="transaction-lines" tabIndex={-1} className="card transaction-lines">
       <h2>
-        {labels.title} · {calc.taxYear} ({lines.length})
+        {labels.title} · {calc.taxYear} ({lines.length + balances.size})
       </h2>
       <SourceLinks id={eventId} />
       {pair && (
@@ -168,8 +224,28 @@ export function TransactionLines({
             </li>
           ))}
         </ol>
-      ) : (
+      ) : !balances.size ? (
         <p className="empty">{labels.none}</p>
+      ) : null}
+      {balances.size > 0 && (
+        <>
+          <h3>
+            {labels.balances} ({balances.size})
+          </h3>
+          <p className="small muted">{labels.balanceNote}</p>
+          <ol>
+            {Array.from(balances, ([lot, role]) => (
+              <li key={lot.id}>
+                <a href={'#' + lineAnchor('open-lot', lot.id)}>
+                  {labels[role]} · {lot.accountId} · {tr.acquiredAt}{' '}
+                  {date(lot.acquiredAt, lang, calc.timeZone)} · {qty(lot.yearEnd!.quantity)}{' '}
+                  {asset(lot.asset)} · {tr.yearEndCostBasis} {qty(lot.yearEnd!.costBasis)}{' '}
+                  {calc.reportingCurrency}
+                </a>
+              </li>
+            ))}
+          </ol>
+        </>
       )}
       <p className="small muted">{labels.note}</p>
     </section>

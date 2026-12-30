@@ -3,6 +3,7 @@ import { saleCopy } from '../preview-sale/copy';
 import Link from 'next/link';
 import { Fragment } from 'react';
 import { indexLotHistory } from '@svdt/tax-engine';
+import { lineAnchor, lineCopy, type BalanceRole } from './transaction-lines';
 import { LotReductions } from './lot-reductions';
 import { SourceLinks } from '../source-links';
 import type { Lot } from '../../lib/api-types';
@@ -11,9 +12,11 @@ import { asset, date, money, qty } from '../../lib/format';
 import { t, type Lang } from '../../lib/i18n';
 
 export function Holdings({
+  linked,
   calc,
   lang,
 }: {
+  linked?: ReadonlyMap<Lot, BalanceRole> | undefined;
   calc: Pick<
     Calculation,
     'holdings' | 'lots' | 'transferMatches' | 'reportingCurrency' | 'taxYear' | 'timeZone'
@@ -102,7 +105,10 @@ export function Holdings({
                       {lots && history && (
                         <tr>
                           <td colSpan={5}>
-                            <details className="explain lot-balances">
+                            <details
+                              className="explain lot-balances"
+                              open={lots.some((lot) => linked?.has(lot))}
+                            >
                               <summary>
                                 {tr.openLots(
                                   asset(h.asset),
@@ -114,6 +120,7 @@ export function Holdings({
                                 {lots.map((lot, index) => (
                                   <LotBalance
                                     key={index}
+                                    link={linked?.get(lot)}
                                     lot={lot}
                                     history={history}
                                     matches={matches}
@@ -140,6 +147,7 @@ export function Holdings({
 }
 
 function LotBalance({
+  link,
   lot,
   history,
   matches,
@@ -147,6 +155,7 @@ function LotBalance({
   timeZone,
   cur,
 }: {
+  link: BalanceRole | undefined;
   lot: Lot;
   history: ReturnType<typeof indexLotHistory<Lot>>;
   matches: Map<string, Calculation['transferMatches'][number]>;
@@ -158,7 +167,7 @@ function LotBalance({
   if (!lot.yearEnd) return null;
   const { trail, complete } = history(lot.id);
   return (
-    <li>
+    <li id={link ? lineAnchor('open-lot', lot.id) : undefined} tabIndex={link ? -1 : undefined}>
       <strong>
         {qty(lot.yearEnd.quantity)} {asset(lot.asset)} · {tr.costBasis} {qty(lot.yearEnd.costBasis)}{' '}
         {cur}
@@ -178,11 +187,13 @@ function LotBalance({
         </div>
       ))}
       <LotReductions
+        expanded={link === 'reduced' || link === 'both'}
         lot={lot}
         lang={lang}
         currency={cur}
         source={(id) => <SourceLinks id={id} match={matches.get(id)} />}
       />
+      {link && <a href="#transaction-lines">{lineCopy[lang].back}</a>}
     </li>
   );
 }

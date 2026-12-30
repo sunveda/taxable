@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import type { ComponentProps } from 'react';
-import { TransactionLines, Expenses, lineAnchor } from './transaction-lines';
+import { Holdings } from './holdings';
+import { TransactionLines, Expenses, lineAnchor, transactionTrace } from './transaction-lines';
 import type { Lot, Disposal } from '../../lib/api-types';
 type Records = ComponentProps<typeof TransactionLines>['calc'];
 const date = '2025-03-15T12:00:00Z';
@@ -39,6 +40,7 @@ const sale: Disposal = {
   term: null,
 };
 const records: Records = {
+  holdings: [],
   lots: [moved, root],
   disposals: [sale, { ...sale, id: 'fee', eventId: 'pair', lotId: null }],
   income: [
@@ -135,4 +137,126 @@ it('shows provisional zero expense evidence only when recorded', () => {
   expect(renderToStaticMarkup(<Expenses calc={records} lang="en" />)).not.toContain(
     'Valuation source',
   );
+});
+
+const balance = { quantity: '0.0000000000000001', costBasis: '0.000000000000002' };
+const open: Lot = { ...moved, id: 'move+/?#日本', accountId: 'A & B', yearEnd: balance };
+const wallet = { accountId: open.accountId, asset: 'ETH', method: 'FIFO' as const, ...balance };
+const partiallyUsed: Lot = {
+  ...root,
+  yearEnd: {
+    quantity: '0.8',
+    costBasis: '4',
+    reductions: [
+      {
+        kind: 'transfer',
+        timestamp: date,
+        eventId: 'pair',
+        quantity: '0.2',
+        costBasis: '1',
+        remainingQuantity: '0.8',
+        remainingCostBasis: '4',
+      },
+    ],
+  },
+};
+const held: Records = {
+  ...records,
+  income: [],
+  disposals: [],
+  expenses: [],
+  lots: [open, partiallyUsed],
+  holdings: [wallet, { ...wallet, accountId: root.accountId, quantity: '0.8', costBasis: '4' }],
+};
+const full = (eventId: string, calc = held, lang: 'ja' | 'en' = 'en') => {
+  const trace = transactionTrace(calc, eventId);
+  return renderToStaticMarkup(
+    <>
+      <TransactionLines calc={calc} trace={trace} eventId={eventId} lang={lang} />
+      <Holdings calc={calc} linked={trace.balances} lang={lang} />
+    </>,
+  );
+};
+it('traces a held purchase into both wallets with exact balances, expanded targets and return links', () => {
+  const html = full('buy');
+  expect(html).toContain('Linked lots still open at year end (2)');
+  expect(html).not.toContain('No linked disposal');
+  expect(html).toContain('A &amp; B');
+  expect(html).toContain('0.0000000000000001 ETH');
+  expect(html).toContain('Year-end cost basis 0.000000000000002 JPY');
+  expect(html.match(/class="explain lot-balances" open=""/g)).toHaveLength(2);
+  expect(html).not.toContain('class="lot-reductions" open=""');
+  for (const lot of held.lots) {
+    const key = lineAnchor('open-lot', lot.id);
+    expect(key).toMatch(/^open-lot-[a-zA-Z0-9_-]+$/);
+    expect(html.split('href="#' + key + '"')).toHaveLength(2);
+    expect(html.split('id="' + key + '"')).toHaveLength(2);
+  }
+  expect(html.match(/href="#transaction-lines"/g)).toHaveLength(2);
+  expect(full('buy', held, 'ja')).toContain('年末に残った関連ロット');
+});
+it.each(['sent', 'received'])(
+  'shows the reduced source and the new child for transfer leg %s',
+  (id) => {
+    const html = full(id);
+    expect(html).toContain('Reduced by this transaction · wallet');
+    expect(html).toContain('Acquired or moved · A &amp; B');
+    expect(html.match(/class="lot-reductions" open=""/g)).toHaveLength(1);
+    expect(links(render(id, held))).toEqual([
+      lineAnchor('open-lot', open.id),
+      lineAnchor('open-lot', root.id),
+    ]);
+  },
+);
+it('counts a lot once even if several reductions and its source refer to the same event', () => {
+  const use = { ...partiallyUsed.yearEnd!.reductions![0]!, kind: 'fee' as const, eventId: 'buy' };
+  const lot = { ...partiallyUsed, yearEnd: { ...balance, reductions: [use, use] } };
+  const html = render('buy', { ...held, lots: [lot] });
+  expect(links(html)).toEqual([lineAnchor('open-lot', lot.id)]);
+  expect(html).toContain('Acquired or moved and reduced');
+});
+it('shows a partial sale alongside the balance, without expanding unrelated wallets', () => {
+  const sold = {
+    ...open,
+    yearEnd: {
+      ...balance,
+      reductions: [
+        { ...partiallyUsed.yearEnd!.reductions![0]!, eventId: 'sell', kind: 'sale' as const },
+      ],
+    },
+  };
+  const html = full('sell', {
+    ...held,
+    lots: [root, sold, { ...partiallyUsed, id: 'other' }],
+    disposals: [{ ...sale, lotId: open.id }],
+  });
+  expect(links(html)).toEqual([saleKey, lineAnchor('open-lot', open.id), 'transaction-lines']);
+  expect(html.match(/class="explain lot-balances" open=""/g)).toHaveLength(1);
+});
+it('does not link legacy, ambiguous, orphaned, foreign-asset or pooled balances', () => {
+  for (const patch of [
+    { lots: [open] },
+    { lots: [root, open, open] },
+    { lots: [root, root, open] },
+    { lots: [{ ...root, asset: 'BTC' }, open] },
+    { lots: [{ ...root, parentLotId: open.id }, open] },
+    { lots: [root, moved] },
+    { holdings: [] },
+    { holdings: [wallet, wallet] },
+    { holdings: [{ ...wallet, accountId: null }] },
+    { holdings: [{ ...wallet, asset: 'BTC' }] },
+  ]) {
+    expect(links(render('buy', { ...held, ...patch }))).toEqual([]);
+  }
+  expect(
+    links(
+      render('sent', {
+        ...held,
+        transferMatches: [
+          ...held.transferMatches,
+          { transferId: 'pair', withdrawalId: 'else', depositId: 'other' },
+        ],
+      }),
+    ),
+  ).toEqual([]);
 });
