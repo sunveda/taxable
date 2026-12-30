@@ -127,6 +127,7 @@ const ja = {
     'デモモード：サンプルデータで動作しています。取り込んだデータはサーバー再起動で消えます。',
   disclaimer:
     '税制ルールは税理士による確認前の下書きです。本サービスの結果は税務上の助言ではありません。',
+  activeWorkspace: '作業中の設定',
   jurisdiction: { jp: '日本', us: '米国' } satisfies Record<Jurisdiction, string>,
   method: {
     TOTAL_AVERAGE: '総平均法',
@@ -1093,6 +1094,7 @@ const ja = {
     issueTransitions: (known: number, unknown: number) =>
       `両方にある項目のうち、影響額が判明したもの ${known} 件、不明になったもの ${unknown} 件。`,
     issueCaution: '比較先にない項目が解決済みとは限りません。計算範囲や入力内容をご確認ください。',
+    comparisonPeriods: '比較する金額には、各レポートに記載された対象国と対象年が適用されます。',
     periodChanged: '対象国または対象年が異なります。金額を比較する前に対象範囲をご確認ください。',
     zoneChanged:
       '計算のタイムゾーンが異なります。日付の変わり目に行った取引は、計上日や対象年が変わることがあります。',
@@ -1351,6 +1353,7 @@ const en: Dict = {
   demoBanner:
     'Demo mode: running on sample data. Anything you import is lost when the server restarts.',
   disclaimer: 'Tax rules are drafts pending professional review. Results are not tax advice.',
+  activeWorkspace: 'Active workspace',
   jurisdiction: { jp: 'Japan', us: 'United States' },
   method: {
     TOTAL_AVERAGE: 'Total average (総平均法)',
@@ -2345,6 +2348,7 @@ const en: Dict = {
       `Among issues in both reports, impact became known for ${known} and unknown for ${unknown}.`,
     issueCaution:
       'An issue missing from the second report may still need attention. Check the calculation scope and inputs.',
+    comparisonPeriods: 'Each amount uses the country and tax year shown on its report.',
     periodChanged:
       'These reports cover different jurisdictions or tax years. Check the scope before comparing amounts.',
     zoneChanged:

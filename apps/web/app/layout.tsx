@@ -46,8 +46,11 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               ]}
             />
             <div className="topbar-tools">
-              <span className="badge accent">
-                {tr.jurisdiction[session.jurisdiction]} · {tr.yearLabel(session.taxYear)}
+              <span className="badge accent workspace-period">
+                <span>{tr.activeWorkspace}</span>
+                <span>
+                  {tr.jurisdiction[session.jurisdiction]} · {tr.yearLabel(session.taxYear)}
+                </span>
               </span>
               <form
                 action={setLanguage}
