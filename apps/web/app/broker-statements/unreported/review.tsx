@@ -1,5 +1,7 @@
 'use client';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { indexLotHistory } from '@svdt/tax-engine/lot-history';
+import { WorksheetHistory } from './lot-history';
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { dateTime } from '../../../lib/format';
 import { t, type Lang } from '../../../lib/i18n';
 import { indexTransferMatches, SourceLinks } from '../../source-links';
@@ -133,6 +135,7 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
     transaction,
   );
   const transfers = indexTransferMatches(report.transferMatches ?? []);
+  const history = useMemo(() => indexLotHistory(report.lots ?? []), [report.lots]);
   const finished = worksheet.entries.some((e) => e.status === 'draft');
   const refresh = '/broker-statements/unreported?account=' + encodeURIComponent(account);
 
@@ -423,6 +426,15 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
                       <p>
                         {tr.gross} {d.proceeds} USD · {broker.basis} {d.costBasis} USD
                       </p>
+                    )}
+                    {d && (
+                      <WorksheetHistory
+                        sale={d}
+                        history={history}
+                        transfers={transfers.byTransfer}
+                        lang={lang}
+                        timeZone={report.timeZone}
+                      />
                     )}
                     <p>{entry.status === 'needs_review' ? tr[entry.reason] : tr[entry.status]}</p>
                     {entry.status === 'awaiting_confirmation' && !finished && (
