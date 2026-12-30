@@ -1,0 +1,121 @@
+.ledger-print {
+  overflow-wrap: anywhere;
+}
+.ledger-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 1rem;
+}
+.ledger-scroll {
+  overflow-x: auto;
+  margin-block: 1.5rem;
+}
+.ledger-scroll table {
+  min-width: 48rem;
+}
+.ledger-scroll thead tr:first-child th {
+  color: var(--fg);
+  border-block: 2px solid;
+  font-size: 1rem;
+  white-space: normal;
+}
+.ledger-scroll tbody th {
+  vertical-align: top;
+  padding-block: 10px;
+}
+.ledger-total {
+  font-weight: 700;
+  border-block: 1px solid;
+  break-before: avoid;
+}
+.ledger-mobile-label {
+  display: none;
+}
+@media screen and (max-width: 52rem) {
+  .ledger-scroll :is(table, thead, tbody, tr, th, td) {
+    display: block;
+    min-width: 0;
+    white-space: normal;
+  }
+  .ledger-scroll thead tr:nth-child(2) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .ledger-scroll tbody tr {
+    padding-block: 0.75rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .ledger-scroll tbody :is(td, th) {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0 0.5rem;
+    text-align: end;
+    padding: 0.18rem 0;
+    font-variant-numeric: tabular-nums;
+    border: none;
+  }
+  .ledger-scroll tbody th {
+    font-size: inherit;
+    color: var(--fg);
+  }
+  .ledger-mobile-label {
+    display: inline;
+    color: var(--muted);
+    font-weight: 400;
+  }
+}
+@media print {
+  body:has(.ledger-print) > :is(.topbar, .banner, footer),
+  .ledger-tools {
+    display: none;
+  }
+  main:has(.ledger-print) {
+    padding: 0;
+    max-width: none;
+  }
+  .ledger-print {
+    font:
+      10pt/1.4 system-ui,
+      sans-serif;
+    color: black;
+  }
+  .ledger-print h1 {
+    font-size: 16pt;
+  }
+  .ledger-print code {
+    font-size: 9pt;
+  }
+  .ledger-scroll {
+    overflow: visible;
+  }
+  .ledger-scroll table {
+    min-width: 0;
+    font-size: 9pt;
+    table-layout: fixed;
+  }
+  .ledger-scroll tr {
+    break-inside: avoid;
+  }
+  .ledger-scroll :is(th, td, .num) {
+    padding: 4pt 2pt;
+    white-space: normal;
+    color: black;
+    font-size: inherit;
+  }
+  .ledger-scroll .ledger-index {
+    width: 6%;
+  }
+  .ledger-scroll .ledger-asset {
+    width: 21%;
+  }
+  .ledger-scroll thead tr:first-child th {
+    color: black;
+    font-size: 10pt;
+  }
+}

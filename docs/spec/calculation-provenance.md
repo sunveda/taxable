@@ -239,6 +239,12 @@ The command checks the original bytes and compares every normalized field, row p
 
 Partners can add `?verify=1` to the saved calculation GET endpoint to verify both the manifest and the output hash against the requested ID. A successful response preserves the original JSON bytes and includes the saved resource path in `Content-Location`. A failed integrity check returns HTTP 409.
 
+### Print the saved US ledger worksheet
+
+Open **Saved figures and evidence** for a saved US calculation and choose **Form 8949 ledger worksheet**. Use **Print or save as PDF** to open the browser print dialog. The draft includes the saved year, report ID and issue count. Line numbers follow the original ledger order across both parts. Each part groups its saved rounded USD lines and shows a total. All pages are included even when the figures view displays only 25 rows.
+
+The page requires a verified saved download, one ledger line per disposal, and matching line arithmetic and part totals. It never adds unrounded disposal totals or proposed broker adjustments. It is a review copy and cannot be filed. Use the accountant package for separate broker worksheets.
+
 ### Check a local JSON copy
 
 In saved reports, find the report ID you retained and open **Check a local JSON copy**. Select its downloaded JSON or the extracted `calculation.json` from the saved accountant package. Selecting a file fetches the verified saved report for the current user. The browser compares the bytes locally. It sends neither the selected file nor its name. Clear the selection or close the panel to discard the result.

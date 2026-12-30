@@ -141,6 +141,15 @@ export default async function SavedFigures({
     return (
       <>
         {header}
+        {report.rulePack?.id === 'us' &&
+          report.summary?.model === 'us_capital_gains' &&
+          !!report.summary.form8949?.length && (
+            <p>
+              <Link prefetch={false} href={'/report/saved/' + id + '/ledger-print'}>
+                {tr.printLedger.title}
+              </Link>
+            </p>
+          )}
         <SavedScope
           lang={lang}
           jurisdiction={report.rulePack?.id}
