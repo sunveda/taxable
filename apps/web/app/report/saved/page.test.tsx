@@ -156,10 +156,63 @@ it.each(['en', 'ja'])(
   },
 );
 
+it.each(['newest', 'oldest'])(
+  'keeps %s order while paging, selecting a report and comparing',
+  async (order) => {
+    getSession.mockResolvedValue({ userId: 'owner', lang: 'en' });
+    const filters = { order, jurisdiction: 'us' };
+    listSavedCalculations.mockReset().mockResolvedValue({
+      filters,
+      data: [{ ...row, id: second }],
+      nextCursor: third,
+      baseline: row,
+    });
+    const render = async (before?: string) =>
+      renderToStaticMarkup(
+        await SavedReports({
+          searchParams: Promise.resolve({ ...filters, cursor: first, ...(before && { before }) }),
+        }),
+      );
+    const html = await render(first);
+    expect(listSavedCalculations).toHaveBeenCalledExactlyOnceWith('owner', first, first, filters);
+    expect(html).toContain('name="order"');
+    expect(html).toContain('history=before.' + first + '.us.all.' + order);
+    const suffix = '&amp;jurisdiction=us&amp;order=' + order;
+    expect(html).toContain('cursor=' + third + '&amp;before=' + first + suffix);
+    expect(html).toContain('href="/report/saved?before=' + first + suffix + '"');
+    expect(await render()).toContain('before=' + second + '&amp;cursor=' + first + suffix);
+  },
+);
+
+it('requires confirmed chronological order and rejects visibly reversed results', async () => {
+  getSession.mockResolvedValue({ userId: 'owner', lang: 'en' });
+  const render = async (response: unknown) => {
+    listSavedCalculations.mockReset().mockResolvedValue(response);
+    return renderToStaticMarkup(
+      await SavedReports({ searchParams: Promise.resolve({ order: 'newest' }) }),
+    );
+  };
+  const filters = { order: 'newest' };
+  const later = { ...row, id: second, savedAt: '2026-12-01T00:15:00Z' };
+  for (const result of [
+    { data: [] },
+    { filters: { order: 'oldest' }, data: [row] },
+    { filters, data: [row, later] },
+  ]) {
+    const html = await render(result);
+    expect(html).toContain('role="alert"');
+    expect(html).not.toContain('/download');
+  }
+  expect(await render({ filters, data: [later, row] })).toContain('/download');
+  expect(await render({ filters, data: [] })).toContain('No saved reports yet.');
+});
+
 it('rejects invalid or repeated archive filters before making a request', async () => {
   getSession.mockResolvedValue({ userId: 'owner', lang: 'en' });
   listSavedCalculations.mockReset();
   for (const params of [
+    { order: ['newest', 'oldest'] },
+    { order: 'desc' },
     { jurisdiction: 'uk' },
     { jurisdiction: ['us', 'jp'] },
     { taxYear: ['2024', '2025'] },

@@ -397,7 +397,9 @@ export interface SavedReportComparison {
   nextOffset: number | null;
 }
 
-export type SavedReportFilters = Partial<Pick<SavedCalculation, 'jurisdiction' | 'taxYear'>>;
+export type SavedReportFilters = Partial<Pick<SavedCalculation, 'jurisdiction' | 'taxYear'>> & {
+  order?: 'newest' | 'oldest';
+};
 
 export interface SavedCalculation {
   id: string;

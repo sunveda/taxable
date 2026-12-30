@@ -353,6 +353,11 @@ and temporary files on exit.
 
 #### API
 
+Migration `0015_saved_report_order` indexes saved reports by owner, save time and ID.
+The index build allows reads and blocks writes to this table. Allow space for the index
+and schedule the build for a quiet period. The three-second timeout covers lock acquisition
+only. Test the build time on a representative copy before upgrading.
+
 Migration `0014_recorded_report_zone` derives the history time zone from each saved calculation.
 It rewrites `svdt.saved_calculations` under an exclusive lock. Before upgrading, rehearse on
 a representative copy, allow space for the rewrite and plan a maintenance window. The migration

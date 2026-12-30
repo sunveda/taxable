@@ -198,5 +198,8 @@ export const savedCalculations = svdt.table(
     sourceRefs:
       jsonb('source_refs').$type<Record<string, { importId: string; sourceRef: string }>>(),
   },
-  (t) => [primaryKey({ columns: [t.tenantId, t.userId, t.id] })],
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.userId, t.id] }),
+    index('saved_reports_by_time').on(t.tenantId, t.userId, t.savedAt, t.id),
+  ],
 );

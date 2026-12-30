@@ -606,6 +606,26 @@ describe('stored opening balances', () => {
   });
 });
 
+it('orders saved reports using the original microseconds and the scoped cursor', async () => {
+  const userId = await newUser(tenantA);
+  const other = await newUser(tenantA);
+  const ids = ['a', 'b', 'c', 'd'].map((letter) => letter.repeat(64));
+  await withTenant(database, tenantA, async (tx) => {
+    for (const [i, id] of ids.entries()) {
+      const at = '2026-12-30T12:00:00.00000' + (i === 0 ? 2 : 1) + 'Z';
+      await tx.execute(sql`insert into svdt.saved_calculations (tenant_id,user_id,id,jurisdiction,tax_year,saved_at,report_json)
+        values (${tenantA},${i === 3 ? other : userId},${id},'us',2025,${at},'{}')`);
+    }
+    const page = async (order: 'oldest' | 'newest', cursor?: string) =>
+      (await listSavedCalculations(tx, tenantA, userId, cursor, { order })).map((row) => row.id);
+    expect(await page('newest')).toEqual([ids[0], ids[2], ids[1]]);
+    expect(await page('newest', ids[0])).toEqual([ids[2], ids[1]]);
+    expect(await page('oldest', ids[1])).toEqual([ids[2], ids[0]]);
+    expect(await page('oldest', ids[3])).toEqual([]);
+    expect(await page('newest', '0'.repeat(64))).toEqual([]);
+  });
+});
+
 it('derives the stored report zone from the archived bytes and never recomputes it on list reads', async () => {
   const userId = await newUser(tenantA);
   const data = { tenantId: tenantA, userId, jurisdiction: 'us' as const, taxYear: 2025 };

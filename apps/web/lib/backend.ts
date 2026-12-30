@@ -443,6 +443,7 @@ function httpBackend(base: string, key: string): Backend {
       if (baseline) query.set('baseline', baseline);
       if (filters?.jurisdiction) query.set('jurisdiction', filters.jurisdiction);
       if (filters?.taxYear) query.set('taxYear', String(filters.taxYear));
+      if (filters?.order) query.set('order', filters.order);
       return call('GET', u(userId) + '/calculations' + (query.size ? '?' + query : ''));
     },
     explainFigure: (userId, reportId, path) =>

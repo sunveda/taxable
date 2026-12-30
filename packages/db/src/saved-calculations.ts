@@ -1,4 +1,4 @@
-import { and, asc, eq, gt } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, lt, sql } from 'drizzle-orm';
 import type { Tx } from './client';
 import { lockSnapshotOwner } from './repo';
 import { savedCalculations as reports } from './schema';
@@ -61,22 +61,38 @@ export function listSavedCalculations(
   tenantId: string,
   userId: string,
   cursor?: string,
-  filters: Partial<Pick<typeof reports.$inferSelect, 'jurisdiction' | 'taxYear'>> = {},
+  filters: Partial<Pick<typeof reports.$inferSelect, 'jurisdiction' | 'taxYear'>> & {
+    order?: 'newest' | 'oldest';
+  } = {},
 ) {
+  const owner = and(eq(reports.tenantId, tenantId), eq(reports.userId, userId));
+  const direction = filters.order === 'newest' ? desc : asc;
+  function after(id: string) {
+    if (!filters.order) return gt(reports.id, id);
+    // Keep PostgreSQL microseconds. Converting the cursor timestamp to Date
+    // could skip or repeat rows. An unknown or foreign cursor matches nothing.
+    const anchor = tx
+      .select({ savedAt: reports.savedAt })
+      .from(reports)
+      .where(and(owner, eq(reports.id, id)));
+    const compare = filters.order === 'newest' ? lt : gt;
+    return compare(sql`(${reports.savedAt}, ${reports.id})`, sql`(${anchor}, ${id})`);
+  }
   return tx
     .select(metadata)
     .from(reports)
     .where(
       and(
-        eq(reports.tenantId, tenantId),
-        eq(reports.userId, userId),
+        owner,
         filters.jurisdiction !== undefined
           ? eq(reports.jurisdiction, filters.jurisdiction)
           : undefined,
         filters.taxYear !== undefined ? eq(reports.taxYear, filters.taxYear) : undefined,
-        cursor ? gt(reports.id, cursor) : undefined,
+        cursor ? after(cursor) : undefined,
       ),
     )
-    .orderBy(asc(reports.id))
+    .orderBy(
+      ...(filters.order ? [direction(reports.savedAt), direction(reports.id)] : [asc(reports.id)]),
+    )
     .limit(51);
 }

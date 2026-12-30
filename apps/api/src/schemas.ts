@@ -548,7 +548,11 @@ export const OpeningBalanceParams = UserIdParams.extend({ balanceId: sha256 });
 
 export const SavedCalculationQuery = z.object({ verify: z.literal('1').optional() });
 export const SavedCalculationParams = UserIdParams.extend({ reportId: sha256 });
+const savedReportOrder = z.enum(['newest', 'oldest']).optional();
 export const SavedCalculationListQuery = SnapshotListQuery.extend({
+  order: savedReportOrder.describe(
+    'Order by first save time and report ID. Omit for report ID order.',
+  ),
   jurisdiction: z
     .enum(['us', 'jp'])
     .optional()
@@ -580,9 +584,12 @@ export const SavedCalculationPage = z
       .object({
         jurisdiction: z.enum(['us', 'jp']).optional(),
         taxYear: z.number().int().min(2009).max(2100).optional(),
+        order: savedReportOrder,
       })
       .optional()
-      .describe('The filters applied before pagination. Omitted for unfiltered requests.'),
+      .describe(
+        'Filters and ordering applied before pagination. Omitted when all options are at their defaults.',
+      ),
     nextCursor: sha256.nullable(),
     baseline: SavedCalculationMeta.nullable()
       .optional()
