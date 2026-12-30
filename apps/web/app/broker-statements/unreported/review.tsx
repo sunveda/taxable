@@ -10,6 +10,7 @@ import { brokerCopy } from '../copy';
 import { reviewSales } from './actions';
 import type { WorksheetReport } from './calculate';
 import { matchesDrafts } from './draft-match';
+import { draftBoxTotals } from '../../../lib/draft-box-totals';
 import { filterSales } from './sale-filters';
 import { worksheetCopy } from './copy';
 
@@ -136,6 +137,7 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
   );
   const transfers = indexTransferMatches(report.transferMatches ?? []);
   const history = useMemo(() => indexLotHistory(report.lots ?? []), [report.lots]);
+  const totals = useMemo(() => draftBoxTotals(worksheet.entries), [worksheet.entries]);
   const finished = worksheet.entries.some((e) => e.status === 'draft');
   const refresh = '/broker-statements/unreported?account=' + encodeURIComponent(account);
 
@@ -292,6 +294,38 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
         )}
       </section>
       <div hidden={editing || interrupted}>
+        {totals && totals.length > 0 && (
+          <section className="card" aria-labelledby="draft-totals">
+            <h3 id="draft-totals">{tr.totals}</h3>
+            <p className="small">{tr.totalsHint}</p>
+            {totals.map((row) => (
+              <div className="report-download" key={row.box} style={{ overflowWrap: 'anywhere' }}>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={pending}
+                  onClick={() => {
+                    showSales('draft-' + row.box);
+                    resultMenu.current?.focus();
+                  }}
+                >
+                  {tr.boxRows(row.box, row.rows)}
+                </button>
+                <div>
+                  {broker.proceeds} · {row.proceeds} USD
+                </div>
+                <div>
+                  {broker.basis} · {row.costBasis} USD
+                </div>
+                <div>
+                  <strong>
+                    {broker.gain} · {row.gain} USD
+                  </strong>
+                </div>
+              </div>
+            ))}
+          </section>
+        )}
         <section className="card">
           <h3>
             {tr.review} ({worksheet.entries.length})
@@ -314,6 +348,11 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
                     {Array.from(view.counts, ([value, count]) => (
                       <option key={value} value={value}>
                         {tr[value]} ({count})
+                      </option>
+                    ))}
+                    {totals?.map((row) => (
+                      <option key={row.box} value={'draft-' + row.box}>
+                        {tr.boxRows(row.box, row.rows)}
                       </option>
                     ))}
                     {(selected.size > 0 || resultFilter === 'selected') && (

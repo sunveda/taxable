@@ -72,3 +72,27 @@ it('groups exact ledger events across statuses without treating missing or simil
   expect(narrowed.hidden).toBe(2);
   expect(filterSales(entries, events, selected, '', 'BTC', id).visible.size).toBe(0);
 });
+
+it('filters a confirmed box by asset without changing the full draft count', () => {
+  const columns = {
+    description: 'example',
+    dateAcquired: '2024-01-01',
+    dateSold: '2025-01-01',
+    proceeds: '2',
+    costBasis: '1',
+    gain: '1',
+    adjustment: null,
+    adjustmentCode: null,
+  };
+  const rows: typeof entries = [
+    { disposalId: 'lot-a', status: 'draft', columns: { ...columns, box: 'I' } },
+    { disposalId: 'lot-b', status: 'draft', columns: { ...columns, box: 'L' } },
+    { disposalId: 'lot-c', status: 'draft', columns: { ...columns, box: 'I' } },
+    { disposalId: 'lot-d', status: 'reported' },
+  ];
+  const view = filterSales(rows, disposals, new Set(), 'draft-I', 'ETH');
+  expect([...view.visible]).toEqual([rows[0]]);
+  expect(view.counts.get('draft')).toBe(3);
+  expect([...filterSales(rows, disposals, new Set(), 'draft-L', '').visible]).toEqual([rows[1]]);
+  expect(filterSales(rows, disposals, new Set(), 'draft', '').visible.size).toBe(3);
+});

@@ -93,6 +93,8 @@ it('never accepts unexpected drafts on load, missing confirmations or ambiguous 
     [pending],
     [draft, pending],
     [{ ...draft, columns: null }],
+    [{ ...draft, columns: { ...draft.columns, proceeds: '1.234' } }],
+    [{ ...draft, columns: { ...draft.columns, gain: '1e3' } }],
     [{ ...draft, columns: { ...draft.columns, gain: '  ' } }],
     [{ ...draft, columns: { ...draft.columns, costBasis: undefined } }],
     [{ ...draft, columns: { ...draft.columns, box: 'X' } }],

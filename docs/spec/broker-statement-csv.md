@@ -127,6 +127,8 @@ Use **Result** and **Asset** to narrow the worksheet. The menus count the full w
 
 Select only sales you have verified against all forms received. You can include a transaction ID for each selected sale. The download contains the displayed calculation, and the accountant ZIP includes `unreported-sales-worksheet.csv` with every review status and draft amounts for confirmed rows. Reopening starts a new review.
 
+**Confirmed drafts by box** sums the displayed proceeds, basis and gain or loss independently for each box on the full worksheet. Choose a box to inspect its rows, then narrow by asset. These totals stay fixed as you filter. When there are confirmed rows, the accountant ZIP includes the same amounts and row counts in `unreported-draft-totals.csv`. Those sales are already in the ledger.
+
 The JSON worksheet includes `statementEvidence`, one entry per scoped snapshot with its ID, original file SHA-256 and `replacedBy` (the selected final ID, or null for a current statement). The accountant ZIP includes the same evidence in `broker-statement-evidence.csv`, with a blank replacement for each current statement. Earlier worksheet exports list the current statement IDs.
 
 1. Request a calculation with the account name. This also works for a wallet that has no broker snapshots.
