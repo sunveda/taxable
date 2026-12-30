@@ -959,6 +959,17 @@ const ja = {
     history: '保存済みレポート',
     savedAt: '保存日時',
     downloadSaved: 'ダウンロード（JSON）',
+    localCopy: {
+      title: '手元のJSONと照合',
+      hint: 'ダウンロードしたJSONまたは会計用ZIP内の calculation.json を選んでください。保存済みの計算結果を検証して取得し、このブラウザで照合します。選んだファイルは送信されません。',
+      pick: '照合するJSONファイル',
+      pending: '照合中…',
+      match:
+        '保存済みの計算結果とバイト単位で一致しました。税務上の正しさを保証するものではありません。',
+      different: '保存済みの計算結果と異なります。空白や改行の変更でも不一致になります。',
+      failed: '照合できませんでした。ファイルと接続を確認し、もう一度お試しください。',
+      clear: '選択を解除',
+    },
     savedPackageError:
       '税理士向け資料を作成できませんでした。保存済みレポートに戻り、利用状況を確認してください。',
     savedPackageVerificationError:
@@ -2105,6 +2116,17 @@ const en: Dict = {
     history: 'Saved reports',
     savedAt: 'Saved at',
     downloadSaved: 'Download JSON',
+    localCopy: {
+      title: 'Check a local JSON copy',
+      hint: 'Choose the downloaded JSON or calculation.json from the accountant ZIP. Your browser fetches the verified report and compares it here. Your file stays on this device.',
+      pick: 'Local JSON file',
+      pending: 'Checking the file…',
+      match: 'Exact byte match with the saved calculation. This does not check tax accuracy.',
+      different:
+        'The file differs from the saved calculation. Even spacing or line breaks can change the result.',
+      failed: 'Could not complete the check. Check your file and connection, then try again.',
+      clear: 'Clear file',
+    },
     savedPackageError:
       'Could not create the accountant package. Return to Saved reports to check availability.',
     savedPackageVerificationError:
