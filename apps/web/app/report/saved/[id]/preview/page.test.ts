@@ -101,7 +101,9 @@ it('shows both calculation zones from the pinned preview and never links an unsa
     ...report,
     periods: { before, after: { ...before, timeZone: 'America/Los_Angeles' } },
   });
+  session.mockResolvedValueOnce({ ...selection, timeZone: 'America/Los_Angeles' });
   const html = await page({ offset: '50', after });
+  expect(html).toContain('Active workspace · United States · Tax year 2025 · America/Los_Angeles');
   expect(html).toContain('Before report · United States · Tax year 2025 · America/New_York · USD');
   expect(html).toContain(
     'Current calculation · United States · Tax year 2025 · America/Los_Angeles · USD',

@@ -1094,7 +1094,8 @@ const ja = {
     issueTransitions: (known: number, unknown: number) =>
       `両方にある項目のうち、影響額が判明したもの ${known} 件、不明になったもの ${unknown} 件。`,
     issueCaution: '比較先にない項目が解決済みとは限りません。計算範囲や入力内容をご確認ください。',
-    comparisonPeriods: '比較する金額には、各レポートに記載された対象国と対象年が適用されます。',
+    comparisonPeriods:
+      '比較する金額は、各レポートに記載された対象国、対象年、タイムゾーンに基づいています。',
     periodChanged: '対象国または対象年が異なります。金額を比較する前に対象範囲をご確認ください。',
     zoneChanged:
       '計算のタイムゾーンが異なります。日付の変わり目に行った取引は、計上日や対象年が変わることがあります。',
@@ -2348,7 +2349,7 @@ const en: Dict = {
       `Among issues in both reports, impact became known for ${known} and unknown for ${unknown}.`,
     issueCaution:
       'An issue missing from the second report may still need attention. Check the calculation scope and inputs.',
-    comparisonPeriods: 'Each amount uses the country and tax year shown on its report.',
+    comparisonPeriods: 'Each amount uses the country, tax year and time zone shown on its report.',
     periodChanged:
       'These reports cover different jurisdictions or tax years. Check the scope before comparing amounts.',
     zoneChanged:

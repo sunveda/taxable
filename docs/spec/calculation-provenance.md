@@ -271,7 +271,7 @@ Use **Back to worksheet** after opening a linked yen input, US line amount or US
 
 ### Read the workspace and report periods
 
-**Active workspace** in the header shows your current country and tax year. Saved comparisons and recalculation previews repeat those settings above the report IDs if either known report period differs. For example, you can inspect a saved US 2025 comparison while working in Japan 2026. The amounts keep their report periods. Opening evidence and returning to the comparison leaves your workspace settings unchanged.
+**Active workspace** in the header shows your current country and tax year. Saved comparisons and recalculation previews show the workspace country, year and effective time zone above the report IDs when any of these settings differs from a recorded value. For example, you can inspect a saved US 2025 comparison while working in Japan 2026. Even within US 2025, a report saved in America/Chicago can differ from a workspace using the default America/New_York. Japan always uses Asia/Tokyo. A missing report time zone stays unknown and cannot trigger this notice on its own. The amounts keep their report periods. Opening evidence and returning to the comparison leaves your workspace settings unchanged.
 
 ### Compare US gains before rounding
 

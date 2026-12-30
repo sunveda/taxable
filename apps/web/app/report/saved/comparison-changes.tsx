@@ -5,7 +5,7 @@ import {
   usTermBuckets,
 } from '@svdt/tax-engine/figure-path';
 import { Decimal, isTimeZone } from '@svdt/domain';
-import { jp, us } from '@svdt/rule-packs';
+import { getRulePack, jp, resolveTimeZone, us } from '@svdt/rule-packs';
 import Link from 'next/link';
 import { money, qty } from '../../../lib/format';
 import {
@@ -22,6 +22,7 @@ import {
 } from '../../../lib/api-types';
 import { correctionReason, t, type Lang } from '../../../lib/i18n';
 import { issueLabel } from '../../fixes/issue-types';
+import type { Session } from '../../../lib/session';
 import { copy } from '../identify/copy';
 
 // Two signed 60-digit amounts can differ by 61 digits. Use only the reported
@@ -139,7 +140,7 @@ export function ComparisonReports({
   savedAfter,
   lang,
 }: {
-  workspace?: Pick<ComparedPeriod, 'jurisdiction' | 'taxYear'>;
+  workspace?: Pick<Session, 'jurisdiction' | 'taxYear' | 'timeZone'>;
   offset?: string;
   replay?: boolean;
   expandIssues?: boolean;
@@ -151,12 +152,17 @@ export function ComparisonReports({
   const tr = labels.report;
   const q = result.issueCounts;
   const { before, after } = result.periods ?? {};
+  // Resolve defaults only for the live workspace. Older snapshots can lack a zone.
+  const workspaceZone =
+    workspace && resolveTimeZone(getRulePack(workspace.jurisdiction), workspace.timeZone);
   const differs =
     workspace &&
     [before, after].some(
       (period) =>
         period &&
-        (period.jurisdiction !== workspace.jurisdiction || period.taxYear !== workspace.taxYear),
+        (period.jurisdiction !== workspace.jurisdiction ||
+          period.taxYear !== workspace.taxYear ||
+          (period.timeZone && period.timeZone !== workspaceZone && isTimeZone(period.timeZone))),
     );
   return (
     <>
@@ -167,6 +173,7 @@ export function ComparisonReports({
               labels.activeWorkspace,
               labels.jurisdiction[workspace.jurisdiction],
               labels.yearLabel(workspace.taxYear),
+              workspaceZone,
             ].join(' · ')}
           </strong>
           {tr.comparisonPeriods}

@@ -7,7 +7,13 @@ vi.mock('../../../../lib/backend', () => ({
   getBackend: () => ({ mode: 'api', compareSavedReports }),
 }));
 vi.mock('../../../../lib/session', () => ({
-  getSession: async () => ({ userId: 'owner', lang: 'en' }),
+  getSession: async () => ({
+    userId: 'owner',
+    lang: 'en',
+    jurisdiction: 'us',
+    taxYear: 2025,
+    timeZone: 'America/Denver',
+  }),
 }));
 
 const before = 'a'.repeat(64);
@@ -18,6 +24,22 @@ async function renderPage(offset: string) {
     await CompareReports({ searchParams: Promise.resolve({ before, after, offset }) }),
   );
 }
+
+it('uses the selected workspace zone even when both saved reports agree', async () => {
+  const period = { jurisdiction: 'us', taxYear: 2025, timeZone: 'America/Chicago' };
+  compareSavedReports.mockResolvedValueOnce({
+    before,
+    after,
+    periods: { before: period, after: period },
+    changedInputs: [],
+    changes: [],
+    nextOffset: null,
+    totalChanges: 0,
+  });
+  const html = await renderPage('0');
+  expect(html).toContain('Active workspace · United States · Tax year 2025 · America/Denver');
+  expect(html).not.toContain('The reporting time zone changed.');
+});
 
 it('reverses a partial final page without changing its position', async () => {
   compareSavedReports.mockResolvedValue({
