@@ -72,7 +72,38 @@ a.schedule-full {
   flex-wrap: wrap;
   gap: 1.25em;
 }
+.schedule-index {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+}
+.schedule-index a {
+  padding-block: 0.5em;
+}
+.schedule-index a:target,
+.schedule-sheet:target,
+#all-sheets:target {
+  outline: 2px solid currentColor;
+  scroll-margin-block: 25vh;
+}
 @media print {
+  .schedule-index,
+  .schedule-sheet .ledger-tools {
+    display: none;
+  }
+  .schedule-sheet:target {
+    outline: none;
+  }
+  .schedule-sheet + .schedule-sheet {
+    break-before: page;
+  }
+  .schedule-packet h1,
+  .schedule-sheet h2 {
+    font-size: 14pt;
+    margin-block: 0.5em;
+  }
+  .schedule-packet p {
+    font-size: 10pt;
+  }
   .schedule-browse,
   a.schedule-browse {
     display: none;

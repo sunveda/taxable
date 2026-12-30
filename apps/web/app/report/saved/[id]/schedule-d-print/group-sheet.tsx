@@ -10,23 +10,13 @@ function calendarDay(day: string) {
   return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === day;
 }
 
-export function GroupSheet({
-  group,
-  id,
-  lang,
-  issues,
-}: {
-  group: ReturnType<typeof groupRows>;
-  id: string;
-  lang: Lang;
-  issues: number;
-}) {
-  const tr = t(lang).report;
-  const copy = scheduleCopy(lang);
-  const summary = '/report/saved/' + id + '/schedule-d-print';
-  if (
-    !group ||
-    group.rows.some(
+type Group = NonNullable<ReturnType<typeof groupRows>>;
+type SheetContext = { id: string; lang: Lang; issues: number };
+
+function printable(group: Group | null): group is Group {
+  return (
+    group !== null &&
+    !group.rows.some(
       ({ columns: c }) =>
         typeof c.description !== 'string' ||
         !c.description.trim() ||
@@ -35,7 +25,23 @@ export function GroupSheet({
         (c.dateAcquired !== 'VARIOUS' &&
           (!calendarDay(c.dateAcquired) || c.dateAcquired > c.dateSold)),
     )
-  )
+  );
+}
+
+// Validate the entire set before rendering any part of the packet.
+export function GroupSheets({
+  groups,
+  packet,
+  ...context
+}: SheetContext & {
+  groups: (Group | null)[];
+  packet?: { unresolved: number; excluded: number };
+}) {
+  const { id, lang } = context;
+  const tr = t(lang).report;
+  const copy = scheduleCopy(lang);
+  const summary = '/report/saved/' + id + '/schedule-d-print';
+  if (!groups.length || !groups.every(printable))
     return (
       <>
         <h1>{copy.sheet}</h1>
@@ -43,10 +49,66 @@ export function GroupSheet({
         <a href={summary}>{copy.title}</a>
       </>
     );
+  const target = packet ? 'all-sheets' : 'subtotal-' + groups[0]!.subtotal.key;
+  return (
+    <>
+      <div className="ledger-tools">
+        <a href={summary + '#' + target}>{packet ? copy.title : copy.back}</a>
+        <PrintButton label={tr.printLedger.print} />
+      </div>
+      {packet && (
+        <header className="schedule-packet">
+          <h1>
+            {copy.packetTitle} ({groups.length})
+          </h1>
+          <p>
+            {copy.needsReview} · {packet.unresolved}
+            <br />
+            {copy.excluded} · {packet.excluded}
+          </p>
+          <nav className="ledger-tools schedule-index" aria-label={copy.index}>
+            {groups.map(({ subtotal }, i) => (
+              <a key={subtotal.key} id={'index-' + subtotal.key} href={'#sheet-' + subtotal.key}>
+                {i + 1}. {copy.box} {subtotal.box} · {stageName(subtotal, copy)}
+              </a>
+            ))}
+          </nav>
+        </header>
+      )}
+      {groups.map((group, i) => (
+        <GroupSheet
+          key={group.subtotal.key}
+          group={group}
+          {...context}
+          ordinal={packet ? [i + 1, groups.length] : undefined}
+        />
+      ))}
+    </>
+  );
+}
+
+function stageName(subtotal: Group['subtotal'], copy: ReturnType<typeof scheduleCopy>) {
+  if (!('status' in subtotal)) return copy.confirmed;
+  return subtotal.status === 'verify_basis_correction' ? copy.proposals : copy.statement;
+}
+
+function GroupSheet({
+  group,
+  id,
+  lang,
+  issues,
+  ordinal,
+}: SheetContext & {
+  group: Group;
+  ordinal?: [number, number] | undefined;
+}) {
+  const tr = t(lang).report;
+  const copy = scheduleCopy(lang);
+  const Title = ordinal ? 'h2' : 'h1';
   const { subtotal, rows } = group;
   const statement = 'status' in subtotal;
   const proposal = statement && subtotal.status === 'verify_basis_correction';
-  const stage = proposal ? copy.proposals : statement ? copy.statement : copy.confirmed;
+  const stage = stageName(subtotal, copy);
   const heading = copy.draft + ' · 2025 Form 8949 ' + copy.box + ' ' + subtotal.box + ' · ' + stage;
   const headers = [
     statement ? copy.lineNumber : '#',
@@ -70,14 +132,14 @@ export function GroupSheet({
     );
   }
   return (
-    <article className="ledger-print schedule-sheet">
-      <div className="ledger-tools">
-        <a href={summary + '#subtotal-' + subtotal.key}>{copy.back}</a>
-        <PrintButton label={tr.printLedger.print} />
-      </div>
-      <h1>
+    <article
+      className="ledger-print schedule-sheet"
+      {...(ordinal ? { id: 'sheet-' + subtotal.key, tabIndex: -1 } : {})}
+    >
+      <Title>
+        {ordinal && <>{ordinal.join(' / ')} · </>}
         {copy.sheet} · {copy.box} {subtotal.box}
-      </h1>
+      </Title>
       <p>{copy.warning}</p>
       {proposal && (
         <p>
@@ -150,6 +212,11 @@ export function GroupSheet({
           </tbody>
         </table>
       </div>
+      {ordinal && (
+        <div className="ledger-tools">
+          <a href={'#index-' + subtotal.key}>{copy.backIndex}</a>
+        </div>
+      )}
     </article>
   );
 }

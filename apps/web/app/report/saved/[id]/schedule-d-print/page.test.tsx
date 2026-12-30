@@ -351,6 +351,7 @@ it('prints every saved entry in the requested subtotal, with a single total and 
 it('prints separate drafts and proposals including explicit zero adjustments', async () => {
   const plain = await render(saved);
   expect(Array.from(plain.matchAll(/href="\?printGroup=([^"]+)"/g), (match) => match[1])).toEqual([
+    'all',
     'draft-G',
     'draft-H',
     'draft-J',
@@ -421,4 +422,62 @@ it('refuses ambiguous print requests and incomplete or impossible saved dates', 
     expect(html).not.toContain('<table');
     expect(html).not.toContain('Print or save');
   }
+});
+
+it('prints a complete packet in summary order with one control and separate subtotals', async () => {
+  const html = await browse({ printGroup: 'all' });
+  expect(html).toContain('href="/report/saved/' + id + '/schedule-d-print#all-sheets"');
+  expect(html.match(/<button/g)).toHaveLength(1);
+  expect(html).toContain('2025 Form 8949 review packet (7)');
+  expect(html).toContain('id="index-correction-G" href="#sheet-correction-G"');
+  expect(html).toContain('id="sheet-correction-G" tabindex="-1"');
+  expect(html).toContain('href="#index-correction-G"');
+  expect(html.match(/<table /g)).toHaveLength(7);
+  expect(html.match(/class="ledger-total"/g)).toHaveLength(7);
+  expect(html.match(/Proposed corrections only/g)).toHaveLength(1);
+  expect(html).toContain('Statement rows excluded for review · 1');
+  expect(html).toContain('Sales excluded as reported, awaiting confirmation or needing review · 1');
+  expect(html).not.toContain('private-issue');
+  expect(
+    Array.from(
+      html.matchAll(/<h2>(\d) \/ 7 · 2025 Form 8949 review sheet · Box ([G-L])<\/h2>/g),
+      (m) => m.slice(1).join(''),
+    ),
+  ).toEqual(['1G', '2H', '3J', '4K', '5G', '6I', '7L']);
+});
+
+it('refuses a partial packet while leaving a valid single group accessible', async () => {
+  const incomplete = { ...sales.entries[1], columns: { ...columns, box: 'L', dateSold: 'wrong' } };
+  const report = {
+    ...saved,
+    unreportedSalesWorksheet: {
+      ...sales,
+      entries: [sales.entries[0], incomplete, sales.entries[2]],
+    },
+  };
+  expect(await browse({ printGroup: 'draft-G' }, report)).toContain('<table');
+  for (const query of [
+    { printGroup: 'all' },
+    { printGroup: 'all', sale: '0' },
+    { printGroup: 'all', group: 'confirmed-L' },
+    { printGroup: ['all', 'all'] },
+  ]) {
+    const html = await browse(query, report);
+    expect(html).toContain('role="alert"');
+    expect(html).not.toContain('Print or save');
+    expect(html).not.toContain('<table');
+  }
+});
+
+it('omits the packet option if all sales are awaiting confirmation', async () => {
+  const report = {
+    ...saved,
+    reconciliation: undefined,
+    disposals: saved.disposals.filter((d) => d.id === 'pending'),
+    unreportedSalesWorksheet: { ...sales, entries: [sales.entries[2]] },
+  };
+  const page = await render(report);
+  expect(page).toContain('Print or save');
+  expect(page).not.toContain('?printGroup=all');
+  expect(await browse({ printGroup: 'all' }, report)).toContain('role="alert"');
 });
