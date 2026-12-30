@@ -454,47 +454,47 @@ main > .table-wrap {
   display: none;
 }
 
-.yen-jumps {
+:is(.yen-jumps, .us-jumps) {
   margin-block: 1rem;
   padding: 0.75rem 1rem;
   border: 1px solid var(--border);
   border-radius: 10px;
 }
 
-.yen-jumps h3,
-.yen-jumps p,
-.yen-jumps ul {
+:is(.yen-jumps, .us-jumps) h3,
+:is(.yen-jumps, .us-jumps) p,
+:is(.yen-jumps, .us-jumps) ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.yen-jumps a span,
-.yen-jumps h3 {
+:is(.yen-jumps, .us-jumps) a span,
+:is(.yen-jumps, .us-jumps) h3 {
   text-wrap: balance;
 }
-.yen-jumps strong {
+:is(.yen-jumps, .us-jumps) strong {
   text-align: right;
 }
 
-.yen-jumps p {
+:is(.yen-jumps, .us-jumps) p {
   margin-block: 0.25rem 0.5rem;
   color: var(--muted);
   font-size: 0.875rem;
 }
 
-.yen-return {
+:is(.yen-return, .us-return) {
   display: flex;
 }
 
-.yen-jumps a,
-.yen-return {
+:is(.yen-jumps, .us-jumps) a,
+:is(.yen-return, .us-return) {
   align-items: center;
   min-height: 44px;
   font-size: 0.875rem;
 }
 
-.yen-jumps a {
+:is(.yen-jumps, .us-jumps) a {
   display: grid;
   grid-template-columns: minmax(0, 1fr) fit-content(45%);
   gap: 0.5rem;
@@ -505,8 +505,8 @@ main > .table-wrap {
 }
 
 @media print {
-  .yen-jumps,
-  .yen-return {
+  :is(.yen-jumps, .us-jumps),
+  :is(.yen-return, .us-return) {
     display: none;
   }
 }
@@ -1077,7 +1077,7 @@ tr[id^='worksheet-line-'],
 a[id^='outcome-'],
 a[id^='changed-before-'],
 a[id^='changed-after-'],
-.yen-jumps a,
+:is(.yen-jumps, .us-jumps) a,
 .comparison-amount-name,
 #selected-change,
 #changed-outputs,
@@ -1102,7 +1102,7 @@ a[id^='contributor-/'],
   a[id^='outcome-'],
   a[id^='changed-before-'],
   a[id^='changed-after-'],
-  .yen-jumps a,
+  :is(.yen-jumps, .us-jumps) a,
   .comparison-amount-name,
   #selected-change,
   #changed-outputs,

@@ -275,6 +275,8 @@ Compare two saved US calculations or preview a recalculation. For each holding p
 
 The gain row uses the saved gain before rounding. For example, moving from 1,500.00011 to 1,500.00010 USD shows −0.00001 USD. The separate Form 8949 worksheet shows rounded ledger lines.
 
+Use **USD changes on this page** under the short-term or long-term heading to jump to a changed amount. The list shows the signed difference for each comparable row on the current page. **Back to USD changes** returns focus to the same shortcut. The print view keeps the amounts and omits the navigation.
+
 Both reports must have the same supported year, valid time zone and USD reporting currency. Only changed totals with two decimal strings qualify. Open a saved amount to inspect its disposal records. A preview has links on the saved side only.
 
 ### Print the saved US ledger worksheet
