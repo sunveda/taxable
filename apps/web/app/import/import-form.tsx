@@ -40,7 +40,13 @@ export function ImportForm({
 }: {
   lang: Lang;
   timeZone: string;
-  formats: { id: string; name: string; requiredColumns: readonly string[]; verified: boolean }[];
+  formats: {
+    id: string;
+    name: string;
+    requiredColumns: readonly string[];
+    exactColumns?: boolean;
+    verified: boolean;
+  }[];
   accounts: string[];
   history?: PreviewHistory;
 }) {
@@ -255,7 +261,8 @@ export function ImportForm({
         <p className="notice error" role="alert" style={{ marginTop: 16 }}>
           {state.line ? <strong>{tr.line(state.line)} · </strong> : null}
           {state.error === 'unknownFormat' && selectedFormat
-            ? tr.requiredHeader(selectedFormat.name, selectedFormat.requiredColumns)
+            ? tr.requiredHeader(selectedFormat.name, selectedFormat.requiredColumns) +
+              (selectedFormat.exactColumns ? ' ' + tr.exactHeaderHint : '')
             : tr.errors[state.error]}
           {state.detail ? <span className="small"> ({state.detail})</span> : null}
         </p>

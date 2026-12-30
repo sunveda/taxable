@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import { countPreviewWarnings, tracePreviewRepeats } from '../app/import/preview-warning-lookup';
 import { PreviewResult } from '../app/import/preview-check';
-import { importCsv } from '@svdt/importers';
+import { importCsv, readSourceRows } from '@svdt/importers';
 import {
   locateImportIssues,
   previewImport,
@@ -25,6 +25,23 @@ const render = (result: CsvPreview, lang: 'en' | 'ja') =>
 
 const compare = (current: string, earlierFile: File, importerId = '') =>
   previewImport({ file: file(current), earlierFile, account: 'private-wallet', importerId });
+
+it('previews BitTrade exchange rows and rejects a brokerage override without asking to strip fees', async () => {
+  const header =
+    '処理時間,注文ステータス,通貨ペア,方向,約定量,約定価格,決済通貨,約定総額,基軸通貨,手数料,通貨単位,注文ID';
+  const row =
+    '2025/12/31 23:55:00,指値,BTC/JPY,売り,0.001,10000000,JPY,10000,BTC,10,JPY,private-order';
+  const text = ['"intro\nline"', header, row].join('\r\n');
+  const preview = await check(text);
+  expect(preview).toMatchObject({ ok: true, verified: false, events: 1, stats: { imported: 1 } });
+  expect(
+    readSourceRows(new TextEncoder().encode(text), 'bittrade.exchange.csv.v1', 'line 4')?.rows,
+  ).toEqual([{ line: 4, fields: row.split(',') }]);
+  const forced = await check(text, 'bittrade.brokerage.csv.v1');
+  expect(render(forced, 'en')).toContain('Keep any fee columns intact');
+  expect(render(forced, 'ja')).toContain('手数料の列は削除しないでください');
+  expect(render(forced, 'ja')).not.toContain('private-order');
+});
 
 it('compares the first candidate for each ID across two files without exposing values', async () => {
   const header = 'timestamp,type,received_asset,received_quantity,id,note';

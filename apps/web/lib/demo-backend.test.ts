@@ -375,6 +375,30 @@ it.each([
   },
 );
 
+it('links a BitTrade warning only to a previous order of the same account and report type', async () => {
+  const user = 'bittrade-receipt';
+  const header = '処理時間,通貨ペア,方向,約定量,約定価格,基軸通貨,約定総額,決済通貨,注文ID';
+  const buy = '2025/1/1 0:01:00,btc/jpy,買い,0.002,8000000,btc,16000,jpy,700';
+  const upload = (row: string, account = 'venue') =>
+    demoBackend.importCsv(user, {
+      account,
+      filename: 'synthetic.csv',
+      content: new TextEncoder().encode([header, row].join('\n')),
+    });
+  await upload(buy);
+  const bad = buy.replace('買い', '予約');
+  expect((await upload(bad, 'other')).warnings[0]).not.toHaveProperty('previousEventIds');
+  const receipt = await upload('\n' + bad);
+  expect(receipt.warnings).toMatchObject([
+    { line: 3, code: 'unsupported_type', previousEventIds: ['bittrade:brokerage:venue:700'] },
+  ]);
+  const read = async () =>
+    (await demoBackend.getImportWarnings(user, receipt.importId, 0, 10)).data[0];
+  expect(await read()).toEqual(receipt.warnings[0]);
+  await upload(buy);
+  expect(await read()).not.toHaveProperty('previousEventIds');
+});
+
 it('exports lines across saved demo pages and excludes private details', async () => {
   const user = 'saved-warning-export';
   const rows = Array.from({ length: 55 }, (_, i) => `${i},btc,買,1,20,2025/02/01 12:00:00`);

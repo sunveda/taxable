@@ -3,6 +3,7 @@ export { isFiatTicker } from './assets';
 import { CsvInputError, findHeaderIndex, parseCsvRecords, tableFromHeader, toTable } from './csv';
 import { binanceUsCsv } from './formats/binance-us';
 import { bitbankBrokerageCsv, bitbankExecutionCsv } from './formats/bitbank';
+import { bitTradeBrokerageCsv, bitTradeExchangeCsv } from './formats/bittrade';
 import { canonicalCsv } from './formats/canonical';
 import { coinbaseCsv } from './formats/coinbase';
 import { cryptoComCsv } from './formats/cryptocom';
@@ -60,13 +61,15 @@ export const csvImporters: readonly CsvImporter[] = [
   gmoCoinCsv,
   bitbankBrokerageCsv,
   bitbankExecutionCsv,
+  bitTradeBrokerageCsv,
+  bitTradeExchangeCsv,
 ];
 
 export class UnknownFormatError extends Error {
   constructor(selected?: CsvImporter) {
     super(
       selected
-        ? `${selected.name} requires a header row containing all of these columns: ${selected.requiredColumns.join(', ')}.`
+        ? `${selected.name} requires a header row containing ${selected.exactColumns ? 'exactly' : 'all of'} these columns: ${selected.requiredColumns.join(', ')}.`
         : 'Unrecognized CSV format. Convert it to the svdt canonical CSV (docs/spec/canonical-csv.md).',
     );
     this.name = 'UnknownFormatError';
@@ -137,7 +140,12 @@ export function importCsv(
       importer,
       headerIndex: findHeaderIndex(records, importer.requiredColumns),
     }))
-    .filter((match) => match.headerIndex >= 0)
+    .filter(
+      ({ importer, headerIndex }) =>
+        headerIndex >= 0 &&
+        (!importer.exactColumns ||
+          records[headerIndex]!.fields.length === importer.requiredColumns.length),
+    )
     .sort((a, b) => b.importer.requiredColumns.length - a.importer.requiredColumns.length);
   const best = matches[0];
   if (!best) throw new UnknownFormatError(ctx.importerId ? candidates[0] : undefined);
@@ -220,6 +228,8 @@ const stableTradeIds = new Set([
   gmoCoinCsv.id,
   bitbankBrokerageCsv.id,
   bitbankExecutionCsv.id,
+  bitTradeBrokerageCsv.id,
+  bitTradeExchangeCsv.id,
 ]);
 
 export function canLinkImportWarning(importerId: string, code: string): boolean {
@@ -232,7 +242,9 @@ export function canLinkImportWarning(importerId: string, code: string): boolean 
         (importerId === geminiCsv.id ||
           importerId === binanceUsCsv.id ||
           importerId === bitbankBrokerageCsv.id ||
-          importerId === bitbankExecutionCsv.id))
+          importerId === bitbankExecutionCsv.id ||
+          importerId === bitTradeBrokerageCsv.id ||
+          importerId === bitTradeExchangeCsv.id))
     );
   if (importerId === jpIndustryStandardCsv.id)
     return code === 'invalid_number' || code === 'unrecognized_row';
@@ -243,7 +255,7 @@ export function canLinkImportWarning(importerId: string, code: string): boolean 
   );
 }
 
-/** Gemini, Binance.US, GMO and bitbank transaction IDs survive statement changes. Other formats require the original file and line. */
+/** Gemini, Binance.US, GMO, bitbank and BitTrade transaction IDs survive statement changes. Other formats require the original file and line. */
 export async function linkEarlierImportEntries<W extends { line: number | null; code: string }>(
   {
     warnings,

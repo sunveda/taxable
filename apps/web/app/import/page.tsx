@@ -29,6 +29,7 @@ export default async function ImportPage() {
       id: i.id,
       name: i.name,
       requiredColumns: i.requiredColumns,
+      exactColumns: !!i.exactColumns,
       verified: i.format.status === 'verified',
     }));
   const accounts = [...new Set(imports?.map((entry) => entry.accountName))];

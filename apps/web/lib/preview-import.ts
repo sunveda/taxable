@@ -887,7 +887,7 @@ export type CsvPreview =
         | 'checkFailed';
       line?: number;
       matches?: string[];
-      selected?: { name: string; requiredColumns: readonly string[] };
+      selected?: { name: string; requiredColumns: readonly string[]; exactColumns?: boolean };
     }
   | ({
       ok: true;
@@ -964,7 +964,11 @@ export function importFailure(
       ok: false,
       error: 'unknownFormat',
       ...(selected && {
-        selected: { name: selected.name, requiredColumns: selected.requiredColumns },
+        selected: {
+          name: selected.name,
+          requiredColumns: selected.requiredColumns,
+          ...(selected.exactColumns ? { exactColumns: true } : {}),
+        },
       }),
     };
   }
