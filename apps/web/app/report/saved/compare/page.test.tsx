@@ -211,3 +211,86 @@ it('rejects ambiguous and invalid jump requests before reading a comparison', as
   }
   expect(compareSavedReports).not.toHaveBeenCalled();
 });
+
+it.each(['first', 'c'.repeat(64)])(
+  'returns to the original selected report at %s even after reversing or paging',
+  async (cursor) => {
+    const trace = async (reversed: boolean) => {
+      const [left, right] = reversed ? [after, before] : [before, after];
+      const marker = (reversed ? 'after.' : 'before.') + cursor;
+      const swapped = (reversed ? 'before.' : 'after.') + cursor;
+      compareSavedReports.mockReset().mockResolvedValue({
+        before: left,
+        after: right,
+        changedInputs: [],
+        changes: [{ path: '/test', change: 'added', after: 1 }],
+        totalChanges: 101,
+        nextOffset: 50,
+      });
+      const html = renderToStaticMarkup(
+        await CompareReports({
+          searchParams: Promise.resolve({
+            before: left,
+            after: right,
+            history: marker,
+            change: '1',
+          }),
+        }),
+      );
+      expect(compareSavedReports).toHaveBeenCalledExactlyOnceWith('owner', left, right, '0');
+      expect(html).toContain(
+        'href="/report/saved?before=' +
+          before +
+          (cursor === 'first' ? '' : '&amp;cursor=' + cursor) +
+          '">Back to report selection</a>',
+      );
+      const pair = 'before=' + left + '&amp;after=' + right;
+      expect(html).toContain(
+        'href="/report/saved/compare?' +
+          pair +
+          '&amp;history=' +
+          marker +
+          '&amp;offset=50#changed-outputs"',
+      );
+      expect(html).toContain('name="history" value="' + marker + '"');
+      expect(html).toContain(
+        'href="/report/saved/compare?before=' +
+          right +
+          '&amp;after=' +
+          left +
+          '&amp;offset=0&amp;history=' +
+          swapped +
+          '"',
+      );
+      expect(html).toContain('href="/report/saved/compare/download?' + pair + '"');
+    };
+    await trace(false);
+    await trace(true);
+  },
+);
+
+it('does not reflect malformed or repeated history markers into comparison controls', async () => {
+  const pair = { before, after, changedInputs: [], changes: [], totalChanges: 0, nextOffset: null };
+  for (const history of [
+    'before.https://invalid.example',
+    'after.first.extra',
+    'before.' + before.slice(1),
+    'other.first',
+    ['before.first', 'after.first'],
+  ]) {
+    compareSavedReports.mockResolvedValueOnce(pair);
+    const html = renderToStaticMarkup(
+      await CompareReports({ searchParams: Promise.resolve({ before, after, history }) }),
+    );
+    expect(html).toContain('href="/report/saved">Saved reports</a>');
+    expect(html).not.toContain('history=');
+    expect(html).not.toContain('Back to report selection');
+  }
+  compareSavedReports.mockResolvedValueOnce({ ...pair, after: before });
+  const stale = renderToStaticMarkup(
+    await CompareReports({
+      searchParams: Promise.resolve({ before, after, history: 'after.first' }),
+    }),
+  );
+  expect(stale).not.toContain('Back to report selection');
+});

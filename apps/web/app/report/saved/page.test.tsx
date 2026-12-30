@@ -36,6 +36,7 @@ it.each(['en', 'ja'])(
     );
     expect(html).not.toContain('America/Denver');
     expect(html).not.toContain('invalid');
+    expect(html).toContain('after=' + second + '&amp;history=before.first');
     expect(html.match(/ UTC<\/time>/g)).toHaveLength(3);
     expect(html).toContain('cursor=' + third + '&amp;before=' + first);
     expect(listSavedCalculations).toHaveBeenCalledTimes(1);
@@ -51,7 +52,9 @@ it('never borrows a zone from the current page for an earlier baseline', async (
     await SavedReports({ searchParams: Promise.resolve({ before: first, cursor: first }) }),
   );
   expect(html.match(/US · 2025 · America\/Chicago/g)).toHaveLength(1);
-  expect(html).toContain('before=' + first + '&amp;after=' + second);
+  expect(html).toContain(
+    'before=' + first + '&amp;after=' + second + '&amp;history=before.' + first,
+  );
   expect(listSavedCalculations).toHaveBeenCalledExactlyOnceWith('owner', first, first);
 });
 it.each(['en', 'ja'])('keeps the selected period while paging in %s', async (lang) => {
@@ -71,7 +74,9 @@ it.each(['en', 'ja'])('keeps the selected period while paging in %s', async (lan
   const selected = { ...row, jurisdiction: 'jp', taxYear: 2024, timeZone: 'Asia/Tokyo' };
   const html = await render(selected);
   expect(html).toContain('JP · 2024 · Asia/Tokyo');
-  expect(html).toContain('before=' + first + '&amp;after=' + second);
+  expect(html).toContain(
+    'before=' + first + '&amp;after=' + second + '&amp;history=before.' + first,
+  );
   expect(html).toContain('cursor=' + third + '&amp;before=' + first);
   expect(html).not.toContain('America/Denver');
   for (const missing of [null, { ...selected, id: third }]) {
