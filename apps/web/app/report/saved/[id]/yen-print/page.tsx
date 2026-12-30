@@ -81,6 +81,7 @@ export default async function YenPrint({
   const query = await searchParams;
   const selected = reportedYenField(query?.path);
   const back = selected && comparisonReturn(query?.comparison, id, '/summary/reported/' + selected);
+  const origin = back ? ['yen', selected, back.query.comparison].join(':') : '1';
   const scope = (
     <SavedScope
       lang={lang}
@@ -111,7 +112,7 @@ export default async function YenPrint({
       <div className={source ? undefined : 'yen-total'}>
         <dt>
           {source ? (
-            <WorksheetLink id={id} path={'/summary/' + source}>
+            <WorksheetLink id={id} path={'/summary/' + source} worksheet={origin}>
               {label}
             </WorksheetLink>
           ) : (

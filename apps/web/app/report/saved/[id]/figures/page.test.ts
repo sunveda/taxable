@@ -995,6 +995,92 @@ it('returns only to the five linked yen inputs for matching saved Japan totals',
   }
 });
 
+it('preserves a compared yen total across the five inputs, including through a contributor', async () => {
+  const token = 'replay:' + 'b'.repeat(64) + ':50';
+  const field = 'taxableMiscellaneousIncome';
+  const worksheet = 'yen:' + field + ':' + token;
+  const target =
+    '/report/saved/' +
+    id +
+    '/yen-print?path=' +
+    encodeURIComponent('/summary/reported/' + field) +
+    '&amp;comparison=' +
+    encodeURIComponent(token) +
+    '#worksheet-';
+  for (const [path, collection] of [
+    ['/summary/incomeTotal', 'income'],
+    ['/summary/expenses', 'expenses'],
+    ['/summary/disposals/proceeds', 'disposals'],
+    ['/summary/disposals/costBasis', 'disposals'],
+    ['/summary/disposals/sellingCosts', 'disposals'],
+  ] as const) {
+    explainTotal.mockResolvedValueOnce({
+      ...lastGain,
+      kind: 'jp_record_total',
+      matchesRecordedLines: true,
+      value: '0',
+      lineSum: '0',
+      unit: 'JPY',
+      path,
+      jurisdiction: 'jp',
+      collection,
+      offset: collection === 'expenses' ? 50 : 0,
+      totalLines: collection === 'expenses' ? 51 : 0,
+      nextOffset: null,
+      lines:
+        collection === 'expenses'
+          ? [{ path: '/expenses/50/value', recordId: 'fee', description: 'ETH', value: '0' }]
+          : [],
+    });
+    const html = await openFigure({
+      path,
+      worksheet,
+      offset: collection === 'expenses' ? '50' : '0',
+    });
+    if (collection === 'expenses') {
+      expect(html).toContain(
+        'offset=50&amp;listOffset=0&amp;worksheet=' + encodeURIComponent(worksheet),
+      );
+      expect(html).toContain(
+        'offset=0&amp;listOffset=0&amp;worksheet=' + encodeURIComponent(worksheet),
+      );
+    }
+    expect(html).toContain(target + path);
+    expect(html).not.toContain('Back to compared amount');
+  }
+  const path = '/expenses/50/value';
+  const query = { path, fromTotal: '/summary/expenses', offset: '50', worksheet };
+  const detail = {
+    reportId: id,
+    path,
+    row: {},
+    value: '1',
+    unit: 'JPY',
+    rulePack: { id: 'jp' },
+    rules: [],
+    lotHistory: { status: 'not_applicable', lots: [] },
+    sourceTransactions: [{ eventId: event, archivedSourceHref: '/csv' }],
+  };
+  explainFigure.mockResolvedValueOnce(detail);
+  const source = await openFigure(query);
+  expect(source).toContain(target + query.fromTotal);
+  for (const hash of ['original-rows', 'contributor-' + path])
+    expect(source).toContain('worksheet=' + encodeURIComponent(worksheet) + '#' + hash);
+  for (const bad of [
+    { fromTotal: '/summary/incomeTotal' },
+    { worksheet: 'yen:constructor:' + token },
+    { worksheet: 'yen:' + field + ':https://example.org' },
+    { worksheet: worksheet + ':rounded' },
+    { worksheet: worksheet + '#fake' },
+    { worksheet: 'yen:' + field + ':before:' + id + ':-1' },
+  ]) {
+    explainFigure.mockResolvedValueOnce(detail);
+    expect(await openFigure({ ...query, ...bad })).not.toMatch(/yen-print|worksheet=yen/);
+  }
+  explainFigure.mockResolvedValueOnce({ ...detail, rulePack: { id: 'us' } });
+  expect(await openFigure(query)).not.toContain('/yen-print');
+});
+
 it('returns from unrounded US gains only to the corresponding linked worksheet inputs', async () => {
   for (const bucket of ['shortTerm', 'longTerm']) {
     for (const field of ['gain', 'costBasis', 'sellingCosts', 'proceeds']) {

@@ -253,7 +253,7 @@ Choose **Review yen amounts in the report** from Overview. Both screens use the 
 
 ### Review saved yen figures
 
-When comparing saved reports, open either changed whole-yen amount to see that report’s verified worksheet. Revenue, necessary expenses, their signed difference and the taxable amount each have a separate destination. **Back to compared amount** returns to the same value on the same comparison page. For a preview, only the saved side has a worksheet. The return link is hidden on paper.
+When comparing saved reports, open either changed whole-yen amount to see that report’s verified worksheet. Revenue, necessary expenses, their signed difference and the taxable amount each have a separate destination. **Back to compared amount** returns to the same value on the same comparison page. If you inspect an input or one of its transactions, **Back to worksheet** focuses that input. The original whole-yen amount still links back to the comparison. For a preview, only the saved side has a worksheet. The return link is hidden on paper.
 
 Open **Saved figures and evidence** for a saved Japan calculation and choose **Japan crypto income worksheet**. The five input labels open the saved records for proceeds, taxable receipts, basis, selling costs and fee expenses. The print layout includes the unrounded totals and their whole-yen values. A negative difference stays visible beside the separate taxable amount. The worksheet includes the saved year, report ID and issue count.
 
