@@ -6,7 +6,7 @@ import {
   TransactionLines,
   transactionTrace,
 } from './transaction-lines';
-import { TransferLeg, TransferFee } from '../transfer-evidence';
+import { MatchedTransfers, transferWindow } from './matched-transfers';
 import { copy as identificationCopy } from './identify/copy';
 import { IssueAssetLinks, BalanceWalletLinks } from '../fixes/issue-groups';
 import { Holdings } from './holdings';
@@ -43,6 +43,9 @@ export default async function Report({
   const { session, calc, error } = await getCalculation();
   const tr = t(session.lang);
   const trace = calc && eventId ? transactionTrace(calc, eventId) : undefined;
+  const transfers = calc?.transferMatches.length
+    ? transferWindow(calc.transferMatches, transferPage, trace)
+    : undefined;
   const demo = calc !== null && getBackend().mode === 'demo';
   return (
     <>
@@ -83,7 +86,13 @@ export default async function Report({
       ) : (
         <>
           {eventId && (
-            <TransactionLines trace={trace} calc={calc} lang={session.lang} eventId={eventId} />
+            <TransactionLines
+              transferHref={transfers?.transferHref}
+              trace={trace}
+              calc={calc}
+              lang={session.lang}
+              eventId={eventId}
+            />
           )}
           <section className="card report-download">
             <DownloadReport
@@ -115,98 +124,10 @@ export default async function Report({
           <Income calc={calc} lang={session.lang} />
           <Expenses calc={calc} lang={session.lang} />
           <Holdings linked={trace?.balances} calc={calc} lang={session.lang} />
-          {calc.transferMatches.length > 0 && (
-            <MatchedTransfers
-              matches={calc.transferMatches}
-              lang={session.lang}
-              requestedPage={transferPage}
-            />
-          )}
+          {transfers && <MatchedTransfers view={transfers} lang={session.lang} />}
         </>
       )}
     </>
-  );
-}
-
-function MatchedTransfers({
-  matches,
-  lang,
-  requestedPage,
-}: {
-  requestedPage: string | string[] | undefined;
-  matches: Calculation['transferMatches'];
-  lang: Lang;
-}) {
-  const tr = t(lang).report;
-  const pageSize = 25;
-  const pages = Math.ceil(matches.length / pageSize);
-  const page =
-    typeof requestedPage === 'string' && /^[1-9]\d*$/.test(requestedPage)
-      ? Math.min(Number(requestedPage), pages)
-      : 1;
-  const start = (page - 1) * pageSize;
-  const pageHref = (n: number) => '/report?transferPage=' + n + '#matched-transfers';
-  return (
-    <section id="matched-transfers" className="card">
-      <details open={requestedPage !== undefined}>
-        <summary>
-          {tr.matchedTransfers} ({matches.length})
-        </summary>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>{tr.withdrawal}</th>
-                <th>{tr.deposit}</th>
-                <th>{tr.inferredFee}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {matches.slice(start, start + pageSize).map((match) => (
-                <tr key={match.transferId}>
-                  <td>
-                    <TransferLeg match={match} leg="withdrawal" />
-                  </td>
-                  <td>
-                    <TransferLeg match={match} leg="deposit" />
-                  </td>
-                  <td>
-                    <TransferFee match={match} lang={lang} />
-                    {canFilterFixes(match.withdrawalId) && (
-                      <div>
-                        <Link
-                          href={{ pathname: '/fixes', query: { eventId: match.withdrawalId } }}
-                          prefetch={false}
-                        >
-                          {t(lang).fixes.reviewPair}
-                        </Link>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {pages > 1 && (
-          <nav aria-label={tr.matchedTransfers}>
-            {page > 1 && (
-              <Link href={pageHref(page - 1)} prefetch={false}>
-                {tr.previousTransfers}
-              </Link>
-            )}{' '}
-            <span>
-              {page} / {pages}
-            </span>{' '}
-            {page < pages && (
-              <Link href={pageHref(page + 1)} prefetch={false}>
-                {tr.nextTransfers}
-              </Link>
-            )}
-          </nav>
-        )}
-      </details>
-    </section>
   );
 }
 
