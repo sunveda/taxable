@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import type { FillError, FillReview } from '@svdt/importers/coinbase-fills';
+import type { Comparison } from '@svdt/importers/coinbase-overlap';
+import { IssueDownload } from './preview-check';
 import type { Lang } from '../../lib/i18n';
 import { downloadFile } from '../../lib/download-json';
 import { ReviewedCsv } from './reviewed-csv';
@@ -13,10 +15,27 @@ const copy = {
     privacy:
       'Use original responses only. Never include credentials. These files stay in this browser. The CSV includes fill IDs. Keep your originals for review.',
     pages: 'JSON files (1–100, up to 4 MiB total)',
+    history:
+      'Compare with transaction history from the same account (optional UTF-8 CSV, up to 4 MiB)',
+    remove: 'Remove history CSV',
+    overlap: 'Possible overlaps with history',
+    compared: 'USD buys and sells compared',
+    omitted: 'History rows left out',
+    limit:
+      'Groups share a UTC second, asset and side. Check the original records, including skipped rows. Different times can hide overlaps. Matching totals do not prove a duplicate.',
+    equal: 'Quantity, gross USD and fees match',
+    feesDiffer: 'Quantity and gross USD match, fees differ or are missing',
+    amounts: 'Quantity or gross USD differs',
+    firstPairs: 'First pair per group (up to five groups)',
+    line: 'History line',
+    report: 'Download all overlap positions',
+    accept: 'I reviewed the comparison. The CSV still includes every unique fill.',
     check: 'Check fills locally',
     busy: 'Checking fills…',
     clear: 'Clear and close',
     errors: {
+      history:
+        'Check the Coinbase history CSV. Use UTF-8, up to 4 MiB, 100 columns and 100,000 records. Include a USD buy or sell with a subtotal.',
       size: 'Choose up to 100 files. Both the selected files and the resulting CSV must fit within 4 MiB.',
       page: 'Check the UTF-8 List Fills response for missing or repeated fields.',
       proof:
@@ -62,10 +81,26 @@ const copy = {
     privacy:
       '元の応答だけを使用し、認証情報を含めないでください。確認はブラウザ内で行います。CSVには約定IDが含まれます。元のファイルは照合用に保管してください。',
     pages: 'JSONファイル（1〜100件、合計4 MiBまで）',
+    history: '同じ口座の取引履歴と比較（任意、UTF-8のCSV、4 MiBまで）',
+    remove: '履歴CSVを外す',
+    overlap: '取引履歴と重複する可能性',
+    compared: '比較した米ドル建ての売買件数',
+    omitted: '比較対象外の履歴行数',
+    limit:
+      '同じ秒（UTC）・銘柄・売買区分で集計しています。対象外の行も含めて原本をご確認ください。時刻がずれると重複を検出できません。合計が一致しても重複とは限りません。',
+    equal: '数量・約定金額・手数料が一致',
+    feesDiffer: '数量・約定金額は一致、手数料が異なるか不明',
+    amounts: '数量または約定金額が異なる',
+    firstPairs: '各グループの最初の組み合わせ（最大5組）',
+    line: '履歴の行番号',
+    report: '重複候補の位置をすべてダウンロード',
+    accept: '比較結果を確認しました。CSVには履歴と重複する可能性がある約定も含まれます。',
     check: '端末内で約定を確認',
     busy: '約定を確認中…',
     clear: '消去して閉じる',
     errors: {
+      history:
+        'Coinbaseの履歴CSVをご確認ください。UTF-8、4 MiB・100列・10万件以内で、小計を含む米ドル建ての売買が必要です。',
       size: 'ファイルは100件までです。選択したファイルの合計と出力するCSVはそれぞれ4 MiB以内にしてください。',
       page: 'UTF-8のList Fillsの応答と項目の不足・重複を確認してください。',
       proof: 'Coinbaseで追加の認証が必要です。認証後に完全な応答を取得してください。',
@@ -108,13 +143,20 @@ const copy = {
 const filename = 'svdt-coinbase-advanced.csv';
 const pageSize = 10;
 
-function Review({ result, lang }: { result: FillReview; lang: Lang }) {
+type ReviewData = FillReview & { comparison?: Comparison };
+type Result =
+  ReviewData | FillError | { error: 'history'; page?: never; first?: never; row?: never };
+function Review({ result, lang }: { result: ReviewData; lang: Lang }) {
   const tr = copy[lang];
   const [start, setStart] = useState(0);
   const [confirmed, setConfirmed] = useState(false);
   const [dollars, setDollars] = useState(false);
   const [failed, setFailed] = useState(false);
-  const disabled = !confirmed || (result.hasCommission && !dollars);
+  const [checkedHistory, setCheckedHistory] = useState(false);
+  const comparison = result.comparison;
+  const names = { equal: tr.equal, fees: tr.feesDiffer, amounts: tr.amounts };
+  const disabled =
+    (!!comparison && !checkedHistory) || !confirmed || (result.hasCommission && !dollars);
   const end = Math.min(start + pageSize, result.rows.length);
   const side = (s: 'BUY' | 'SELL') => (s === 'BUY' ? tr.buy : tr.sell);
   return (
@@ -241,6 +283,54 @@ function Review({ result, lang }: { result: FillReview; lang: Lang }) {
           {tr.fees}
         </label>
       )}
+      {comparison && (
+        <section>
+          <h4>{tr.overlap}</h4>
+          <p>
+            {tr.compared} · {comparison.compared}
+            <br />
+            {tr.omitted} · {comparison.omitted}
+          </p>
+          <ul>
+            {(['equal', 'fees', 'amounts'] as const).map((kind) => (
+              <li key={kind}>
+                {names[kind]} · {comparison.counts[kind]}
+              </li>
+            ))}
+          </ul>
+          <p className="small">{tr.limit}</p>
+          {!!comparison.samples.length && (
+            <>
+              <details>
+                <summary>{tr.firstPairs}</summary>
+                <ol>
+                  {comparison.samples.map(({ match, position, line }) => (
+                    <li key={line}>
+                      {names[match]}
+                      <br />
+                      {tr.at(position.page, position.row)} · {tr.line} {line}
+                    </li>
+                  ))}
+                </ol>
+              </details>
+              <IssueDownload
+                lang={lang}
+                label={tr.report}
+                filename="svdt-coinbase-overlap-positions.csv"
+                file={new Blob([comparison.report], { type: 'text/csv;charset=utf-8' })}
+              />
+            </>
+          )}
+          <label className="confirm">
+            <input
+              type="checkbox"
+              checked={checkedHistory}
+              onChange={(e) => setCheckedHistory(e.target.checked)}
+            />{' '}
+            {tr.accept}
+          </label>
+        </section>
+      )}
       <p className="small">{tr.account}</p>
       <button
         type="button"
@@ -266,9 +356,11 @@ function Review({ result, lang }: { result: FillReview; lang: Lang }) {
 export function CoinbasePreview({ lang }: { lang: Lang }) {
   const tr = copy[lang];
   const [open, setOpen] = useState(false);
-  const [result, setResult] = useState<FillReview | FillError>();
+  const [result, setResult] = useState<Result>();
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
+  const history = useRef<HTMLInputElement>(null);
+  const [hasHistory, setHasHistory] = useState(false);
   const files = useRef<HTMLInputElement>(null);
   const worker = useRef<Worker | null>(null);
   function reset() {
@@ -279,6 +371,7 @@ export function CoinbasePreview({ lang }: { lang: Lang }) {
   }
   function close() {
     reset();
+    setHasHistory(false);
     setReady(false);
     setOpen(false);
   }
@@ -301,14 +394,14 @@ export function CoinbasePreview({ lang }: { lang: Lang }) {
       const task = new Worker(new URL('./coinbase.worker.ts', import.meta.url), { type: 'module' });
       worker.current = task;
       setBusy(true);
-      function finish(value: FillReview | FillError) {
+      function finish(value: Result) {
         if (worker.current !== task) return;
         reset();
         setResult(value);
       }
-      task.onmessage = ({ data }: MessageEvent<FillReview | FillError>) => finish(data);
+      task.onmessage = ({ data }: MessageEvent<Result>) => finish(data);
       task.onerror = task.onmessageerror = () => finish({ error: 'failed' });
-      task.postMessage(selected);
+      task.postMessage({ pages: selected, history: history.current?.files?.[0] });
     } catch {
       reset();
       setResult({ error: 'failed' });
@@ -338,6 +431,31 @@ export function CoinbasePreview({ lang }: { lang: Lang }) {
               }}
             />
           </label>
+          <label>
+            {tr.history}
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              ref={history}
+              onChange={(e) => {
+                reset();
+                setHasHistory(!!e.currentTarget.files?.length);
+              }}
+            />
+          </label>
+          {hasHistory && (
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                reset();
+                if (history.current) history.current.value = '';
+                setHasHistory(false);
+              }}
+            >
+              {tr.remove}
+            </button>
+          )}
           <button type="button" disabled={busy || !ready} onClick={preview}>
             {busy ? tr.busy : tr.check}
           </button>

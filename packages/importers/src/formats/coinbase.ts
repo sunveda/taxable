@@ -63,6 +63,30 @@ function splitCoinbaseAmount(raw = '') {
   return { numericText: text, unit: undefined };
 }
 
+// The cross-export review compares explicit subtotals only. A missing fee
+// cannot establish that the history recorded zero fees.
+export function comparisonTrade(cells: Record<string, string>) {
+  const type = cells['Transaction Type']?.toLowerCase() ?? '';
+  const side = BUY.has(type) ? 'BUY' : SELL.has(type) ? 'SELL' : null;
+  const asset = normalizeTicker(cells['Asset'] ?? '');
+  if (
+    !side ||
+    !asset ||
+    isFiatTicker(asset) ||
+    normalizeTicker(cells['Price Currency'] ?? '') !== 'fiat:USD' ||
+    coinbaseUnitConflicts(cells).length
+  )
+    return;
+  const time = parseTimestamp(cells.Timestamp, 'Z');
+  const quantity = parseCoinbaseAmount(cells['Quantity Transacted'])?.abs();
+  const gross = parseCoinbaseAmount(cells.Subtotal)?.abs();
+  const rawFee = cells['Fees and/or Spread'];
+  const fee = rawFee ? parseCoinbaseAmount(rawFee)?.abs() : undefined;
+  if (!time || !quantity?.gt(0) || !gross?.gt(0) || (rawFee && !fee)) return;
+  if ([quantity, gross, fee].some((v) => v && (!v.isFinite() || v.e >= 40 || v.dp() > 40))) return;
+  return { time, asset, side, quantity, gross, fee };
+}
+
 function parseCoinbaseAmount(raw: string | undefined) {
   return parseNumericCell(splitCoinbaseAmount(raw).numericText);
 }
