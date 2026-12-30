@@ -7,6 +7,19 @@ import { snapshotIdPattern, type SavedCalculation } from '../../../lib/api-types
 import { getSession } from '../../../lib/session';
 import { t } from '../../../lib/i18n';
 
+// Saved metadata exposes milliseconds. Only the database can resolve finer ties.
+function chronological(rows: SavedCalculation[], order: 'newest' | 'oldest') {
+  return rows.every((row, index) => {
+    const time = Date.parse(row.savedAt);
+    const previous = rows[index - 1];
+    if (!Number.isFinite(time)) return false;
+    if (!previous) return true;
+    return order === 'newest'
+      ? time <= Date.parse(previous.savedAt)
+      : time >= Date.parse(previous.savedAt);
+  });
+}
+
 export default async function SavedReports({
   searchParams,
 }: {
@@ -17,6 +30,7 @@ export default async function SavedReports({
     before?: string;
     jurisdiction?: string | string[];
     taxYear?: string | string[];
+    order?: string | string[];
   }>;
 }) {
   const session = await getSession();
@@ -27,14 +41,17 @@ export default async function SavedReports({
       <>
         <h1>{tr.history}</h1>
         <p>{tr.archiveDemo}</p>
-        <Link href="/report">{tr.backToReport}</Link>
+        <Link prefetch={false} href="/report">
+          {tr.backToReport}
+        </Link>
       </>
     );
-  const { cursor, error, saved, before, jurisdiction, taxYear } = await searchParams;
+  const { cursor, error, saved, before, jurisdiction, taxYear, order } = await searchParams;
   const requested =
     typeof before === 'string' && snapshotIdPattern.test(before) ? before : undefined;
-  const filters = savedReportFilters(jurisdiction, taxYear);
+  const filters = savedReportFilters(jurisdiction, taxYear, order);
   const filtered = !!(filters?.jurisdiction || filters?.taxYear);
+  const customized = filtered || !!filters?.order;
   const result =
     filters &&
     (await backend
@@ -42,9 +59,11 @@ export default async function SavedReports({
       .catch(() => null));
   // Older APIs can silently ignore new query keys. Never label such a page as filtered.
   const confirmed =
-    !filtered ||
+    !customized ||
     (result?.filters?.jurisdiction === filters?.jurisdiction &&
       result?.filters?.taxYear === filters?.taxYear &&
+      result?.filters?.order === filters?.order &&
+      (!filters?.order || (result && chronological(result.data, filters.order))) &&
       result?.data.every(
         (row) =>
           (!filters?.jurisdiction || row.jurisdiction === filters.jurisdiction) &&
@@ -129,7 +148,9 @@ export default async function SavedReports({
     <>
       <h1>{tr.history}</h1>
       <p>
-        <Link href="/report">{tr.backToReport}</Link>
+        <Link prefetch={false} href="/report">
+          {tr.backToReport}
+        </Link>
       </p>
       {/* Reset uncontrolled fields when a link changes the applied search or selection. */}
       <form
@@ -162,19 +183,27 @@ export default async function SavedReports({
             defaultValue={filters?.taxYear ?? ''}
           />
         </label>
+        <label>
+          {tr.savedOrder}
+          <select name="order" defaultValue={filters?.order ?? ''}>
+            <option value="">{tr.byReportId}</option>
+            <option value="newest">{tr.newestSaved}</option>
+            <option value="oldest">{tr.oldestSaved}</option>
+          </select>
+        </label>
         <button type="submit">{tr.filterSaved}</button>
-        {(filtered || !filters) && (
+        {(customized || !filters) && (
           <Link
             prefetch={false}
             href={{ pathname: '/report/saved', query: baseline ? { before: baseline } : {} }}
           >
-            {tr.clearSavedFilters}
+            {filters?.order ? tr.resetSavedSearch : tr.clearSavedFilters}
           </Link>
         )}
       </form>
       {error && <p role="alert">{error === 'changed' ? tr.changed : tr.archiveError}</p>}
       {filters &&
-        !filtered &&
+        !customized &&
         typeof saved === 'string' &&
         snapshotIdPattern.test(saved) &&
         !page?.data.some((row) => row.id === saved) && (
@@ -233,6 +262,7 @@ export default async function SavedReports({
       )}
       {page?.nextCursor && (
         <Link
+          prefetch={false}
           href={{
             pathname: '/report/saved',
             query: { cursor: page.nextCursor, ...(baseline && { before: baseline }), ...filters },

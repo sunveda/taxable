@@ -301,7 +301,13 @@ it('does not reflect malformed or repeated history markers into comparison contr
   expect(stale).not.toContain('Back to report selection');
 });
 
-it.each(['before.first', 'after.' + 'c'.repeat(64), 'before.' + 'c'.repeat(64) + '.all.2025'])(
+const selectedPages = [
+  'before.first',
+  'after.' + 'c'.repeat(64),
+  'before.' + 'c'.repeat(64) + '.all.2025',
+  'before.' + 'c'.repeat(64) + '.all.2025.newest',
+];
+it.each(selectedPages)(
   'retains the selected history page %s across amounts, issues and outcomes',
   async (history) => {
     compareSavedReports.mockReset().mockResolvedValue({
@@ -392,6 +398,10 @@ it('rejects malformed history suffixes and does not attach saved history to prev
     'before.first~after.first',
     'after.first&offset=1',
     'before.first.extra',
+    'before.first.all.all.oldest.extra',
+    'before.first.jp.2025.desc',
+    'before.first.us.2025.',
+    'before.first.all.all',
     'before.https://example.org',
     'unknown.first',
   ]) {
@@ -404,6 +414,8 @@ it('rejects malformed history suffixes and does not attach saved history to prev
 
 it.each([
   ['jp.all', 'jurisdiction=jp'],
+  ['all.all.oldest', 'order=oldest'],
+  ['jp.2024.newest', 'jurisdiction=jp&amp;taxYear=2024&amp;order=newest'],
   ['all.2025', 'taxYear=2025'],
   ['us.2024', 'jurisdiction=us&amp;taxYear=2024'],
 ])('returns to filtered history after a reversal with %s', async (suffix, query) => {

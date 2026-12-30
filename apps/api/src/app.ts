@@ -1838,11 +1838,11 @@ export function createApp(database: Database) {
       path: '/v1/users/{userId}/calculations',
       security,
       description:
-        'Filter saved calculations by jurisdiction and tax year before paging in report ID order. Time zones come from the archived reports, when available.',
+        'Filter saved calculations by jurisdiction and tax year. Page by report ID or first save time. Time zones come from the archived reports, when available.',
       request: { params: UserIdParams, query: SavedCalculationListQuery },
       responses: {
         200: ok(SavedCalculationPage, 'Saved report metadata'),
-        400: err('Invalid cursor, baseline report ID, jurisdiction or tax year'),
+        400: err('Invalid cursor, baseline report ID, jurisdiction, tax year or order'),
         401: err('Authentication required'),
         404: err('No such user'),
       },
@@ -1850,10 +1850,11 @@ export function createApp(database: Database) {
     async (c) => {
       c.header('Cache-Control', 'private, no-store');
       const { userId } = c.req.valid('param');
-      const { cursor, baseline, jurisdiction, taxYear } = c.req.valid('query');
+      const { cursor, baseline, jurisdiction, taxYear, order } = c.req.valid('query');
       const filters = {
         ...(jurisdiction && { jurisdiction }),
         ...(taxYear && { taxYear: Number(taxYear) }),
+        ...(order && { order }),
       };
       const { tenantId } = c.var.caller;
       const page = await tenant(c, async (tx) => {
@@ -1868,7 +1869,7 @@ export function createApp(database: Database) {
         const result = {
           data,
           nextCursor: rows.length > 50 ? data[49]!.id : null,
-          ...((jurisdiction || taxYear) && { filters }),
+          ...((jurisdiction || taxYear || order) && { filters }),
         };
         if (!baseline) return result;
         const selected =

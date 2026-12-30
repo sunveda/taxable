@@ -3641,6 +3641,47 @@ describe('saved calculation history', () => {
     expect((await call('GET', root + '?' + query, { key: keyB })).status).toBe(404);
   });
 
+  it('orders the filtered archive across a tie at the page boundary and keeps the baseline', async () => {
+    const userId = await newUser();
+    const { tenantId } = await createApiKey(database, 'direct', 'archive-order');
+    const id = (i: number) => i.toString(16).padStart(64, '0');
+    const root = '/v1/users/' + userId + '/calculations?';
+    await withTenant(database, tenantId, async (tx) => {
+      for (let i = 1; i <= 53; i++)
+        await saveCalculation(tx, {
+          tenantId,
+          userId,
+          id: id(i),
+          jurisdiction: i === 53 ? 'jp' : 'us',
+          taxYear: 2025,
+          savedAt: new Date(i === 1 ? '2026-11-03' : i === 52 ? '2026-11-01' : '2026-11-02'),
+          reportJson: '{}',
+        });
+    });
+    const list = async (query: string) => {
+      const response = await call('GET', root + query);
+      expect(response.status).toBe(200);
+      return SavedCalculationPage.parse(await response.json());
+    };
+    const unfiltered = await list('order=oldest');
+    expect(unfiltered.filters).toEqual({ order: 'oldest' });
+    expect(unfiltered.data[0]?.id).toBe(id(52));
+    const ordered = [id(52), ...Array.from({ length: 50 }, (_, i) => id(i + 2)), id(1)];
+    for (const order of ['oldest', 'newest']) {
+      const query = 'jurisdiction=us&taxYear=2025&order=' + order + '&baseline=' + id(53);
+      const expected = order === 'oldest' ? ordered : [...ordered].reverse();
+      const first = await list(query);
+      expect(first.filters).toEqual({ jurisdiction: 'us', taxYear: 2025, order });
+      expect(first.nextCursor).toBe(expected[49]);
+      expect(first.baseline?.id).toBe(id(53));
+      const last = await list(query + '&cursor=' + first.nextCursor);
+      expect(last.baseline).toEqual(first.baseline);
+      expect(last.nextCursor).toBeNull();
+      expect([...first.data, ...last.data].map((row) => row.id)).toEqual(expected);
+    }
+    expect((await list('')).data[0]?.id).toBe(id(1));
+  });
+
   it('rejects malformed or repeated saved archive filters', async () => {
     const root = '/v1/users/' + (await newUser()) + '/calculations?';
     for (const query of [
@@ -3654,6 +3695,9 @@ describe('saved calculation history', () => {
       'jurisdiction=',
       'jurisdiction=US',
       'jurisdiction=us&jurisdiction=jp',
+      'order=',
+      'order=asc',
+      'order=newest&order=oldest',
     ]) {
       expect((await call('GET', root + query)).status, query).toBe(400);
     }

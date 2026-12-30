@@ -28,6 +28,7 @@ export function amountAnchor(side: Side, path: string) {
 export function savedReportFilters(
   jurisdiction: unknown,
   taxYear: unknown,
+  order: unknown,
 ): SavedReportFilters | null {
   if (
     jurisdiction !== undefined &&
@@ -42,21 +43,26 @@ export function savedReportFilters(
     (typeof taxYear !== 'string' || !/^(2009|20[1-9][0-9]|2100)$/.test(taxYear))
   )
     return null;
-  return { ...(jurisdiction && { jurisdiction }), ...(taxYear && { taxYear: Number(taxYear) }) };
+  if (order !== undefined && order !== '' && order !== 'oldest' && order !== 'newest') return null;
+  return {
+    ...(jurisdiction && { jurisdiction }),
+    ...(taxYear && { taxYear: Number(taxYear) }),
+    ...(order && { order }),
+  };
 }
 
 // Keep the original two-part marker for unfiltered history and older links.
 export function historyMarker(side: Side, page: string, filters: SavedReportFilters) {
   const suffix =
-    filters.jurisdiction || filters.taxYear
+    filters.jurisdiction || filters.taxYear || filters.order
       ? '.' + (filters.jurisdiction ?? 'all') + '.' + (filters.taxYear ?? 'all')
       : '';
-  return side + '.' + page + suffix;
+  return side + '.' + page + suffix + (filters.order ? '.' + filters.order : '');
 }
 
 export function historySelection(marker: unknown) {
   if (typeof marker !== 'string' || marker.length > maxHistoryMarker) return;
-  const [side, page, country, year] = marker.split('.');
+  const [side, page, country, year, order] = marker.split('.');
   if (
     (side !== 'before' && side !== 'after') ||
     !page ||
@@ -66,12 +72,13 @@ export function historySelection(marker: unknown) {
   const filters = savedReportFilters(
     country === 'all' ? undefined : country,
     year === 'all' ? undefined : year,
+    order,
   );
   if (!filters || historyMarker(side, page, filters) !== marker) return;
   return { side, page, filters, marker } as const;
 }
 
-const maxHistoryMarker = 'before.'.length + 64 + '.all.2025'.length;
+const maxHistoryMarker = 'before.'.length + 64 + '.all.2025.newest'.length;
 export const maxComparisonToken = 100 + 1 + maxHistoryMarker;
 
 export function comparisonToken(
