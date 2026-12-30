@@ -197,9 +197,13 @@ const eventFields = z.object({
   importId: z.uuid().optional().openapi({
     description: 'Only active transactions currently attributed to this import receipt.',
   }),
+  fromYear: z.string().optional().openapi({
+    description: 'First local year to include (2009 to 2100). Requires throughYear and timeZone.',
+    example: '2025',
+  }),
   throughYear: z.string().optional().openapi({
     description:
-      'Include this reporting year and all earlier years (2009 to 2100). Requires timeZone.',
+      'Include activity through the end of this reporting year (2009 to 2100). Requires timeZone.',
     example: '2025',
   }),
   timeZone: z.string().optional().openapi({
@@ -253,7 +257,7 @@ const eventFields = z.object({
 
 export const EventsQuery = eventFields.refine(
   validLedgerPeriod,
-  'Supply a valid throughYear and timeZone together.',
+  'Supply throughYear and timeZone together. Optional fromYear must not exceed throughYear.',
 );
 export const LedgerSelectionFields = eventFields.pick({
   eventId: true,
@@ -262,6 +266,7 @@ export const LedgerSelectionFields = eventFields.pick({
   wallet: true,
   asset: true,
   kind: true,
+  fromYear: true,
   throughYear: true,
   timeZone: true,
 });

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import {
   afterLedgerYear,
+  startOfLedgerYear,
   planImportWrites,
   type LedgerEvent,
   type LedgerEventFilters,
@@ -13,6 +14,7 @@ import {
   desc,
   eq,
   gt,
+  gte,
   inArray,
   ne,
   isNull,
@@ -415,6 +417,9 @@ function activeEventScope(tenantId: string, userId: string, filters: LedgerEvent
     eq(events.tenantId, tenantId),
     eq(events.userId, userId),
     isNull(events.supersededByImportId),
+    filters.fromYear === undefined
+      ? undefined
+      : gte(events.occurredAt, startOfLedgerYear(filters.fromYear, filters.timeZone)),
     filters.throughYear === undefined
       ? undefined
       : lt(events.occurredAt, afterLedgerYear(filters.throughYear, filters.timeZone)),

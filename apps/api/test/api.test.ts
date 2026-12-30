@@ -4713,6 +4713,75 @@ describe('saved calculation history', () => {
     expect(await ids()).toContain(feeId);
   });
 
+  it('pages, counts and exports inclusive local year ranges without leaking earlier sources', async () => {
+    const owner = await newUser();
+    await importCsv(
+      owner,
+      [
+        'timestamp,type,id,received_asset,received_quantity',
+        '2024-12-31T14:59:59.999Z,income,earlier,BTC,1',
+        '2024-12-31T15:00:00Z,income,first,BTC,2',
+        '2025-01-01T07:59:59.999Z,income,westprior,BTC,3',
+        '2025-01-01T08:00:00Z,income,westfirst,BTC,4',
+        '2025-12-31T15:00:00Z,income,after,BTC,5',
+        '2026-01-01T08:00:00Z,income,newyear,BTC,6',
+        '2025-09-01T00:00:00Z,income,other,ETH,7',
+      ].join('\n'),
+      'town',
+    );
+    const base = '/v1/users/' + owner;
+    const year = 'fromYear=2025&throughYear=2025&asset=BTC&timeZone=';
+    const tokyo = year + 'Asia%2FTokyo';
+    const list = async (q: string) => {
+      const response = await call('GET', base + '/events?includeTotal=true&' + q);
+      expect(response.headers.get('X-Svdt-From-Year-Filter')).toBe('applied');
+      return EventPageSchema.parse(await response.json());
+    };
+    const first = await list(tokyo + '&limit=1');
+    expect(first).toMatchObject({ total: 3, data: [{ id: 'canonical:town:first' }] });
+    const rest = await list(tokyo + '&cursor=' + encodeURIComponent(first.nextCursor!));
+    expect(rest).toMatchObject({
+      total: 3,
+      nextCursor: null,
+      data: [{ id: 'canonical:town:westprior' }, { id: 'canonical:town:westfirst' }],
+    });
+    expect(
+      await list(tokyo + '&eventId=canonical:town:earlier&includeSourceRows=true'),
+    ).toMatchObject({ total: 0, data: [] });
+    expect(await list(year + 'America%2FLos_Angeles')).toMatchObject({
+      total: 2,
+      data: [{ id: 'canonical:town:westfirst' }, { id: 'canonical:town:after' }],
+    });
+    const selection = base + '/ledger-export/selection?';
+    const json = await call('GET', selection + tokyo);
+    expect(json.headers.get('X-Svdt-From-Year-Filter')).toBe('applied');
+    expect(await json.json()).toMatchObject({
+      filters: { fromYear: '2025', throughYear: '2025', timeZone: 'Asia/Tokyo', asset: 'BTC' },
+      events: [...first.data, ...rest.data].map(({ id }) => ({ id })),
+    });
+    const csv = await call(
+      'GET',
+      selection + tokyo.replace('throughYear=2025', 'throughYear=2026') + '&format=csv',
+    );
+    expect(csv.headers.get('X-Svdt-From-Year-Filter')).toBe('applied');
+    const text = await csv.text();
+    expect(parseCsvRecords(text)).toHaveLength(6);
+    expect(text).toContain('canonical:town:newyear');
+    expect(text).not.toContain('canonical:town:earlier');
+    expect((await call('GET', selection + tokyo, { key: keyB })).status).toBe(404);
+    expect((await call('GET', base + '/ledger-export?fromYear=2025')).status).toBe(400);
+    for (const path of [base + '/events?', selection]) {
+      for (const query of [
+        'fromYear=2025&asset=BTC',
+        tokyo + '&fromYear=2024',
+        tokyo.replace('fromYear=2025', 'fromYear=2026'),
+        tokyo.replace('fromYear=2025', 'fromYear='),
+      ]) {
+        expect((await call('GET', path + query)).status).toBe(400);
+      }
+    }
+  });
+
   it('includes previous years and ends at the next local midnight on all ledger paths', async () => {
     const owner = await newUser();
     const base = '/v1/users/' + owner;

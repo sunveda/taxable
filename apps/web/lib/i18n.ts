@@ -630,6 +630,19 @@ const ja = {
     assetId: '資産ID',
     assetExample: '例：BTC または fiat:JPY',
     throughYear: (year: string, zone: string) => `${year}年12月31日まで（${zone}）`,
+    yearOnly: (year: string, zone: string) => year + '年のみ（' + zone + '）',
+    yearRange: (first: string, last: string, zone: string) =>
+      (first === last ? first + '年のみ' : first + '年〜' + last + '年') + '（' + zone + '）',
+    chooseYears: '期間を年単位で指定',
+    startYear: '開始年',
+    endYear: '終了年',
+    applyYears: '期間を適用',
+    reversedYears: (first: string, last: string) =>
+      '開始年（' + first + '年）が終了年（' + last + '年）より後になっています。',
+    swapYears: '開始年と終了年を入れ替えて表示',
+    rangeHint: (zone: string) =>
+      zone + ' の開始年の1月1日から終了年の12月31日までの取引を表示します。計算には影響しません。',
+    rangeUnavailable: 'このサーバーでは、年の範囲を指定できません。',
     showAllYears: '全期間を表示',
     yearUnavailable: 'このサーバーでは、年末までの絞り込みはまだ利用できません。',
     currentImport: '取り込みID',
@@ -1852,6 +1865,21 @@ const en: Dict = {
     assetId: 'Asset ID',
     assetExample: 'BTC or fiat:USD',
     throughYear: (year: string, zone: string) => `Through December 31, ${year} (${zone})`,
+    yearOnly: (year: string, zone: string) => year + ' only (' + zone + ')',
+    yearRange: (first: string, last: string, zone: string) =>
+      (first === last ? first + ' only' : first + '–' + last) + ' (' + zone + ')',
+    chooseYears: 'Choose a year range',
+    startYear: 'First year',
+    endYear: 'Last year',
+    applyYears: 'Apply years',
+    reversedYears: (first: string, last: string) =>
+      'The first year (' + first + ') comes after the last year (' + last + ').',
+    swapYears: 'Swap years and view transactions',
+    rangeHint: (zone: string) =>
+      'Includes January 1 of the first year through December 31 of the last year in ' +
+      zone +
+      '. This filter leaves calculations unchanged.',
+    rangeUnavailable: 'This server cannot yet filter transactions by year range.',
     showAllYears: 'Show all years',
     yearUnavailable: 'This server does not yet support a year-end cutoff.',
     currentImport: 'Import ID',

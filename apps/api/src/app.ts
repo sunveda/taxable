@@ -846,6 +846,7 @@ export function createApp(database: Database) {
         includeSourceRows,
         importId,
         includeTotal,
+        fromYear,
         throughYear,
         timeZone,
         account,
@@ -867,6 +868,7 @@ export function createApp(database: Database) {
         ...(account && { account }),
         ...(wallet && { wallet }),
         ...(asset && { asset }),
+        ...(fromYear && { fromYear }),
         ...(throughYear && timeZone && { throughYear, timeZone }),
         ...(kind && { kind }),
         ...(eventId && { eventId }),
@@ -898,6 +900,7 @@ export function createApp(database: Database) {
       if (importId) c.header('X-Svdt-Import-Filter', 'applied');
       if (wallet) c.header('X-Svdt-Wallet-Filter', 'applied');
       if (asset) c.header('X-Svdt-Asset-Filter', 'applied');
+      if (fromYear) c.header('X-Svdt-From-Year-Filter', 'applied');
       if (throughYear) c.header('X-Svdt-Through-Year-Filter', 'applied');
       const { rows, source } = result;
       const last = rows.length > limit ? rows[limit - 1] : undefined;
@@ -989,6 +992,7 @@ export function createApp(database: Database) {
       c.req.query('kind') !== undefined ||
       c.req.query('wallet') !== undefined ||
       c.req.query('asset') !== undefined ||
+      c.req.query('fromYear') !== undefined ||
       c.req.query('throughYear') !== undefined ||
       c.req.query('timeZone') !== undefined
     )
@@ -1008,8 +1012,18 @@ export function createApp(database: Database) {
 
   app.openapi(selectionExportRoute, async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    const { format, eventId, importId, account, wallet, asset, kind, throughYear, timeZone } =
-      c.req.valid('query');
+    const {
+      format,
+      eventId,
+      importId,
+      account,
+      wallet,
+      asset,
+      kind,
+      fromYear,
+      throughYear,
+      timeZone,
+    } = c.req.valid('query');
     const { userId } = c.req.valid('param');
     const body = await exportLedger(database, c.var.caller.tenantId, userId, format, {
       ...(eventId && { eventId }),
@@ -1017,6 +1031,7 @@ export function createApp(database: Database) {
       ...(account && { account }),
       ...(wallet && { wallet }),
       ...(asset && { asset }),
+      ...(fromYear && { fromYear }),
       ...(throughYear && timeZone && { throughYear, timeZone }),
       ...(kind && { kind }),
     });
@@ -1025,6 +1040,7 @@ export function createApp(database: Database) {
     if (importId) c.header('X-Svdt-Import-Filter', 'applied');
     if (wallet) c.header('X-Svdt-Wallet-Filter', 'applied');
     if (asset) c.header('X-Svdt-Asset-Filter', 'applied');
+    if (fromYear) c.header('X-Svdt-From-Year-Filter', 'applied');
     if (throughYear) c.header('X-Svdt-Through-Year-Filter', 'applied');
     return c.body(body, 200, {
       'Content-Disposition': `attachment; filename="svdt-transactions-selection.${format}"`,
