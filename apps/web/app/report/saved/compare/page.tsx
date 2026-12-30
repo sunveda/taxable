@@ -10,6 +10,7 @@ export default async function CompareReports({
   searchParams,
 }: {
   searchParams: Promise<{
+    history?: string | string[];
     issues?: string | string[];
     outcomes?: string | string[];
     before?: string;
@@ -21,7 +22,15 @@ export default async function CompareReports({
   const session = await getSession();
   const tr = t(session.lang).report;
   const backend = getBackend();
-  const { before, after, issues, outcomes, offset: rawOffset, change } = await searchParams;
+  const {
+    before,
+    after,
+    history,
+    issues,
+    outcomes,
+    offset: rawOffset,
+    change,
+  } = await searchParams;
   const offset = comparisonOffset(rawOffset, change);
   const valid =
     typeof before === 'string' &&
@@ -36,13 +45,42 @@ export default async function CompareReports({
   const result =
     response && response.before === before && response.after === after ? response : null;
   const pathname = '/report/saved/compare';
+  // The original selection is always one of the verified reports. The marker
+  // identifies its side and the list page, never an arbitrary return URL.
+  const [side, page, extra] = typeof history === 'string' ? history.split('.', 3) : [];
+  const origin =
+    result &&
+    (side === 'before' || side === 'after') &&
+    page &&
+    extra === undefined &&
+    (page === 'first' || snapshotIdPattern.test(page))
+      ? { before: result[side], page, side }
+      : null;
+  const navigation: Record<string, string> = origin
+    ? { history: origin.side + '.' + origin.page }
+    : {};
   return (
     <>
       <h1>{tr.compareTitle}</h1>
       <p>
-        <Link prefetch={false} href="/report/saved">
-          {tr.history}
-        </Link>
+        {origin ? (
+          <Link
+            prefetch={false}
+            href={{
+              pathname: '/report/saved',
+              query: {
+                before: origin.before,
+                ...(origin.page !== 'first' && { cursor: origin.page }),
+              },
+            }}
+          >
+            {tr.backToSelection}
+          </Link>
+        ) : (
+          <Link prefetch={false} href="/report/saved">
+            {tr.history}
+          </Link>
+        )}
       </p>
       {!result ? (
         <p role="alert">{backend.mode === 'demo' ? tr.archiveDemo : tr.comparisonError}</p>
@@ -62,7 +100,17 @@ export default async function CompareReports({
           />
           <Link
             prefetch={false}
-            href={{ pathname, query: { before: result.after, after: result.before, offset } }}
+            href={{
+              pathname,
+              query: {
+                before: result.after,
+                after: result.before,
+                offset,
+                ...(origin && {
+                  history: (origin.side === 'before' ? 'after.' : 'before.') + origin.page,
+                }),
+              },
+            }}
           >
             {tr.swap}
           </Link>
@@ -98,7 +146,7 @@ export default async function CompareReports({
             result={result}
             lang={session.lang}
             pathname={pathname}
-            query={{ before: result.before, after: result.after }}
+            query={{ before: result.before, after: result.after, ...navigation }}
             offset={offset!}
             selectedChange={Number(change)}
           />

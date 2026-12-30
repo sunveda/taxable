@@ -72,7 +72,13 @@ export default async function SavedReports({
             prefetch={false}
             href={{
               pathname: '/report/saved/compare',
-              query: { before: baseline, after: id },
+              query: {
+                before: baseline,
+                after: id,
+                history:
+                  'before.' +
+                  (typeof cursor === 'string' && snapshotIdPattern.test(cursor) ? cursor : 'first'),
+              },
             }}
           >
             {tr.chooseAfter}
