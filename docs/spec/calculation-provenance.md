@@ -255,7 +255,7 @@ Choose **Review yen amounts in the report** from Overview. Both screens use the 
 
 **Yen changes on this page** lists the comparable whole-yen figures on the current results page. Choose a name or its signed difference to jump to the original amounts. **Back to yen changes** returns to that same shortcut. Other pages may contain more changed figures. Printed comparisons keep the rows and omit the shortcuts.
 
-The four comparable whole-yen rows show the worksheet name and the tax year from the compared reports. The year in the main navigation belongs to your active workspace. The exact JSON path remains under each name so you can match the row to a saved download.
+The four comparable whole-yen rows show the worksheet name and the tax year from the compared reports. The exact JSON path remains under each name so you can match the row to a saved download.
 
 For each comparable row, the before and after cells show grouped yen above the original quoted amounts. Either side can show a negative value. The original strings preserve leading zeros and a negative sign on zero. Only a saved amount can open its worksheet. A preview or replay shows both forms even when the new value has no saved worksheet.
 
@@ -268,6 +268,10 @@ Open **Saved figures and evidence** for a saved Japan calculation and choose **J
 The page requires a verified download, a matching Japan rule pack version and consistent component totals. It leaves other versions available through saved figures. The worksheet is a review copy and cannot be filed.
 
 Use **Back to worksheet** after opening a linked yen input, US line amount or US part total. This returns to the selected field on the same saved report. The link follows a total through its contributor pages and archived CSV rows. US rows keep their original ledger number even when the worksheet groups them by holding period. Print mode replaces these links with plain text so saved PDFs omit the private navigation URLs.
+
+### Read the workspace and report periods
+
+**Active workspace** in the header shows your current country and tax year. Saved comparisons and recalculation previews repeat those settings above the report IDs if either known report period differs. For example, you can inspect a saved US 2025 comparison while working in Japan 2026. The amounts keep their report periods. Opening evidence and returning to the comparison leaves your workspace settings unchanged.
 
 ### Compare US gains before rounding
 

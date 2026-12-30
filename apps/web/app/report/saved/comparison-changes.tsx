@@ -131,6 +131,7 @@ function periodLabel(period: ComparedPeriod | null | undefined, lang: Lang) {
 }
 
 export function ComparisonReports({
+  workspace,
   offset = '0',
   replay = false,
   expandIssues = false,
@@ -138,6 +139,7 @@ export function ComparisonReports({
   savedAfter,
   lang,
 }: {
+  workspace?: Pick<ComparedPeriod, 'jurisdiction' | 'taxYear'>;
   offset?: string;
   replay?: boolean;
   expandIssues?: boolean;
@@ -145,11 +147,31 @@ export function ComparisonReports({
   savedAfter: boolean;
   lang: Lang;
 }) {
-  const tr = t(lang).report;
+  const labels = t(lang);
+  const tr = labels.report;
   const q = result.issueCounts;
   const { before, after } = result.periods ?? {};
+  const differs =
+    workspace &&
+    [before, after].some(
+      (period) =>
+        period &&
+        (period.jurisdiction !== workspace.jurisdiction || period.taxYear !== workspace.taxYear),
+    );
   return (
     <>
+      {differs && (
+        <p className="notice workspace-difference">
+          <strong>
+            {[
+              labels.activeWorkspace,
+              labels.jurisdiction[workspace.jurisdiction],
+              labels.yearLabel(workspace.taxYear),
+            ].join(' · ')}
+          </strong>
+          {tr.comparisonPeriods}
+        </p>
+      )}
       <dl className="report-download">
         <dt>
           {tr.beforeReport}

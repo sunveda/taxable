@@ -128,6 +128,43 @@ const japan = {
   timeZone: 'Asia/Tokyo',
   reportingCurrency: 'JPY',
 } as const;
+it.each(['saved', 'preview', 'replay'])(
+  'distinguishes the active workspace from either known %s report period',
+  (mode) => {
+    const render = (
+      before: typeof america | typeof japan | null,
+      after: typeof america | typeof japan | null,
+      workspace = { jurisdiction: 'jp' as const, taxYear: 2025 },
+      lang: 'en' | 'ja' = 'en',
+    ) =>
+      renderToStaticMarkup(
+        createElement(ComparisonReports, {
+          result: { ...result, periods: { before, after } },
+          savedAfter: mode === 'saved',
+          replay: mode === 'replay',
+          workspace,
+          lang,
+        }),
+      );
+    for (const html of [
+      render(america, japan),
+      render(japan, america),
+      render(america, null),
+      render(null, america),
+    ]) {
+      expect(html.match(/class="notice workspace-difference"/g)).toHaveLength(1);
+      expect(html).toContain('Active workspace · Japan · Tax year 2025');
+      expect(html).toContain('United States · Tax year 2025 · America/Chicago · USD');
+    }
+    const yearOnly = render(japan, japan, { jurisdiction: 'jp', taxYear: 2026 }, 'ja');
+    expect(yearOnly).toContain('作業中の設定 · 日本 · 2026年分');
+    expect(yearOnly).toContain('日本 · 2025年分 · Asia/Tokyo · JPY');
+    for (const html of [render(japan, japan), render(null, null), render(japan, null)]) {
+      expect(html).not.toContain('workspace-difference');
+    }
+  },
+);
+
 type Difference = SavedReportComparison['changes'][number];
 const incomePath = '/summary/reported/miscellaneousIncome';
 const changedYen = {

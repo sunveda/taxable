@@ -142,6 +142,35 @@ a:hover {
   display: flex;
   align-items: center;
   gap: 8px;
+  max-width: 100%;
+}
+
+.topbar-tools .workspace-period {
+  display: grid;
+  padding: 3px 8px;
+  border-radius: 8px;
+  white-space: normal;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.workspace-period > :last-child,
+.workspace-difference strong {
+  text-wrap: balance;
+}
+
+.workspace-difference strong {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+.workspace-period > :first-child {
+  color: var(--fg);
+  font-weight: 400;
+}
+
+.topbar-tools .segmented {
+  flex: none;
 }
 
 /* Narrow screens: the menu gets its own row and scrolls sideways. */
@@ -152,7 +181,9 @@ a:hover {
   }
 
   .topbar-tools {
-    margin-left: auto;
+    flex: 1;
+    min-width: 0;
+    justify-content: flex-end;
   }
 
   .nav {

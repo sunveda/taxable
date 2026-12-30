@@ -70,6 +70,7 @@ export default async function PreviewReport({
       {result ? (
         <>
           <ComparisonReports
+            workspace={{ jurisdiction: session.jurisdiction, taxYear: session.taxYear }}
             offset={offset!}
             expandIssues={issues === 'open'}
             replay={replay}
