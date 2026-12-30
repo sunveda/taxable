@@ -59,13 +59,13 @@ function comparedYen(
 
 // Same input bounds as the unrounded US ledger. Allow a carry when
 // subtracting two values with 60 integer and 120 fractional digits.
-const ExactGain = Decimal.clone({ precision: 181 });
+const ExactUSAmount = Decimal.clone({ precision: 181 });
 
-function gainString(value: unknown): value is string {
+function usAmountString(value: unknown): value is string {
   return typeof value === 'string' && /^-?\d{1,60}(?:\.\d{1,120})?$/.test(value);
 }
 
-function comparedGain(
+function comparedUSAmount(
   periods: SavedReportComparison['periods'],
   row: SavedReportComparison['changes'][number],
 ) {
@@ -75,9 +75,8 @@ function comparedGain(
   const total = selectRecordTotal(row.path);
   if (
     total?.kind !== 'us_term_total' ||
-    total.field !== 'gain' ||
-    !gainString(row.before) ||
-    !gainString(row.after) ||
+    !usAmountString(row.before) ||
+    !usAmountString(row.after) ||
     before.reportingCurrency !== 'USD' ||
     after.reportingCurrency !== 'USD' ||
     typeof before.timeZone !== 'string' ||
@@ -89,9 +88,10 @@ function comparedGain(
     before.taxYear > us.supportedYears.to
   )
     return;
-  const difference = new ExactGain(row.after).minus(row.before);
+  const difference = new ExactUSAmount(row.after).minus(row.before);
   return {
     bucket: total.bucket,
+    field: total.field,
     year: before.taxYear,
     zone: before.timeZone,
     before: qty(row.before) + ' USD',
@@ -431,15 +431,23 @@ export function ComparisonChanges({
   function rowHeading(
     path: string,
     yen: (typeof amounts)[number],
-    gain: ReturnType<typeof comparedGain>,
+    usAmount: ReturnType<typeof comparedUSAmount>,
   ) {
-    if (gain) {
-      const name = gain.bucket === 'shortTerm' ? strings.overview.usShort : strings.overview.usLong;
+    if (usAmount) {
+      const { bucket, field } = usAmount;
+      const name =
+        field === 'gain'
+          ? bucket === 'shortTerm'
+            ? strings.overview.usShort
+            : strings.overview.usLong
+          : tr.usTerm[bucket] + ' · ' + (field === 'proceeds' ? tr.savedGrossProceeds : tr[field]);
       return (
         <>
           <span className="comparison-amount-name">{name + ' · ' + tr.beforeRounding}</span>
           <span className="comparison-amount-period">
-            {[strings.jurisdiction.us, strings.yearLabel(gain.year), gain.zone, 'USD'].join(' · ')}
+            {[strings.jurisdiction.us, strings.yearLabel(usAmount.year), usAmount.zone, 'USD'].join(
+              ' · ',
+            )}
           </span>
           <code className="comparison-amount-path">{path}</code>
         </>
@@ -627,8 +635,8 @@ export function ComparisonChanges({
             <tbody role="rowgroup">
               {result.changes.map((change, index) => {
                 const yen = amounts[index];
-                const gain = comparedGain(result.periods, change);
-                const amount = yen ?? gain;
+                const usAmount = comparedUSAmount(result.periods, change);
+                const amount = yen ?? usAmount;
                 return (
                   <tr key={change.path} role="row">
                     <th
@@ -642,7 +650,7 @@ export function ComparisonChanges({
                       {result.totalChanges > pageSize && (
                         <span className="change-position">#{start + index + 1} </span>
                       )}
-                      {rowHeading(change.path, yen, gain)}
+                      {rowHeading(change.path, yen, usAmount)}
                     </th>
                     <td role="cell">
                       <span className="comparison-label" aria-hidden="true">
