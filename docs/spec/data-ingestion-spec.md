@@ -56,7 +56,7 @@ The authenticated imports endpoint returns original byte checksums only with `in
 
 ### Use a reviewed CSV without a download
 
-On the writable Import page, the Robinhood Crypto, Bitcoin, Ethereum and Solana previews offer **Use this CSV in the import form** beside the main CSV download. Complete the same checks as for download, including the separate partial-history confirmation where required. The 4 MiB import limit applies. Original JSON pages, wallet addresses and separate review files stay outside the form.
+On the writable Import page, the Coinbase Advanced, Robinhood Crypto, Bitcoin, Ethereum and Solana previews offer **Use this CSV in the import form** beside the main CSV download. Complete the same checks as for download, including the separate partial-history confirmation where required. The 4 MiB import limit applies. Original JSON pages, wallet addresses and separate review files stay outside the form.
 
 This action replaces the selected CSV, chooses the canonical format, cancels any Gemini preparation and clears the previous check. It keeps the account label and any earlier comparison file. Confirm both before choosing **Check CSV before upload**. Closing the source panel leaves the selected CSV in place. Use **Clear selected CSV** to remove it. A page hide also clears this generated selection. Only submitting the form sends the CSV. If your browser cannot select the generated file, download it and select it manually.
 
@@ -228,6 +228,7 @@ Launch markets: US and Japan ([ADR-0013](../adr/0013-launch-jurisdiction.md), [A
 |---|---|---|---|
 | svdt canonical CSV | all | CSV | ✅ verified (our own format) |
 | Coinbase | US | CSV (transaction history) | 🟡 implemented, unverified |
+| Coinbase Advanced | US | [Saved spot fills](#saved-coinbase-advanced-fills) to canonical CSV | 🟡 experimental, unverified |
 | Kraken | US | CSV (ledgers) | 🟡 implemented, unverified |
 | Coincheck (業界標準フォーマット) | JP | CSV | 🟡 implemented, unverified |
 | bitFlyer | JP | CSV (取引履歴) | 🟡 implemented, unverified |
@@ -280,6 +281,18 @@ If the trade file contains data and matches one of the two known layouts, choose
 The experimental importer recognizes [the 14-column execution report](https://support.cryptolinc.com/hc/ja/articles/8029872430479) and [the layout with a funding-rate column](https://grid.cryptact.com/exchanges/sbivc). It requires exactly one of レバレッジ手数料 and ファンディングレート（円）. Both layouts use the same transaction number for an overlapping execution. Keep the account consistent. Repeated transaction numbers within a file are withheld for review.
 
 Only explicit spot buys and sells with a crypto/JPY pair are supported. Verify the local Japan time assumption for timestamps without offsets. Compare quantity times rate with the actual gross yen amount. The trading fee must be zero or a positive amount explicitly marked as yen. Check unlabeled nonzero fees, rebates, leverage, position amounts and foreign exchange manually. Do not change labels to force a match. Inspect line warnings before submitting. The examples are synthetic. Anonymized real exports are needed to verify labels, units, rounding, dates and identifier stability.
+
+### Saved Coinbase Advanced fills
+
+Choose **Preview Coinbase Advanced fills (experimental)** on the writable Import page. Select 1–100 original UTF-8 [List Fills responses](https://docs.cdp.coinbase.com/api-reference/advanced-trade-api/rest-api/orders/list-fills) from one user and retail portfolio, totaling at most 4 MiB. Keep the originals. This local preview never requests a credential, calls Coinbase or follows a cursor. Only the converted CSV can be submitted through the normal form. Connected sync remains pending.
+
+- Review the file counts and continuation markers. A page without a cursor cannot establish that you selected the full period. A response requiring additional proof, an invalid page or an unsupported fill blocks the batch.
+- The experimental layout requires a fill, order, trade, user and portfolio ID, a UTC trade time, an explicit BUY or SELL side, a crypto-USD spot pair and a base quantity (`size_in_quote: false`). Quantities and prices are positive decimal strings. Gross USD is quantity times price. Compare it with your own records. Quote-sized trades, futures legs, unknown fields, rebates, an inconsistent fee breakdown and nonzero fee components need separate review.
+- The preview lists totals by asset and side. Expand **Review fills** for the price, quantity, gross amount and commission at each original position. Each file and fill number starts at 1. One order can have several fills. A repeated entry with the same order, trade and normalized execution counts once. Conflicting entries and multiple entry IDs for the same order and trade block the export and show both positions.
+- Check for overlap with earlier Coinbase transaction-history CSVs. The two formats have different identifiers and can represent the same trades. Confirm coverage, totals and overlap before proceeding. For any positive commission, first verify against your records that every such charge was separate and denominated in USD. If you cannot confirm this, keep the batch out of the ledger.
+- The CSV records each fill separately, ordered by UTC time and entry ID, with any confirmed commission as a USD fee. It retains the entry ID and up to nine fractional digits of the original time. The ledger stores milliseconds. Use the same account label for future imports of the same portfolio. User IDs, portfolio IDs, order IDs, trade IDs and cursors are excluded from the CSV. Both download and form selection require the same checks. Choosing another batch resets the acknowledgements.
+
+Synthetic fixtures only. Anonymized real responses and comparisons against account statements are still needed.
 
 ### Saved Robinhood Crypto orders
 

@@ -1431,8 +1431,37 @@ details.lot-balances summary {
   white-space: normal;
 }
 
-:is(.bitcoin-preview, .ether-preview, .solana-preview, .robinhood-preview) {
+:is(.bitcoin-preview, .ether-preview, .solana-preview, .robinhood-preview, .coinbase-preview) {
   overflow-wrap: anywhere;
+}
+.coinbase-preview .fill-totals {
+  list-style: none;
+  padding: 0;
+}
+.fill-totals dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.5rem 1rem;
+  margin: 0.5rem 0 0;
+}
+.fill-totals dl > div {
+  min-width: 0;
+}
+.fill-totals dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+.fill-totals dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.coinbase-preview .confirm {
+  margin-block: 0.8rem;
+}
+.coinbase-preview ol {
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
 }
 .prepared-file {
   overflow-wrap: anywhere;
@@ -1491,7 +1520,8 @@ details.lot-balances summary {
   margin-bottom: 0.5rem;
   max-width: 100%;
 }
-:is(.bitcoin-preview, .ether-preview, .solana-preview, .robinhood-preview) input[type='search'] {
+:is(.bitcoin-preview, .ether-preview, .solana-preview, .robinhood-preview, .coinbase-preview)
+  input[type='search'] {
   display: block;
   width: 100%;
   min-width: 0;
@@ -1516,15 +1546,17 @@ details.lot-balances summary {
   display: block;
   resize: vertical;
 }
-:is(.bitcoin-preview, .ether-preview, .solana-preview, .robinhood-preview) .confirm input {
+:is(.bitcoin-preview, .ether-preview, .solana-preview, .robinhood-preview, .coinbase-preview)
+  .confirm
+  input {
   display: inline;
   width: auto;
 }
-:is(.bitcoin-preview, .ether-preview, .solana-preview, .robinhood-preview) li {
+:is(.bitcoin-preview, .ether-preview, .solana-preview, .robinhood-preview, .coinbase-preview) li {
   border-top: 1px solid currentColor;
   padding-block: 0.75rem;
 }
-:is(.bitcoin-preview, .ether-preview, .solana-preview, .robinhood-preview) ol {
+:is(.bitcoin-preview, .ether-preview, .solana-preview, .robinhood-preview, .coinbase-preview) ol {
   padding-inline-start: 1.5rem;
   max-height: 24rem;
   overflow: auto;
