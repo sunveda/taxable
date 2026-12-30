@@ -88,8 +88,8 @@ export function ImportHistory({
           <summary>{ja ? 'チェックサムで取込履歴を探す' : 'Find imports by CSV checksum'}</summary>
           <p className="small">
             {ja
-              ? 'bitFlyer、KrakenまたはCoinbase Advancedのプレビューで保存したチェックサムを選択してください。端末内で生成CSVのSHA-256と取込時の記録を照合します。他の絞り込みも適用されます。一致しても元のページや現在の台帳は確認できません。'
-              : 'Choose a checksum file saved from the bitFlyer, Kraken or Coinbase Advanced preview. This device compares the generated CSV’s SHA-256 with past uploads. Other filters still apply. A match does not verify the original pages or the current ledger.'}
+              ? 'Robinhood Crypto、bitFlyer、KrakenまたはCoinbase Advancedのプレビューで保存したチェックサムを選択してください。端末内で生成CSVのSHA-256と取込時の記録を照合します。他の絞り込みも適用されます。一致しても元のページや現在の台帳は確認できません。'
+              : 'Choose a checksum file saved from the Robinhood Crypto, bitFlyer, Kraken or Coinbase Advanced preview. This device compares the generated CSV’s SHA-256 with past uploads. Other filters still apply. A match does not verify the original pages or the current ledger.'}
           </p>
           <label className="history-search">
             {ja ? '保存したチェックサム（JSON）' : 'Saved checksums (JSON)'}
@@ -113,11 +113,13 @@ export function ImportHistory({
             : 'Could not read this file. Choose an unedited checksum download or clear the lookup.')}
         {active && (
           <p className="small">
-            {active.source === 'bitflyer-executions'
-              ? 'bitFlyer'
-              : active.source === 'kraken-ledgers'
-                ? 'Kraken'
-                : 'Coinbase Advanced'}
+            {active.source === 'robinhood-orders'
+              ? 'Robinhood Crypto'
+              : active.source === 'bitflyer-executions'
+                ? 'bitFlyer'
+                : active.source === 'kraken-ledgers'
+                  ? 'Kraken'
+                  : 'Coinbase Advanced'}
             {ja ? ' のCSVと一致する取込のみ表示中。' : ' CSV checksum filter applied.'}
             {missing > 0 &&
               (ja

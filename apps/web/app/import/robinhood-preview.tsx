@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { RobinhoodReport, RobinhoodError } from '@svdt/importers/robinhood';
 import { downloadFile } from '../../lib/download-json';
 import type { Lang } from '../../lib/i18n';
-import { readWalletPages } from '../../lib/wallet-pages';
+import { ExchangeChecksums } from './exchange-checksums';
+import type { ExchangeManifest } from '../../lib/exchange-manifest';
 
 const copy = {
   en: {
@@ -195,7 +196,10 @@ const copy = {
     },
   },
 };
-type Outcome = RobinhoodReport | RobinhoodError | { error: 'failed'; page?: never; row?: never };
+type Outcome =
+  | (RobinhoodReport & { manifest: ExchangeManifest | null })
+  | RobinhoodError
+  | { error: 'failed'; page?: never; row?: never };
 
 export function RobinhoodPreview({ lang }: { lang: Lang }) {
   const tr = copy[lang];
@@ -227,7 +231,7 @@ export function RobinhoodPreview({ lang }: { lang: Lang }) {
       worker.current = null;
     };
   }, []);
-  async function preview() {
+  function preview() {
     const selected = Array.from(files.current?.files ?? []);
     reset();
     setBusy(true);
@@ -248,10 +252,7 @@ export function RobinhoodPreview({ lang }: { lang: Lang }) {
     task.onerror = task.onmessageerror = () => finish({ error: 'failed' });
     task.onmessage = ({ data }: MessageEvent<Outcome>) => finish(data);
     try {
-      const read = await readWalletPages(selected);
-      if (worker.current !== task) return;
-      if ('error' in read) return finish(read.error === 'files' ? { error: 'size' } : read);
-      task.postMessage(read.pages);
+      task.postMessage(selected);
     } catch {
       finish({ error: 'failed' });
     }
@@ -357,6 +358,7 @@ export function RobinhoodPreview({ lang }: { lang: Lang }) {
                 >
                   {tr.download}
                 </button>
+                <ExchangeChecksums lang={lang} manifest={result.manifest} disabled={!checked} />
                 <ReviewedCsv
                   name="robinhood-crypto-trades.csv"
                   csv={result.csv}
