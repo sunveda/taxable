@@ -48,7 +48,13 @@ function comparedYen(
   )
     return;
   const difference = new ExactYen(row.after).minus(row.before);
-  return { field, year: before.taxYear, delta: money(difference.toFixed(), 'JPY', { sign: true }) };
+  return {
+    field,
+    year: before.taxYear,
+    before: money(row.before, 'JPY'),
+    after: money(row.after, 'JPY'),
+    delta: money(difference.toFixed(), 'JPY', { sign: true }),
+  };
 }
 
 function periodLabel(period: ComparedPeriod | null | undefined, lang: Lang) {
@@ -397,7 +403,7 @@ export function ComparisonChanges({
       </>
     );
   }
-  function value(side: 'before' | 'after', path: string, amount: unknown) {
+  function value(side: 'before' | 'after', path: string, amount: unknown, formatted?: string) {
     const id = side === 'before' ? result.before : savedAfter ? result.after : undefined;
     const raw = JSON.stringify(amount);
     if (amount !== null && typeof amount === 'object' && raw.length > 160) {
@@ -417,7 +423,14 @@ export function ComparisonChanges({
         </details>
       );
     }
-    const text = <code>{raw}</code>;
+    const text = formatted ? (
+      <>
+        <span className="comparison-yen-value">{formatted}</span>
+        <code>{raw}</code>
+      </>
+    ) : (
+      <code>{raw}</code>
+    );
     if (!id || typeof amount !== 'string') return text;
     const field = reportedYenField(path);
     if (field) {
@@ -437,6 +450,7 @@ export function ComparisonChanges({
           aria-label={[
             side === 'before' ? tr.beforeValue : tr.afterValue,
             yenNames[field],
+            ...(formatted ? [formatted] : []),
             amount,
             tr.yenPrint.title,
           ].join(' · ')}
@@ -574,7 +588,7 @@ export function ComparisonChanges({
                       {change.change === 'added' ? (
                         <em>{tr.absent}</em>
                       ) : (
-                        value('before', change.path, change.before)
+                        value('before', change.path, change.before, yen?.before)
                       )}
                     </td>
                     <td role="cell">
@@ -584,7 +598,7 @@ export function ComparisonChanges({
                       {change.change === 'removed' ? (
                         <em>{tr.absent}</em>
                       ) : (
-                        value('after', change.path, change.after)
+                        value('after', change.path, change.after, yen?.after)
                       )}
                       {yen && (
                         <>

@@ -229,6 +229,36 @@ it('preserves the selected change and absolute positions when a page has one com
   expect(nav).not.toContain('Taxable amount');
 });
 
+it.each(['saved', 'preview', 'replay'])(
+  'pairs readable yen with the exact original strings on both sides of a %s change',
+  (mode) => {
+    for (const lang of ['en', 'ja'] as const) {
+      const html = renderYen([changedYen], undefined, mode, lang);
+      const cells = html.match(/<td role="cell">.*?<\/td>/g) ?? [];
+      const values = cells.filter((cell) => cell.includes('comparison-yen-value'));
+      expect(values).toHaveLength(2);
+      for (const [i, formatted] of ['−¥1,500', '¥2,500'].entries()) {
+        const cell = values[i]!;
+        const raw = i === 0 ? '-1500' : '2500';
+        expect(cell).toContain('class="comparison-yen-value">' + formatted + '</span>');
+        expect(cell).toContain('<code>&quot;' + raw + '&quot;</code>');
+        if (i === 0 || mode === 'saved') {
+          expect(cell).toContain('/yen-print?');
+          expect(cell).toContain(' · ' + formatted + ' · ' + raw + ' · ');
+        } else expect(cell).not.toContain('/yen-print?');
+      }
+    }
+  },
+);
+
+it('keeps sixty digits, leading zero evidence and the sign of a raw negative zero', () => {
+  const digits = '9'.repeat(60);
+  const html = renderYen([{ ...changedYen, before: '-' + digits, after: '-0000' }]);
+  expect(html).toContain('>−¥' + digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '</span>');
+  expect(html).toContain('class="comparison-yen-value">¥0</span>');
+  expect(html).toContain('<code>&quot;-0000&quot;</code>');
+});
+
 it('uses the compared year even when the active year differs', () => {
   const older = { ...japan, taxYear: 2024 };
   const html = renderYen([changedYen], { before: older, after: older });
@@ -257,6 +287,7 @@ it('skips incomplete, mixed or unsupported periods and preserves individual link
     const html = renderYen([changedYen], { before: japan, after });
     expect(html).not.toContain('comparison-delta');
     expect(html).not.toContain('comparison-amount-name');
+    expect(html).not.toContain('comparison-yen-value');
     expect(html).not.toContain('yen-jumps');
     expect(html).toContain(result.before + '/yen-print?');
   }
