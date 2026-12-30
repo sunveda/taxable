@@ -31,6 +31,7 @@ describe('broker originals on the verified saved report', () => {
     );
     expect(value).toContain('ブローカー明細の原本');
     expect(value).toContain(bundle);
+    expect(value).toContain('ブローカー明細の原本を含むZIPを照合');
     expect(value).toContain('ブローカー明細のCSV原本を含む');
     expect(value.match(/<a /g)).toHaveLength(2);
     expect(value).toContain('/broker-statements/' + id + '/source?sha256=' + sha256);
@@ -50,6 +51,7 @@ describe('broker originals on the verified saved report', () => {
     });
     expect(value).toContain(id);
     expect(value).toContain('no saved checksum');
+    expect(value).not.toContain('type="file"');
     expect(value).not.toContain('<a ');
   });
   it.each([
@@ -65,6 +67,7 @@ describe('broker originals on the verified saved report', () => {
   ])('withholds downloads for inconsistent evidence', (report) => {
     const value = html(report);
     expect(value).toContain('inconsistent');
+    expect(value).not.toContain('type="file"');
     expect(value).not.toContain('<a ');
   });
   it('withholds a contradictory superseded upload while retaining the unrelated current download', () => {

@@ -1,7 +1,8 @@
 import { selectedBrokerSources, type BrokerReportSources } from '@svdt/domain';
 import { snapshotIdPattern } from '../../../../../lib/api-types';
 import { canBundleOriginals, statementIdPattern } from '../../../../../lib/broker-statements';
-import type { Lang } from '../../../../../lib/i18n';
+import { LocalCopy } from '../../local-copy';
+import { t, type Lang } from '../../../../../lib/i18n';
 import { brokerCopy } from '../../../../broker-statements/copy';
 
 export function BrokerSources({
@@ -16,10 +17,11 @@ export function BrokerSources({
   const sources = selectedBrokerSources(report);
   if (sources?.size === 0) return null;
   const tr = brokerCopy(lang);
-  return (
+  const withOriginals = canBundleOriginals(sources);
+  const downloads = (
     <details className="report-download">
       <summary>{tr.originals}</summary>
-      {canBundleOriginals(sources) && (
+      {withOriginals && (
         <p>
           <a href={`/report/saved/${reportId}/accountant-package?originals=1`} download>
             {tr.packageWithOriginals}
@@ -58,5 +60,18 @@ export function BrokerSources({
         <p>{tr.sourceConflict}</p>
       )}
     </details>
+  );
+  return (
+    <>
+      {downloads}
+      {withOriginals && (
+        <LocalCopy
+          key={reportId}
+          id={reportId}
+          messages={t(lang).report.localCopy}
+          kind="originals"
+        />
+      )}
+    </>
   );
 }

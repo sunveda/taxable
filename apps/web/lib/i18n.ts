@@ -984,10 +984,25 @@ const ja = {
       title: '手元のJSONと照合',
       hint: 'ダウンロードしたJSONまたは会計用ZIP内の calculation.json を選んでください。保存済みの計算結果を検証して取得し、このブラウザで照合します。選んだファイルは送信されません。',
       pick: '照合するJSONファイル',
-      worksheetTitle: 'ワークシートのCSVを照合',
-      worksheetHint:
-        '会計用ZIPを展開し、下記のうち含まれているCSVをまとめて選んでください。ブラウザが検証済みの計算結果を取得して照合します。ファイルは送信されません。',
-      worksheetPick: 'ワークシートと小計のCSV',
+      package: {
+        title: '会計用ZIPを照合',
+        hint: 'ブローカー明細の原本を含まない通常のZIPを選んでください。保存済みレポートから再作成したZIPを取得し、ブラウザで全バイトを照合します。選んだファイルは送信されません。',
+        pick: '通常の会計用ZIP',
+      },
+      originals: {
+        title: 'ブローカー明細の原本を含むZIPを照合',
+        hint: 'ブローカー明細のCSV原本を含むZIPを選んでください。照合のため、原本を含むZIPを再取得します。選んだファイルは送信されません。',
+        pick: 'ブローカー明細の原本を含む会計用ZIP',
+      },
+      zipMatch:
+        'この保存済みレポートから現在作成できるZIPと完全に一致しました。税務上の正しさを保証するものではありません。',
+      zipDifferent:
+        'ZIPが異なります。レポートとZIPの種類をご確認ください。以前の形式や再圧縮したファイルでは、金額が同じでも差が出ることがあります。',
+      worksheets: {
+        title: 'ワークシートのCSVを照合',
+        hint: '会計用ZIPを展開し、下記のうち含まれているCSVをまとめて選んでください。ブラウザが検証済みの計算結果を取得して照合します。ファイルは送信されません。',
+        pick: 'ワークシートと小計のCSV',
+      },
       unsupported: '下記のファイル名のまま選んでください。ほかのファイルは除いてください。',
       unavailable: 'この計算結果には照合できるワークシートがありません。',
       allMatch:
@@ -2177,10 +2192,25 @@ const en: Dict = {
       title: 'Check a local JSON copy',
       hint: 'Choose the downloaded JSON or calculation.json from the accountant ZIP. Your browser fetches the verified report and compares it here. Your file stays on this device.',
       pick: 'Local JSON file',
-      worksheetTitle: 'Check worksheet CSVs',
-      worksheetHint:
-        'Extract the accountant ZIP and select all the files below that it contains. Your browser fetches the verified calculation and compares the CSVs here. Your files stay on this device.',
-      worksheetPick: 'Worksheet and subtotal CSV files',
+      package: {
+        title: 'Check an accountant ZIP',
+        hint: 'Choose the standard ZIP without broker originals. Your browser downloads a fresh package for this saved report and compares every byte. Your file stays on this device.',
+        pick: 'Standard accountant ZIP',
+      },
+      originals: {
+        title: 'Check a ZIP with broker originals',
+        hint: 'Choose the package that includes the original broker CSVs. Your browser downloads another copy with those originals for comparison. Your file stays on this device.',
+        pick: 'Accountant ZIP with broker originals',
+      },
+      zipMatch:
+        'Exact match with the current package for this saved report. This does not check tax accuracy.',
+      zipDifferent:
+        'The ZIP differs. Check the report and package type. Older exports and repacked files can differ even when the figures match.',
+      worksheets: {
+        title: 'Check worksheet CSVs',
+        hint: 'Extract the accountant ZIP and select all the files below that it contains. Your browser fetches the verified calculation and compares the CSVs here. Your files stay on this device.',
+        pick: 'Worksheet and subtotal CSV files',
+      },
       unsupported: 'Select only the listed CSVs and keep their original filenames.',
       unavailable: 'This saved calculation has no worksheet CSVs to check.',
       allMatch:
