@@ -30,6 +30,6 @@ BEGIN
   INSERT INTO price_snapshots VALUES (t, u, repeat('1', 64), '[{}]');
   INSERT INTO opening_balances VALUES (t, u, repeat('2', 64), 'JPY', '[{}]');
   INSERT INTO saved_calculations (tenant_id, user_id, id, jurisdiction, tax_year, report_json, source_refs)
-    VALUES (t, u, repeat('3', 64), 'jp', 2026, '{"fixture":true}', NULL);
+    VALUES (t, u, repeat('3', 64), 'jp', 2026, '{"fixture":true,"timeZone":"Asia/Tokyo"}', NULL);
 END
 $$;

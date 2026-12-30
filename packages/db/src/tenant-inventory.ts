@@ -103,10 +103,14 @@ async function checkInventoryLayout(tx: Tx) {
     const table = schema[name];
     for (const column of Object.values(getTableColumns(table))) {
       let defaultSql: string | null = null;
-      if (column.hasDefault && !column.generatedIdentity) {
+      const generated = column.generated;
+      if (generated && (generated.type !== 'always' || generated.mode !== 'stored'))
+        throw new Error();
+      if (generated || (column.hasDefault && !column.generatedIdentity)) {
         // The current migrations only use parameter-free SQL expressions.
-        if (!is(column.default, SQL)) throw new Error();
-        const query = dialect.sqlToQuery(column.default);
+        const expression = generated ? generated.as : column.default;
+        if (!is(expression, SQL)) throw new Error();
+        const query = dialect.sqlToQuery(expression);
         if (query.params.length) throw new Error();
         defaultSql = query.sql;
       }
@@ -117,6 +121,7 @@ async function checkInventoryLayout(tx: Tx) {
           column.getSQLType(),
           column.notNull,
           column.generatedIdentity ? 'a' : '',
+          generated ? 's' : '',
           defaultSql,
         ]),
       );
@@ -151,7 +156,6 @@ async function checkInventoryLayout(tx: Tx) {
     if (row.kind !== 'r') throw new Error();
     if (row.relation === 'schema_migrations' || row.relation === 'api_keys') continue;
     if (
-      row.generated !== '' ||
       !expected.delete(
         JSON.stringify([
           row.relation,
@@ -159,6 +163,7 @@ async function checkInventoryLayout(tx: Tx) {
           row.datatype,
           row.required,
           row.identity,
+          row.generated,
           row.default_sql,
         ]),
       )
