@@ -49,7 +49,11 @@ export default async function CompareReports({
       ) : (
         <>
           <ComparisonReports
-            workspace={{ jurisdiction: session.jurisdiction, taxYear: session.taxYear }}
+            workspace={{
+              jurisdiction: session.jurisdiction,
+              taxYear: session.taxYear,
+              timeZone: session.timeZone,
+            }}
             offset={offset!}
             expandIssues={issues === 'open'}
             result={result}

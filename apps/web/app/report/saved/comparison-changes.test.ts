@@ -134,7 +134,7 @@ it.each(['saved', 'preview', 'replay'])(
     const render = (
       before: typeof america | typeof japan | null,
       after: typeof america | typeof japan | null,
-      workspace = { jurisdiction: 'jp' as const, taxYear: 2025 },
+      workspace = { jurisdiction: 'jp' as const, taxYear: 2025, timeZone: 'America/Denver' },
       lang: 'en' | 'ja' = 'en',
     ) =>
       renderToStaticMarkup(
@@ -156,12 +156,64 @@ it.each(['saved', 'preview', 'replay'])(
       expect(html).toContain('Active workspace · Japan · Tax year 2025');
       expect(html).toContain('United States · Tax year 2025 · America/Chicago · USD');
     }
-    const yearOnly = render(japan, japan, { jurisdiction: 'jp', taxYear: 2026 }, 'ja');
-    expect(yearOnly).toContain('作業中の設定 · 日本 · 2026年分');
+    const yearOnly = render(
+      japan,
+      japan,
+      { jurisdiction: 'jp', taxYear: 2026, timeZone: 'America/Denver' },
+      'ja',
+    );
+    expect(yearOnly).toContain('作業中の設定 · 日本 · 2026年分 · Asia/Tokyo');
     expect(yearOnly).toContain('日本 · 2025年分 · Asia/Tokyo · JPY');
     for (const html of [render(japan, japan), render(null, null), render(japan, null)]) {
       expect(html).not.toContain('workspace-difference');
     }
+  },
+);
+
+it.each(['saved', 'preview', 'replay'])(
+  'compares recorded zones to the effective workspace zone in a %s comparison',
+  (mode) => {
+    const render = (
+      timeZone: string | null,
+      zones: (string | undefined)[],
+      lang: 'en' | 'ja' = 'en',
+    ) => {
+      const [before, after] = zones.map((zone) =>
+        zone === undefined
+          ? { jurisdiction: america.jurisdiction, taxYear: america.taxYear }
+          : { ...america, timeZone: zone },
+      );
+      return renderToStaticMarkup(
+        createElement(ComparisonReports, {
+          result: { ...result, periods: { before: before ?? null, after: after ?? null } },
+          savedAfter: mode === 'saved',
+          replay: mode === 'replay',
+          workspace: { jurisdiction: 'us', taxYear: 2025, timeZone },
+          lang,
+        }),
+      );
+    };
+    const chicago = america.timeZone;
+    const ny = 'America/New_York';
+    for (const zones of [
+      [chicago, chicago],
+      [chicago, ny],
+      [ny, chicago],
+      [undefined, chicago],
+      [chicago],
+    ]) {
+      const html = render(null, zones);
+      expect(html.match(/class="notice workspace-difference"/g)).toHaveLength(1);
+      expect(html).toContain('Active workspace · United States · Tax year 2025 · America/New_York');
+      expect(html).toContain('United States · Tax year 2025 · America/Chicago · USD');
+    }
+    expect(render('America/Denver', [chicago, chicago], 'ja')).toContain(
+      '作業中の設定 · 米国 · 2025年分 · America/Denver',
+    );
+    expect(render(chicago, [chicago, chicago])).not.toContain('workspace-difference');
+    expect(render(null, [ny, undefined])).not.toContain('workspace-difference');
+    expect(render(null, ['invalid/zone', undefined])).not.toContain('workspace-difference');
+    expect(render(null, [undefined, undefined])).not.toContain('America/New_York');
   },
 );
 

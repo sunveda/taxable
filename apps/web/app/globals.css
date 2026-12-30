@@ -160,6 +160,7 @@ a:hover {
 }
 
 .workspace-difference strong {
+  overflow-wrap: anywhere;
   display: block;
   margin-bottom: 0.25rem;
 }
