@@ -3,12 +3,19 @@ import { getSession } from '../../../../../lib/session';
 import { t } from '../../../../../lib/i18n';
 import { verifiedPrintReport } from '../verified-print-report';
 import { PrintButton } from '../ledger-print/print-button';
+import { contributingRows, pageSize, type Selection } from './contributors';
 import { scheduleCopy } from './copy';
 import { scheduleLine, scheduleReview } from './review';
 import '../ledger-print/ledger.css';
 import './schedule.css';
 
-export default async function ScheduleD({ params }: { params: Promise<{ id: string }> }) {
+export default async function ScheduleD({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams?: Promise<Selection>;
+}) {
   const { id } = await params;
   const { userId, lang } = await getSession();
   const tr = t(lang).report;
@@ -24,6 +31,9 @@ export default async function ScheduleD({ params }: { params: Promise<{ id: stri
       </>
     );
   const { reconciliation: statement, unreportedSalesWorksheet: account } = report;
+  const selected = contributingRows(report, review, (await searchParams) ?? {});
+  const browse = (group: string, offset = 0) =>
+    '?group=' + group + '&offset=' + offset + '#schedule-items';
   type Rows = typeof review.drafts | typeof review.confirmed;
   function groups(rows: Rows) {
     return !rows.length ? (
@@ -51,6 +61,12 @@ export default async function ScheduleD({ params }: { params: Promise<{ id: stri
             <dt>(h) {tr.gain}</dt>
             <dd>{row.gain}</dd>
           </dl>
+          <a className="schedule-browse" id={'subtotal-' + row.key} href={browse(row.key)}>
+            {copy.inspect} · {copy.box} {row.box}
+            {'status' in row && row.status === 'verify_basis_correction'
+              ? ' · ' + copy.proposals
+              : ''}
+          </a>
         </section>
       ))
     );
@@ -110,6 +126,60 @@ export default async function ScheduleD({ params }: { params: Promise<{ id: stri
           </p>
           <div className="schedule-groups">{groups(review.confirmed)}</div>
         </>
+      )}
+      {selected === null && (
+        <p className="schedule-browse" id="schedule-items" role="alert">
+          {copy.invalid}
+        </p>
+      )}
+      {selected && (
+        <section className="schedule-browse" id="schedule-items" tabIndex={-1}>
+          <h2>
+            {'status' in selected.subtotal
+              ? selected.subtotal.status === 'draft'
+                ? copy.statement
+                : copy.proposals
+              : copy.confirmed}{' '}
+            · {copy.box} {selected.subtotal.box} · USD
+          </h2>
+          <p>
+            {copy.rows} {selected.start + 1}–{selected.start + selected.rows.length} /{' '}
+            {selected.subtotal.rows}
+          </p>
+          <ol start={selected.start + 1}>
+            {selected.rows.map(({ source, columns: c }) => (
+              <li key={source}>
+                <strong>
+                  {typeof source === 'number' ? copy.lineNumber : copy.disposal} <bdi>{source}</bdi>
+                </strong>
+                {typeof c.description === 'string' && (
+                  <p>
+                    <bdi>{c.description}</bdi>
+                  </p>
+                )}
+                <dl>
+                  <dt>(d) {tr.proceeds}</dt>
+                  <dd>{c.proceeds}</dd>
+                  <dt>(e) {tr.costBasis}</dt>
+                  <dd>{c.costBasis}</dd>
+                  <dt>(g) {copy.adjustment}</dt>
+                  <dd>{c.adjustment ?? '—'}</dd>
+                  <dt>(h) {tr.gain}</dt>
+                  <dd>{c.gain}</dd>
+                </dl>
+              </li>
+            ))}
+          </ol>
+          <nav aria-label={copy.inspect}>
+            {selected.start > 0 && (
+              <a href={browse(selected.subtotal.key, selected.start - pageSize)}>{copy.previous}</a>
+            )}
+            {selected.start + pageSize < selected.subtotal.rows && (
+              <a href={browse(selected.subtotal.key, selected.start + pageSize)}>{copy.next}</a>
+            )}
+            <a href={'#subtotal-' + selected.subtotal.key}>{copy.back}</a>
+          </nav>
+        </section>
       )}
     </article>
   );

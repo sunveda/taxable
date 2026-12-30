@@ -188,3 +188,84 @@ it('offers Japanese labels and refuses malformed report paths before a read', as
   expect(download).not.toHaveBeenCalled();
   expect(await render(saved)).toContain('区分 L → Schedule D 行 10');
 });
+
+async function browse(query: Record<string, string | string[]>, report: unknown = saved) {
+  download.mockResolvedValueOnce(Response.json(report));
+  return renderToStaticMarkup(
+    await ScheduleD({ params: Promise.resolve({ id }), searchParams: Promise.resolve(query) }),
+  );
+}
+
+it('scopes entries by source and stage, including proposals in a shared box', async () => {
+  const plain = await render(saved);
+  expect(plain).toContain(
+    'id="subtotal-draft-G" href="?group=draft-G&amp;offset=0#schedule-items"',
+  );
+  expect(plain).not.toContain('id="schedule-items"');
+  const ordinary = (await browse({ group: 'draft-G' })).split('id="schedule-items"')[1]!;
+  expect(ordinary).toContain('Statement line <bdi>2</bdi>');
+  expect(ordinary).not.toContain('Statement line <bdi>6</bdi>');
+  expect(ordinary).toContain('href="#subtotal-draft-G"');
+  const proposed = (await browse({ group: 'correction-G', offset: '0' })).split(
+    'id="schedule-items"',
+  )[1]!;
+  expect(proposed).toContain('Statement line <bdi>6</bdi>');
+  expect(proposed).not.toContain('Statement line <bdi>2</bdi>');
+  expect(proposed).toContain('<dd>0.50</dd>');
+  expect(proposed).toContain('href="#subtotal-correction-G"');
+  const account = (await browse({ group: 'confirmed-L' })).split('id="schedule-items"')[1]!;
+  expect(account).toContain('Disposal ID <bdi>l</bdi>');
+  expect(account).not.toContain('pending');
+  expect(account).not.toContain('private-key');
+});
+
+it('pages by 25 matching rows in worksheet order while preserving all subtotals', async () => {
+  const entries = Array.from({ length: 51 }, (_, i) => ({
+    ...sales.entries[1],
+    disposalId: 'long-' + (51 - i),
+  }));
+  const report = {
+    ...saved,
+    unreportedSalesWorksheet: { ...sales, entries: [sales.entries[0], ...entries] },
+    disposals: [
+      ...saved.disposals.filter((d) => d.id !== 'pending' && d.id !== 'l'),
+      ...entries.map((d) => ({ id: d.disposalId, term: 'long', accountId: 'vault' })),
+    ],
+  };
+  const html = await browse({ group: 'confirmed-L', offset: '25' }, report);
+  const parts = html.split('id="schedule-items"');
+  expect(parts[0]).toContain('<dd>-63.75</dd>');
+  expect(parts[1]!.match(/Disposal ID/g)).toHaveLength(25);
+  expect(parts[1]).toContain('Rows 26–50 / 51');
+  expect(parts[1]).toContain('long-26</bdi>');
+  expect(parts[1]).toContain('long-2</bdi>');
+  expect(parts[1]).not.toContain('long-1</bdi>');
+  for (const offset of [0, 50])
+    expect(parts[1]).toContain(
+      'href="?group=confirmed-L&amp;offset=' + offset + '#schedule-items"',
+    );
+  const last = await browse({ group: 'confirmed-L', offset: '50' }, report);
+  expect(last).toContain('long-1</bdi>');
+  expect(last).not.toContain('>Next page</a>');
+  expect(last).toContain('href="#subtotal-confirmed-L"');
+});
+
+it('reports ambiguous or invalid page requests without substituting a different group', async () => {
+  for (const query of [
+    { offset: '25' },
+    { group: 'draft-g' },
+    { group: 'draft-L' },
+    { group: 'correction-H' },
+    { group: ['draft-G', 'correction-G'] },
+    ...['00', '-1', '1', '25', '1e2', '0.0', '999999999999', ['0', '0']].map((offset) => ({
+      group: 'draft-G',
+      offset,
+    })),
+  ]) {
+    const html = await browse(query);
+    expect(html).toContain('role="alert"');
+    expect(html).not.toContain('Statement line <bdi>');
+    expect(html).not.toContain('Disposal ID <bdi>');
+    expect(html).toContain('Print or save');
+  }
+});

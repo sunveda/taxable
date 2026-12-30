@@ -263,6 +263,8 @@ The comparison requires both saved gain totals to agree with the disposal sums a
 
 For a saved 2025 US report with a statement worksheet or an account review, open **Saved figures and evidence** and choose **2025 Schedule D line reference**. Use **Print or save as PDF**. The draft shows the report ID, source accounts, recorded issue count, excluded row counts and USD columns (d), (e), (g) and (h). A dash means no adjustment was entered. A recorded zero appears as 0.00.
 
+Choose **Inspect entries** on a subtotal to check its source lines or disposal IDs, 25 at a time in saved worksheet order. The entries show each amount used in the subtotal. A draft and a proposed correction in the same box have separate lists. **Back to subtotal** returns to the selected group. The printed pages retain the complete summary and omit the entry list.
+
 The references follow the totals on line 2 of each page of [2025 Form 8949](https://www.irs.gov/pub/irs-prior/f8949--2025.pdf) and the corresponding lines on [2025 Schedule D](https://www.irs.gov/pub/irs-prior/f1040sd--2025.pdf).
 
 | Form 8949 box | G | H | I | J | K | L |
