@@ -275,6 +275,11 @@ it('does not reflect malformed or repeated history markers into comparison contr
   for (const history of [
     'before.https://invalid.example',
     'after.first.extra',
+    'after.first.us.2008',
+    'before.first.all.all',
+    'after.first.us.2025.extra',
+    'before.first.jp.2025&offset=9',
+    'before.first.unknown.2024',
     'before.' + before.slice(1),
     'other.first',
     ['before.first', 'after.first'],
@@ -296,7 +301,7 @@ it('does not reflect malformed or repeated history markers into comparison contr
   expect(stale).not.toContain('Back to report selection');
 });
 
-it.each(['before.first', 'after.' + 'c'.repeat(64)])(
+it.each(['before.first', 'after.' + 'c'.repeat(64), 'before.' + 'c'.repeat(64) + '.all.2025'])(
   'retains the selected history page %s across amounts, issues and outcomes',
   async (history) => {
     compareSavedReports.mockReset().mockResolvedValue({
@@ -395,4 +400,26 @@ it('rejects malformed history suffixes and does not attach saved history to prev
   for (const mode of ['replay', 'preview']) {
     expect(comparisonReturn(mode + ':' + after + ':0~before.first', before, path)).toBeUndefined();
   }
+});
+
+it.each([
+  ['jp.all', 'jurisdiction=jp'],
+  ['all.2025', 'taxYear=2025'],
+  ['us.2024', 'jurisdiction=us&amp;taxYear=2024'],
+])('returns to filtered history after a reversal with %s', async (suffix, query) => {
+  compareSavedReports.mockReset().mockResolvedValue({
+    before,
+    after,
+    changedInputs: [],
+    changes: [],
+    totalChanges: 0,
+    nextOffset: null,
+  });
+  const history = 'after.first.' + suffix;
+  const html = renderToStaticMarkup(
+    await CompareReports({ searchParams: Promise.resolve({ before, after, history }) }),
+  );
+  expect(html).toContain('href="/report/saved?before=' + after + '&amp;' + query + '"');
+  expect(html).toContain('&amp;history=before.first.' + suffix + '"');
+  expect(compareSavedReports).toHaveBeenCalledExactlyOnceWith('owner', before, after, '0');
 });

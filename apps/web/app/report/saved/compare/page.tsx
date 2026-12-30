@@ -1,6 +1,6 @@
 import { ComparisonReports, ComparisonChanges, comparisonOffset } from '../comparison-changes';
 import Link from 'next/link';
-import { historySelection } from '../comparison-return';
+import { historyMarker, historySelection } from '../comparison-return';
 import { savedReportFilename } from '../[id]/download-filenames';
 import { snapshotIdPattern } from '../../../../lib/api-types';
 import { getBackend } from '../../../../lib/backend';
@@ -61,6 +61,7 @@ export default async function CompareReports({
               query: {
                 before: origin.before,
                 ...(origin.page !== 'first' && { cursor: origin.page }),
+                ...origin.filters,
               },
             }}
           >
@@ -98,7 +99,11 @@ export default async function CompareReports({
                 after: result.before,
                 offset,
                 ...(origin && {
-                  history: (origin.side === 'before' ? 'after.' : 'before.') + origin.page,
+                  history: historyMarker(
+                    origin.side === 'before' ? 'after' : 'before',
+                    origin.page,
+                    origin.filters,
+                  ),
                 }),
               },
             }}

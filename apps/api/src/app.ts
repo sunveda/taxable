@@ -1838,11 +1838,11 @@ export function createApp(database: Database) {
       path: '/v1/users/{userId}/calculations',
       security,
       description:
-        'List saved calculations in report ID order. Time zones come from the archived reports, when available.',
+        'Filter saved calculations by jurisdiction and tax year before paging in report ID order. Time zones come from the archived reports, when available.',
       request: { params: UserIdParams, query: SavedCalculationListQuery },
       responses: {
         200: ok(SavedCalculationPage, 'Saved report metadata'),
-        400: err('Invalid cursor or baseline report ID'),
+        400: err('Invalid cursor, baseline report ID, jurisdiction or tax year'),
         401: err('Authentication required'),
         404: err('No such user'),
       },
@@ -1850,18 +1850,26 @@ export function createApp(database: Database) {
     async (c) => {
       c.header('Cache-Control', 'private, no-store');
       const { userId } = c.req.valid('param');
-      const { cursor, baseline } = c.req.valid('query');
+      const { cursor, baseline, jurisdiction, taxYear } = c.req.valid('query');
+      const filters = {
+        ...(jurisdiction && { jurisdiction }),
+        ...(taxYear && { taxYear: Number(taxYear) }),
+      };
       const { tenantId } = c.var.caller;
       const page = await tenant(c, async (tx) => {
         if (!(await getUser(tx, tenantId, userId))) return null;
-        const rows = await listSavedCalculations(tx, tenantId, userId, cursor);
+        const rows = await listSavedCalculations(tx, tenantId, userId, cursor, filters);
         const serialize = ({ timeZone, ...row }: (typeof rows)[number]) => ({
           ...row,
           savedAt: row.savedAt.toISOString(),
           ...(timeZone && timeZone.length <= 128 && isTimeZone(timeZone) ? { timeZone } : {}),
         });
         const data = rows.slice(0, 50).map(serialize);
-        const result = { data, nextCursor: rows.length > 50 ? data[49]!.id : null };
+        const result = {
+          data,
+          nextCursor: rows.length > 50 ? data[49]!.id : null,
+          ...((jurisdiction || taxYear) && { filters }),
+        };
         if (!baseline) return result;
         const selected =
           rows.find((row) => row.id === baseline) ??

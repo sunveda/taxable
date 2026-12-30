@@ -3586,6 +3586,79 @@ describe('saved calculation history', () => {
     expect((await call('GET', root + '?baseline=invalid')).status).toBe(400);
   });
 
+  it('applies saved archive filters before the 50-row limit and keeps the baseline separate', async () => {
+    const userId = await newUser();
+    const other = await newUser();
+    const { tenantId } = await createApiKey(database, 'direct', 'archive-filters');
+    const id = (i: number) => i.toString(16).padStart(64, '0');
+    const root = '/v1/users/' + userId + '/calculations';
+    await withTenant(database, tenantId, async (tx) => {
+      for (let i = 1; i <= 55; i++)
+        await saveCalculation(tx, {
+          tenantId,
+          userId: i === 55 ? other : userId,
+          id: id(i),
+          jurisdiction: i === 1 || i === 4 ? 'jp' : 'us',
+          taxYear: i === 1 || i === 3 ? 2024 : 2025,
+          reportJson: JSON.stringify({ fixture: 'private archive contents' }),
+        });
+    });
+    const list = async (query: string) => {
+      const response = await call('GET', root + '?' + query);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+      const raw = await response.json();
+      expect(JSON.stringify(raw)).not.toContain('private archive contents');
+      expect(SavedCalculationPage.parse(raw)).toEqual(raw);
+      return SavedCalculationPage.parse(raw);
+    };
+    const query = 'jurisdiction=us&taxYear=2025&baseline=' + id(1);
+    const first = await list(query);
+    expect(first).toMatchObject({
+      filters: { jurisdiction: 'us', taxYear: 2025 },
+      baseline: { id: id(1), jurisdiction: 'jp', taxYear: 2024 },
+      nextCursor: id(53),
+    });
+    expect(first.data.map((row) => row.id)).toEqual([
+      id(2),
+      ...Array.from({ length: 49 }, (_, i) => id(i + 5)),
+    ]);
+    expect(await list(query + '&cursor=' + id(53))).toEqual({
+      filters: { jurisdiction: 'us', taxYear: 2025 },
+      data: [expect.objectContaining({ id: id(54) })],
+      baseline: first.baseline,
+      nextCursor: null,
+    });
+    expect((await list('jurisdiction=jp')).data.map((row) => row.id)).toEqual([id(1), id(4)]);
+    expect((await list('taxYear=2024')).data.map((row) => row.id)).toEqual([id(1), id(3)]);
+    expect(await list('taxYear=2100&baseline=' + id(55))).toEqual({
+      filters: { taxYear: 2100 },
+      data: [],
+      nextCursor: null,
+      baseline: null,
+    });
+    expect((await list('taxYear=2009')).data).toEqual([]);
+    expect((await call('GET', root + '?' + query, { key: keyB })).status).toBe(404);
+  });
+
+  it('rejects malformed or repeated saved archive filters', async () => {
+    const root = '/v1/users/' + (await newUser()) + '/calculations?';
+    for (const query of [
+      'taxYear=',
+      'taxYear=2008',
+      'taxYear=2101',
+      'taxYear=2e3',
+      'taxYear=2025.0',
+      'taxYear=02025',
+      'taxYear=2024&taxYear=2025',
+      'jurisdiction=',
+      'jurisdiction=US',
+      'jurisdiction=us&jurisdiction=jp',
+    ]) {
+      expect((await call('GET', root + query)).status, query).toBe(400);
+    }
+  });
+
   it('lists only recorded time zones and keeps incomplete archive entries reachable', async () => {
     const user = await newUser();
     const path = '/v1/users/' + user + '/calculations';

@@ -549,9 +549,18 @@ export const OpeningBalanceParams = UserIdParams.extend({ balanceId: sha256 });
 export const SavedCalculationQuery = z.object({ verify: z.literal('1').optional() });
 export const SavedCalculationParams = UserIdParams.extend({ reportId: sha256 });
 export const SavedCalculationListQuery = SnapshotListQuery.extend({
+  jurisdiction: z
+    .enum(['us', 'jp'])
+    .optional()
+    .describe('Filter by the archived reporting jurisdiction.'),
+  taxYear: z
+    .string()
+    .regex(/^(2009|20[1-9][0-9]|2100)$/)
+    .optional()
+    .describe('Archived tax year from 2009 to 2100, inclusive.'),
   baseline: sha256
     .optional()
-    .describe('Report ID to include as separate metadata regardless of cursor.'),
+    .describe('Report ID to include as separate metadata regardless of cursor or filters.'),
 });
 const SavedCalculationMeta = z.object({
   id: sha256,
@@ -567,6 +576,13 @@ const SavedCalculationMeta = z.object({
 export const SavedCalculationPage = z
   .object({
     data: z.array(SavedCalculationMeta),
+    filters: z
+      .object({
+        jurisdiction: z.enum(['us', 'jp']).optional(),
+        taxYear: z.number().int().min(2009).max(2100).optional(),
+      })
+      .optional()
+      .describe('The filters applied before pagination. Omitted for unfiltered requests.'),
     nextCursor: sha256.nullable(),
     baseline: SavedCalculationMeta.nullable()
       .optional()
