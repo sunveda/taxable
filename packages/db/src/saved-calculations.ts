@@ -35,15 +35,30 @@ export async function getSavedCalculationEvidence(
   return row;
 }
 
+const metadata = {
+  id: reports.id,
+  jurisdiction: reports.jurisdiction,
+  taxYear: reports.taxYear,
+  savedAt: reports.savedAt,
+  timeZone: reports.recordedZone,
+};
+
+export async function getSavedCalculationMeta(
+  tx: Tx,
+  tenantId: string,
+  userId: string,
+  id: string,
+) {
+  const [row] = await tx
+    .select(metadata)
+    .from(reports)
+    .where(and(eq(reports.tenantId, tenantId), eq(reports.userId, userId), eq(reports.id, id)));
+  return row;
+}
+
 export function listSavedCalculations(tx: Tx, tenantId: string, userId: string, cursor?: string) {
   return tx
-    .select({
-      id: reports.id,
-      jurisdiction: reports.jurisdiction,
-      taxYear: reports.taxYear,
-      savedAt: reports.savedAt,
-      timeZone: reports.recordedZone,
-    })
+    .select(metadata)
     .from(reports)
     .where(
       and(

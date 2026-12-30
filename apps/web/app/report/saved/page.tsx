@@ -23,10 +23,18 @@ export default async function SavedReports({
       </>
     );
   const { cursor, error, saved, before } = await searchParams;
-  const baseline =
+  const requested =
     typeof before === 'string' && snapshotIdPattern.test(before) ? before : undefined;
-  const page = await backend.listSavedCalculations(session.userId, cursor).catch(() => null);
-  const selected = baseline && page?.data.find((row) => row.id === baseline);
+  const page = await backend
+    .listSavedCalculations(session.userId, cursor, requested)
+    .catch(() => null);
+  // Older APIs can omit the baseline field. Keep ID-only links in that case.
+  const selected =
+    requested &&
+    (page?.data.find((row) => row.id === requested) ??
+      (page?.baseline?.id === requested ? page.baseline : undefined));
+  const unavailable = requested && !selected && page?.baseline !== undefined;
+  const baseline = unavailable ? undefined : requested;
   function reportPeriod(row: SavedCalculation) {
     const zone =
       typeof row.timeZone === 'string' && isTimeZone(row.timeZone)
@@ -70,7 +78,10 @@ export default async function SavedReports({
             {tr.chooseAfter}
           </Link>
         ) : (
-          <Link prefetch={false} href={{ pathname: '/report/saved', query: { before: id } }}>
+          <Link
+            prefetch={false}
+            href={{ pathname: '/report/saved', query: { before: id, cursor } }}
+          >
             {tr.chooseBefore}
           </Link>
         )}
@@ -92,6 +103,7 @@ export default async function SavedReports({
         !page?.data.some((row) => row.id === saved) && (
           <div className="report-download">{reportLinks(saved)}</div>
         )}
+      {unavailable && <p role="status">{tr.unavailableBaseline}</p>}
       {baseline && (
         <p className="report-download">
           {tr.beforeReport} · {selected && <>{reportPeriod(selected)} · </>}

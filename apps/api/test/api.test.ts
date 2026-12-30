@@ -3528,6 +3528,64 @@ describe('saved calculation history', () => {
     });
   });
 
+  it('returns scoped baseline metadata across pages without changing the cursor or exposing the archive', async () => {
+    const userId = await newUser();
+    const { tenantId } = await createApiKey(database, 'direct', 'baseline-metadata');
+    const id = (i: number) => i.toString(16).padStart(64, '0');
+    const root = '/v1/users/' + userId + '/calculations';
+    await withTenant(database, tenantId, async (tx) => {
+      for (let i = 1; i <= 52; i++)
+        await saveCalculation(tx, {
+          tenantId,
+          userId,
+          id: id(i),
+          jurisdiction: i === 1 ? 'jp' : 'us',
+          taxYear: 2025,
+          reportJson:
+            i === 52
+              ? 'not json'
+              : JSON.stringify({
+                  timeZone: i === 1 ? 'Asia/Tokyo' : 'America/Chicago',
+                  fixture: 'sensitive',
+                }),
+        });
+    });
+    const list = async (query: string) => {
+      const response = await call('GET', root + query);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+      const raw = await response.json();
+      const parsed = SavedCalculationPage.parse(raw);
+      expect(parsed).toEqual(raw);
+      expect(JSON.stringify(raw)).not.toContain('sensitive');
+      return parsed;
+    };
+    const first = await list('');
+    expect(first.data).toHaveLength(50);
+    expect(first.nextCursor).toBe(id(50));
+    expect(first).not.toHaveProperty('baseline');
+    const last = await list('?cursor=' + first.nextCursor);
+    expect(last.data).toHaveLength(2);
+    expect(last.data[1]).not.toHaveProperty('timeZone');
+    expect(await list('?baseline=' + id(1))).toEqual({ ...first, baseline: first.data[0] });
+    expect(await list('?baseline=' + id(52))).toEqual({ ...first, baseline: last.data[1] });
+    expect(await list('?baseline=' + id(1) + '&cursor=' + id(50))).toEqual({
+      ...last,
+      baseline: first.data[0],
+    });
+    expect(await list('?baseline=' + id(1) + '&cursor=' + id(52))).toEqual({
+      data: [],
+      nextCursor: null,
+      baseline: first.data[0],
+    });
+    expect(await list('?baseline=' + id(99))).toEqual({ ...first, baseline: null });
+    const other = await newUser();
+    const response = await call('GET', '/v1/users/' + other + '/calculations?baseline=' + id(1));
+    expect(await response.json()).toEqual({ data: [], nextCursor: null, baseline: null });
+    expect((await call('GET', root + '?baseline=' + id(1), { key: keyB })).status).toBe(404);
+    expect((await call('GET', root + '?baseline=invalid')).status).toBe(400);
+  });
+
   it('lists only recorded time zones and keeps incomplete archive entries reachable', async () => {
     const user = await newUser();
     const path = '/v1/users/' + user + '/calculations';

@@ -111,7 +111,12 @@ export interface Backend {
   listSavedCalculations(
     userId: string,
     cursor?: string,
-  ): Promise<{ data: SavedCalculation[]; nextCursor: string | null }>;
+    baseline?: string,
+  ): Promise<{
+    data: SavedCalculation[];
+    nextCursor: string | null;
+    baseline?: SavedCalculation | null;
+  }>;
   explainFigure(userId: string, reportId: string, path: string): Promise<SavedFigure>;
   explainTotal(userId: string, reportId: string, path: string, offset: string): Promise<SavedTotal>;
   savedSource(userId: string, reportId: string, eventId: string): Promise<ArchivedSourceRows>;
@@ -429,11 +434,12 @@ function httpBackend(base: string, key: string): Backend {
       call('POST', `${u(userId)}/overrides${input.match ? '/matched-transfer' : ''}`, {
         json: input,
       }),
-    listSavedCalculations: (userId, cursor) =>
-      call(
-        'GET',
-        u(userId) + '/calculations' + (cursor ? '?' + new URLSearchParams({ cursor }) : ''),
-      ),
+    listSavedCalculations: (userId, cursor, baseline) => {
+      const query = new URLSearchParams();
+      if (cursor) query.set('cursor', cursor);
+      if (baseline) query.set('baseline', baseline);
+      return call('GET', u(userId) + '/calculations' + (query.size ? '?' + query : ''));
+    },
     explainFigure: (userId, reportId, path) =>
       call(
         'GET',

@@ -548,22 +548,29 @@ export const OpeningBalanceParams = UserIdParams.extend({ balanceId: sha256 });
 
 export const SavedCalculationQuery = z.object({ verify: z.literal('1').optional() });
 export const SavedCalculationParams = UserIdParams.extend({ reportId: sha256 });
+export const SavedCalculationListQuery = SnapshotListQuery.extend({
+  baseline: sha256
+    .optional()
+    .describe('Report ID to include as separate metadata regardless of cursor.'),
+});
+const SavedCalculationMeta = z.object({
+  id: sha256,
+  jurisdiction: z.enum(['us', 'jp']),
+  taxYear: z.number().int(),
+  timeZone: z
+    .string()
+    .refine(isTimeZone)
+    .optional()
+    .describe('Recorded reporting time zone, when available.'),
+  savedAt: z.iso.datetime(),
+});
 export const SavedCalculationPage = z
   .object({
-    data: z.array(
-      z.object({
-        id: sha256,
-        jurisdiction: z.enum(['us', 'jp']),
-        taxYear: z.number().int(),
-        timeZone: z
-          .string()
-          .refine(isTimeZone)
-          .optional()
-          .describe('Recorded reporting time zone, when available.'),
-        savedAt: z.iso.datetime(),
-      }),
-    ),
+    data: z.array(SavedCalculationMeta),
     nextCursor: sha256.nullable(),
+    baseline: SavedCalculationMeta.nullable()
+      .optional()
+      .describe('Only present when requested. Null if unavailable to this user.'),
   })
   .openapi('SavedCalculationPage');
 
