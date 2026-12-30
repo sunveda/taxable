@@ -2,6 +2,7 @@ import type { Calculation } from '../../../../../lib/api-types';
 import type { Lang } from '../../../../../lib/i18n';
 import { brokerCopy } from '../../../../broker-statements/copy';
 import { worksheetCopy } from '../../../../broker-statements/unreported/copy';
+import { StatementLink } from './statement-source';
 import { SaleLink } from './sale-link';
 import { scheduleCopy } from './copy';
 import { pageSize, pageStart, type Selection } from './contributors';
@@ -118,12 +119,14 @@ export function ExclusionList({
   report,
   group,
   selection,
+  hasDigest,
   lang,
 }: {
   id: string;
   report: Calculation;
   group: Group;
   selection: Selection;
+  hasDigest: boolean;
   lang: Lang;
 }) {
   const copy = scheduleCopy(lang);
@@ -149,6 +152,9 @@ export function ExclusionList({
         {visible.map((source) => (
           <li key={source}>
             {group.statement ? copy.lineNumber : copy.disposal} <bdi>{source}</bdi>
+            {typeof source === 'number' && hasDigest && (
+              <StatementLink line={source} group={group.key} start={start} lang={lang} />
+            )}
             {typeof source === 'string' && (
               <SaleLink id={id} index={indices.get(source)!} label={copy.traceSale} excluded />
             )}
