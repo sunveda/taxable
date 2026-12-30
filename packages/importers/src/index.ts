@@ -11,6 +11,8 @@ import { geminiCsv } from './formats/gemini';
 import { gmoCoinCsv } from './formats/gmo-coin';
 import { bitflyerCsv, jpIndustryStandardCsv } from './formats/japan';
 import { krakenLedgersCsv } from './formats/kraken';
+import { sbiTradeReport } from './formats/sbi';
+export { sbiTradeReport };
 import { warningCodes, type WarningCode } from './types';
 import type { CsvImporter, ImportContext, ImportResult, ImportWarning } from './types';
 
@@ -63,6 +65,7 @@ export const csvImporters: readonly CsvImporter[] = [
   bitbankExecutionCsv,
   bitTradeBrokerageCsv,
   bitTradeExchangeCsv,
+  sbiTradeReport,
 ];
 
 export class UnknownFormatError extends Error {
@@ -90,6 +93,22 @@ export class AmbiguousFormatError extends Error {
 
 export interface DetectedImport extends ImportResult {
   importer: Pick<CsvImporter, 'id' | 'name' | 'format'>;
+}
+
+/** Keep import detection, receipt evidence and the pair checker on the same header. */
+export function findImporterHeaderIndex(
+  records: ReturnType<typeof parseCsvRecords>,
+  importer: CsvImporter,
+): number {
+  const standard = findHeaderIndex(records, importer.requiredColumns);
+  const alternate = importer.alternateColumns
+    ? findHeaderIndex(records, importer.alternateColumns)
+    : -1;
+  const first = standard < 0 ? alternate : alternate < 0 ? standard : Math.min(standard, alternate);
+  if (first < 0) return -1;
+  return !importer.exactColumns || records[first]!.fields.length === importer.requiredColumns.length
+    ? first
+    : -1;
 }
 
 /** File-level warnings follow numbered rows. Equal lines retain the parser's emission order. */
@@ -138,14 +157,9 @@ export function importCsv(
   const matches = candidates
     .map((importer) => ({
       importer,
-      headerIndex: findHeaderIndex(records, importer.requiredColumns),
+      headerIndex: findImporterHeaderIndex(records, importer),
     }))
-    .filter(
-      ({ importer, headerIndex }) =>
-        headerIndex >= 0 &&
-        (!importer.exactColumns ||
-          records[headerIndex]!.fields.length === importer.requiredColumns.length),
-    )
+    .filter(({ headerIndex }) => headerIndex >= 0)
     .sort((a, b) => b.importer.requiredColumns.length - a.importer.requiredColumns.length);
   const best = matches[0];
   if (!best) throw new UnknownFormatError(ctx.importerId ? candidates[0] : undefined);
@@ -213,7 +227,7 @@ export function readSourceRows(
   if (!match || !importer) return null;
   const wanted = new Set(match[1]!.split(',').map(Number));
   const records = parseCsvRecords(decodeText(content).text);
-  const header = records[findHeaderIndex(records, importer.requiredColumns)];
+  const header = records[findImporterHeaderIndex(records, importer)];
   if (!header) return null;
   const rows = records.filter((row) => row.line > header.line && wanted.has(row.line));
   if (rows.length !== wanted.size) return null;
@@ -230,6 +244,7 @@ const stableTradeIds = new Set([
   bitbankExecutionCsv.id,
   bitTradeBrokerageCsv.id,
   bitTradeExchangeCsv.id,
+  sbiTradeReport.id,
 ]);
 
 export function canLinkImportWarning(importerId: string, code: string): boolean {
@@ -244,7 +259,8 @@ export function canLinkImportWarning(importerId: string, code: string): boolean 
           importerId === bitbankBrokerageCsv.id ||
           importerId === bitbankExecutionCsv.id ||
           importerId === bitTradeBrokerageCsv.id ||
-          importerId === bitTradeExchangeCsv.id))
+          importerId === bitTradeExchangeCsv.id ||
+          importerId === sbiTradeReport.id))
     );
   if (importerId === jpIndustryStandardCsv.id)
     return code === 'invalid_number' || code === 'unrecognized_row';
@@ -255,7 +271,7 @@ export function canLinkImportWarning(importerId: string, code: string): boolean 
   );
 }
 
-/** Gemini, Binance.US, GMO, bitbank and BitTrade transaction IDs survive statement changes. Other formats require the original file and line. */
+/** Gemini, Binance.US, GMO, bitbank, BitTrade and SBI transaction IDs survive statement changes. Other formats require the original file and line. */
 export async function linkEarlierImportEntries<W extends { line: number | null; code: string }>(
   {
     warnings,

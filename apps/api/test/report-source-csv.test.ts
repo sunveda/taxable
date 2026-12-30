@@ -22,6 +22,19 @@ const evidence = {
 };
 
 describe('check the CSV behind a saved figure offline', () => {
+  it('retains the original SBI funding header and physical execution line in saved evidence', () => {
+    const head =
+      '約定日時,取引番号,取引区分,銘柄,注文先（自己または委託の別）,売買,数量,約定レート,建玉損益,建玉損益（円）,取引手数料,ファンディングレート（円）,決済損益（円）,円転レート';
+    const row = '2025/1/1 0:01:02,90071992547409931,現物,BTC/JPY,自己,買,0.002,8000000,,,0,,,';
+    const original = Buffer.from(['preamble', head, row].join('\n'));
+    const type = 'sbi-vc.trade-record.csv.v1';
+    const sourceRows = readSourceRows(original, type, 'line 3');
+    expect(sourceRows?.header).toEqual(head.split(','));
+    const saved = { ...evidence, sha256: hash('sha256', original), sourceRows };
+    expect(checkSourceCsv(saved, original, type).recordStartLines).toEqual([3]);
+    expect(() => checkSourceCsv(saved, original, 'bittrade.brokerage.csv.v1')).toThrow(/header/);
+  });
+
   it('checks exact bytes and positional fields for nonconsecutive physical records', () => {
     expect(checkSourceCsv(evidence, csv)).toEqual({
       sha256: evidence.sha256,

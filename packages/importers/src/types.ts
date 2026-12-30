@@ -85,7 +85,9 @@ export interface CsvImporter {
   format: FormatProvenance;
   /** All of these must appear in the header row for the importer to claim a file. */
   requiredColumns: readonly string[];
-  /** Restrict formats whose columns are a subset of a different, fee-bearing export. */
+  /** Require exactly the listed headings to avoid ignoring fees or other settlement fields. */
   exactColumns?: boolean;
+  /** An equivalent layout of the same report with renamed headings. */
+  alternateColumns?: readonly string[];
   parse(table: CsvTable, ctx: ImportContext): ImportResult;
 }

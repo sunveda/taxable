@@ -125,3 +125,24 @@ it('validates each one-based column and still rejects malformed records during c
     line: 2,
   });
 });
+it('offers only a recognized nonempty SBI trade file by its original index, never the cash CSV', async () => {
+  const header =
+    '約定日時,取引番号,取引区分,銘柄,注文先（自己または委託の別）,売買,数量,約定レート,建玉損益,建玉損益（円）,取引手数料,レバレッジ手数料,決済損益（円）,円転レート';
+  const row = '2025/1/1 0:01:02,90071992547409931,現物,BTC/JPY,自己,買,0.002,8000000,,,0,,,';
+  for (const head of [header, header.replace('レバレッジ手数料', 'ファンディングレート（円）')]) {
+    const file = trades(head + '\n' + row);
+    const result = await checkSbiFiles([cash(), file]);
+    expect(result).toMatchObject({
+      issue: null,
+      execution: { index: 1, importerId: 'sbi-vc.trade-record.csv.v1' },
+    });
+    expect(JSON.stringify(result)).not.toMatch(/90071992547409931|BTC|private/);
+    expect(await checkSbiFiles([file, cash()], { trades: 2, cash: 1 })).toMatchObject({
+      execution: { index: 0 },
+    });
+    expect(await checkSbiFiles([trades(head), cash()])).not.toHaveProperty('execution');
+    expect(await checkSbiFiles([trades(), cash(head + '\n' + row)])).not.toHaveProperty(
+      'execution',
+    );
+  }
+});

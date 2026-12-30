@@ -1,4 +1,10 @@
-import { CsvInputError, decodeText, parseCsvRecords } from '@svdt/importers';
+import {
+  CsvInputError,
+  decodeText,
+  parseCsvRecords,
+  findImporterHeaderIndex,
+  sbiTradeReport,
+} from '@svdt/importers';
 import { maxImportBytes } from './upload-limits';
 
 export type SbiColumns = { trades: number; cash: number };
@@ -19,7 +25,13 @@ export type SbiCheck =
       part: 'trades' | 'cash';
       line?: number;
     }
-  | { issue: null; trades: Shape; cash: Shape; overlap?: Overlap };
+  | {
+      issue: null;
+      trades: Shape;
+      cash: Shape;
+      overlap?: Overlap;
+      execution?: { index: number; importerId: string };
+    };
 
 type Shape = { encoding: 'utf-8' | 'shift_jis'; columns: number; rows: number };
 
@@ -47,7 +59,7 @@ function inspect(
   bytes: Uint8Array,
   part: 'trades' | 'cash',
   column?: number,
-): { shape: Shape; index?: ColumnIndex } | Exclude<SbiCheck, { issue: null }> {
+): { shape: Shape; index?: ColumnIndex; importerId?: string } | Exclude<SbiCheck, { issue: null }> {
   const { text, encoding } = decodeText(bytes);
   if (text.includes('\0') || text.includes('\uFFFD')) return { issue: 'encoding', part };
   try {
@@ -64,7 +76,11 @@ function inspect(
     const mismatch = rows.find((r) => r.fields.length !== keys.length);
     if (mismatch) return { issue: 'width', part, line: mismatch.line };
     const shape = { encoding, columns: keys.length, rows: rows.length };
-    if (column === undefined) return { shape };
+    const checked =
+      part === 'trades' && rows.length && findImporterHeaderIndex([header], sbiTradeReport) === 0
+        ? { shape, importerId: sbiTradeReport.id }
+        : { shape };
+    if (column === undefined) return checked;
     if (!Number.isInteger(column) || column < 1 || column > keys.length) return { issue: 'column' };
     const index: ColumnIndex = { byValue: new Map(), blank: 0, repeated: 0 };
     for (const row of rows) {
@@ -78,7 +94,7 @@ function inspect(
       if (!seen) index.byValue.set(value, { line: row.line, count: 1 });
       else if (++seen.count === 2) index.repeated++;
     }
-    return { shape, index };
+    return { ...checked, index };
   } catch (error) {
     if (error instanceof CsvInputError) return { issue: 'quotes', part, line: error.line };
     throw error;
@@ -103,7 +119,14 @@ export async function checkSbiFiles(
     if ('issue' in tradeShape) return tradeShape;
     const cashShape = inspect(b, 'cash', columns?.cash);
     if ('issue' in cashShape) return cashShape;
-    const result = { issue: null, trades: tradeShape.shape, cash: cashShape.shape };
+    const result = {
+      issue: null,
+      trades: tradeShape.shape,
+      cash: cashShape.shape,
+      ...(tradeShape.importerId
+        ? { execution: { index: files.indexOf(tradeFile), importerId: tradeShape.importerId } }
+        : {}),
+    };
     if (columns === undefined) return result;
     if (!tradeShape.index || !cashShape.index) return { issue: 'column' };
     return { ...result, overlap: compare(tradeShape.index, cashShape.index) };

@@ -76,18 +76,17 @@ export function ImportForm({
     window.addEventListener('pagehide', discard);
     return () => window.removeEventListener('pagehide', discard);
   }, [prepared]);
-  function replaceCsv(file: File) {
+  function replaceCsv(file: File, importerId = 'svdt.canonical.v1') {
     const fields = form.current?.elements;
     const target = fields?.namedItem('file');
     const format = fields?.namedItem('importerId');
     const account = fields?.namedItem('account');
-    const canonical = 'svdt.canonical.v1';
     if (
       pending ||
       !(target instanceof HTMLInputElement) ||
       !(format instanceof HTMLSelectElement) ||
       !(account instanceof HTMLInputElement) ||
-      !Array.from(format.options).some((o) => o.value === canonical)
+      !Array.from(format.options).some((o) => o.value === importerId)
     )
       throw new Error('Import form unavailable');
     const transfer = new DataTransfer();
@@ -100,7 +99,7 @@ export function ImportForm({
       throw new Error('File selection unavailable');
     }
     target.setCustomValidity('');
-    format.value = canonical;
+    format.value = importerId;
     setWrongSlot(false);
     setWorkbookKey((key) => key + 1);
     clearPreview();
