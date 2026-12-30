@@ -1,5 +1,5 @@
 'use client';
-import { useRef, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { dateTime } from '../../../lib/format';
 import { t, type Lang } from '../../../lib/i18n';
 import { indexTransferMatches, SourceLinks } from '../../source-links';
@@ -63,17 +63,42 @@ function ReplacementField({
   );
 }
 
+// React resets uncontrolled inputs when a form action resolves, including
+// when the server returns an interruption. Keep each ID with its own lot.
+function SaleId({ name, hidden }: { name: string | undefined; hidden: boolean }) {
+  const [value, setValue] = useState('');
+  return (
+    <input
+      name={name}
+      disabled={hidden}
+      maxLength={256}
+      value={value}
+      onChange={(e) => setValue(e.target.value)}
+    />
+  );
+}
+
 export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang }) {
   const [report, setReport] = useState(initial);
   const [legacyReplacements, setLegacyReplacements] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState('');
+  const [interrupted, setInterrupted] = useState(false);
+  const recovery = useRef<HTMLButtonElement>(null);
+  const returning = useRef(false);
   const [pending, start] = useTransition();
   const [selected, setSelected] = useState(new Set<string>());
   const [asset, setAsset] = useState('');
   const resultMenu = useRef<HTMLSelectElement>(null);
   const [resultFilter, setResultFilter] = useState('');
   const [transaction, setTransaction] = useState('');
+  useEffect(() => {
+    if (interrupted) recovery.current?.focus();
+    else if (returning.current) {
+      returning.current = false;
+      resultMenu.current?.focus();
+    }
+  }, [interrupted]);
   function showSales(result = '', eventId = '') {
     setTransaction(eventId);
     setAsset('');
@@ -111,12 +136,13 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
   const refresh = '/broker-statements/unreported?account=' + encodeURIComponent(account);
 
   function submit(form: FormData) {
-    if (form.get('operation') === 'confirm' && !view.canConfirm) return;
+    if (pending || interrupted || (form.get('operation') === 'confirm' && !view.canConfirm)) return;
     start(async () => {
       try {
         const result = await reviewSales(account, form);
         if ('error' in result) {
-          setError(result.error);
+          if (result.interrupted && !editing) setInterrupted(true);
+          else setError(result.error);
           return;
         }
         if (editing && !result.report.unreportedSalesWorksheet.statementEvidence) {
@@ -136,8 +162,9 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
         setSelected(new Set());
         showSales();
         setEditing(false);
-      } catch {
-        setError(tr.unavailable);
+      } catch (err) {
+        if (!editing && err instanceof TypeError) setInterrupted(true);
+        else setError(tr.unavailable);
       }
     });
   }
@@ -152,7 +179,26 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
     <>
       <h2>{account} · 2025 · USD</h2>
       <p>{report.timeZone}</p>
-      <section className="card">
+      {interrupted && (
+        <section className="card">
+          <p role="alert">{tr.interrupted}</p>
+          <button
+            ref={recovery}
+            type="button"
+            onClick={() => {
+              showSales('selected');
+              returning.current = true;
+              setInterrupted(false);
+            }}
+          >
+            {tr.returnToSales}
+          </button>
+          <p>
+            <a href={refresh}>{tr.reload}</a>
+          </p>
+        </section>
+      )}
+      <section className="card" hidden={interrupted}>
         <h3>
           {tr.statements} ({worksheet.statementIds.length})
         </h3>
@@ -234,7 +280,7 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
           </form>
         )}
       </section>
-      <div hidden={editing}>
+      <div hidden={editing || interrupted}>
         <section className="card">
           <h3>
             {tr.review} ({worksheet.entries.length})
@@ -311,7 +357,10 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
             </>
           )}
           <form key={revision} action={submit}>
-            <fieldset disabled={pending || editing} style={{ border: 0, padding: 0, minWidth: 0 }}>
+            <fieldset
+              disabled={pending || editing || interrupted}
+              style={{ border: 0, padding: 0, minWidth: 0 }}
+            >
               <input type="hidden" name="operation" value="confirm" />
               {Object.entries(replacements).map(([previous, current]) => (
                 <input
@@ -393,12 +442,11 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
                         </label>
                         <label>
                           {tr.saleId}
-                          <input
+                          <SaleId
                             name={
                               selected.has(entry.reviewKey) ? 'sale:' + entry.reviewKey : undefined
                             }
-                            disabled={hidden}
-                            maxLength={256}
+                            hidden={hidden}
                           />
                         </label>
                       </>
