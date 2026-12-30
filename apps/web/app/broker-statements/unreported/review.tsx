@@ -68,6 +68,9 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
   const [error, setError] = useState('');
   const [pending, start] = useTransition();
   const [selected, setSelected] = useState(0);
+  // Keep the uncontrolled fields while inspecting corrections. A successful
+  // recalculation starts a new review even when the same disposal IDs recur.
+  const [revision, setRevision] = useState(0);
   const tr = worksheetCopy(lang);
   const broker = brokerCopy(lang);
   const labels = t(lang).report;
@@ -108,6 +111,7 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
         }
         setError('');
         setReport(result.report);
+        setRevision((previous) => previous + 1);
         setSelected(0);
         setEditing(false);
       } catch {
@@ -169,14 +173,7 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
           </details>
         )}
         {ids.length > 1 && !editing && !finished && (
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => {
-              setSelected(0);
-              setEditing(true);
-            }}
-          >
+          <button type="button" disabled={pending} onClick={() => setEditing(true)}>
             {tr.edit}
           </button>
         )}
@@ -184,6 +181,7 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
           <form action={submit}>
             <fieldset disabled={pending}>
               <legend>{tr.correction}</legend>
+              <p>{tr.recheck}</p>
               <input type="hidden" name="operation" value="corrections" />
               <datalist id="statement-ids">
                 {ids.map((id) => (
@@ -214,110 +212,107 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
           </form>
         )}
       </section>
-      {!editing && (
-        <>
-          <section className="card">
-            <h3>
-              {tr.review} ({worksheet.entries.length})
-            </h3>
-            {worksheet.entries.length === 0 && <p>{tr.noSales}</p>}
-            <form action={submit}>
-              <fieldset disabled={pending} style={{ border: 0, padding: 0, minWidth: 0 }}>
-                <input type="hidden" name="operation" value="confirm" />
-                {Object.entries(replacements).map(([previous, current]) => (
-                  <input
-                    key={previous}
-                    type="hidden"
-                    name={'replacement:' + previous}
-                    value={current}
-                  />
-                ))}
-                {worksheet.entries.map((entry) => {
-                  const d = disposals.get(entry.disposalId);
-                  return (
-                    <section key={entry.disposalId} className="report-download">
-                      <h4>
-                        {d
-                          ? d.quantity +
-                            ' ' +
-                            d.asset +
-                            ' · ' +
-                            dateTime(d.disposedAt, lang, report.timeZone)
-                          : entry.disposalId}
-                      </h4>
-                      <p className="small">
-                        <code>{entry.disposalId}</code>
+      <div hidden={editing}>
+        <section className="card">
+          <h3>
+            {tr.review} ({worksheet.entries.length})
+          </h3>
+          {worksheet.entries.length === 0 && <p>{tr.noSales}</p>}
+          <form key={revision} action={submit}>
+            <fieldset disabled={pending || editing} style={{ border: 0, padding: 0, minWidth: 0 }}>
+              <input type="hidden" name="operation" value="confirm" />
+              {Object.entries(replacements).map(([previous, current]) => (
+                <input
+                  key={previous}
+                  type="hidden"
+                  name={'replacement:' + previous}
+                  value={current}
+                />
+              ))}
+              {worksheet.entries.map((entry) => {
+                const d = disposals.get(entry.disposalId);
+                return (
+                  <section key={entry.disposalId} className="report-download">
+                    <h4>
+                      {d
+                        ? d.quantity +
+                          ' ' +
+                          d.asset +
+                          ' · ' +
+                          dateTime(d.disposedAt, lang, report.timeZone)
+                        : entry.disposalId}
+                    </h4>
+                    <p className="small">
+                      <code>{entry.disposalId}</code>
+                    </p>
+                    {d && (
+                      <p>
+                        {tr.gross} {d.proceeds} USD · {broker.basis} {d.costBasis} USD
                       </p>
-                      {d && (
-                        <p>
-                          {tr.gross} {d.proceeds} USD · {broker.basis} {d.costBasis} USD
-                        </p>
-                      )}
-                      <p>{entry.status === 'needs_review' ? tr[entry.reason] : tr[entry.status]}</p>
-                      {entry.status === 'awaiting_confirmation' && !finished && (
-                        <>
-                          <label>
-                            <input
-                              type="checkbox"
-                              name="confirm"
-                              value={entry.reviewKey}
-                              onChange={(e) => {
-                                const delta = e.currentTarget.checked ? 1 : -1;
-                                setSelected((n) => n + delta);
-                              }}
-                            />
-                            {tr.confirmRow}
-                          </label>
-                          <label>
-                            {tr.saleId}
-                            <input name={'sale:' + entry.reviewKey} maxLength={256} />
-                          </label>
-                        </>
-                      )}
-                      {entry.status === 'draft' && (
-                        <dl>
-                          {[
-                            [broker.box, entry.columns.box],
-                            [broker.description, entry.columns.description],
-                            [broker.acquired, entry.columns.dateAcquired],
-                            [broker.sold, entry.columns.dateSold],
-                            [broker.proceeds, entry.columns.proceeds],
-                            [broker.basis, entry.columns.costBasis],
-                            [broker.gain, entry.columns.gain],
-                          ].map(([label, value]) => (
-                            <div key={label}>
-                              <dt>{label}</dt>
-                              <dd>{value}</dd>
-                            </div>
-                          ))}
-                        </dl>
-                      )}
-                    </section>
-                  );
-                })}
-                {!finished &&
-                  worksheet.entries.some((e) => e.status === 'awaiting_confirmation') && (
-                    <button disabled={!selected}>{tr.submit}</button>
-                  )}
-              </fieldset>
-            </form>
-          </section>
-          <p>{tr.requestOnly}</p>
-          <DownloadReport
-            json={JSON.stringify(report)}
-            filename={'svdt-us-2025-' + (report.provenance?.reportId ?? account) + '.json'}
-            demo={false}
-            label={labels.download}
-            packageLabel={labels.accountantPackage}
-            packageError={labels.packageError}
-          />
-          {finished && (
-            <p>
-              <a href={refresh}>{tr.reload}</a>
-            </p>
-          )}
-        </>
-      )}
+                    )}
+                    <p>{entry.status === 'needs_review' ? tr[entry.reason] : tr[entry.status]}</p>
+                    {entry.status === 'awaiting_confirmation' && !finished && (
+                      <>
+                        <label>
+                          <input
+                            type="checkbox"
+                            name="confirm"
+                            value={entry.reviewKey}
+                            onChange={(e) => {
+                              const delta = e.currentTarget.checked ? 1 : -1;
+                              setSelected((n) => n + delta);
+                            }}
+                          />
+                          {tr.confirmRow}
+                        </label>
+                        <label>
+                          {tr.saleId}
+                          <input name={'sale:' + entry.reviewKey} maxLength={256} />
+                        </label>
+                      </>
+                    )}
+                    {entry.status === 'draft' && (
+                      <dl>
+                        {[
+                          [broker.box, entry.columns.box],
+                          [broker.description, entry.columns.description],
+                          [broker.acquired, entry.columns.dateAcquired],
+                          [broker.sold, entry.columns.dateSold],
+                          [broker.proceeds, entry.columns.proceeds],
+                          [broker.basis, entry.columns.costBasis],
+                          [broker.gain, entry.columns.gain],
+                        ].map(([label, value]) => (
+                          <div key={label}>
+                            <dt>{label}</dt>
+                            <dd>{value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    )}
+                  </section>
+                );
+              })}
+              {!finished && worksheet.entries.some((e) => e.status === 'awaiting_confirmation') && (
+                <button disabled={!selected}>{tr.submit}</button>
+              )}
+            </fieldset>
+          </form>
+        </section>
+        <p>{tr.requestOnly}</p>
+        <DownloadReport
+          json={JSON.stringify(report)}
+          filename={'svdt-us-2025-' + (report.provenance?.reportId ?? account) + '.json'}
+          demo={false}
+          label={labels.download}
+          packageLabel={labels.accountantPackage}
+          packageError={labels.packageError}
+        />
+        {finished && (
+          <p>
+            <a href={refresh}>{tr.reload}</a>
+          </p>
+        )}
+      </div>
     </>
   );
 }

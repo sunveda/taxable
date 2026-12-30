@@ -117,7 +117,7 @@ For 2025 digital assets, box I covers short-term and box L covers long-term disp
 
 In the connected web app, open **US broker statements → Review sales absent from broker forms (2025)** and enter the ledger account alias. You can also start from a saved 2025 statement. Open the linked snapshots to inspect the source figures.
 
-Use **Review corrected statements** to associate each superseded version with its final correction, open **Compare these statements** to inspect the pair in a separate tab, then apply the changes before checking sales. The applied pairs can be reopened under **Superseded statements**.
+Use **Review corrected statements** to associate each superseded version with its final correction, open **Compare these statements** to inspect the pair in a separate tab, then apply the changes before checking sales. Choose **Cancel** to return to your existing selections and transaction IDs. Applying corrections successfully clears both, even when the updated list has the same sales. Review the recalculated list before confirming. The applied pairs can be reopened under **Superseded statements**.
 
 Select only sales you have verified against all forms received. You can include a transaction ID for each selected sale. The download contains the displayed calculation, and the accountant ZIP includes `unreported-sales-worksheet.csv` with every review status and draft amounts for confirmed rows. Reopening starts a new review.
 
