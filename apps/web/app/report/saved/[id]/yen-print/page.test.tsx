@@ -113,6 +113,8 @@ it('returns to the exact archived amount or the original preview, including late
       expect(row).toContain('Saved report · Japan · Tax year 2025');
       expect(row).toContain('href="/report/saved/' + route + '#changed-' + side + '-' + path + '"');
       expect(html.match(/Back to compared amount/g)).toHaveLength(1);
+      const token = encodeURIComponent(['yen', field, origin, other, '100'].join(':'));
+      expect(html.match(/worksheet=yen[^"]+/g)).toEqual(Array(5).fill('worksheet=' + token));
     }
   }
   const valid = 'after:' + other + ':100';
@@ -124,7 +126,7 @@ it('returns to the exact archived amount or the original preview, including late
     valid + '#fake',
     'after:' + other + ':-1',
   ]) {
-    expect(await show(path, bad)).not.toContain('Back to compared amount');
+    expect(await show(path, bad)).not.toMatch(/Back to compared amount|worksheet=yen/);
   }
   for (const bad of [
     [path],
@@ -132,7 +134,7 @@ it('returns to the exact archived amount or the original preview, including late
     '/summary/revenue',
     '/summary/reported/constructor',
   ]) {
-    expect(await show(bad, valid)).not.toContain('Back to compared amount');
+    expect(await show(bad, valid)).not.toMatch(/Back to compared amount|worksheet=yen/);
   }
 });
 
