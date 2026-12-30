@@ -1,7 +1,8 @@
 import Link from 'next/link';
+import { SavedScope } from '../figures/total-detail';
 import { dec, sum } from '@svdt/domain';
-import { type Calculation, snapshotIdPattern } from '../../../../../lib/api-types';
-import { getBackend } from '../../../../../lib/backend';
+import type { Calculation } from '../../../../../lib/api-types';
+import { verifiedPrintReport } from '../verified-print-report';
 import { getSession } from '../../../../../lib/session';
 import { t } from '../../../../../lib/i18n';
 import { PrintButton } from './print-button';
@@ -75,7 +76,6 @@ export default async function LedgerPrint({ params }: { params: Promise<{ id: st
   const { userId, lang } = await getSession();
   const tr = t(lang).report;
   const copy = tr.printLedger;
-  const backend = getBackend();
   const unavailable = (
     <>
       <h1>{copy.title}</h1>
@@ -83,14 +83,8 @@ export default async function LedgerPrint({ params }: { params: Promise<{ id: st
       <Link href="/report/saved">{tr.history}</Link>
     </>
   );
-  if (backend.mode === 'demo' || !snapshotIdPattern.test(id)) return unavailable;
-  const report = await backend
-    .downloadSavedCalculation(userId, id, true)
-    .then((response) =>
-      response.status === 200 ? (response.json() as Promise<Calculation>) : null,
-    )
-    .catch(() => null);
-  if (!report || report.provenance?.reportId !== id) return unavailable;
+  const report = await verifiedPrintReport(userId, id);
+  if (!report) return unavailable;
   const parts = printableParts(report);
   if (!parts) return unavailable;
   return (
@@ -104,6 +98,12 @@ export default async function LedgerPrint({ params }: { params: Promise<{ id: st
         </Link>
         <PrintButton label={copy.print} />
       </div>
+      <SavedScope
+        lang={lang}
+        jurisdiction={report.rulePack.id}
+        taxYear={report.taxYear}
+        timeZone={report.timeZone}
+      />
       <h1>
         {report.taxYear} · {copy.title}
       </h1>

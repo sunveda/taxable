@@ -865,6 +865,16 @@ const ja = {
     reportId: 'レポートID',
     figures: '保存した数値と根拠',
     partTotals: 'Form 8949 区分別合計',
+    yenPrint: {
+      title: '暗号資産の雑所得明細（確認用）',
+      scope:
+        '確認用の草案です。申告には使用できません。収入金額と必要経費の合計は、それぞれ円未満を切り捨ててから差し引いています。',
+      before: '端数処理前の合計',
+      whole: '円未満切り捨て後',
+      difference: '収入金額から必要経費を差し引いた金額',
+      taxable: '課税対象額',
+      unavailable: '保存済みの円建ての金額と集計結果を確認できませんでした。',
+    },
     printLedger: {
       title: 'Form 8949 の台帳明細（確認用）',
       print: '印刷・PDFに保存',
@@ -2047,6 +2057,16 @@ const en: Dict = {
     reportId: 'Report ID',
     figures: 'Saved figures and evidence',
     partTotals: 'Form 8949 part totals',
+    yenPrint: {
+      title: 'Japan crypto income worksheet',
+      scope:
+        'Draft for review only. This worksheet cannot be filed. The saved calculation drops fractional yen from each total before subtracting expenses from revenue.',
+      before: 'Total before rounding',
+      whole: 'Whole yen',
+      difference: 'Revenue less necessary expenses',
+      taxable: 'Taxable amount',
+      unavailable: 'Could not confirm the saved yen amounts and totals.',
+    },
     printLedger: {
       title: 'Form 8949 ledger worksheet',
       print: 'Print or save as PDF',
