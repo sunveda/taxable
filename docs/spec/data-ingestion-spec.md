@@ -171,6 +171,20 @@ The offline check accepts two regular files up to 4 MiB each. It runs automatic 
 - Exit 1 means `different`. The reason names the first mismatch. Check detected importer and encoding, header fields, physical record starts, column counts and populated positions. Check warning codes and lines, staking pair diagnostics, event kinds, income categories, source rows, fee and valuation presence, repeated event IDs and asset relationships. Keep the ordering and ties of parsed instants at millisecond precision. Import totals must agree.
 - Exit 2 means `invalid`. Check arguments, file access, size, encoding and CSV syntax. Both files must produce events. At least one trimmed data cell must change. Changing only a preamble or line endings is insufficient.
 
+To locate a mismatch on your machine, add `--locate` before both paths.
+
+```sh
+pnpm --filter @svdt/api --silent check-fixture --locate /private/original.csv /private/candidate.csv
+```
+
+When a difference can be located, the JSON adds an `at` object with one-based positions. For example, `{"status":"different","reason":"layout","at":{"record":4,"originalLine":5,"candidateLine":5,"column":2}}` points to the second field of the fourth CSV record. Quoted newlines can make a record span several physical lines.
+
+- For a header mismatch, compare the indicated column on the two header lines. For different record totals, compare the two counts. The totals alone cannot identify a missing record.
+- For warnings, staking pairs, unmatched staking entries and events, the position is in the importer output. Line numbers refer to the input files. A grouped event can have several lines. A staking pair lists the spot line first. A missing entry or file-level warning has no corresponding line.
+- For chronology, compare `event` with `relatedEvent` in both files. Their order or tie changed. The two line lists apply to both files because the source references already matched.
+
+File-wide differences such as encoding have no position. The default report, exit codes and checks are unchanged. Keep diagnostics local because positions can reveal the shape of a private export.
+
 **A match cannot establish anonymity or numerical correctness.** A single changed cell can leave private data elsewhere. Review every field locally, including free text and unused columns. Check the intended normalized values independently and add an expected-output test for the reviewed fixture. Never commit the original. This command does not create files or change importer verification status.
 
 ### 3.2 Transfer matching

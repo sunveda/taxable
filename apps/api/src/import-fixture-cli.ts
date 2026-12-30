@@ -23,9 +23,11 @@ async function read(path: string) {
 }
 
 async function run(paths: string[]) {
+  const locate = paths[0] === '--locate';
+  if (locate) paths = paths.slice(1);
   if (paths.length !== 2) return { status: 'invalid' } as const;
   try {
-    return compareFixture(await read(paths[0]!), await read(paths[1]!));
+    return compareFixture(await read(paths[0]!), await read(paths[1]!), { locate });
   } catch {
     return { status: 'invalid' } as const;
   }
