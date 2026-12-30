@@ -246,6 +246,91 @@ it('counts each retained candidate cell once and points to the first matching or
   });
 });
 
+it('pages retained positions in candidate order without changing the first location or counts', () => {
+  const source = kraken
+    .split('\n')
+    .map(
+      (line, index) =>
+        line +
+        Array.from({ length: 14 }, (_, i) => ',' + (index ? 'padding' : 'Other' + i)).join(''),
+    )
+    .join('\n');
+  const copy = source.replaceAll('private', 'demo').replaceAll('padding', ' ＰＲＩＶＡＴＥＡ ');
+  const all = Array.from({ length: 42 }, (_, i) => ({
+    originalLine: 2,
+    originalColumn: 2,
+    candidateLine: 2 + Math.floor(i / 14),
+    candidateColumn: 8 + (i % 14),
+  }));
+  for (const start of [1, 21, 23, 41, 42]) {
+    expect(
+      compareFixture(Buffer.from(source), Buffer.from(copy), {
+        checkRedaction: true,
+        locate: true,
+        retainedFrom: start,
+      }),
+    ).toStrictEqual({
+      status: 'review_required',
+      checkedCells: 6,
+      retainedCells: 42,
+      privacyReviewed: false,
+      at: all[0],
+      retainedLocations: all.slice(start - 1, start + 19),
+      nextRetained: start + 20 <= 42 ? start + 20 : null,
+    });
+  }
+  for (const retainedFrom of [0, -1, 1.1, NaN, 43, Number.MAX_SAFE_INTEGER + 1]) {
+    expect(
+      compareFixture(Buffer.from(source), Buffer.from(copy), {
+        checkRedaction: true,
+        retainedFrom,
+      }),
+    ).toStrictEqual({ status: 'invalid' });
+  }
+  expect(compareFixture(Buffer.from(source), Buffer.from(copy), { retainedFrom: 1 })).toStrictEqual(
+    { status: 'invalid' },
+  );
+});
+
+it('lists physical record starts for the preamble and rejected rows without revealing content', () => {
+  const right = coinbase.replace('private1', 'demo1');
+  expect(
+    compareFixture(Buffer.from(coinbase), Buffer.from(right), {
+      checkRedaction: true,
+      retainedFrom: 1,
+    }),
+  ).toStrictEqual({
+    status: 'review_required',
+    checkedCells: 5,
+    retainedCells: 4,
+    privacyReviewed: false,
+    retainedLocations: [
+      [1, 1],
+      [4, 10],
+      [5, 1],
+      [5, 10],
+    ].map(([line, column]) => ({
+      originalLine: line,
+      originalColumn: column,
+      candidateLine: line,
+      candidateColumn: column,
+    })),
+    nextRetained: null,
+  });
+});
+
+it('keeps clean scans and structural errors distinct from out-of-range pages', () => {
+  const list = (candidate: string, retainedFrom: number) =>
+    compareFixture(Buffer.from(kraken), Buffer.from(candidate), {
+      checkRedaction: true,
+      retainedFrom,
+    });
+  expect(list(example, 1)).toStrictEqual(scan(kraken, example));
+  expect(list(example, 2)).toStrictEqual({ status: 'invalid' });
+  const split = example.replace('demoA', 'split');
+  expect(list(split, 21)).toStrictEqual({ status: 'different', reason: 'identifiers' });
+});
+
 it('checks multiline preambles, notes and IDs even on rejected rows', () => {
   const right = coinbase
     .replaceAll('private', 'demo')
@@ -510,6 +595,25 @@ it('accepts only one list of decimal positions with redaction enabled and keeps 
         status: 'invalid',
       });
     }
+    expect(run(3, '--check-redaction', '--list-retained=1', '--review-columns=8,9')).toStrictEqual({
+      status: 'review_required',
+      checkedCells: 12,
+      retainedCells: 1,
+      privacyReviewed: false,
+      retainedLocations: [
+        { originalLine: 3, originalColumn: 9, candidateLine: 4, candidateColumn: 10 },
+      ],
+      nextRetained: null,
+    });
+    for (const flag of ['', '0', '01', '1.0', '+1', '1e1', '2', 'private']) {
+      expect(run(2, '--check-redaction', '--list-retained=' + flag)).toStrictEqual({
+        status: 'invalid',
+      });
+    }
+    expect(run(2, '--list-retained=1')).toStrictEqual({ status: 'invalid' });
+    expect(run(2, '--check-redaction', '--list-retained=1', '--list-retained=2')).toStrictEqual({
+      status: 'invalid',
+    });
     expect(run(2, '--review-columns=8')).toStrictEqual({ status: 'invalid' });
     expect(run(2, '--check-redaction', '--review-columns=8', '--review-columns=9')).toStrictEqual({
       status: 'invalid',

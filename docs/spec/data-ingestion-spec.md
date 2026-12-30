@@ -221,6 +221,16 @@ The check looks for those **whole values** in every non-header cell of the candi
 - `checkedCells` counts original cells, including repeated values. `retainedCells` counts each matching candidate cell once. Zero checked cells means the scan had no values to compare. With no hits, exit 0 still means only `structure_match`.
 - Exit 1 or 2 means the structural check did not pass and the scan did not run. Put all flags before the paths. Prefix a filename beginning with `--` with `./`.
 
+To inspect several matches in one pass, start with the first match on your machine.
+
+```sh
+pnpm --filter @svdt/api --silent check-fixture --check-redaction --list-retained=1 /private/original.csv /private/candidate.csv
+```
+
+On exit 3, `retainedLocations` lists up to 20 pairs of original and candidate coordinates, in candidate record and column order. Each pair points back to the first checked occurrence in the original. No values or paths appear. Repeat with `--list-retained=21` if `nextRetained` is 21. Stop when it is null. Keep both files and column choices unchanged between pages. Restart at 1 after editing either file.
+
+The start is a one-based match number. Use one positive decimal integer with no leading zeros and include `--check-redaction`. A start past the last match returns exit 2. When there are no matches, start 1 gives the usual exit 0 receipt. Total counts cover both complete files. Adding `--locate` still points `at` to the first match overall. A structural difference takes precedence over scanning.
+
 To include custom source fields, count from 1 at the left of the original CSV header. Count CSV fields, including empty fields. A comma inside quotes stays in the same field. For example, if columns 8 and 9 contain a customer name and desk identifier, run
 
 ```sh
