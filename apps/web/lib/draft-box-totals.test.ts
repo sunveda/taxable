@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { draftBoxTotals, statementBoxTotals } from './draft-box-totals';
+import { draftBoxTotals, statementBoxTotals } from '@svdt/importers/worksheet-schedules';
 import type { UnreportedWorksheet } from './broker-statements';
 function draft(
   disposalId: string,

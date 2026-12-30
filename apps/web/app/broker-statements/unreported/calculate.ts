@@ -7,7 +7,7 @@ import {
   type UnreportedWorksheet,
 } from '../../../lib/broker-statements';
 import type { Session } from '../../../lib/session';
-import { draftBoxTotals } from '../../../lib/draft-box-totals';
+import { draftBoxTotals } from '@svdt/importers/worksheet-schedules';
 import { worksheetCopy } from './copy';
 
 export type WorksheetReport = Calculation & { unreportedSalesWorksheet: UnreportedWorksheet };

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import type { Reconciliation, Statement } from '../../../lib/broker-statements';
-import { statementBoxTotals } from '../../../lib/draft-box-totals';
+import { statementBoxTotals } from '@svdt/importers/worksheet-schedules';
 import { brokerCopy } from '../copy';
 import type { Lang } from '../../../lib/i18n';
 

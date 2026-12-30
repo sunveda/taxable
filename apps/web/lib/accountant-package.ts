@@ -1,4 +1,4 @@
-import { draftBoxTotals, statementBoxTotals } from './draft-box-totals';
+import { worksheetSchedules } from '@svdt/importers/worksheet-schedules';
 import { selectedBrokerSources } from '@svdt/domain';
 import { correctionSourceRows } from '@svdt/tax-engine/report-provenance';
 import type { ValuationSource } from '@svdt/tax-engine';
@@ -112,10 +112,7 @@ export function accountantPackage(
   const worksheetSources = worksheetStatements?.length ? selectedBrokerSources(calc) : undefined;
   const correctionSources = correctionSourceRows(calc);
   const schedules = lotSchedules(calc);
-  const statementTotals = statementBoxTotals(comparison?.form8949Worksheet);
-  const boxTotals = calc.unreportedSalesWorksheet
-    ? draftBoxTotals(calc.unreportedSalesWorksheet.entries)
-    : [];
+  const worksheets = worksheetSchedules(calc);
   const readme = [
     'svdt accountant package v1 / 税理士向け資料',
     demo ? 'Demo / サンプルデータ' : 'Account report / アカウントのレポート',
@@ -237,6 +234,13 @@ export function accountantPackage(
           'Check the holdings, lots and recorded reductions against the saved calculation.',
           '保有残高、ロット、記録された減少履歴を保存済みの計算結果と照合します。',
           'pnpm --filter @svdt/api --silent report check-report-lots "$package_dir" "$expected_report_id"',
+          ...(worksheets.complete && Object.keys(worksheets.files).length
+            ? [
+                'Check the exported worksheet rows and subtotals against the saved calculation. Keep the original files unchanged.',
+                'ワークシートの明細と小計を保存済みの計算結果と照合します。展開したファイルは編集せずに使用してください。',
+                'pnpm --filter @svdt/api --silent report check-report-worksheets "$package_dir" "$expected_report_id"',
+              ]
+            : []),
           'To verify the correction schedules, run this command on the extracted ZIP folder.',
           '修正内容と根拠の一覧を照合するには、ZIP の展開先を指定して次のコマンドを実行してください。',
           'pnpm --filter @svdt/api --silent report check-report-corrections "$package_dir" "$expected_report_id"',
@@ -291,13 +295,13 @@ export function accountantPackage(
     '表計算ソフトでは識別子と高精度の数値を文字列として読み込んでください。',
     'valuations.csv では譲渡・所得・個別の経費の各金額と、使用した価格・為替・修正を照合できます。unrecorded は元のレポートに評価根拠の記録がないことを表します。',
     '元のインポートファイルと取引台帳は別途ダウンロードできます。',
-    ...(statementTotals?.length
+    ...(worksheets.files['draft-8949-subtotals.csv']
       ? [
           'draft-8949-subtotals.csv groups draft-8949-worksheet.csv by status and box in USD. Keep verify_basis_correction proposals separate until verified. Do not add these amounts to ledger totals.',
           'draft-8949-subtotals.csv は草案を状態と区分ごとに米ドルで集計しています。取得原価の修正案は確認が必要です。台帳の合計に加算しないでください。',
         ]
       : []),
-    ...(boxTotals?.length
+    ...(worksheets.files['unreported-draft-totals.csv']
       ? [
           'unreported-draft-totals.csv sums only confirmed rows from unreported-sales-worksheet.csv by box, in USD. These amounts are already part of the ledger.',
           'unreported-draft-totals.csv は unreported-sales-worksheet.csv の確認済みの草案のみを区分別に集計した米ドル建ての金額です。台帳に含まれるため重複計上しないでください。',
@@ -563,83 +567,10 @@ export function accountantPackage(
       'basisDifference',
     ]);
     files['unpaired-disposals.csv'] = table(comparison.unpairedDisposals, ['disposalId', 'status']);
-    const worksheet = comparison.form8949Worksheet;
-    if (worksheet?.status === 'available') {
-      if (statementTotals?.length) {
-        files['draft-8949-subtotals.csv'] = table(
-          statementTotals.map((row) => ({ statementId: comparison.statementId, ...row })),
-          ['statementId', 'status', 'box', 'rows', 'proceeds', 'costBasis', 'adjustment', 'gain'],
-        );
-      }
-      const entries = worksheet.entries.map((row) => {
-        const columns = row.status === 'needs_review' ? undefined : row.columns;
-        return {
-          sourceLine: row.sourceLine,
-          status: row.status,
-          reason: row.status === 'needs_review' ? row.reason : null,
-          box: columns?.box,
-          description: columns?.description,
-          dateAcquired: columns?.dateAcquired,
-          dateSold: columns?.dateSold,
-          proceeds: columns?.proceeds,
-          costBasis: columns?.costBasis,
-          adjustmentCode: columns?.adjustmentCode,
-          adjustment: columns?.adjustment,
-          gain: columns?.gain,
-        };
-      });
-      files['draft-8949-worksheet.csv'] = table(entries, [
-        'sourceLine',
-        'status',
-        'reason',
-        'box',
-        'description',
-        'dateAcquired',
-        'dateSold',
-        'proceeds',
-        'costBasis',
-        'adjustmentCode',
-        'adjustment',
-        'gain',
-      ]);
-    }
   }
-  const unreported = calc.unreportedSalesWorksheet;
-  if (unreported) {
-    if (boxTotals?.length) {
-      files['unreported-draft-totals.csv'] = table(
-        boxTotals.map((total) => ({ accountName: unreported.accountName, ...total })),
-        ['accountName', 'box', 'rows', 'proceeds', 'costBasis', 'gain'],
-      );
-    }
-    if (unreported.statementEvidence) {
-      files['broker-statement-evidence.csv'] = strToU8(
-        brokerStatementHistory(unreported.statementEvidence),
-      );
-    }
-    const entries = unreported.entries.map((row) => ({
-      accountName: unreported.accountName,
-      disposalId: row.disposalId,
-      status: row.status,
-      reason: row.status === 'needs_review' ? row.reason : null,
-      ...(row.status === 'draft' ? row.columns : {}),
-    }));
-    files['unreported-sales-worksheet.csv'] = table(entries, [
-      'accountName',
-      'disposalId',
-      'status',
-      'reason',
-      'box',
-      'description',
-      'dateAcquired',
-      'dateSold',
-      'proceeds',
-      'costBasis',
-      'adjustmentCode',
-      'adjustment',
-      'gain',
-    ]);
-  }
+  const evidence = calc.unreportedSalesWorksheet?.statementEvidence;
+  if (evidence) files['broker-statement-evidence.csv'] = strToU8(brokerStatementHistory(evidence));
+  for (const [name, content] of Object.entries(worksheets.files)) files[name] = strToU8(content);
   return new Promise((resolve, reject) => {
     zip(files, { level: 1 }, (err, bytes) => {
       if (err) reject(err);
