@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { LocalCopy } from './local-copy';
 import { getBackend } from '../../../lib/backend';
 import { snapshotIdPattern } from '../../../lib/api-types';
 import { getSession } from '../../../lib/session';
@@ -58,6 +59,7 @@ export default async function SavedReports({
         ) : (
           <Link href={{ pathname: '/report/saved', query: { before: id } }}>{tr.chooseBefore}</Link>
         )}
+        <LocalCopy key={id} id={id} messages={tr.localCopy} />
       </>
     );
   }
@@ -70,7 +72,9 @@ export default async function SavedReports({
       {error && <p role="alert">{error === 'changed' ? tr.changed : tr.archiveError}</p>}
       {typeof saved === 'string' &&
         snapshotIdPattern.test(saved) &&
-        !page?.data.some((row) => row.id === saved) && <p>{reportLinks(saved)}</p>}
+        !page?.data.some((row) => row.id === saved) && (
+          <div className="report-download">{reportLinks(saved)}</div>
+        )}
       {baseline && (
         <p className="report-download">
           {tr.beforeReport} · <code>{baseline}</code> ·{' '}

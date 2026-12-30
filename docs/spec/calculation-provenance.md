@@ -239,6 +239,12 @@ The command checks the original bytes and compares every normalized field, row p
 
 Partners can add `?verify=1` to the saved calculation GET endpoint to verify both the manifest and the output hash against the requested ID. A successful response preserves the original JSON bytes and includes the saved resource path in `Content-Location`. A failed integrity check returns HTTP 409.
 
+### Check a local JSON copy
+
+In saved reports, find the report ID you retained and open **Check a local JSON copy**. Select its downloaded JSON or the extracted `calculation.json` from the saved accountant package. Selecting a file fetches the verified saved report for the current user. The browser compares the bytes locally. It sends neither the selected file nor its name. Clear the selection or close the panel to discard the result.
+
+Whitespace and encoding changes count as differences. If the verified report or the local file cannot be read, the check stays inconclusive. A match covers only the selected JSON. It cannot establish tax accuracy or verify the ZIP's other files.
+
 ### Verify exported worksheet rows and subtotals
 
 Extract the accountant ZIP into its own directory. Keep the files in their original format. Use the report ID saved separately at calculation time. From the project root run
