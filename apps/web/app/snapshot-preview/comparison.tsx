@@ -17,20 +17,29 @@ import { warningPage, WarningChanges } from './warning-changes';
 import { confirmOpeningChange } from '../opening-balances/actions';
 
 function amounts(summary: Summary, lang: Lang, exact = false): [string, string][] {
-  const labels = t(lang).overview;
-  return summary.model === 'us_capital_gains'
-    ? [
-        [labels.usShort, exact ? summary.shortTerm.gain : summary.form8949Totals.partI.gain],
-        [labels.usLong, exact ? summary.longTerm.gain : summary.form8949Totals.partII.gain],
-        [labels.usIncome, exact ? summary.ordinaryIncome : summary.reportedOrdinaryIncome],
-      ]
-    : exact
-      ? [[labels.jpHeadline, summary.miscellaneousIncome]]
-      : [
-          [labels.jpHeadline, summary.reported.miscellaneousIncome],
-          [labels.revenue, summary.reported.revenue],
-          [labels.expenses, summary.reported.necessaryExpenses],
-        ];
+  const { overview: labels, report } = t(lang);
+  if (summary.model === 'us_capital_gains') {
+    return [
+      [labels.usShort, exact ? summary.shortTerm.gain : summary.form8949Totals.partI.gain],
+      [labels.usLong, exact ? summary.longTerm.gain : summary.form8949Totals.partII.gain],
+      [labels.usIncome, exact ? summary.ordinaryIncome : summary.reportedOrdinaryIncome],
+    ];
+  }
+
+  // Compare each result from the engine. A loss crossing zero changes the
+  // taxable amount by less than the full change in the signed difference.
+  const values = exact ? summary : summary.reported;
+  const rows: [string, string][] = [
+    [report.yenPrint.difference, values.miscellaneousIncome],
+    [report.yenPrint.taxable, values.taxableMiscellaneousIncome],
+  ];
+  if (!exact) {
+    rows.push(
+      [labels.revenue, summary.reported.revenue],
+      [labels.expenses, summary.reported.necessaryExpenses],
+    );
+  }
+  return rows;
 }
 
 export type PreviewProps = {

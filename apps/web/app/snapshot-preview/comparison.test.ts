@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { type Calculation } from '../../lib/api-types';
+import { t } from '../../lib/i18n';
 import type { Session } from '../../lib/session';
 import { openingDigest } from '../../lib/opening-lot';
 import { previewSnapshot } from '../../lib/snapshot-preview';
@@ -134,7 +135,13 @@ it('renders whole yen reported figures and a high-precision change for a Japanes
         summary: {
           model: 'jp_miscellaneous_income',
           miscellaneousIncome: value,
-          reported: { revenue: '200', necessaryExpenses: '10', miscellaneousIncome: reported },
+          taxableMiscellaneousIncome: value,
+          reported: {
+            revenue: '200',
+            necessaryExpenses: reported === '190' ? '10' : '11',
+            miscellaneousIncome: reported,
+            taxableMiscellaneousIncome: reported,
+          },
         },
       });
     });
@@ -403,6 +410,69 @@ const pricePage = async (query: Record<string, string | string[]> = {}) =>
       searchParams: Promise.resolve({ mode: 'apply', ...query }),
     }),
   );
+
+it.each(['en', 'ja'] as const)(
+  'separates signed and taxable changes across zero in both %s previews',
+  async (lang) => {
+    session = { ...session, lang, jurisdiction: 'jp', method: 'TOTAL_AVERAGE' };
+    const labels = t(lang).report.yenPrint;
+    function metrics(html: string, label: string) {
+      return html
+        .split('<h3>' + label + '</h3>')
+        .slice(1)
+        .map((block) =>
+          Array.from(block.split('</dl>')[0]!.matchAll(/<dd>([^<]*)<\/dd>/g), (m) => m[1]),
+        );
+    }
+    const jp = (opening: string, prices: string, loss: boolean) =>
+      report(opening, (c) => {
+        c.rulePack.id = 'jp';
+        c.reportingCurrency = 'JPY';
+        c.provenance!.inputs.prices = prices;
+        Object.assign(c, {
+          summary: {
+            model: 'jp_miscellaneous_income',
+            miscellaneousIncome: loss ? '-1500.25' : '499.75',
+            taxableMiscellaneousIncome: loss ? '0' : '499.75',
+            reported: {
+              revenue: '2500',
+              necessaryExpenses: loss ? '4000' : '2000',
+              miscellaneousIncome: loss ? '-1500' : '500',
+              taxableMiscellaneousIncome: loss ? '0' : '500',
+            },
+          },
+        });
+      });
+    mocks.calculate
+      .mockResolvedValueOnce(jp(other, empty, true))
+      .mockResolvedValueOnce(jp(id, empty, false));
+    const opening = await render();
+    expect(metrics(opening, labels.difference)).toEqual([
+      ['−¥1,500', '¥500', '+¥2,000'],
+      ['−1,500.25', '499.75', '+2,000'],
+    ]);
+    expect(metrics(opening, labels.taxable)).toEqual([
+      ['¥0', '¥500', '+¥500'],
+      ['0', '499.75', '+499.75'],
+    ]);
+
+    session.priceId = id;
+    mocks.calculate
+      .mockResolvedValueOnce(jp(other, id, false))
+      .mockResolvedValueOnce(jp(other, empty, true));
+    const prices = await pricePage({ mode: 'clear' });
+    expect(metrics(prices, labels.difference)).toEqual([
+      ['¥500', '−¥1,500', '−¥2,000'],
+      ['499.75', '−1,500.25', '−2,000'],
+    ]);
+    expect(metrics(prices, labels.taxable)).toEqual([
+      ['¥500', '¥0', '−¥500'],
+      ['499.75', '0', '−499.75'],
+    ]);
+    expect(mocks.set).not.toHaveBeenCalled();
+    expect(mocks.delete).not.toHaveBeenCalled();
+  },
+);
 
 function usePriceReports() {
   mocks.calculate.mockImplementation(async (_user: string, req: { priceSnapshotId?: string }) =>

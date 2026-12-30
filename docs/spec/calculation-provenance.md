@@ -69,6 +69,8 @@ One request accepts 1–10,000 rows and up to 4 MiB. Use an explicit time-zone o
 
 In the connected web app, open a saved price snapshot. Choose **Preview these prices** or **Preview removing these prices**. The comparison uses your current year, jurisdiction, method, time zone and opening balances. Check the reported amounts, the changes before rounding and the exact warnings that appear or disappear. Expand **Price snapshots and report IDs** to check each source.
 
+In both price and opening balance previews for Japan, compare **Revenue less necessary expenses** and **Taxable amount** separately. For example, moving from a ¥1,500 loss to a ¥500 gain increases the first amount by ¥2,000 and the second by ¥500. Expand **Before rounding** to see each change at full precision. The reported figures use whole-yen revenue and expenses from each calculation.
+
 Expand **Changed report lines** to compare individual disposals, income and expenses before rounding. The preview shows up to ten changes per page, including changes in quote provider or timestamp even if the amounts agree. A matching sale shows the difference in gain. A matching receipt or expense shows the difference in value. The comparison covers these three types of report lines. Holdings and open lots can change separately.
 
 The preview pairs lines by type, event and record IDs, account, asset, transaction time and disposal lot. A replacement lot appears separately on each side. When a key repeats, identical occurrences cancel one for one and the remaining lines appear separately. Open **Line records (JSON)** to check exact source data and rule references. Each page checks the same two report IDs before showing the comparison or confirmation.
