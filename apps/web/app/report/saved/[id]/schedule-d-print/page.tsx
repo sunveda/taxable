@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { scheduleTotals } from '../schedule-d/totals';
 import { formPlan } from '../form-8949/plan';
 import { getSession } from '../../../../../lib/session';
 import { t } from '../../../../../lib/i18n';
@@ -62,9 +63,14 @@ export default async function ScheduleD({
     );
   }
   const form = formPlan(report, review);
+  const transfers = 'pages' in form ? scheduleTotals(form.pages) : null;
   const formText =
     lang === 'ja'
       ? {
+          schedule: '2025年 Schedule D 小計の確認用 PDF',
+          limits:
+            '1ページ目の暗号資産の小計のみです。申告全体の合計や繰越損失は含みません。空欄はゼロを意味しません。',
+          unavailable: 'Schedule D の小計を表示できません。明細をご確認ください。',
           title: '2025年 Form 8949 確認用 PDF',
           scope:
             '氏名・納税者番号は空欄です。取引報告書の取引IDが含まれる場合があります。提出・アップロードはできません。',
@@ -74,6 +80,10 @@ export default async function ScheduleD({
           layout: '日付、説明または金額が用紙に収まりません。明細の印刷をご利用ください。',
         }
       : {
+          schedule: '2025 Schedule D subtotal draft PDF',
+          limits:
+            'Page 1 only. Includes digital asset subtotals from this report. Other sales, carryovers and return totals are omitted. Blank fields do not mean zero.',
+          unavailable: 'Schedule D subtotals could not be displayed. Review the individual pages.',
           title: '2025 Form 8949 draft PDF',
           scope:
             'Names and taxpayer numbers stay blank. Descriptions may include broker transaction IDs. For review only. Do not file or upload.',
@@ -183,6 +193,20 @@ export default async function ScheduleD({
               {formText.title} ({form.pages.length})
             </a>
             <small>{formText.scope}</small>
+            {transfers ? (
+              <>
+                <a
+                  href={'/report/saved/' + id + '/schedule-d'}
+                  download
+                  aria-describedby="schedule-d-limits"
+                >
+                  {formText.schedule}
+                </a>
+                <small id="schedule-d-limits">{formText.limits}</small>
+              </>
+            ) : (
+              <small>{formText.unavailable}</small>
+            )}
           </>
         ) : (
           <small>

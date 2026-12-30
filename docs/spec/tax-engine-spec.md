@@ -281,6 +281,12 @@ Only printable ASCII descriptions of at most 60 characters and amounts fitting 1
 
 The server uses a static two-page template with no forms or scripts. To reproduce it from the exact IRS archive above, run `node apps/web/scripts/prepare-form-8949.mjs /path/to/f8949--2025.pdf` at the repository root. The preparation script verifies the original digest. The download route verifies the generated template digest before rendering. Neither the template preparation nor the PDF renderer sends report data to the IRS or a vendor.
 
+### Schedule D digital asset subtotal PDF
+
+For an eligible 2025 Form 8949 draft, the saved review also offers page 1 of [2025 Schedule D](https://www.irs.gov/pub/irs-prior/f1040sd--2025.pdf). This review copy transfers columns (d), (e) and (h) from the rounded Form 8949 page totals. Continuations of G, H, I, J, K and L accumulate on lines 1b, 2, 3, 8b, 9 and 10 respectively. No identifiers or transaction descriptions are added. Column (g) stays empty because adjustments block this export. A combined amount exceeding 15 characters or a failed totals check withholds the Schedule D file.
+
+This covers only the digital assets in this saved report. Other sales, carryovers, overall net gains, identity fields and tax questions remain blank. A blank cell makes no assertion about a taxpayer’s other activity. There is no Part III calculation, upload or filing. To reproduce the static first page, use `node apps/web/scripts/prepare-form-8949.mjs /path/to/f1040sd--2025.pdf schedule-d` with the linked original.
+
 ## 10. Determinism and reproducibility
 
 - **Same-instant ordering.** Events at the same timestamp are applied as: opening positions, then events that acquire units, then everything else, then by id. Exports often share a second between a buy and a sell and list rows newest-first, so file order and ids can't decide it.
