@@ -28,6 +28,10 @@ export function worksheetCopy(lang: Lang) {
     replacedBy: l('Replaced by', '訂正後の明細ID'),
     apply: l('Apply corrections and review again', '訂正を反映して再確認'),
     cancel: l('Cancel', 'キャンセル'),
+    ledgerSource: l('Ledger transaction (opens in a new tab)', '台帳の取引（新しいタブで開く）'),
+    showLots: (n: number) =>
+      l('Show all ' + n + ' lots for this transaction', 'この取引の全' + n + 'ロットを表示'),
+    transactionOnly: l('Showing lots for transaction', '表示中の取引'),
     gross: l('Gross ledger proceeds', '台帳上の売却総額'),
     review: l('Ledger sales', '台帳上の売却'),
     checkedOnly: l('Checked sales', 'チェック済みの売却'),

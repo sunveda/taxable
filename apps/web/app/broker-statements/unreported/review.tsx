@@ -2,6 +2,7 @@
 import { useRef, useState, useTransition } from 'react';
 import { dateTime } from '../../../lib/format';
 import { t, type Lang } from '../../../lib/i18n';
+import { indexTransferMatches, SourceLinks } from '../../source-links';
 import { DownloadReport } from '../../report/download-report';
 import { brokerCopy } from '../copy';
 import { reviewSales } from './actions';
@@ -72,7 +73,9 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
   const [asset, setAsset] = useState('');
   const resultMenu = useRef<HTMLSelectElement>(null);
   const [resultFilter, setResultFilter] = useState('');
-  function showSales(result = '') {
+  const [transaction, setTransaction] = useState('');
+  function showSales(result = '', eventId = '') {
+    setTransaction(eventId);
     setAsset('');
     setResultFilter(result);
   }
@@ -95,7 +98,15 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
   const ids = [...worksheet.statementIds, ...Object.keys(replacements)].sort();
   const knownIds = new Set(ids);
   const evidence = new Map(worksheet.statementEvidence?.map((row) => [row.id, row]));
-  const view = filterSales(worksheet.entries, disposals, selected, resultFilter, asset);
+  const view = filterSales(
+    worksheet.entries,
+    disposals,
+    selected,
+    resultFilter,
+    asset,
+    transaction,
+  );
+  const transfers = indexTransferMatches(report.transferMatches ?? []);
   const finished = worksheet.entries.some((e) => e.status === 'draft');
   const refresh = '/broker-statements/unreported?account=' + encodeURIComponent(account);
 
@@ -275,6 +286,11 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
                 </button>
               </div>
               <p role="status">
+                {transaction && (
+                  <>
+                    {tr.transactionOnly} <code>{transaction}</code> ·{' '}
+                  </>
+                )}
                 {tr.matching(view.visible.size, worksheet.entries.length, selected.size)}
               </p>
               {view.hidden > 0 && (
@@ -308,6 +324,7 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
               {worksheet.entries.map((entry) => {
                 const d = disposals.get(entry.disposalId);
                 const hidden = !view.visible.has(entry);
+                const lots = d?.eventId ? (view.lots.get(d.eventId) ?? 0) : 0;
                 return (
                   <section hidden={hidden} key={entry.disposalId} className="report-download">
                     <h4>
@@ -322,6 +339,29 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
                     <p className="small">
                       <code>{entry.disposalId}</code>
                     </p>
+                    {d?.eventId && (
+                      <div className="small">
+                        {tr.ledgerSource} ·{' '}
+                        <SourceLinks
+                          id={d.eventId}
+                          match={transfers.byTransfer.get(d.eventId)}
+                          newTab
+                        />
+                        {lots > 1 && !transaction && (
+                          <div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                showSales('', d.eventId);
+                                resultMenu.current?.focus();
+                              }}
+                            >
+                              {tr.showLots(lots)}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
                     {d && (
                       <p>
                         {tr.gross} {d.proceeds} USD · {broker.basis} {d.costBasis} USD
