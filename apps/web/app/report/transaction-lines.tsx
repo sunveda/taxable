@@ -20,7 +20,10 @@ type Records = Pick<
   | 'reportingCurrency'
 >;
 
-export function lineAnchor(type: 'disposal' | 'income' | 'expense' | 'open-lot', id: string) {
+export function lineAnchor(
+  type: 'disposal' | 'income' | 'expense' | 'open-lot' | 'transfer',
+  id: string,
+) {
   return type + '-' + Buffer.from(id).toString('base64url');
 }
 
@@ -43,6 +46,7 @@ export const lineCopy = {
     rules: 'Rules',
     expenseNote: 'These entries exclude cost basis and selling costs already shown with disposals.',
     note: 'Only recorded links appear here. An individual acquisition may not be identifiable under average cost. The full report and downloads are unchanged.',
+    inspectPair: 'View this matched transfer',
     pair: 'Includes the matched transfer for these two transactions',
     none: 'No linked disposal, income or expense lines in this report.',
   },
@@ -64,6 +68,7 @@ export const lineCopy = {
     rules: '適用ルール',
     expenseNote: '譲渡明細に記載された取得費と売却費用は含みません。',
     note: '記録から関連を確認できる明細だけを表示します。平均法では個々の取得を特定できない場合があります。レポート全体とダウンロード内容は変わりません。',
+    inspectPair: 'この振替の詳細を見る',
     pair: '次の2件に対応する振替も対象です',
     none: 'この年のレポートに関連する譲渡・所得・経費の明細はありません。',
   },
@@ -111,7 +116,16 @@ export function transactionTrace(
   const candidate = pairs.length === 1 ? pairs[0] : undefined;
   const pair =
     candidate &&
-    calc.transferMatches.filter((m) => m.transferId === candidate.transferId).length === 1
+    candidate.withdrawalId !== candidate.depositId &&
+    !calc.transferMatches.some(
+      (m) =>
+        m !== candidate &&
+        (m.transferId === candidate.transferId ||
+          m.withdrawalId === candidate.withdrawalId ||
+          m.withdrawalId === candidate.depositId ||
+          m.depositId === candidate.withdrawalId ||
+          m.depositId === candidate.depositId),
+    )
       ? candidate
       : undefined;
   const events = new Set([eventId]);
@@ -139,18 +153,20 @@ export function transactionTrace(
     );
     if (source || reduced) balances.set(lot, source ? (reduced ? 'both' : 'source') : 'reduced');
   }
-  return { events, related, pair, balances };
+  return { eventId, events, related, pair, balances };
 }
 
 export function TransactionLines({
   calc,
   eventId,
   lang,
+  transferHref,
   trace = transactionTrace(calc, eventId),
 }: {
   calc: Records;
   eventId: string;
   lang: Lang;
+  transferHref?: string | undefined;
   trace?: ReturnType<typeof transactionTrace> | undefined;
 }) {
   const labels = lineCopy[lang];
@@ -211,6 +227,12 @@ export function TransactionLines({
       {pair && (
         <p>
           {labels.pair} · <SourceLinks id={pair.transferId} match={pair} />
+          {transferHref && (
+            <>
+              <br />
+              <a href={transferHref}>{labels.inspectPair}</a>
+            </>
+          )}
         </p>
       )}
       {lines.length ? (

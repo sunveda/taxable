@@ -1014,6 +1014,7 @@ a[id^='contributor-/'],
 #transaction-lines,
 #expense-entries,
 tr[id^='income-'],
+tr[id^='transfer-'],
 tr[id^='expense-'],
 li[id^='warning-'],
 li[id^='open-lot-'],
@@ -1028,6 +1029,7 @@ a[id^='figure-/']:target,
 a[id^='contributor-/']:target,
 li[id^='warning-']:target,
 tr[id^='income-']:target,
+tr[id^='transfer-']:target,
 tr[id^='expense-']:target,
 li[id^='open-lot-']:target,
 tr[id^='disposal-']:target,
@@ -1325,6 +1327,27 @@ td.num a[id^='figure-/'] {
   align-items: center;
   gap: 6px;
   align-self: center;
+}
+
+#matched-transfers {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  #matched-transfers,
+  #transaction-lines,
+  tr[id^='transfer-'] {
+    scroll-margin-top: 9rem;
+  }
+
+  #matched-transfers th {
+    white-space: normal;
+  }
+
+  #matched-transfers td,
+  #matched-transfers th {
+    padding-inline: 4px;
+  }
 }
 
 details.lot-balances summary {
