@@ -1,11 +1,12 @@
 'use client';
-import { useState, useTransition } from 'react';
+import { useRef, useState, useTransition } from 'react';
 import { dateTime } from '../../../lib/format';
 import { t, type Lang } from '../../../lib/i18n';
 import { DownloadReport } from '../../report/download-report';
 import { brokerCopy } from '../copy';
 import { reviewSales } from './actions';
 import type { WorksheetReport } from './calculate';
+import { filterSales } from './sale-filters';
 import { worksheetCopy } from './copy';
 
 function ComparePair({
@@ -67,7 +68,14 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState('');
   const [pending, start] = useTransition();
-  const [selected, setSelected] = useState(0);
+  const [selected, setSelected] = useState(new Set<string>());
+  const [asset, setAsset] = useState('');
+  const resultMenu = useRef<HTMLSelectElement>(null);
+  const [resultFilter, setResultFilter] = useState('');
+  function showSales(result = '') {
+    setAsset('');
+    setResultFilter(result);
+  }
   // Keep the uncontrolled fields while inspecting corrections. A successful
   // recalculation starts a new review even when the same disposal IDs recur.
   const [revision, setRevision] = useState(0);
@@ -87,10 +95,12 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
   const ids = [...worksheet.statementIds, ...Object.keys(replacements)].sort();
   const knownIds = new Set(ids);
   const evidence = new Map(worksheet.statementEvidence?.map((row) => [row.id, row]));
+  const view = filterSales(worksheet.entries, disposals, selected, resultFilter, asset);
   const finished = worksheet.entries.some((e) => e.status === 'draft');
   const refresh = '/broker-statements/unreported?account=' + encodeURIComponent(account);
 
   function submit(form: FormData) {
+    if (form.get('operation') === 'confirm' && !view.canConfirm) return;
     start(async () => {
       try {
         const result = await reviewSales(account, form);
@@ -112,7 +122,8 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
         setError('');
         setReport(result.report);
         setRevision((previous) => previous + 1);
-        setSelected(0);
+        setSelected(new Set());
+        showSales();
         setEditing(false);
       } catch {
         setError(tr.unavailable);
@@ -218,6 +229,71 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
             {tr.review} ({worksheet.entries.length})
           </h3>
           {worksheet.entries.length === 0 && <p>{tr.noSales}</p>}
+          {worksheet.entries.length > 0 && (
+            <>
+              <div className="row fix-filters">
+                <label>
+                  {broker.status}
+                  <select
+                    disabled={pending}
+                    ref={resultMenu}
+                    value={resultFilter}
+                    onChange={(e) => setResultFilter(e.target.value)}
+                  >
+                    <option value="">
+                      {broker.allRows} ({worksheet.entries.length})
+                    </option>
+                    {Array.from(view.counts, ([value, count]) => (
+                      <option key={value} value={value}>
+                        {tr[value]} ({count})
+                      </option>
+                    ))}
+                    {(selected.size > 0 || resultFilter === 'selected') && (
+                      <option value="selected">
+                        {tr.checkedOnly} ({selected.size})
+                      </option>
+                    )}
+                  </select>
+                </label>
+                <label>
+                  {broker.asset}
+                  <select
+                    disabled={pending}
+                    value={asset}
+                    onChange={(e) => setAsset(e.target.value)}
+                  >
+                    <option value="">{tr.allAssets}</option>
+                    {[...view.assets.keys()].sort().map((symbol) => (
+                      <option key={symbol} value={symbol}>
+                        {symbol} ({view.assets.get(symbol)})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button type="button" disabled={pending} onClick={() => showSales()}>
+                  {broker.resetFilters}
+                </button>
+              </div>
+              <p role="status">
+                {tr.matching(view.visible.size, worksheet.entries.length, selected.size)}
+              </p>
+              {view.hidden > 0 && (
+                <div className="notice">
+                  <p role="alert">{tr.hiddenChecks(view.hidden)}</p>
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => {
+                      showSales('selected');
+                      resultMenu.current?.focus();
+                    }}
+                  >
+                    {tr.reviewChecked}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
           <form key={revision} action={submit}>
             <fieldset disabled={pending || editing} style={{ border: 0, padding: 0, minWidth: 0 }}>
               <input type="hidden" name="operation" value="confirm" />
@@ -231,8 +307,9 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
               ))}
               {worksheet.entries.map((entry) => {
                 const d = disposals.get(entry.disposalId);
+                const hidden = !view.visible.has(entry);
                 return (
-                  <section key={entry.disposalId} className="report-download">
+                  <section hidden={hidden} key={entry.disposalId} className="report-download">
                     <h4>
                       {d
                         ? d.quantity +
@@ -253,21 +330,36 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
                     <p>{entry.status === 'needs_review' ? tr[entry.reason] : tr[entry.status]}</p>
                     {entry.status === 'awaiting_confirmation' && !finished && (
                       <>
-                        <label>
+                        <label className="history-checkbox">
                           <input
                             type="checkbox"
                             name="confirm"
                             value={entry.reviewKey}
+                            checked={selected.has(entry.reviewKey)}
+                            disabled={hidden}
                             onChange={(e) => {
-                              const delta = e.currentTarget.checked ? 1 : -1;
-                              setSelected((n) => n + delta);
+                              const checked = e.currentTarget.checked;
+                              if (!checked && resultFilter === 'selected')
+                                resultMenu.current?.focus();
+                              setSelected((previous) => {
+                                const next = new Set(previous);
+                                if (checked) next.add(entry.reviewKey);
+                                else next.delete(entry.reviewKey);
+                                return next;
+                              });
                             }}
                           />
                           {tr.confirmRow}
                         </label>
                         <label>
                           {tr.saleId}
-                          <input name={'sale:' + entry.reviewKey} maxLength={256} />
+                          <input
+                            name={
+                              selected.has(entry.reviewKey) ? 'sale:' + entry.reviewKey : undefined
+                            }
+                            disabled={hidden}
+                            maxLength={256}
+                          />
                         </label>
                       </>
                     )}
@@ -293,7 +385,7 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
                 );
               })}
               {!finished && worksheet.entries.some((e) => e.status === 'awaiting_confirmation') && (
-                <button disabled={!selected}>{tr.submit}</button>
+                <button disabled={!view.canConfirm}>{tr.submit}</button>
               )}
             </fieldset>
           </form>
