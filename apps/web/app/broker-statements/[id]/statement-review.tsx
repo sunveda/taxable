@@ -7,7 +7,7 @@ import type { Lang } from '../../../lib/i18n';
 type LedgerRow = Reconciliation['lines'][number];
 type WorksheetRow = NonNullable<Reconciliation['form8949Worksheet']>['entries'][number];
 export type ReviewQuery = Partial<
-  Record<'line' | 'status' | 'worksheet' | 'page', string | string[]>
+  Record<'line' | 'status' | 'worksheet' | 'detail' | 'page', string | string[]>
 >;
 
 const statuses = [
@@ -26,6 +26,23 @@ const stages = [
   'verify_basis_correction',
   'draft',
 ] as const satisfies readonly WorksheetRow['status'][];
+// A worksheet line has exactly one reason or one draft box, never both.
+const reasons = [
+  'unresolved_match',
+  'engine_issue',
+  'holding_period',
+  'basis_reporting_unknown',
+  'reported_basis_missing',
+  'proceeds_difference',
+] as const satisfies readonly Extract<WorksheetRow, { status: 'needs_review' }>['reason'][];
+const boxes = ['G', 'H', 'J', 'K'] as const satisfies readonly Exclude<
+  WorksheetRow,
+  { status: 'needs_review' }
+>['columns']['box'][];
+const details = [...reasons, ...boxes] as const;
+function worksheetDetail(row: WorksheetRow) {
+  return row.status === 'needs_review' ? row.reason : row.columns.box;
+}
 const pageSize = 25;
 
 // Only attach the calculation to the verified CSV when every source line occurs
@@ -65,6 +82,7 @@ export function reviewLines(
   const hasWorksheet = index?.comparison.form8949Worksheet?.status === 'available';
   const status = index && choice(statuses, query.status);
   const worksheet = hasWorksheet && choice(stages, query.worksheet);
+  const detail = hasWorksheet && choice(details, query.detail);
   const line =
     typeof query.line === 'string' &&
     /^[1-9]\d*$/.test(query.line) &&
@@ -74,7 +92,8 @@ export function reviewLines(
   const invalid = Boolean(
     (query.line && !line) ||
     (index && query.status && !status) ||
-    (hasWorksheet && query.worksheet && !worksheet),
+    (hasWorksheet && query.worksheet && !worksheet) ||
+    (hasWorksheet && query.detail && !detail),
   );
   const matches = invalid
     ? []
@@ -83,7 +102,8 @@ export function reviewLines(
         return (
           (!line || String(key) === line) &&
           (!status || index?.byLine.get(key)?.statuses.includes(status)) &&
-          (!worksheet || index?.drafts.get(key)?.status === worksheet)
+          (!worksheet || index?.drafts.get(key)?.status === worksheet) &&
+          (!detail || worksheetDetail(index.drafts.get(key)!) === detail)
         );
       });
   const pagination = pageRows(matches, query.page);
@@ -92,6 +112,7 @@ export function reviewLines(
   const filters = {
     ...(status && { status }),
     ...(worksheet && { worksheet }),
+    ...(detail && { detail }),
     ...(line && { line }),
   };
   return { filters, invalid, entries, ...pagination };
@@ -185,6 +206,30 @@ export function ReviewControls({
   const tr = brokerCopy(lang);
   const { filters, invalid, count } = review;
   const worksheet = index?.comparison.form8949Worksheet;
+  const counts = new Map<string, number>();
+  if (worksheet?.status === 'available') {
+    for (const row of worksheet.entries) {
+      const detail = worksheetDetail(row);
+      counts.set(detail, (counts.get(detail) ?? 0) + 1);
+    }
+  }
+  function options<T extends (typeof details)[number]>(
+    label: string,
+    values: readonly T[],
+    name: (value: T) => string,
+  ) {
+    const choices = values.filter((value) => counts.has(value) || filters.detail === value);
+    if (!choices.length) return null;
+    return (
+      <optgroup label={label}>
+        {choices.map((value) => (
+          <option key={value} value={value}>
+            {name(value)} ({counts.get(value) ?? 0})
+          </option>
+        ))}
+      </optgroup>
+    );
+  }
   return (
     <>
       <form
@@ -228,6 +273,18 @@ export function ReviewControls({
                   </option>
                 ) : null;
               })}
+            </select>
+          </label>
+        )}
+        {worksheet?.status === 'available' && (
+          <label>
+            {tr.worksheetDetail}
+            <select name="detail" defaultValue={filters.detail ?? ''}>
+              <option value="">
+                {tr.allRows} ({total})
+              </option>
+              {options(tr.reason, reasons, (reason) => tr.statuses[reason])}
+              {options(tr.draftBox, boxes, (box) => tr.box + ' ' + box)}
             </select>
           </label>
         )}
