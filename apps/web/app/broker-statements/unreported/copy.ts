@@ -19,6 +19,10 @@ export function worksheetCopy(lang: Lang) {
       'For each superseded statement, enter the ID of its final corrected version. Leave current statements blank.',
       '旧明細ごとに、最終の訂正明細のIDを入力してください。現行の明細は空欄のままにしてください。',
     ),
+    recheck: l(
+      'Cancel to keep the sales you checked and the transaction IDs you entered. Applying corrections clears both so you can review the updated list.',
+      'キャンセルすると、チェックした売却と入力した取引IDは保持されます。訂正を反映すると両方がクリアされるため、更新後の一覧を再確認してください。',
+    ),
     superseded: l('Superseded statements', '訂正前の明細'),
     comparePair: l('Compare these statements', 'この2件の明細を比較'),
     replacedBy: l('Replaced by', '訂正後の明細ID'),

@@ -14,6 +14,7 @@ describe('account sale review form', () => {
     form.set('replacement:old', 'final');
     form.set('replacement:final', '');
     form.set('confirm', 'prior-key');
+    form.set('sale:prior-key', 'previous-transaction');
     await reviewSales('wallet', form);
     expect(calculateWorksheet).toHaveBeenLastCalledWith(
       { userId: 'signed-in', lang: 'en' },
