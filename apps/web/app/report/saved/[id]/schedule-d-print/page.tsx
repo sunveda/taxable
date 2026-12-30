@@ -3,7 +3,8 @@ import { getSession } from '../../../../../lib/session';
 import { t } from '../../../../../lib/i18n';
 import { verifiedPrintReport } from '../verified-print-report';
 import { PrintButton } from '../ledger-print/print-button';
-import { contributingRows, pageSize, type Selection } from './contributors';
+import { GroupSheet } from './group-sheet';
+import { contributingRows, groupRows, pageSize, type Selection } from './contributors';
 import { scheduleCopy } from './copy';
 import { scheduleLine, scheduleReview } from './review';
 import '../ledger-print/ledger.css';
@@ -31,7 +32,19 @@ export default async function ScheduleD({
       </>
     );
   const { reconciliation: statement, unreportedSalesWorksheet: account } = report;
-  const selected = contributingRows(report, review, (await searchParams) ?? {});
+  const selection = (await searchParams) ?? {};
+  const { printGroup, group, offset, sale } = selection;
+  if (printGroup !== undefined) {
+    const printable =
+      typeof printGroup === 'string' &&
+      group === undefined &&
+      offset === undefined &&
+      sale === undefined
+        ? groupRows(report, review, printGroup)
+        : null;
+    return <GroupSheet id={id} lang={lang} issues={report.issues.length} group={printable} />;
+  }
+  const selected = contributingRows(report, review, selection);
   const browse = (group: string, offset = 0) =>
     '?group=' + group + '&offset=' + offset + '#schedule-items';
   type Rows = typeof review.drafts | typeof review.confirmed;
@@ -63,6 +76,12 @@ export default async function ScheduleD({
           </dl>
           <a className="schedule-browse" id={'subtotal-' + row.key} href={browse(row.key)}>
             {copy.inspect} · {copy.box} {row.box}
+            {'status' in row && row.status === 'verify_basis_correction'
+              ? ' · ' + copy.proposals
+              : ''}
+          </a>
+          <a className="schedule-browse schedule-full" href={'?printGroup=' + row.key}>
+            {copy.fullSheet} · {copy.box} {row.box}
             {'status' in row && row.status === 'verify_basis_correction'
               ? ' · ' + copy.proposals
               : ''}

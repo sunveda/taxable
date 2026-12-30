@@ -5,6 +5,7 @@ export type Selection = {
   group?: string | string[];
   offset?: string | string[];
   sale?: string | string[];
+  printGroup?: string | string[];
 };
 type Checked = NonNullable<ReturnType<typeof scheduleReview>>;
 
@@ -33,24 +34,8 @@ function saleSource(report: Calculation, sale: string) {
   };
 }
 
-// Call only after validating the full saved worksheet. Bind the box AND stage
-// to a visible subtotal, even when a draft and a proposal share a box.
-export function contributingRows(
-  report: Calculation,
-  review: Checked,
-  { group, offset, sale }: Selection,
-) {
-  if (group === undefined && offset === undefined && sale === undefined) return undefined;
-  const origin = typeof sale === 'string' ? saleSource(report, sale) : null;
-  if (sale !== undefined) {
-    if (group !== undefined || offset !== undefined || !origin) return null;
-    group = origin.group;
-  }
-  if (
-    typeof group !== 'string' ||
-    (offset !== undefined && (typeof offset !== 'string' || !/^(0|[1-9]\d{0,8})$/.test(offset)))
-  )
-    return null;
+// Both the paged browser and full printout use the same saved, checked group.
+export function groupRows(report: Calculation, review: Checked, group: string) {
   const subtotal = [...review.drafts, ...review.proposals, ...review.confirmed].find(
     (row) => row.key === group,
   );
@@ -73,6 +58,30 @@ export function contributingRows(
             : [],
         );
   if (rows.length !== subtotal.rows) return null;
+  return { subtotal, rows };
+}
+
+// Call only after validating the full saved worksheet. Bind the box AND stage
+// to a visible subtotal, even when a draft and a proposal share a box.
+export function contributingRows(
+  report: Calculation,
+  review: Checked,
+  { group, offset, sale }: Selection,
+) {
+  if (group === undefined && offset === undefined && sale === undefined) return undefined;
+  const origin = typeof sale === 'string' ? saleSource(report, sale) : null;
+  if (sale !== undefined) {
+    if (group !== undefined || offset !== undefined || !origin) return null;
+    group = origin.group;
+  }
+  if (
+    typeof group !== 'string' ||
+    (offset !== undefined && (typeof offset !== 'string' || !/^(0|[1-9]\d{0,8})$/.test(offset)))
+  )
+    return null;
+  const selected = groupRows(report, review, group);
+  if (!selected) return null;
+  const { subtotal, rows } = selected;
   const start = origin
     ? Math.floor(rows.findIndex((row) => row.source === origin.source) / pageSize) * pageSize
     : Number(offset ?? 0);
