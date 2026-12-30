@@ -1,8 +1,8 @@
 import { selectFigure, selectFormTotal, selectRecordTotal } from '@svdt/tax-engine/figure-path';
-import { Decimal } from '@svdt/domain';
-import { jp } from '@svdt/rule-packs';
+import { Decimal, isTimeZone } from '@svdt/domain';
+import { jp, us } from '@svdt/rule-packs';
 import Link from 'next/link';
-import { money } from '../../../lib/format';
+import { money, qty } from '../../../lib/format';
 import {
   amountAnchor,
   comparisonToken,
@@ -54,6 +54,49 @@ function comparedYen(
     before: money(row.before, 'JPY'),
     after: money(row.after, 'JPY'),
     delta: money(difference.toFixed(), 'JPY', { sign: true }),
+  };
+}
+
+// Same input bounds as the unrounded US ledger. Allow a carry when
+// subtracting two values with 60 integer and 120 fractional digits.
+const ExactGain = Decimal.clone({ precision: 181 });
+
+function gainString(value: unknown): value is string {
+  return typeof value === 'string' && /^-?\d{1,60}(?:\.\d{1,120})?$/.test(value);
+}
+
+function comparedGain(
+  periods: SavedReportComparison['periods'],
+  row: SavedReportComparison['changes'][number],
+) {
+  const { before, after } = periods ?? {};
+  if (before?.jurisdiction !== 'us' || after?.jurisdiction !== 'us' || row.change !== 'modified')
+    return;
+  const total = selectRecordTotal(row.path);
+  if (
+    total?.kind !== 'us_term_total' ||
+    total.field !== 'gain' ||
+    !gainString(row.before) ||
+    !gainString(row.after) ||
+    before.reportingCurrency !== 'USD' ||
+    after.reportingCurrency !== 'USD' ||
+    typeof before.timeZone !== 'string' ||
+    before.timeZone !== after.timeZone ||
+    !isTimeZone(before.timeZone) ||
+    !Number.isInteger(before.taxYear) ||
+    before.taxYear !== after.taxYear ||
+    before.taxYear < us.supportedYears.from ||
+    before.taxYear > us.supportedYears.to
+  )
+    return;
+  const difference = new ExactGain(row.after).minus(row.before);
+  return {
+    bucket: total.bucket,
+    year: before.taxYear,
+    zone: before.timeZone,
+    before: qty(row.before) + ' USD',
+    after: qty(row.after) + ' USD',
+    delta: (difference.gt(0) ? '+' : '') + qty(difference.toFixed()) + ' USD',
   };
 }
 
@@ -385,7 +428,23 @@ export function ComparisonChanges({
     return yen && { ...yen, position: start + index + 1 };
   });
   const shortcuts = amounts.filter((amount) => amount !== undefined);
-  function rowHeading(path: string, yen: (typeof amounts)[number]) {
+  function rowHeading(
+    path: string,
+    yen: (typeof amounts)[number],
+    gain: ReturnType<typeof comparedGain>,
+  ) {
+    if (gain) {
+      const name = gain.bucket === 'shortTerm' ? strings.overview.usShort : strings.overview.usLong;
+      return (
+        <>
+          <span className="comparison-amount-name">{name + ' · ' + tr.beforeRounding}</span>
+          <span className="comparison-amount-period">
+            {[strings.jurisdiction.us, strings.yearLabel(gain.year), gain.zone, 'USD'].join(' · ')}
+          </span>
+          <code className="comparison-amount-path">{path}</code>
+        </>
+      );
+    }
     if (!yen) return <code>{path}</code>;
     return (
       <>
@@ -425,7 +484,9 @@ export function ComparisonChanges({
     }
     const text = formatted ? (
       <>
-        <span className="comparison-yen-value">{formatted}</span>
+        <span className={reportedYenField(path) ? 'comparison-yen-value' : 'comparison-us-value'}>
+          {formatted}
+        </span>
         <code>{raw}</code>
       </>
     ) : (
@@ -566,6 +627,8 @@ export function ComparisonChanges({
             <tbody role="rowgroup">
               {result.changes.map((change, index) => {
                 const yen = amounts[index];
+                const gain = comparedGain(result.periods, change);
+                const amount = yen ?? gain;
                 return (
                   <tr key={change.path} role="row">
                     <th
@@ -579,7 +642,7 @@ export function ComparisonChanges({
                       {result.totalChanges > pageSize && (
                         <span className="change-position">#{start + index + 1} </span>
                       )}
-                      {rowHeading(change.path, yen)}
+                      {rowHeading(change.path, yen, gain)}
                     </th>
                     <td role="cell">
                       <span className="comparison-label" aria-hidden="true">
@@ -588,7 +651,7 @@ export function ComparisonChanges({
                       {change.change === 'added' ? (
                         <em>{tr.absent}</em>
                       ) : (
-                        value('before', change.path, change.before, yen?.before)
+                        value('before', change.path, change.before, amount?.before)
                       )}
                     </td>
                     <td role="cell">
@@ -598,21 +661,21 @@ export function ComparisonChanges({
                       {change.change === 'removed' ? (
                         <em>{tr.absent}</em>
                       ) : (
-                        value('after', change.path, change.after, yen?.after)
+                        value('after', change.path, change.after, amount?.after)
+                      )}
+                      {amount && (
+                        <span className="comparison-delta">
+                          {tr.afterMinusBefore + ' · ' + amount.delta}
+                        </span>
                       )}
                       {yen && (
-                        <>
-                          <span className="comparison-delta">
-                            {tr.afterMinusBefore + ' · ' + yen.delta}
-                          </span>
-                          <a
-                            className="yen-return"
-                            aria-label={tr.backToYenChanges + ' · ' + yenNames[yen.field]}
-                            href={'#yen-shortcut-' + yen.position}
-                          >
-                            {tr.backToYenChanges}
-                          </a>
-                        </>
+                        <a
+                          className="yen-return"
+                          aria-label={tr.backToYenChanges + ' · ' + yenNames[yen.field]}
+                          href={'#yen-shortcut-' + yen.position}
+                        >
+                          {tr.backToYenChanges}
+                        </a>
                       )}
                     </td>
                   </tr>

@@ -534,6 +534,7 @@ main > .table-wrap {
   font-weight: 400;
 }
 
+.comparison-us-value,
 .comparison-yen-value {
   display: block;
   margin-bottom: 0.25rem;
