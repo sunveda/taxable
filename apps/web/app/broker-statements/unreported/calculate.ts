@@ -37,6 +37,29 @@ export async function calculateWorksheet(
       report.reportingCurrency !== 'USD'
     )
       return { error: tr.unavailable };
+    if (!Array.isArray(worksheet.entries) || !Array.isArray(worksheet.statementIds))
+      return { error: tr.unavailable };
+    const lots = new Set<string>();
+    let drafts = 0;
+    for (const row of worksheet.entries) {
+      if (!row.disposalId || lots.has(row.disposalId)) return { error: tr.mismatch };
+      lots.add(row.disposalId);
+      if (row.status === 'draft') {
+        const c = row.columns;
+        if (
+          !c ||
+          (c.box !== 'I' && c.box !== 'L') ||
+          c.adjustmentCode !== null ||
+          c.adjustment !== null ||
+          ![c.description, c.dateAcquired, c.dateSold, c.proceeds, c.costBasis, c.gain].every(
+            (value) => typeof value === 'string' && value.trim().length > 0,
+          )
+        )
+          return { error: tr.mismatch };
+        drafts++;
+      }
+    }
+    if (drafts !== (request.confirmed?.length ?? 0)) return { error: tr.mismatch };
     return { report: { ...report, unreportedSalesWorksheet: worksheet } };
   } catch (err) {
     // A transient transport error permits another manual review. Never reuse

@@ -7,6 +7,7 @@ import { DownloadReport } from '../../report/download-report';
 import { brokerCopy } from '../copy';
 import { reviewSales } from './actions';
 import type { WorksheetReport } from './calculate';
+import { matchesDrafts } from './draft-match';
 import { filterSales } from './sale-filters';
 import { worksheetCopy } from './copy';
 
@@ -143,6 +144,13 @@ export function Review({ initial, lang }: { initial: WorksheetReport; lang: Lang
         if ('error' in result) {
           if (result.interrupted && !editing) setInterrupted(true);
           else setError(result.error);
+          return;
+        }
+        if (
+          !editing &&
+          !matchesDrafts(worksheet, selected, result.report.unreportedSalesWorksheet)
+        ) {
+          setError(tr.mismatch);
           return;
         }
         if (editing && !result.report.unreportedSalesWorksheet.statementEvidence) {

@@ -61,3 +61,47 @@ it('requires a fresh review for stale keys, access errors and mismatched results
   expect(await calculateWorksheet(session, request)).toEqual({ error: tr.unavailable });
   expect(await calculateWorksheet(session, request)).toEqual({ error: tr.unavailable });
 });
+
+it('never accepts unexpected drafts on load, missing confirmations or ambiguous rows', async () => {
+  const draft = {
+    disposalId: 'sale',
+    status: 'draft',
+    columns: {
+      description: '1 BTC',
+      box: 'I',
+      dateAcquired: '2025-01-01',
+      dateSold: '2025-01-02',
+      proceeds: '2',
+      costBasis: '1',
+      gain: '1',
+      adjustment: null,
+      adjustmentCode: null,
+    },
+  };
+  const pending = { disposalId: 'sale', status: 'awaiting_confirmation', reviewKey: 'key' };
+  const report = (entries: unknown[]) => ({
+    taxYear: 2025,
+    rulePack: { id: 'us' },
+    reportingCurrency: 'USD',
+    unreportedSalesWorksheet: { accountName: 'exchange', statementIds: [], entries },
+  });
+  calculate.mockResolvedValueOnce(report([draft]));
+  expect(await calculateWorksheet(session, { accountName: 'exchange' })).toEqual({
+    error: tr.mismatch,
+  });
+  for (const entries of [
+    [pending],
+    [draft, pending],
+    [{ ...draft, columns: null }],
+    [{ ...draft, columns: { ...draft.columns, gain: '  ' } }],
+    [{ ...draft, columns: { ...draft.columns, costBasis: undefined } }],
+    [{ ...draft, columns: { ...draft.columns, box: 'X' } }],
+    [{ ...draft, columns: { ...draft.columns, adjustment: '10' } }],
+    [draft, { ...draft, disposalId: 'other' }],
+  ]) {
+    calculate.mockResolvedValueOnce(report(entries));
+    expect(await calculateWorksheet(session, request)).toEqual({ error: tr.mismatch });
+  }
+  calculate.mockResolvedValueOnce(report([draft]));
+  expect(await calculateWorksheet(session, request)).toEqual({ report: report([draft]) });
+});
