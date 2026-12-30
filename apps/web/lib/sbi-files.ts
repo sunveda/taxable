@@ -15,6 +15,7 @@ type Overlap = {
   trades: MatchSummary;
   cash: MatchSummary;
   shared: number;
+  csv?: Blob;
   examples: { trades: Occurrence; cash: Occurrence }[];
 };
 
@@ -43,16 +44,35 @@ function summarize(index: ColumnIndex): MatchSummary {
   return { distinct: index.byValue.size, blank: index.blank, repeated: index.repeated };
 }
 
-function compare(trades: ColumnIndex, cash: ColumnIndex): Overlap {
+function compare(trades: ColumnIndex, cash: ColumnIndex, columns: SbiColumns): Overlap {
+  // The worker exports positions only. Batch the lines so large pairs do not
+  // create a Blob part or a structured-clone object for every matching key.
+  const parts = [
+    'trade_column,trade_first_line,trade_rows,cash_column,cash_first_line,cash_rows\r\n',
+  ];
+  let batch = '';
   const examples: Overlap['examples'] = [];
   let shared = 0;
   for (const [value, first] of trades.byValue) {
     const second = cash.byValue.get(value);
     if (!second) continue;
     shared++;
+    batch +=
+      [columns.trades, first.line, first.count, columns.cash, second.line, second.count].join(',') +
+      '\r\n';
+    if (batch.length >= 65536) {
+      parts.push(batch);
+      batch = '';
+    }
     if (examples.length < 5) examples.push({ trades: first, cash: second });
   }
-  return { trades: summarize(trades), cash: summarize(cash), shared, examples };
+  return {
+    trades: summarize(trades),
+    cash: summarize(cash),
+    shared,
+    examples,
+    ...(shared ? { csv: new Blob([...parts, batch], { type: 'text/csv;charset=utf-8' }) } : {}),
+  };
 }
 
 function inspect(
@@ -129,7 +149,7 @@ export async function checkSbiFiles(
     };
     if (columns === undefined) return result;
     if (!tradeShape.index || !cashShape.index) return { issue: 'column' };
-    return { ...result, overlap: compare(tradeShape.index, cashShape.index) };
+    return { ...result, overlap: compare(tradeShape.index, cashShape.index, columns) };
   } catch {
     return { issue: 'failed' };
   }

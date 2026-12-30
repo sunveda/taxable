@@ -89,12 +89,37 @@ it('counts distinct shared values with first physical lines and multiplicity onl
     trades: { distinct: 4, blank: 2, repeated: 1 },
     cash: { distinct: 3, blank: 1, repeated: 1 },
     shared: 2,
+    csv: expect.any(Blob),
     examples: [
       { trades: { line: 2, count: 3 }, cash: { line: 3, count: 1 } },
       { trades: { line: 4, count: 1 }, cash: { line: 2, count: 2 } },
     ],
   });
   expect(JSON.stringify(result)).not.toMatch(/private|001|Memo|Other/i);
+  expect(await result.overlap?.csv?.text()).toBe(
+    'trade_column,trade_first_line,trade_rows,cash_column,cash_first_line,cash_rows\r\n' +
+      '1,2,3,2,3,1\r\n1,4,1,2,2,2\r\n',
+  );
+});
+
+it('exports only numeric positions for all shared values across batches and omits empty downloads', async () => {
+  const ids = Array.from({ length: 6000 }, (_, i) => '=private' + i);
+  const a = trades(['a,b', ...ids.map((id) => 'x,' + id)].join('\n'));
+  const b = cash(['x,y', ...ids.map((id) => id + ',y').reverse()].join('\n'));
+  const result = await checkSbiFiles([a, b], { trades: 2, cash: 1 });
+  if (result.issue !== null || !result.overlap?.csv) throw Error('expected a report');
+  expect(result.overlap.examples).toHaveLength(5);
+  expect(result.overlap.shared).toBe(ids.length);
+  const text = await result.overlap.csv.text();
+  expect(text).not.toContain('private');
+  expect(text.split('\r\n').slice(1)).toEqual([
+    ...ids.map((_, i) => [2, i + 2, 1, 1, ids.length + 1 - i, 1].join(',')),
+    '',
+  ]);
+  const none = await checkSbiFiles([a, b], { trades: 1, cash: 2 });
+  if (none.issue !== null) throw Error('valid columns');
+  expect(none.overlap?.shared).toBe(0);
+  expect(none.overlap).not.toHaveProperty('csv');
 });
 
 it('bounds examples without capping totals or folding text', async () => {
