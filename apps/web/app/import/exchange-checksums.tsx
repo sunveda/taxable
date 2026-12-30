@@ -4,10 +4,69 @@ import { useRef, useState } from 'react';
 import type { Lang } from '../../lib/i18n';
 import { downloadJson } from '../../lib/download-json';
 import {
+  checkSavedCsv,
   compareChecksums,
   type ChecksumComparison,
   type ExchangeManifest,
 } from '../../lib/exchange-manifest';
+
+function SavedCsvCheck({ ja, manifest }: { ja: boolean; manifest: ExchangeManifest }) {
+  const input = useRef<HTMLInputElement>(null);
+  const revision = useRef(0);
+  const [status, setStatus] = useState<'reading' | 'same' | 'different' | 'unreadable'>();
+  return (
+    <div>
+      <label>
+        {ja
+          ? '保存したCSVを今回のプレビューと端末内で比較'
+          : 'Compare a saved CSV with this preview locally'}
+        <input
+          ref={input}
+          type="file"
+          accept=".csv,text/csv"
+          onChange={async (event) => {
+            const id = ++revision.current;
+            const file = event.currentTarget.files?.[0];
+            if (!file) return setStatus(undefined);
+            setStatus('reading');
+            const result = await checkSavedCsv(manifest, file);
+            if (id === revision.current) setStatus(result);
+          }}
+        />
+      </label>
+      <p role="status">
+        {status === 'reading' && (ja ? 'CSVを比較中…' : 'Comparing CSV…')}
+        {status === 'same' &&
+          (ja
+            ? '保存したCSVは今回のプレビューのCSVとバイト単位で一致しました。'
+            : 'The saved CSV matches this preview byte for byte.')}
+        {status === 'different' &&
+          (ja
+            ? '保存したCSVは今回のプレビューのCSVと異なります。改行や文字コードも確認してください。'
+            : 'The saved CSV differs from this preview. Check line endings and encoding too.')}
+        {status === 'unreadable' &&
+          (ja
+            ? 'CSVを確認できませんでした。ファイルを選び直してください。'
+            : 'Could not check the CSV. Select the file again.')}
+      </p>
+      {status && (
+        <button
+          type="button"
+          onClick={() => {
+            ++revision.current;
+            setStatus(undefined);
+            if (input.current) {
+              input.current.value = '';
+              input.current.focus();
+            }
+          }}
+        >
+          {ja ? 'CSVの比較をクリア' : 'Clear CSV comparison'}
+        </button>
+      )}
+    </div>
+  );
+}
 
 export function ExchangeChecksums({
   lang,
@@ -54,6 +113,7 @@ export function ExchangeChecksums({
         {ja ? 'チェックサムを保存（JSON）' : 'Download checksums (JSON)'}
       </button>
       {failed && <p role="alert">{ja ? '保存できませんでした。' : 'Could not save checksums.'}</p>}
+      <SavedCsvCheck key={manifest.csv.sha256} ja={ja} manifest={manifest} />
       <label>
         {ja ? '以前保存したチェックサムと端末内で比較' : 'Compare a previous checksum file locally'}
         <input

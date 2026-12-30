@@ -1,6 +1,11 @@
 import { createHash } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
-import { compareChecksums, exchangeManifest, readExchangeManifest } from './exchange-manifest';
+import {
+  checkSavedCsv,
+  compareChecksums,
+  exchangeManifest,
+  readExchangeManifest,
+} from './exchange-manifest';
 import { readWalletPages } from './wallet-pages';
 
 const raw = ['\ufeff{"token":"private"}', '{"balance":"非公開"}'];
@@ -12,6 +17,33 @@ async function make(pages = raw, output = csv) {
   if (!manifest) throw new Error('Unavailable');
   return manifest;
 }
+
+it('checks exact CSV bytes without relying on the filename or MIME type', async () => {
+  const current = await make();
+  const check = (text: string) => checkSavedCsv(current, new File([text], 'renamed.txt'));
+  expect(await check(csv)).toBe('same');
+  expect(await check(csv.replace('ETH', 'BTC'))).toBe('different');
+  expect(await check(csv.replaceAll('\r\n', '\n'))).toBe('different');
+  expect(await check('\ufeff' + csv)).toBe('different');
+});
+
+it('skips file reads on size mismatch', async () => {
+  const file = new File([csv + '!'], 'export.csv');
+  const read = vi.spyOn(file, 'arrayBuffer');
+  expect(await checkSavedCsv(await make(), file)).toBe('different');
+  expect(read).not.toHaveBeenCalled();
+});
+
+it('separates interrupted CSV reads from mismatches and supports a retry', async () => {
+  const current = await make();
+  const file = new File([csv], 'export.csv');
+  vi.spyOn(file, 'arrayBuffer')
+    .mockRejectedValueOnce(Error('unavailable'))
+    .mockResolvedValueOnce(bytes(''));
+  expect(await checkSavedCsv(current, file)).toBe('unreadable');
+  expect(await checkSavedCsv(current, file)).toBe('unreadable');
+  expect(await checkSavedCsv(current, file)).toBe('same');
+});
 
 it('binds the exact original bytes before UTF-8 decoding and the exact CSV once', async () => {
   const originals = raw.map((s) => new File([s], 'private.json'));
