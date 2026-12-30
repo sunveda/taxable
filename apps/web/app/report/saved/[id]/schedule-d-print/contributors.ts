@@ -11,6 +11,20 @@ export type Selection = {
 };
 type Checked = NonNullable<ReturnType<typeof scheduleReview>>;
 
+function calendarDay(day: string) {
+  if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+  const ms = Date.parse(day);
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === day;
+}
+
+export function validWorksheetDates(c: { dateAcquired: string; dateSold: string }) {
+  return (
+    calendarDay(c.dateSold) &&
+    c.dateSold.startsWith('2025-') &&
+    (c.dateAcquired === 'VARIOUS' || (calendarDay(c.dateAcquired) && c.dateAcquired <= c.dateSold))
+  );
+}
+
 export const pageSize = 25;
 
 export function pageStart(offset: Selection['offset']) {
