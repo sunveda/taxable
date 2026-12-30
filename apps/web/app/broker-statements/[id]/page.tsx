@@ -12,6 +12,7 @@ import { calculateForSession } from '../../../lib/calculation-inputs';
 import { verifyStatementSource } from '../../../lib/verify-statement-source';
 import { getBackend } from '../../../lib/backend';
 import { t, type Lang } from '../../../lib/i18n';
+import { date } from '../../../lib/format';
 import { getSession } from '../../../lib/session';
 import { DownloadReport } from '../../report/download-report';
 import { brokerCopy } from '../copy';
@@ -19,6 +20,9 @@ import { indexTransferMatches, SourceLinks } from '../../source-links';
 import {
   indexComparison,
   reviewLines,
+  reviewSales,
+  keepPage,
+  SalesControls,
   ReviewControls,
   ReviewPager,
   ReviewCell,
@@ -94,7 +98,10 @@ export default async function StatementPage({
       ? indexComparison(statement, comparison)
       : null;
   const matched = index?.comparison;
-  const review = reviewLines(statement, index, await searchParams);
+  const query = await searchParams;
+  const review = reviewLines(statement, index, query);
+  const sales = reviewSales(matched?.unpairedDisposals ?? [], query);
+  const keepSales = matched?.unpairedDisposals.length ? keepPage(sales, 'sales') : {};
   const transfers = indexTransferMatches(calc?.transferMatches ?? []);
   const disposals = new Map(calc?.disposals.map((d) => [d.id, d]));
   const demo = backend.mode === 'demo';
@@ -184,6 +191,13 @@ export default async function StatementPage({
             {calc.timeZone} · {method} · {tr.tolerance} {matched.toleranceUsd} ·{' '}
             <Link href="/settings">{tr.settings}</Link>
           </p>
+          {matched.unpairedDisposals.length > 0 && (
+            <p>
+              <a href="#unpaired-sales">
+                {tr.unpaired} ({matched.unpairedDisposals.length})
+              </a>
+            </p>
+          )}
           <DownloadReport
             json={JSON.stringify(calc)}
             filename={`svdt-${demo ? 'demo-' : ''}us-${statement.taxYear}-${calc.provenance?.reportId ?? statement.id}.json`}
@@ -205,6 +219,7 @@ export default async function StatementPage({
           lang={session.lang}
           pathname={downloadPath}
           index={index}
+          keep={keepSales}
           review={review}
           total={statement.lines.length}
         />
@@ -315,6 +330,7 @@ export default async function StatementPage({
         )}
       {review.pages > 1 && (
         <ReviewPager
+          keep={keepSales}
           lang={session.lang}
           pathname={downloadPath}
           review={review}
@@ -322,20 +338,44 @@ export default async function StatementPage({
         />
       )}
       {matched && (
-        <section className="card report-download">
+        <section id="unpaired-sales" className="card report-download">
           <h2>{tr.unpaired}</h2>
           {matched.unpairedDisposals.length ? (
-            <ul>
-              {matched.unpairedDisposals.map((row) => {
-                const d = disposals.get(row.disposalId);
-                return (
-                  <li key={row.disposalId}>
-                    {tr.statuses[row.status]} · {d?.quantity} {d?.asset} ·{' '}
-                    {disposalLink(row.disposalId)}
-                  </li>
-                );
-              })}
-            </ul>
+            <>
+              <SalesControls
+                lang={session.lang}
+                pathname={downloadPath}
+                review={sales}
+                keep={keepPage(review, 'lines')}
+                rows={matched.unpairedDisposals}
+              />
+              {sales.count > 0 && (
+                <ul>
+                  {sales.rows.map((row) => {
+                    const d = disposals.get(row.disposalId);
+                    return (
+                      <li key={row.disposalId}>
+                        {tr.statuses[row.status]} ·{' '}
+                        {d && (
+                          <>
+                            {d.quantity} {d.asset} ·{' '}
+                            {d.disposedAt && calc && (
+                              <>
+                                <time dateTime={d.disposedAt}>
+                                  {date(d.disposedAt, session.lang, calc.timeZone)}
+                                </time>{' '}
+                                ·{' '}
+                              </>
+                            )}
+                          </>
+                        )}
+                        {disposalLink(row.disposalId)}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </>
           ) : (
             <p>{report.none}</p>
           )}

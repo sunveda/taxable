@@ -7,7 +7,10 @@ import type { Lang } from '../../../lib/i18n';
 type LedgerRow = Reconciliation['lines'][number];
 type WorksheetRow = NonNullable<Reconciliation['form8949Worksheet']>['entries'][number];
 export type ReviewQuery = Partial<
-  Record<'line' | 'status' | 'worksheet' | 'detail' | 'page', string | string[]>
+  Record<
+    'line' | 'status' | 'worksheet' | 'detail' | 'page' | 'unpaired' | 'salesPage',
+    string | string[]
+  >
 >;
 
 const statuses = [
@@ -130,6 +133,43 @@ export function pageRows<T>(matches: T[], requestedPage: string | string[] | und
   return { rows, page, pages, start, count: matches.length };
 }
 
+type Unpaired = Reconciliation['unpairedDisposals'][number];
+const saleStatuses = [
+  'needs_review',
+  'not_on_form',
+] as const satisfies readonly Unpaired['status'][];
+
+export function reviewSales(rows: Unpaired[], query: ReviewQuery) {
+  const unpaired = choice(saleStatuses, query.unpaired);
+  const invalid = Boolean(query.unpaired && !unpaired);
+  const matches = invalid ? [] : unpaired ? rows.filter((row) => row.status === unpaired) : rows;
+  return {
+    filters: { ...(unpaired && { unpaired }) },
+    invalid,
+    ...pageRows(matches, query.salesPage),
+  };
+}
+
+// Keep the other list on its current page. Never propagate arbitrary query text
+// or silently turn an invalid filter into a broader selection.
+export function keepPage(
+  view: ReturnType<typeof reviewSales> | ReturnType<typeof reviewLines>,
+  list: 'sales' | 'lines',
+): Record<string, string> {
+  const sales = list === 'sales';
+  return {
+    ...view.filters,
+    ...(view.invalid && { [sales ? 'unpaired' : 'line']: 'invalid' }),
+    ...(view.page > 1 && { [sales ? 'salesPage' : 'page']: String(view.page) }),
+  };
+}
+
+function KeepFilters({ keep }: { keep: Record<string, string> }) {
+  return Object.entries(keep).map(([name, value]) => (
+    <input key={name} type="hidden" name={name} value={value} />
+  ));
+}
+
 export function ReviewCell({
   label,
   children,
@@ -153,6 +193,7 @@ type PagingProps<T = ReturnType<typeof reviewLines>> = {
   lang: Lang;
   pathname: string;
   review: T;
+  keep?: Record<string, string>;
   total: number;
 };
 
@@ -162,15 +203,18 @@ export function ReviewPager({
   review,
   total,
   differences,
+  keep,
+  sales,
 }: PagingProps<ReturnType<typeof pageRows> & { filters: Record<string, string> }> & {
   differences?: boolean;
+  sales?: boolean;
 }) {
   const tr = brokerCopy(lang);
   const { filters, page, pages, start, count, rows } = review;
   const href = (target: number) => ({
     pathname,
-    query: { ...filters, ...(target > 1 && { page: target }) },
-    hash: 'statement-review',
+    query: { ...keep, ...filters, ...(target > 1 && { [sales ? 'salesPage' : 'page']: target }) },
+    hash: sales ? 'unpaired-sales' : 'statement-review',
   });
   return (
     <div className="row broker-pager">
@@ -196,10 +240,65 @@ export function ReviewPager({
   );
 }
 
+export function SalesControls({
+  lang,
+  pathname,
+  review,
+  keep = {},
+  rows,
+}: Omit<PagingProps<ReturnType<typeof reviewSales>>, 'total'> & { rows: Unpaired[] }) {
+  const tr = brokerCopy(lang);
+  const { filters, invalid, count } = review;
+  return (
+    <>
+      <form
+        className="row fix-filters"
+        method="get"
+        action={pathname + '#unpaired-sales'}
+        key={JSON.stringify(filters)}
+      >
+        <KeepFilters keep={keep} />
+        <label>
+          {tr.saleResult}
+          <select name="unpaired" defaultValue={filters.unpaired ?? ''}>
+            <option value="">
+              {tr.allRows} ({rows.length})
+            </option>
+            {saleStatuses.map((status) => (
+              <option key={status} value={status}>
+                {tr.statuses[status]} ({rows.filter((row) => row.status === status).length})
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="submit">{tr.applyFilters}</button>
+        <Link href={{ pathname, query: keep, hash: 'unpaired-sales' }} prefetch={false}>
+          {tr.resetFilters}
+        </Link>
+      </form>
+      {invalid ? (
+        <p role="alert">{tr.invalidSale}</p>
+      ) : !count ? (
+        <p role="status">{tr.noSales}</p>
+      ) : (
+        <ReviewPager
+          sales
+          lang={lang}
+          pathname={pathname}
+          review={review}
+          keep={keep}
+          total={rows.length}
+        />
+      )}
+    </>
+  );
+}
+
 export function ReviewControls({
   lang,
   pathname,
   index,
+  keep = {},
   review,
   total,
 }: PagingProps & { index: ReturnType<typeof indexComparison> }) {
@@ -238,6 +337,7 @@ export function ReviewControls({
         action={pathname + '#statement-review'}
         key={JSON.stringify(filters)}
       >
+        <KeepFilters keep={keep} />
         {index && (
           <label>
             {tr.ledgerResult}
@@ -299,7 +399,7 @@ export function ReviewControls({
           />
         </label>
         <button type="submit">{tr.applyFilters}</button>
-        <Link href={pathname + '#statement-review'} prefetch={false}>
+        <Link href={{ pathname, query: keep, hash: 'statement-review' }} prefetch={false}>
           {tr.resetFilters}
         </Link>
       </form>
@@ -309,7 +409,7 @@ export function ReviewControls({
       ) : !count ? (
         <p role="status">{tr.noRows}</p>
       ) : (
-        <ReviewPager lang={lang} pathname={pathname} review={review} total={total} />
+        <ReviewPager keep={keep} lang={lang} pathname={pathname} review={review} total={total} />
       )}
     </>
   );

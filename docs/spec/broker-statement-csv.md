@@ -95,7 +95,9 @@ The reconciliation accompanies the calculation. The original ledger, reported fi
 
 ### Review a saved statement in the web app
 
-Open the statement and use **Ledger result**, **Form 8949 status** or a CSV **Source line** to narrow the list. Filters apply together. Each menu shows whole-statement counts. A single source line can have multiple ledger results. The page shows up to 25 matching rows in original CSV order, with the same source lines on the worksheet. Use the line links to move between the two tables. Expand **Ledger disposal IDs** to open the current transaction. Unpaired disposals and downloaded reports remain complete.
+Open the statement and use **Ledger result**, **Form 8949 status** or a CSV **Source line** to narrow the list. Filters apply together. Each menu shows whole-statement counts. A single source line can have multiple ledger results. The page shows up to 25 matching rows in original CSV order, with the same source lines on the worksheet. Use the line links to move between the two tables. Expand **Ledger disposal IDs** to open the current transaction. Downloads still include the complete report.
+
+Use **Unpaired sale status** to review ledger disposals without a confirmed match, up to 25 at a time in reconciliation order. Each available sale links to the ledger transaction and shows the sale date in the calculation time zone. Filtering, paging or clearing this list keeps your place in the statement and worksheet, and vice versa.
 
 When the worksheet is available, **Review reason or draft box** can isolate one reason for review or one of the draft boxes G, H, J and K. The box filter includes proposed basis corrections. For example, choose **Box G** together with **Verify basis correction** to see only those proposals. Rows still awaiting review have a reason and no draft box. A combination that cannot match returns no rows. The menu counts cover the whole statement. If the worksheet becomes unavailable, the detail filter is ignored and you can still look up an original CSV line.
 
