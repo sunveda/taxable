@@ -6,10 +6,12 @@ import {
   decodeText,
   findImporterHeaderIndex,
   importCsv,
+  krakenLedgerReference,
   parseCsvRecords,
 } from '@svdt/importers';
 
 export const maxFixtureBytes = 4 * 1024 * 1024;
+const kraken = 'kraken.ledgers.csv.v1';
 const gemini = 'gemini.exchange.csv.v1';
 const binance = 'binance-us.tax.csv.v1';
 const gmo = 'gmo-coin.statement.csv.v1';
@@ -26,10 +28,10 @@ const references = new Map<string, readonly string[]>([
   ['bittrade.brokerage.csv.v1', ['注文id']],
   ['bittrade.exchange.csv.v1', ['注文id']],
   ['sbi-vc.trade-record.csv.v1', ['取引番号']],
-  ['coinbase.transactions.csv.v2', []],
-  ['kraken.ledgers.csv.v1', []],
-  ['jp.industry-standard.csv.v1', []],
-  ['bitflyer.trade-history.csv.v1', []],
+  ['coinbase.transactions.csv.v2', ['id']],
+  [kraken, ['txid', 'refid']],
+  ['jp.industry-standard.csv.v1', ['登録番号', '取引id', '注文id']],
+  ['bitflyer.trade-history.csv.v1', ['注文id', '取引id']],
 ]);
 
 // Preserve relationships across the whole file without requiring the same IDs or tickers.
@@ -81,7 +83,7 @@ function inspect(bytes: Uint8Array) {
   const parsed = importCsv(text, { accountId: 'fixture', trackStakingPairs: true });
   const importer = parsed.importer.id;
   if (!references.has(importer) || !parsed.events.length) return;
-  const records = parseCsvRecords(text, { strictQuotes: true });
+  const records = parseCsvRecords(text, { strictQuotes: true, legacyIdLines: importer === kraken });
   const index = findImporterHeaderIndex(
     records,
     csvImporters.find((format) => format.id === importer)!,
@@ -152,10 +154,23 @@ function heading(field: string) {
 // A split or merge can otherwise leave every emitted event shape unchanged.
 function changedReference(original: Fixture, candidate: Fixture) {
   const keys = references.get(original.importer);
-  if (!keys?.length) return;
+  if (!keys) return;
   const columns = original.records[original.index]!.fields.flatMap((name, column) =>
     keys.includes(heading(name)) ? [{ column, left: ordinal(), right: ordinal() }] : [],
   );
+  // Only the actual Kraken headings participate in the importer's fallback.
+  // The two independent column checks cannot detect a refid shared with a blank-refid row.
+  const header = original.records[original.index]!.fields;
+  const refid = header.findIndex((name) => name.trim() === 'refid');
+  const txid = header.findIndex((name) => name.trim() === 'txid');
+  const groups = original.importer === kraken ? { left: ordinal(), right: ordinal() } : undefined;
+  function reference(row: Fixture['records'][number]) {
+    return krakenLedgerReference(
+      row.fields[refid]?.trim(),
+      row.fields[txid]?.trim(),
+      row.legacyIdLine ?? row.line,
+    );
+  }
   function rank(value: string | undefined, order: ReturnType<typeof ordinal>) {
     const text = value?.trim();
     return !text || (original.importer === binance && text.toUpperCase() === 'NULL')
@@ -168,6 +183,10 @@ function changedReference(original: Fixture, candidate: Fixture) {
     for (const { column, left, right } of columns) {
       if (rank(a.fields[column], left) !== rank(b.fields[column], right))
         return { originalLine: a.line, candidateLine: b.line, column: column + 1 };
+    }
+    if (groups && groups.left(reference(a)) !== groups.right(reference(b))) {
+      const column = !a.fields[refid]?.trim() && a.fields[txid]?.trim() ? txid : refid;
+      return { originalLine: a.line, candidateLine: b.line, column: column + 1 };
     }
   }
 }

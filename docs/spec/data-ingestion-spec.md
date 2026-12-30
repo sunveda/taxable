@@ -180,7 +180,22 @@ pnpm --filter @svdt/api --silent check-fixture --locate /private/original.csv /p
 When a difference can be located, the JSON adds an `at` object with one-based positions. For example, `{"status":"different","reason":"layout","at":{"record":4,"originalLine":5,"candidateLine":5,"column":2}}` points to the second field of the fourth CSV record. Quoted newlines can make a record span several physical lines.
 
 - For a header mismatch, compare the indicated column on the two header lines. For different record totals, compare the two counts. The totals alone cannot identify a missing record.
-- For `identifiers`, check the indicated column and both record lines. For Gemini, the checker compares Trade ID, Order ID and Tx Hash. For Binance.US it compares User ID, Order ID and Transaction ID, including the `_Id` and `_ID` spellings. Crypto.com checks Transaction Hash when present. GMO Coin checks 注文ID, 約定ID, 建玉ID and トランザクションID. Both bitbank and BitTrade check order IDs. The bitbank execution report also checks 取引id. SBI checks 取引番号. Within each column, replace each distinct value consistently and keep distinct originals separate. It compares trimmed text exactly, including long IDs, even on rows with warnings. For example, splitting two fills of one order across two replacement orders flags the second fill. Blank Binance.US identifiers and the case-insensitive `NULL` marker represent missing values. Keep the original cell layout.
+- For `identifiers`, check the indicated column and both record lines. Within each column, replace each distinct value consistently and keep distinct originals separate. The comparison uses exact trimmed text, including long IDs and rows with warnings. Splitting two fills of one order flags the second fill. Keep the original cell layout.
+
+  | CSV | Identifier columns checked when present |
+  | --- | --- |
+  | Coinbase | ID |
+  | Kraken | txid, refid and the effective group described below |
+  | Japanese industry standard | 注文ID, 取引ID, 登録番号 |
+  | bitFlyer | 注文ID, 取引ID including spaced headings |
+  | Gemini | Trade ID, Order ID, Tx Hash |
+  | Binance.US | User ID, Order ID, Transaction ID including `_Id` and `_ID`. Blank identifiers and the case-insensitive `NULL` marker represent missing values. |
+  | Crypto.com | Transaction Hash |
+  | GMO Coin | 注文ID, 約定ID, 建玉ID, トランザクションID |
+  | bitbank and BitTrade | Order IDs in both reports, plus 取引id in bitbank executions |
+  | SBI VC Trade | 取引番号 |
+
+- Kraken groups rows by refid, falling back to txid and then a generated line key. If a row with a blank refid uses the same txid as another row’s refid, replace both with the same value. The check points to the first row where grouping changes, using the physical CSV line. If both cells are empty, it points to refid. Leave the missing values empty.
 - Keep the same ID format. For example, masking a numeric GMO Coin fill with letters can make the importer identify the event by its row instead. This gives an `events` difference. A `warnings` difference can also mean that a rejected row lost its reference to a possible earlier entry. This compares lookup keys locally without checking any account.
 - For warnings, staking pairs, unmatched staking entries and events, the position is in the importer output. Line numbers refer to the input files. A grouped event can have several lines. A staking pair lists the spot line first. A missing entry or file-level warning has no corresponding line.
 - For chronology, compare `event` with `relatedEvent` in both files. Their order or tie changed. The two line lists apply to both files because the source references already matched.
