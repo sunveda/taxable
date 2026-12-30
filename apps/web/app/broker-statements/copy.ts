@@ -313,6 +313,11 @@ export function brokerCopy(lang: Lang) {
     ),
     box: label('Box', '区分'),
     adjust: label('Adjustment', '調整額'),
+    statementTotals: label('Statement subtotals by box · USD', '明細の区分別小計（米ドル）'),
+    statementTotalsNote: label(
+      'These subtotals cover the whole statement. Proposed basis corrections are shown separately and still need verification. Rows without draft amounts are excluded.',
+      '明細全体の小計です。取得原価の修正案は別に集計しています。内容をご確認ください。草案の金額がない行は含みません。',
+    ),
     gain: label('Gain or loss', '損益'),
     acquired: label('Acquired', '取得日'),
     sold: label('Sold', '売却日'),
