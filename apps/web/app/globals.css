@@ -1016,6 +1016,7 @@ a[id^='contributor-/'],
 tr[id^='income-'],
 tr[id^='expense-'],
 li[id^='warning-'],
+li[id^='open-lot-'],
 tr[id^='disposal-'],
 .correction-history > li {
   scroll-margin-top: 7rem;
@@ -1028,6 +1029,7 @@ a[id^='contributor-/']:target,
 li[id^='warning-']:target,
 tr[id^='income-']:target,
 tr[id^='expense-']:target,
+li[id^='open-lot-']:target,
 tr[id^='disposal-']:target,
 .correction-history > li:target {
   background: var(--accent-soft);
