@@ -963,6 +963,21 @@ const ja = {
       title: '手元のJSONと照合',
       hint: 'ダウンロードしたJSONまたは会計用ZIP内の calculation.json を選んでください。保存済みの計算結果を検証して取得し、このブラウザで照合します。選んだファイルは送信されません。',
       pick: '照合するJSONファイル',
+      worksheetTitle: 'ワークシートのCSVを照合',
+      worksheetHint:
+        '会計用ZIPを展開し、下記のうち含まれているCSVをまとめて選んでください。ブラウザが検証済みの計算結果を取得して照合します。ファイルは送信されません。',
+      worksheetPick: 'ワークシートと小計のCSV',
+      unsupported: '下記のファイル名のまま選んでください。ほかのファイルは除いてください。',
+      unavailable: 'この計算結果には照合できるワークシートがありません。',
+      allMatch:
+        '必要なワークシートのCSVがすべてバイト単位で一致しました。ほかの資料や税務上の正しさは確認していません。',
+      review: '下記の結果を確認し、必要なファイルをすべて選び直してください。',
+      same: '一致',
+      changed: '内容が異なります',
+      missing: '未選択',
+      duplicate: '同じ名前のファイルが複数あります',
+      extra: 'この計算結果には含まれません',
+      clearFiles: '選択を解除',
       pending: '照合中…',
       match:
         '保存済みの計算結果とバイト単位で一致しました。税務上の正しさを保証するものではありません。',
@@ -2120,6 +2135,21 @@ const en: Dict = {
       title: 'Check a local JSON copy',
       hint: 'Choose the downloaded JSON or calculation.json from the accountant ZIP. Your browser fetches the verified report and compares it here. Your file stays on this device.',
       pick: 'Local JSON file',
+      worksheetTitle: 'Check worksheet CSVs',
+      worksheetHint:
+        'Extract the accountant ZIP and select all the files below that it contains. Your browser fetches the verified calculation and compares the CSVs here. Your files stay on this device.',
+      worksheetPick: 'Worksheet and subtotal CSV files',
+      unsupported: 'Select only the listed CSVs and keep their original filenames.',
+      unavailable: 'This saved calculation has no worksheet CSVs to check.',
+      allMatch:
+        'All expected worksheet CSVs match exactly. Other files and tax accuracy were not checked.',
+      review: 'Review the results below, then reselect the full set of worksheet files.',
+      same: 'Exact match',
+      changed: 'Contents differ',
+      missing: 'Missing from selection',
+      duplicate: 'Duplicate filename',
+      extra: 'Unexpected for this report',
+      clearFiles: 'Clear files',
       pending: 'Checking the file…',
       match: 'Exact byte match with the saved calculation. This does not check tax accuracy.',
       different:

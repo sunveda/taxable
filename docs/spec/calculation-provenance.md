@@ -247,7 +247,11 @@ Whitespace and encoding changes count as differences. If the verified report or 
 
 ### Verify exported worksheet rows and subtotals
 
-Extract the accountant ZIP into its own directory. Keep the files in their original format. Use the report ID saved separately at calculation time. From the project root run
+In **Saved reports**, open **Check worksheet CSVs** under the saved report ID. Select all the listed CSVs present in the extracted package together. Keep their original filenames. Each selection replaces the previous one. The browser requests the verified calculation once and regenerates the expected schedules locally. Selected files and filenames stay on your device.
+
+Each result marks a byte match, changed contents, a missing selection, duplicate filenames or an unexpected schedule. A subtotal is expected only when that worksheet has draft values to group. A selection containing an unrelated filename is rejected before the request. No successful match is shown when verification fails or no schedules are available. The result covers only the listed CSVs and cannot verify tax accuracy or other package files.
+
+For an offline comparison, extract the accountant ZIP into its own directory. Keep the files in their original format. Use the report ID saved separately at calculation time. From the project root run
 
 ```sh
 pnpm --filter @svdt/api --silent report check-report-worksheets "$package_dir" "$expected_report_id"
