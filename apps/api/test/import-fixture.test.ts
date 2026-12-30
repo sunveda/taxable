@@ -581,3 +581,189 @@ it('checks local files without emitting private values, errors or paths and neve
     rmSync(dir, { recursive: true, force: true });
   }
 }, 20000);
+
+const [broker, fills, bitTrade, bitTradeSpot, sbi, gmo, wallet] = [
+  {
+    importer: 'bitbank.brokerage.csv.v1',
+    header: '注文ID,通貨,売/買,数量,指値価格,売買日時',
+    row: '90071992547409931,btc,買,0.00009542,10479030,2025/01/01 00:01:02',
+    checkedCells: 1,
+    warnings: 1,
+  },
+  {
+    importer: 'bitbank.executions.csv.v1',
+    header:
+      '注文id,取引id,通貨ペア,現物/信用,タイプ,売/買,数量,価格,実現損益,発生手数料,実現手数料,実現利息,m/t,取引日時',
+    row: '90071992547409931,90071992547409932,sol_jpy,現物,limit,buy,0.0152,21381.1,,-0.064998544,-0.064998544,,maker,2025-03-26 12:55:47',
+    checkedCells: 2,
+    warnings: 0,
+  },
+  {
+    importer: 'bittrade.brokerage.csv.v1',
+    header: '処理時間,通貨ペア,方向,約定量,約定価格,基軸通貨,約定総額,決済通貨,注文ID',
+    row: '2025/1/1 0:01:02,btc/jpy,買い,0.002,8000000,btc,16000,jpy,90071992547409931',
+    checkedCells: 1,
+    warnings: 1,
+  },
+  {
+    importer: 'bittrade.exchange.csv.v1',
+    header:
+      '処理時間,注文ステータス,通貨ペア,方向,約定量,約定価格,決済通貨,約定総額,基軸通貨,手数料,通貨単位,注文ID',
+    row: '2025-12-31T19:20:30Z,指値,BTC_JPY,売り,0.001,"10,000,000",JPY,10000,BTC,1.2,JPY,90071992547409931',
+    checkedCells: 1,
+    warnings: 1,
+  },
+  {
+    importer: 'sbi-vc.trade-record.csv.v1',
+    header:
+      '約定日時,取引番号,取引区分,銘柄,注文先（自己または委託の別）,売買,数量,約定レート,建玉損益,建玉損益（円）,取引手数料,レバレッジ手数料,決済損益（円）,円転レート',
+    row: '2025/1/1 0:01:02,90071992547409931,現物,BTC/JPY,自己,買,0.002,8000000,,,0,,,',
+    checkedCells: 1,
+    warnings: 1,
+  },
+  {
+    importer: 'gmo-coin.statement.csv.v1',
+    header:
+      '日時,精算区分,日本円受渡金額,注文ID,約定ID,建玉ID,銘柄名,注文タイプ,取引区分,売買区分,執行条件,約定数量,約定レート,約定金額,注文手数料,レバレッジ手数料,入出金区分,入出金金額,授受区分,数量,送付手数料,送付先/送付元,トランザクションID',
+    row: '2025/02/01 12:29,取引所現物取引,12170,90071992547409931,90071992547409932,,BTC,,,売,成行,0.001,12171000,12171,1,,,,,,,,',
+    checkedCells: 2,
+    warnings: 0,
+  },
+  {
+    importer: 'cryptocom.token-wallet.csv.v1',
+    header:
+      'Timestamp (UTC),Transaction Description,Currency,Amount,To Currency,To Amount,Native Currency,Native Amount,Native Amount (in USD),Transaction Kind,Transaction Hash',
+    row: '2025-02-14 01:02:03,"private, wallet",BTC,1,,,USD,2,2,crypto_deposit,private-hash',
+    checkedCells: 2,
+    warnings: 0,
+  },
+] as const;
+const mask = (text: string) =>
+  text.replaceAll('9007199254740993', '8007199254740993').replaceAll('private', 'demo');
+it.each([
+  broker,
+  fills,
+  bitTrade,
+  bitTradeSpot,
+  sbi,
+  { ...sbi, header: sbi.header.replace('レバレッジ手数料', 'ファンディングレート（円）') },
+  gmo,
+  wallet,
+])(
+  'compares a masked $importer statement without leaking cell values',
+  ({ importer, header, row, checkedCells, warnings }) => {
+    const source = [header, row].join('\r\n');
+    expect(scan(source, mask(source), true)).toStrictEqual({
+      status: 'structure_match',
+      importer,
+      rows: 1,
+      events: 1,
+      warnings,
+      checkedCells,
+      retainedCells: 0,
+      privacyReviewed: false,
+    });
+    expect(scan(source, source.replace('2025', '2024'), true)).toMatchObject({
+      status: 'review_required',
+      checkedCells,
+      retainedCells: checkedCells,
+      privacyReviewed: false,
+    });
+  },
+);
+
+it('checks full bitbank order IDs for partial fills independently of the execution column', () => {
+  const second = fills.row.replace('9932,', '9933,');
+  const source = [fills.header, fills.row, second].join('\n');
+  const changed = mask(source).replace('9931,', '9934,');
+  expect(scan(source, mask(source))).toMatchObject({
+    status: 'structure_match',
+    events: 2,
+    checkedCells: 4,
+  });
+  for (const [a, b] of [
+    [source, changed],
+    [changed, source],
+  ] as const)
+    expect(locate(a, b)).toStrictEqual({
+      status: 'different',
+      reason: 'identifiers',
+      at: { originalLine: 3, candidateLine: 3, column: 1 },
+    });
+  expect(locate(source, mask(source).replace('9933,', '9932,'))).toMatchObject({
+    reason: 'identifiers',
+    at: { column: 2 },
+  });
+});
+
+it('preserves withheld orders and their potential links to earlier imports', () => {
+  const source = [
+    bitTrade.header,
+    bitTrade.row,
+    ...Array<string>(2).fill(bitTrade.row.replace('9931', '9932')),
+  ].join('\n');
+  const masked = mask(source);
+  expect(scan(source, masked)).toMatchObject({
+    status: 'structure_match',
+    events: 1,
+    warnings: 3,
+    checkedCells: 3,
+  });
+  expect(locate(source, masked.replaceAll('80071992547409932', 'bad?'))).toMatchObject({
+    status: 'different',
+    reason: 'warnings',
+    at: { originalLine: 3, candidateLine: 3 },
+  });
+});
+
+it('requires the same GMO identity source when a numeric fill ID becomes a row fallback', () => {
+  const source = [gmo.header, gmo.row].join('\n');
+  expect(locate(source, mask(source).replace('80071992547409932', 'masked'))).toMatchObject({
+    status: 'different',
+    reason: 'events',
+    at: { originalLines: [2] },
+  });
+});
+it('scans a GMO transfer address and transaction ID even on unsupported rows', () => {
+  const extra =
+    '2025/05/08 08:05,取引所レバレッジ取引,2500,,7002,private-position,BTC_JPY,,決済,売,,,,,,,,,,,,private-address,private-hash';
+  const source = [gmo.header, gmo.row, extra].join('\n');
+  const redacted = mask(source).replace('7002', '8802');
+  expect(scan(source, redacted)).toMatchObject({
+    status: 'structure_match',
+    events: 1,
+    checkedCells: 6,
+  });
+  expect(scan(source, redacted.replace('demo-hash', 'private-address'), true)).toStrictEqual({
+    status: 'review_required',
+    checkedCells: 6,
+    retainedCells: 1,
+    privacyReviewed: false,
+    at: { originalLine: 3, originalColumn: 22, candidateLine: 3, candidateColumn: 23 },
+  });
+});
+it('keeps Crypto.com dust conversions together and checks descriptions even without a hash column', () => {
+  const source = [
+    wallet.header,
+    wallet.row,
+    '2025-02-15 01:02:03,private debit,UNI,-0.4,,,EUR,-8,-6,dust_conversion_debited,private-dust',
+    '2025-02-15 01:02:03,private credit,CRO,9,,,EUR,12,13,dust_conversion_credited,private-dust',
+  ].join('\n');
+  expect(scan(source, mask(source))).toMatchObject({
+    status: 'structure_match',
+    events: 2,
+    checkedCells: 6,
+  });
+  expect(locate(source, mask(source).replace('demo-dust', 'other'))).toStrictEqual({
+    status: 'different',
+    reason: 'identifiers',
+    at: { originalLine: 4, candidateLine: 4, column: 11 },
+  });
+  const noHash = source.replace(/,[^,\n]+$/gm, '');
+  expect(scan(noHash, mask(noHash).replace('demo debit', 'private debit'), true)).toMatchObject({
+    status: 'review_required',
+    checkedCells: 3,
+    retainedCells: 1,
+    at: { originalColumn: 2, candidateColumn: 2 },
+  });
+});
