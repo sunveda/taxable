@@ -77,9 +77,10 @@ function comparedUSAmount(
   const { before, after } = periods ?? {};
   if (before?.jurisdiction !== 'us' || after?.jurisdiction !== 'us' || row.change !== 'modified')
     return;
-  const total = selectRecordTotal(row.path);
+  const rounded = row.path === '/summary/reportedOrdinaryIncome';
+  const total = selectRecordTotal(rounded ? '/summary/ordinaryIncome' : row.path);
   if (
-    total?.kind !== 'us_term_total' ||
+    (total?.kind !== 'us_term_total' && total?.kind !== 'us_ordinary_income') ||
     !usAmountString(row.before) ||
     !usAmountString(row.after) ||
     before.reportingCurrency !== 'USD' ||
@@ -93,10 +94,18 @@ function comparedUSAmount(
     before.taxYear > us.supportedYears.to
   )
     return;
-  const difference = new ExactUSAmount(row.after).minus(row.before);
+  const left = new ExactUSAmount(row.before);
+  const right = new ExactUSAmount(row.after);
+  // Read the two persisted figures independently. Rounding the difference
+  // would give a different answer when only one total crosses a cent.
+  if (rounded && Math.max(left.dp(), right.dp()) > us.reportRounding.decimalPlaces) return;
+  const difference = right.minus(left);
+  const source =
+    total.kind === 'us_term_total'
+      ? { bucket: total.bucket, field: total.field }
+      : { bucket: 'income' as const, rounded };
   return {
-    bucket: total.bucket,
-    field: total.field,
+    ...source,
     year: before.taxYear,
     zone: before.timeZone,
     before: qty(row.before) + ' USD',
@@ -436,6 +445,15 @@ export function ComparisonChanges({
   const usAmounts = result.changes.map((row, index) => {
     const amount = comparedUSAmount(result.periods, row);
     if (!amount) return;
+    if (amount.bucket === 'income') {
+      const label = amount.rounded ? tr.afterRounding : tr.beforeRounding;
+      return {
+        ...amount,
+        label,
+        name: tr.ordinaryIncome + ' · ' + label,
+        position: start + index + 1,
+      };
+    }
     const { bucket, field } = amount;
     const label = field === 'proceeds' ? tr.savedGrossProceeds : tr[field];
     const name =
@@ -456,7 +474,7 @@ export function ComparisonChanges({
       return (
         <>
           <span id={'us-change-' + position} tabIndex={-1} className="comparison-amount-name">
-            {name + ' · ' + tr.beforeRounding}
+            {usAmount.bucket === 'income' ? name : name + ' · ' + tr.beforeRounding}
           </span>
           <span className="comparison-amount-period">
             {[strings.jurisdiction.us, strings.yearLabel(usAmount.year), usAmount.zone, 'USD'].join(
@@ -629,19 +647,20 @@ export function ComparisonChanges({
           </ul>
         </nav>
       )}
-      {usTermBuckets.map((bucket) => {
+      {[...usTermBuckets, 'income' as const].map((bucket) => {
         const entries = usAmounts.flatMap((entry) => (entry?.bucket === bucket ? [entry] : []));
         const first = entries[0];
         if (!first) return null;
         const heading = 'us-changes-' + bucket;
+        const title = bucket === 'income' ? tr.ordinaryIncome : tr.usTerm[bucket];
         return (
           <nav key={bucket} className="us-jumps" aria-labelledby={heading}>
-            <h3 id={heading}>{tr.usTerm[bucket] + ' · ' + tr.usChangesHere}</h3>
+            <h3 id={heading}>{title + ' · ' + tr.usChangesHere}</h3>
             <p>
               {[
                 strings.yearLabel(first.year),
                 first.zone,
-                tr.beforeRounding,
+                ...(bucket === 'income' ? [] : [tr.beforeRounding]),
                 tr.afterMinusBefore,
               ].join(' · ')}
             </p>
@@ -651,7 +670,7 @@ export function ComparisonChanges({
                   <a
                     id={'us-shortcut-' + position}
                     href={'#us-change-' + position}
-                    aria-label={[label, tr.usTerm[bucket], tr.afterMinusBefore, delta].join(' · ')}
+                    aria-label={[label, title, tr.afterMinusBefore, delta].join(' · ')}
                   >
                     <span>{label}</span> <strong>{delta}</strong>
                   </a>
