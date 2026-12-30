@@ -271,7 +271,9 @@ Use **Back to worksheet** after opening a linked yen input, US line amount or US
 
 ### Compare US gains before rounding
 
-Compare two saved US calculations or preview a recalculation. Changes to short-term and long-term gains show the original strings, grouped amounts and the exact difference in USD for each holding period. For example, moving from 1,500.00011 to 1,500.00010 USD shows −0.00001 USD. The calculation uses the saved gains before rounding. The separate Form 8949 worksheet shows rounded ledger lines.
+Compare two saved US calculations or preview a recalculation. For each holding period, check changes to gross proceeds, selling costs, cost basis and gain. Each changed total shows the original strings, grouped amounts and the exact difference in USD. The sign describes the change in that row. If fees increase from 1 to 1.003 USD, selling costs show +0.003 USD.
+
+The gain row uses the saved gain before rounding. For example, moving from 1,500.00011 to 1,500.00010 USD shows −0.00001 USD. The separate Form 8949 worksheet shows rounded ledger lines.
 
 Both reports must have the same supported year, valid time zone and USD reporting currency. Only changed totals with two decimal strings qualify. Open a saved amount to inspect its disposal records. A preview has links on the saved side only.
 

@@ -295,6 +295,49 @@ it.each(['saved', 'preview', 'replay'])(
   },
 );
 
+it.each(['saved', 'preview', 'replay'])(
+  'distinguishes gross proceeds, fees and basis for both US terms in a %s comparison',
+  (mode) => {
+    for (const [bucket, en, ja] of [
+      ['shortTerm', 'Short-term', '短期'],
+      ['longTerm', 'Long-term', '長期'],
+    ]) {
+      const rows = [
+        { ...gain, path: '/summary/' + bucket + '/proceeds', before: '999', after: '1000.0010' },
+        { ...gain, path: '/summary/' + bucket + '/sellingCosts', before: '0', after: '0.003' },
+        { ...gain, path: '/summary/' + bucket + '/costBasis', before: '11', after: '10.998' },
+      ];
+      for (const lang of ['en', 'ja'] as const) {
+        const html = renderAmounts(rows, { before: america, after: america }, mode, lang);
+        for (const label of lang === 'en'
+          ? ['Gross proceeds', 'Selling costs', 'Cost basis']
+          : ['手数料控除前の譲渡価額', '売却手数料', '取得費']) {
+          expect(html).toContain(
+            [lang === 'en' ? en : ja, label, lang === 'en' ? 'Before rounding' : '丸め前'].join(
+              ' · ',
+            ),
+          );
+        }
+        expect(html).toContain('1,000.001 USD');
+        expect(html).toContain('&quot;1000.0010&quot;');
+        for (const delta of ['+1.001', '+0.003', '−0.002']) expect(html).toContain(delta + ' USD');
+        expect(html.match(/\/figures\?/g)).toHaveLength(mode === 'saved' ? 6 : 3);
+        expect(html).not.toContain('yen-jumps');
+      }
+      for (const after of [
+        null,
+        { ...america, taxYear: 2024 },
+        { ...america, timeZone: 'UTC' },
+        { ...america, reportingCurrency: 'JPY' },
+      ]) {
+        expect(renderAmounts(rows, { before: america, after }, mode)).not.toContain(
+          'comparison-delta',
+        );
+      }
+    }
+  },
+);
+
 it('keeps exact signs and all digits across the supported gain range', () => {
   const compare = (before: string, after: string) =>
     renderAmounts([{ ...gain, before, after }], { before: america, after: america });
@@ -329,7 +372,10 @@ it('does not compare incompatible periods or substitute form, missing or nondeci
     );
   const rows: Difference[] = [
     { ...gain, path: '/summary/form8949/0/gain' },
-    { ...gain, path: '/summary/shortTerm/proceeds' },
+    { ...gain, path: '/summary/shortTerm/proceeds/net' },
+    { ...gain, path: '/summary/shortTerm/netProceeds' },
+    { ...gain, path: '/summary/disposals/proceeds' },
+    { ...gain, path: '/summary/form8949Totals/partI/costBasis' },
     { change: 'added', path: gain.path, after: '42' },
     { change: 'removed', path: gain.path, before: '42' },
   ];
