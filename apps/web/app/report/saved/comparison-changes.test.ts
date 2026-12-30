@@ -338,6 +338,75 @@ it.each(['saved', 'preview', 'replay'])(
   },
 );
 
+it.each(['saved', 'preview', 'replay'])(
+  'groups %s shortcuts by US holding period and links back to each exact difference',
+  (mode) => {
+    const rows = [
+      { ...gain, path: '/summary/longTerm/sellingCosts', before: '0', after: '1.02' },
+      { ...gain, path: '/summary/ordinaryIncome' },
+      gain,
+      { ...gain, path: '/summary/shortTerm/costBasis', before: '3.00', after: '3' },
+      { ...gain, path: '/summary/shortTerm/proceeds', before: '2', after: '4' },
+      { ...gain, path: '/summary/longTerm/gain', before: null },
+    ];
+    for (const lang of ['en', 'ja'] as const) {
+      const html = renderAmounts(rows, { before: america, after: america }, mode, lang);
+      const sections = html.match(/<nav class="us-jumps".*?<\/nav>/g);
+      expect(sections).toHaveLength(2);
+      const [short, long] = sections!;
+      expect(short).toContain(lang === 'en' ? 'Short-term' : '短期');
+      expect(short).toContain(lang === 'en' ? 'Gross proceeds' : '手数料控除前の譲渡価額');
+      expect(short).toContain('−0.00001 USD');
+      expect(short).toContain('>0 USD<');
+      expect(short).not.toContain('us-change-1"');
+      expect(long).toContain(lang === 'en' ? 'Selling costs' : '売却手数料');
+      expect(long).toContain('+1.02 USD');
+      expect(long).not.toContain('us-change-3');
+      for (const n of [1, 3, 4, 5]) {
+        for (const prefix of ['us-change-', 'us-shortcut-']) {
+          expect(html.split('id="' + prefix + n + '"')).toHaveLength(2);
+          expect(html.split('href="#' + prefix + n + '"')).toHaveLength(2);
+        }
+      }
+      for (const n of [2, 6]) expect(html).not.toContain('us-change-' + n);
+      expect(html).toContain(lang === 'en' ? 'Back to USD changes' : '米ドルの変更一覧に戻る');
+    }
+  },
+);
+
+it('preserves US change positions and the selected row on later pages', () => {
+  const html = renderToStaticMarkup(
+    createElement(ComparisonChanges, {
+      result: {
+        ...result,
+        periods: { before: america, after: america },
+        totalChanges: 102,
+        nextOffset: null,
+        changes: [{ ...gain, path: '/summary/ordinaryIncome' }, gain],
+      },
+      pathname: '/report/saved/compare',
+      query: {},
+      offset: '100',
+      selectedChange: 102,
+      savedAfter: true,
+      lang: 'en',
+    }),
+  );
+  expect(html).toContain('id="selected-change"');
+  expect(html).toContain('id="us-change-102" tabindex="-1"');
+  expect(html).toContain('href="#us-shortcut-102"');
+  expect(html).not.toContain('us-change-101');
+  const nav = html.match(/<nav class="us-jumps".*?<\/nav>/g);
+  expect(nav).toHaveLength(1);
+  expect(nav![0]).toContain('Tax year 2025');
+  expect(nav![0]).toContain('America/Chicago');
+  expect(nav![0]).not.toContain('Long-term');
+  expect(
+    renderAmounts([gain], { before: america, after: { ...america, taxYear: 2024 } }),
+  ).not.toContain('us-jumps');
+  expect(renderAmounts([changedYen])).not.toContain('us-jumps');
+});
+
 it('keeps exact signs and all digits across the supported gain range', () => {
   const compare = (before: string, after: string) =>
     renderAmounts([{ ...gain, before, after }], { before: america, after: america });

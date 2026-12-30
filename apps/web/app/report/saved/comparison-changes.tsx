@@ -1,4 +1,9 @@
-import { selectFigure, selectFormTotal, selectRecordTotal } from '@svdt/tax-engine/figure-path';
+import {
+  selectFigure,
+  selectFormTotal,
+  selectRecordTotal,
+  usTermBuckets,
+} from '@svdt/tax-engine/figure-path';
 import { Decimal, isTimeZone } from '@svdt/domain';
 import { jp, us } from '@svdt/rule-packs';
 import Link from 'next/link';
@@ -428,22 +433,31 @@ export function ComparisonChanges({
     return yen && { ...yen, position: start + index + 1 };
   });
   const shortcuts = amounts.filter((amount) => amount !== undefined);
+  const usAmounts = result.changes.map((row, index) => {
+    const amount = comparedUSAmount(result.periods, row);
+    if (!amount) return;
+    const { bucket, field } = amount;
+    const label = field === 'proceeds' ? tr.savedGrossProceeds : tr[field];
+    const name =
+      field === 'gain'
+        ? bucket === 'shortTerm'
+          ? strings.overview.usShort
+          : strings.overview.usLong
+        : tr.usTerm[bucket] + ' · ' + label;
+    return { ...amount, label, name, position: start + index + 1 };
+  });
   function rowHeading(
     path: string,
     yen: (typeof amounts)[number],
-    usAmount: ReturnType<typeof comparedUSAmount>,
+    usAmount: (typeof usAmounts)[number],
   ) {
     if (usAmount) {
-      const { bucket, field } = usAmount;
-      const name =
-        field === 'gain'
-          ? bucket === 'shortTerm'
-            ? strings.overview.usShort
-            : strings.overview.usLong
-          : tr.usTerm[bucket] + ' · ' + (field === 'proceeds' ? tr.savedGrossProceeds : tr[field]);
+      const { name, position } = usAmount;
       return (
         <>
-          <span className="comparison-amount-name">{name + ' · ' + tr.beforeRounding}</span>
+          <span id={'us-change-' + position} tabIndex={-1} className="comparison-amount-name">
+            {name + ' · ' + tr.beforeRounding}
+          </span>
           <span className="comparison-amount-period">
             {[strings.jurisdiction.us, strings.yearLabel(usAmount.year), usAmount.zone, 'USD'].join(
               ' · ',
@@ -615,6 +629,38 @@ export function ComparisonChanges({
           </ul>
         </nav>
       )}
+      {usTermBuckets.map((bucket) => {
+        const entries = usAmounts.flatMap((entry) => (entry?.bucket === bucket ? [entry] : []));
+        const first = entries[0];
+        if (!first) return null;
+        const heading = 'us-changes-' + bucket;
+        return (
+          <nav key={bucket} className="us-jumps" aria-labelledby={heading}>
+            <h3 id={heading}>{tr.usTerm[bucket] + ' · ' + tr.usChangesHere}</h3>
+            <p>
+              {[
+                strings.yearLabel(first.year),
+                first.zone,
+                tr.beforeRounding,
+                tr.afterMinusBefore,
+              ].join(' · ')}
+            </p>
+            <ul>
+              {entries.map(({ position, label, delta }) => (
+                <li key={position}>
+                  <a
+                    id={'us-shortcut-' + position}
+                    href={'#us-change-' + position}
+                    aria-label={[label, tr.usTerm[bucket], tr.afterMinusBefore, delta].join(' · ')}
+                  >
+                    <span>{label}</span> <strong>{delta}</strong>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        );
+      })}
       {count > 1 && pages}
       {result.changes.length ? (
         <div className="table-wrap comparison-table">
@@ -635,7 +681,7 @@ export function ComparisonChanges({
             <tbody role="rowgroup">
               {result.changes.map((change, index) => {
                 const yen = amounts[index];
-                const usAmount = comparedUSAmount(result.periods, change);
+                const usAmount = usAmounts[index];
                 const amount = yen ?? usAmount;
                 return (
                   <tr key={change.path} role="row">
@@ -675,6 +721,15 @@ export function ComparisonChanges({
                         <span className="comparison-delta">
                           {tr.afterMinusBefore + ' · ' + amount.delta}
                         </span>
+                      )}
+                      {usAmount && (
+                        <a
+                          className="us-return"
+                          href={'#us-shortcut-' + usAmount.position}
+                          aria-label={tr.backToUSChanges + ' · ' + usAmount.name}
+                        >
+                          {tr.backToUSChanges}
+                        </a>
                       )}
                       {yen && (
                         <a
