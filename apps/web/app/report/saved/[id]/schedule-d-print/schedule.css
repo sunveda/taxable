@@ -58,6 +58,19 @@ a.schedule-full {
   padding-block: 0.75em;
   scroll-margin-block: 35vh;
 }
+.schedule-exclusions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em 1.25em;
+  margin-block-end: 1em;
+}
+.schedule-exclusions a {
+  padding-block: 0.6em;
+}
+.schedule-browse bdi {
+  overflow-wrap: anywhere;
+}
+.schedule-exclusions a:target,
 .schedule-sale:target,
 .schedule-browse:target {
   scroll-margin-block: 15vh;
