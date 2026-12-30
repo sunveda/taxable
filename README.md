@@ -63,7 +63,7 @@ login exists).
 
 ### Check a redacted exchange CSV locally
 
-[Compare the import behavior of a private CSV and its redacted copy](docs/spec/data-ingestion-spec.md#check-a-redacted-exchange-fixture) before adding a test fixture. The command reads two local files. Use `--locate` before the paths to see the affected lines and columns without printing cell values. A structural match still requires a separate privacy review.
+[Compare the import behavior of a private CSV and its redacted copy](docs/spec/data-ingestion-spec.md#check-a-redacted-exchange-fixture) before adding a test fixture. The command reads two local files. Use `--locate` before the paths to see the affected lines and columns without printing cell values. Add `--check-redaction` to flag original IDs, addresses and notes reused as whole cells. A structural match still requires a separate privacy review.
 
 ### AWS deployment
 
