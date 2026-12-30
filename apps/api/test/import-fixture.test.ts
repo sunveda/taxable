@@ -295,6 +295,132 @@ it('reports zero checked cells explicitly and preserves invalid and mismatch han
   });
 });
 
+const gemini = [
+  'private report',
+  'Date,Time (UTC),Type,Symbol,Specification,USD Amount USD,Fee (USD) USD,BTC Amount BTC,Fee (BTC) BTC,Trade ID,Order ID,Tx Hash,Deposit Tx Output,API Session',
+  '2025-02-01,08:10:20.014,Buy,BTCUSD,Exchange,"($1,234.56)",($1.12),0.01 BTC,,private-1,order-9,,,private session',
+  '2025-02-01,08:10:21.014,Buy,BTCUSD,Exchange,($80),($1),0.02 BTC,,private-2,order-9,,,private session',
+  '2025-02-02,08:10:21.014,Credit,BTC,Deposit,,,0.02 BTC,,,,private0123456789,0,',
+  '2025-02-02,08:10:21.014,Credit,BTC,Deposit,,,0.01 BTC,,,,private0123456789,1,',
+].join('\r\n');
+const geminiCopy = gemini.replaceAll('private', 'fictitious').replaceAll('order-9', 'order-5');
+const binance = [
+  'User_Id,Time,Category,Operation,Order_Id,Transaction_Id,Primary_Asset,Realized_Amount_For_Primary_Asset,Quote_Asset,Realized_Amount_For_Quote_Asset,Fee_Asset,Realized_Amount_For_Fee_Asset,Payment_Method,Withdrawal_Method,Additional_Note',
+  'private-user,2025-01-01 03:00:00.019 UTC,Deposit,Deposit,NULL,private-tx1,BTC,1,,,,,private-payment,,"private note,\ncontinued"',
+  'private-user,2025-01-02 03:00:00.019 UTC,Withdrawal,Withdrawal,NULL,private-tx2,BTC,-0.5,,,,,,private-method,',
+].join('\n');
+const binanceCopy = binance.replaceAll('private', 'masked');
+
+it('accepts Gemini fills and transfer outputs with a shared hash while scanning private fields', () => {
+  expect(scan(gemini, geminiCopy)).toStrictEqual({
+    status: 'structure_match',
+    importer: 'gemini.exchange.csv.v1',
+    rows: 4,
+    events: 4,
+    warnings: 0,
+    checkedCells: 9,
+    retainedCells: 0,
+    privacyReviewed: false,
+  });
+  expect(
+    scan(
+      gemini,
+      geminiCopy
+        .replace('fictitious session', 'private session')
+        .replace('fictitious-2', 'private-2'),
+      true,
+    ),
+  ).toStrictEqual({
+    status: 'review_required',
+    checkedCells: 9,
+    retainedCells: 2,
+    privacyReviewed: false,
+    at: { originalLine: 3, originalColumn: 14, candidateLine: 3, candidateColumn: 14 },
+  });
+});
+
+it('distinguishes Gemini split orders, collapsed orders and a changed transfer grouping', () => {
+  const changed = geminiCopy.replace('order-5', 'other');
+  expect(compare(gemini, changed)).toStrictEqual({ status: 'different', reason: 'identifiers' });
+  expect(compare(changed, gemini)).toStrictEqual({ status: 'different', reason: 'identifiers' });
+  expect(
+    compareFixture(
+      Buffer.from(gemini),
+      Buffer.from(geminiCopy.replace('fictitious0123456789', 'another0123456789')),
+      { locate: true },
+    ),
+  ).toStrictEqual({
+    status: 'different',
+    reason: 'identifiers',
+    at: { originalLine: 6, candidateLine: 6, column: 12 },
+  });
+});
+
+it.each(['Id', 'ID'])(
+  'checks Binance.US %s aliases, multiline notes and payment details without counting NULL placeholders',
+  (suffix) => {
+    const left = binance.replaceAll('_Id', '_' + suffix);
+    const right = binanceCopy.replaceAll('_Id', '_' + suffix);
+    expect(scan(left, right)).toStrictEqual({
+      status: 'structure_match',
+      importer: 'binance-us.tax.csv.v1',
+      rows: 2,
+      events: 2,
+      warnings: 0,
+      checkedCells: 7,
+      retainedCells: 0,
+      privacyReviewed: false,
+    });
+    expect(
+      scan(
+        left,
+        right
+          .replaceAll('masked-user', 'private-user')
+          .replace('masked-method', 'private-method')
+          .replace('masked-payment', 'private-payment')
+          .replace('masked note', 'private note'),
+        true,
+      ),
+    ).toStrictEqual({
+      status: 'review_required',
+      checkedCells: 7,
+      retainedCells: 5,
+      privacyReviewed: false,
+      at: { originalLine: 2, originalColumn: 1, candidateLine: 2, candidateColumn: 1 },
+    });
+    expect(compare(left, right.replace('NULL', 'masked-order'))).toStrictEqual({
+      status: 'different',
+      reason: 'identifiers',
+    });
+  },
+);
+
+it('preserves Binance.US order groups on warning rows and treats repeated IDs as exact text', () => {
+  const source = binance
+    .replaceAll('NULL', '9007199254740992')
+    .replace('Withdrawal,Withdrawal', 'Other,Other');
+  const right = source.replaceAll('private', 'masked');
+  expect(compare(source, right)).toMatchObject({
+    status: 'structure_match',
+    events: 1,
+    warnings: 1,
+  });
+  expect(
+    compareFixture(
+      Buffer.from(source),
+      Buffer.from(right.replace('9007199254740992', '9007199254740993')),
+      { locate: true },
+    ),
+  ).toStrictEqual({
+    status: 'different',
+    reason: 'identifiers',
+    at: { originalLine: 4, candidateLine: 4, column: 5 },
+  });
+  expect(
+    compare(source, right.replaceAll('masked-user', 'demo').replace('demo,', 'second,')),
+  ).toEqual({ status: 'invalid' });
+});
+
 const custom = kraken
   .split('\n')
   .map(

@@ -9,7 +9,11 @@ import {
 } from '@svdt/importers';
 
 export const maxFixtureBytes = 4 * 1024 * 1024;
+const gemini = 'gemini.exchange.csv.v1';
+const binance = 'binance-us.tax.csv.v1';
 const formats = new Set([
+  gemini,
+  binance,
   'coinbase.transactions.csv.v2',
   'kraken.ledgers.csv.v1',
   'jp.industry-standard.csv.v1',
@@ -110,17 +114,64 @@ function normalizedCell(value: string) {
 
 type Fixture = NonNullable<ReturnType<typeof inspect>>;
 
-function retainedValues(original: Fixture, candidate: Fixture, extra: ReadonlySet<number>) {
-  const columns = original.records[original.index]!.fields.map(
-    (name, index) =>
-      extra.has(index + 1) || reviewHeadings.has(normalizedCell(name).replace(/[ _-]/g, '')),
+const references = new Map([
+  [gemini, new Set(['tradeid', 'orderid', 'txhash'])],
+  [binance, new Set(['userid', 'orderid', 'transactionid'])],
+]);
+const sensitive = new Map([
+  [gemini, new Set(['apisession'])],
+  [binance, new Set(['paymentmethod', 'withdrawalmethod', 'additionalnote'])],
+]);
+function heading(field: string) {
+  return normalizedCell(field).replace(/[ _-]/g, '');
+}
+
+// Keep ID equality within each column, including ignored order IDs and rejected rows.
+// A split or merge can otherwise leave every emitted event shape unchanged.
+function changedReference(original: Fixture, candidate: Fixture) {
+  const keys = references.get(original.importer);
+  if (!keys) return;
+  const columns = original.records[original.index]!.fields.flatMap((name, column) =>
+    keys.has(heading(name)) ? [{ column, left: ordinal(), right: ordinal() }] : [],
   );
+  function rank(value: string | undefined, order: ReturnType<typeof ordinal>) {
+    const text = value?.trim();
+    return !text || (original.importer === binance && text.toUpperCase() === 'NULL')
+      ? -1
+      : order(text);
+  }
+  for (let i = original.index + 1; i < original.records.length; i++) {
+    const a = original.records[i]!,
+      b = candidate.records[i]!;
+    for (const { column, left, right } of columns) {
+      if (rank(a.fields[column], left) !== rank(b.fields[column], right))
+        return { originalLine: a.line, candidateLine: b.line, column: column + 1 };
+    }
+  }
+}
+
+function retainedValues(original: Fixture, candidate: Fixture, extra: ReadonlySet<number>) {
+  const columns = original.records[original.index]!.fields.map((name, index) => {
+    const key = heading(name);
+    const reference = references.get(original.importer)?.has(key);
+    return {
+      check:
+        extra.has(index + 1) ||
+        reviewHeadings.has(key) ||
+        reference ||
+        sensitive.get(original.importer)?.has(key),
+      nullableId: original.importer === binance && reference,
+    };
+  });
   const values = new Map<string, { originalLine: number; originalColumn: number }>();
   let checkedCells = 0;
   for (const [index, record] of original.records.entries()) {
     if (index === original.index) continue;
     for (const [column, field] of record.fields.entries()) {
-      if (index > original.index && !columns[column]) continue;
+      if (index > original.index) {
+        const rule = columns[column];
+        if (!rule?.check || (rule.nullableId && field.trim().toUpperCase() === 'NULL')) continue;
+      }
       const value = normalizedCell(field);
       if (!value) continue;
       checkedCells++;
@@ -148,6 +199,7 @@ type Difference =
   | 'encoding'
   | 'header'
   | 'layout'
+  | 'identifiers'
   | 'warnings'
   | 'events'
   | 'counts'
@@ -250,6 +302,8 @@ export function compareFixture(
       }
     }
     if (!changed) return invalid;
+    const reference = changedReference(a, b);
+    if (reference) return different('identifiers', reference);
     const warning = firstDifference(a.warnings, b.warnings);
     if (warning >= 0)
       return different('warnings', {
