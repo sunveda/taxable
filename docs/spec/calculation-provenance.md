@@ -239,6 +239,12 @@ The command checks the original bytes and compares every normalized field, row p
 
 Partners can add `?verify=1` to the saved calculation GET endpoint to verify both the manifest and the output hash against the requested ID. A successful response preserves the original JSON bytes and includes the saved resource path in `Content-Location`. A failed integrity check returns HTTP 409.
 
+### Review saved yen figures
+
+Open **Saved figures and evidence** for a saved Japan calculation and choose **Japan crypto income worksheet**. The five input labels open the saved records for proceeds, taxable receipts, basis, selling costs and fee expenses. The print layout includes the unrounded totals and their whole-yen values. A negative difference stays visible beside the separate taxable amount. The worksheet includes the saved year, report ID and issue count.
+
+The page requires a verified download, a matching Japan rule pack version and consistent component totals. It leaves other versions available through saved figures. The worksheet is a review copy and cannot be filed.
+
 ### Print the saved US ledger worksheet
 
 Open **Saved figures and evidence** for a saved US calculation and choose **Form 8949 ledger worksheet**. Use **Print or save as PDF** to open the browser print dialog. The draft includes the saved year, report ID and issue count. Line numbers follow the original ledger order across both parts. Each part groups its saved rounded USD lines and shows a total. All pages are included even when the figures view displays only 25 rows.

@@ -141,6 +141,13 @@ export default async function SavedFigures({
     return (
       <>
         {header}
+        {report.rulePack?.id === 'jp' && report.summary?.model === 'jp_miscellaneous_income' && (
+          <p>
+            <Link prefetch={false} href={'/report/saved/' + id + '/yen-print'}>
+              {tr.yenPrint.title}
+            </Link>
+          </p>
+        )}
         {report.rulePack?.id === 'us' &&
           report.summary?.model === 'us_capital_gains' &&
           !!report.summary.form8949?.length && (

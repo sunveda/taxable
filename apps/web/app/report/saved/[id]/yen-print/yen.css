@@ -1,0 +1,38 @@
+.yen-print {
+  max-width: 48rem;
+  margin-inline: auto;
+}
+.yen-print dl > div {
+  display: flex;
+  gap: 0.2rem 1rem;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding-block: 0.45rem;
+  border-bottom: 1px solid var(--border);
+}
+.yen-print dd {
+  margin: 0 0 0 auto;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.yen-print .yen-total:last-child {
+  border-bottom: 2px solid;
+  font-weight: 700;
+}
+@media print {
+  .yen-print h2 {
+    font-size: 12pt;
+    margin: 12pt 0 4pt;
+  }
+  .yen-print dl {
+    margin: 0;
+    break-inside: avoid;
+  }
+  .yen-print dl > div {
+    padding-block: 4pt;
+  }
+  .yen-print a {
+    color: black;
+    text-decoration: none;
+  }
+}
